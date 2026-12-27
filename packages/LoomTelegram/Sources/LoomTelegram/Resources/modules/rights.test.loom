@@ -23,6 +23,10 @@ test "The media switch stands for its ten kinds" {
     expect(rightCount(addBits(0, mediaSubBits()), mediaSubRights(), 0) == "0/10")
 }
 
+test "Enabling media restores text just like enabling links" {
+    expect(switchRight(switchRight(banPinMessages, banSendText, false), banSendMedia, true) == banPinMessages)
+}
+
 test "What the group does not allow stays off and does not hold the media switch" {
     expect(!isRightOpen(banPinMessages, banPinMessages) && !isRightOn(0, banPinMessages, banPinMessages))
     expect(isRightOpen(banSendMedia, banSendPhotos) && isRightOn(0, banSendMedia, banSendPhotos))

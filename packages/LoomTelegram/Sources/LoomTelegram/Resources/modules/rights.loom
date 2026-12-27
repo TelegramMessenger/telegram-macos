@@ -63,8 +63,10 @@ func openBits(bit, defaults) = filter(bit == banSendMedia ? mediaSubBits() : [bi
 func isRightOpen(bit, defaults) = count(openBits(bit, defaults)) > 0
 func isRightOn(flags, bit, defaults) = isRightOpen(bit, defaults) && !any(openBits(bit, defaults), item => hasBit(flags, item))
 
-func switchRight(flags, bit, on) {
-    let affected = bit == banSendMedia ? mediaSubBits()
+func switchRight(flags, bit, on) = switchMemberRight(flags, bit, on, 0)
+// Links need text, so all media at once brings text back too, unless the group closes links for everybody
+func switchMemberRight(flags, bit, on, defaults) {
+    let affected = bit == banSendMedia ? mediaSubBits() + (on && isRightOpen(banEmbedLinks, defaults) ? [banSendText] : [])
         : bit == (on ? banEmbedLinks : banSendText) ? [banSendText, banEmbedLinks] : [bit]
     return on ? removeBits(flags ?? 0, affected) : addBits(flags ?? 0, affected)
 }

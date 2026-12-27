@@ -107,7 +107,7 @@ on pickPeer(section, id) {
 on expand(id) { expanded[id] = !expanded[id] }
 
 on changePermission(right) {
-    if permissionEnabled(right) { editedFlags = switchRight(flags(), right.bit, !permissionOn(right)) }
+    if permissionEnabled(right) { editedFlags = switchMemberRight(flags(), right.bit, !permissionOn(right), defaults()) }
 }
 
 on link(url) {

@@ -62,6 +62,16 @@ test "media switch flips all 10 media sub-rights" {
     expect(element("perm.4").text == "Send Media 10/10")
 }
 
+test "enabling all media after disabling messages restores text along with links" {
+    set(deferChanges: false)
+    tap("perm.33554432")
+    expect(element("perm.4").text == "Send Media 9/10")
+    handle("toggleRight", args: [4])
+    expect(element("perm.4").text == "Send Media 10/10")
+    expect(isPermissionSelected(33554432) && isPermissionSelected(128))
+    expectCall("peers.setDefaultRights", args: ["42", 0])
+}
+
 test "forum includes topics, strips banReadMessages on completeRights and formats paid usd" {
     scenario("forum")
     set(deferChanges: false)

@@ -149,6 +149,19 @@ test "The media switch follows its kinds and the group" {
     expect(!permissionEnabled(["bit": 4]) && !permissionOn(["bit": 4]) && mediaCount() == "0/10")
 }
 
+test "The media switch restores text only when it can enable links" {
+    scenario("many")
+    handle("changePermission", args: [["bit": 33554432]])
+    handle("changePermission", args: [["bit": 4]])
+    expect(permissionOn(["bit": 33554432]) && mediaCount() == "10/10")
+
+    set(options: [...options, "defaultBanMask": 128], editedFlags: nil)
+    handle("changePermission", args: [["bit": 33554432]])
+    handle("changePermission", args: [["bit": 4]])
+    handle("changePermission", args: [["bit": 4]])
+    expect(!permissionOn(["bit": 33554432]) && mediaCount() == "9/10")
+}
+
 test "Turning off stickers and GIFs bans stickers, games and the results of bots too" {
     tap("ban")
     handle("link", args: ["part"])

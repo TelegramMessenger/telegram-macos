@@ -65,6 +65,17 @@ test "links go off alone and text takes the links with it" {
     expect(element("right_4").text == "Send Media 9/10")
 }
 
+test "allowing media restores text only when the group allows links" {
+    set(chat: [...chat, "defaults": 0], banFlags: 33554560)
+    tap("toggle_right_4")
+    expect(allowed(33554432) && allowed(128))
+
+    set(chat: [...chat, "defaults": 128], editedFlags: nil)
+    tap("toggle_right_4")
+    tap("toggle_right_4")
+    expect(allowed(4) && !allowed(128) && !allowed(33554432))
+}
+
 test "allowing the kinds of media one by one leaves no exception" {
     set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true])
     handle("toggleRight", args: [4, false])

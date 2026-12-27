@@ -67,7 +67,7 @@ on customUntil(timestamp) {
 }
 
 on toggleRight(bit, on) {
-    editedFlags = switchRight(flags(), bit, on)
+    editedFlags = switchMemberRight(flags(), bit, on, chat.defaults)
 }
 
 on disabled(id) {
