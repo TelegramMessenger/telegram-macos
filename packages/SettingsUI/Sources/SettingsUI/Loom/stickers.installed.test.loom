@@ -39,3 +39,10 @@ test "a custom quick reaction without Premium offers the upgrade" {
     handle("openPremium", args: [""])
     expectCall("navigate.premium", args: ["infiniteReactions"], count: 1)
 }
+
+test "the icons are gray in a monochrome theme" {
+    set(theme: ["monochrome": false])
+    expect(toned("icon.installedStickersLoop") == "icon.installedStickersLoop")
+    set(theme: ["monochrome": true])
+    expect(toned("icon.installedStickersLoop") == "gray:icon.installedStickersLoop")
+}
