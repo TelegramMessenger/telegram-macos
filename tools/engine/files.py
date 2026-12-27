@@ -2,6 +2,7 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -118,16 +119,18 @@ def mirror(source, target, kept=()):
             remove(target / entry)
     for entry in names.difference(kept):
         old, new = target / entry, source / entry
-        if old.is_symlink() or old.exists() and old.is_dir() != new.is_dir():
+        new_is_dir = new.is_dir()
+        try:
+            info = old.lstat()
+        except FileNotFoundError:
+            info = None
+        if info and (stat.S_ISLNK(info.st_mode) or stat.S_ISDIR(info.st_mode) != new_is_dir):
             remove(old)
-        if new.is_dir():
+            info = None
+        if new_is_dir:
             mirror(new, old, kept)
-        elif (
-            not old.exists()
-            or old.stat().st_size != new.stat().st_size
-            or old.read_bytes() != new.read_bytes()
-        ):
-            if old.exists() and old.stat().st_nlink > 1:
+        elif info is None or info.st_size != new.stat().st_size or old.read_bytes() != new.read_bytes():
+            if info is not None and info.st_nlink > 1:
                 with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
                     pending = Path(scratch) / old.name
                     shutil.copyfile(new, pending)
