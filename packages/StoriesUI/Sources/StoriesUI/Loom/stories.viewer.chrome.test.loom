@@ -1041,18 +1041,18 @@ test "texts of the header and the music badge are as high as they were measured"
 
 test "a long author keeps to one line, and a repost or a live story stands without the author" {
     handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "date": "today"], 360, false, [:]])
-    expect(head.byline.on && head.author.value == l10n("bullet") + " today" && head.date.target == "3")
+    expect(head.byline.on && head.author.value == "• today" && head.date.target == "3")
     handle("setHeader", args: [["title": "Lab", "authorName": "Alexandra Constantinopolskaya", "authorId": "3", "date": "today"], 360, false, [:]])
     expect(head.byline.on && head.byline.nameH < 20 && head.byline.w <= 115)
     handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "repostName": "Sam", "repostId": "8", "date": "today"], 360, false, [:]])
-    expect(head.repost.on && !head.byline.on && head.author.value == "Sam " + l10n("bullet") + " today")
+    expect(head.repost.on && !head.byline.on && head.author.value == "Sam • today")
     expect(head.date.target == "8" && head.author.dateLabel == "Sam")
     expect(head.date.limit == storyWidth(360, false, true, false, head.repost.w, 0) && head.date.w < head.date.limit)
     expect(element("date").frame.width == head.repost.w + 3 + head.date.w)
     tap("date", x: head.repost.w + 6, y: 6)
     expectEvent("date", args: ["8"], count: 1)
     handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "isLive": true, "broadcasting": true, "watchers": 12, "date": "today"], 360, false, [:]])
-    expect(head.live.on && !head.byline.on && !head.date.press && !contains(head.author.value, l10n("bullet")))
+    expect(head.live.on && !head.byline.on && !head.date.press && !contains(head.author.value, "•"))
 }
 
 test "a caption keeps its lines while it unfolds and folds, and fades only into other words" {
