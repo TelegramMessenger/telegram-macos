@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18699 | Legend | 246 | 136 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18341 | Legend | 845 | 137 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18417 | Legend | 847 | 137 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10260 | Legend | 155 | 83 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 13 | [@shttrkk](https://github.com/shttrkk) | 3724 | Legend | 88 | 30 | 433 |
-| 14 | [@adirov](https://github.com/adirov) | 3643 | Legend | 58 | 32 | 413 |
+| 14 | [@adirov](https://github.com/adirov) | 3718 | Legend | 59 | 33 | 413 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3483 | Legend | 107 | 34 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3265 | Legend | 84 | 25 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3146 | Legend | 92 | 15 | 154 |
