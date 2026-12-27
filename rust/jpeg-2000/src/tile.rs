@@ -10,7 +10,7 @@ use crate::{
 };
 
 const MOST_PRECINCTS: usize = 1 << 20;
-const GROUP: usize = 48;
+const GROUP: usize = 96;
 const PART: usize = 64;
 
 pub struct Plane {
