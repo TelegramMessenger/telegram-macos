@@ -307,6 +307,13 @@ name = "telegram-canvas-strokes"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-caption-wire"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-characters"
 version = "0.1.0"
 
