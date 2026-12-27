@@ -877,8 +877,8 @@ component ForumLayoutPreview(mode) {
     }.frame(width: 100, height: 110).border(forumPreviewInk, 1).cornerRadius(10).clip().accessibility(role: "none")
 }
 component LanguagePackList(placeholder, focused, filled, savedCount, resultCount, recentMatches) {
-    if savedCount > 0 {
-        Card { VStack(spacing: 0) { slot recent(false) {} }.fillWidth() }
+    if recentMatches > 0 {
+        Card { VStack(spacing: 0) { slot recent(true) {} }.fillWidth() }
         if resultCount > 0 || filled { SectionGap() }
     }
     if resultCount > 0 || filled {
@@ -887,7 +887,7 @@ component LanguagePackList(placeholder, focused, filled, savedCount, resultCount
             if resultCount > 0 { slot results() {} }
         }
     }
-    if resultCount == 0 && filled { EmptyState().padding(top: 51) }
+    if resultCount == 0 && recentMatches == 0 && filled { EmptyState().padding(top: 51) }
 }
 
 component FlatSettingsRow(id, height = 39, enabled = true) {
