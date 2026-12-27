@@ -126,6 +126,8 @@ public final class InputContextHelper {
         self.highlightInsteadOfSelect = highlightInsteadOfSelect
     }
 
+    static func asksForNewLine(_ event: PlatformInputEvent) -> Bool { !event.modifiers.intersection([.shift, .option]).isEmpty }
+
     private func navKey(_ name: String) -> Bool { loomHost?.navKey(name) ?? false }
 
     private func installWindowHandlers() {
@@ -147,6 +149,7 @@ public final class InputContextHelper {
         window.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
             guard let self else { return .invokeNext }
             if self.isHostedByChatComposer, ChatSilentSendShortcut.matches(event) { return .rejected }
+            if Self.asksForNewLine(event) { return .rejected }
             if self.context.isInGlobalSearch || !self.isPresented { return .rejected }
             return self.navKey("return") ? .invoked : .rejected
         }
