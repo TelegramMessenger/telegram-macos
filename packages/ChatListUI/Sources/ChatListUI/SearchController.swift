@@ -253,9 +253,9 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
         let context = self.context
         let loomSearch = self.loomSearch
-        let sources = ChatListSearchSources(context: context, target: target, options: options, communityId: communityId, pages: searchMessagesState.get(), stories: globalStorySearchState.get(), completePage: { [weak self] request in
-            self?.completePage(request)
-        })
+        let pages = searchMessagesState.get() |> distinctUntilChanged(isEqual: { $0 == nil && $1 == nil })
+        let sources = ChatListSearchSources(context: context, target: target, options: options, communityId: communityId,
+                                            pages: pages, stories: globalStorySearchState.get()) { [weak self] in self?.completePage($0) }
         let appearanceToken = Atomic(value: 0)
         let appearance = appearanceSignal |> map { ($0, appearanceToken.modify { $0 + 1 }) }
         let stage = screen.viewOnStage |> filter { $0 } |> distinctUntilChanged
