@@ -3,6 +3,7 @@
 #include <future>
 #include <iostream>
 
+#include "AudioDeviceHelper.h"
 #include "StaticThreads.h"
 #include "api/audio/create_audio_device_module.h"
 #include "api/environment/environment_factory.h"
@@ -11,12 +12,12 @@
 #include "modules/video_capture/video_capture_impl.h"
 #include "rtc_base/thread.h"
 #include "group/GroupInstanceCustomImpl.h"
-#include "group/GroupInstanceReferenceImpl.h"
 #include "modules/audio_device/include/audio_device_default.h"
 #include "v2/InstanceV2CompatImpl.h"
 #include "v2/InstanceV2Impl.h"
 #include "v2/InstanceV2ReferenceImpl.h"
 #include "../../packages/TelegramCallsCore/Sources/CCallEngine/call_microphone.h"
+#include "../../packages/TelegramCallsCore/Sources/CCallEngine/call_reference.h"
 #ifdef _WIN32
 #include "rtc_base/win/scoped_com_initializer.h"
 #include "rtc_base/win32_socket_init.h"
@@ -217,6 +218,78 @@ static bool leavesMicrophoneOn() {
     return !microphone->isSwitched;
 }
 
+class Headset : public webrtc::webrtc_impl::AudioDeviceModuleDefault<AudioDeviceModule> {
+public:
+    using AudioDeviceModuleDefault::SetPlayoutDevice;
+    using AudioDeviceModuleDefault::SetRecordingDevice;
+    int16_t RecordingDevices() override { return 2; }
+    int16_t PlayoutDevices() override { return 2; }
+    int32_t RecordingDeviceName(uint16_t index, char *, char *guid) override {
+        guid[0] = static_cast<char>('0' + index);
+        return 0;
+    }
+    int32_t PlayoutDeviceName(uint16_t index, char *, char *guid) override { return RecordingDeviceName(index, nullptr, guid); }
+    int32_t SetRecordingDevice(uint16_t index) override {
+        microphone = index;
+        return 0;
+    }
+    int32_t SetPlayoutDevice(uint16_t index) override {
+        speakers = index;
+        return 0;
+    }
+    int32_t InitRecording() override {
+        opened = isThere ? microphone : -1;
+        return isThere ? 0 : -1;
+    }
+    int32_t StartRecording() override {
+        isRecording = true;
+        return 0;
+    }
+    int32_t StopRecording() override {
+        isRecording = false;
+        return 0;
+    }
+    bool Recording() const override { return isRecording; }
+    bool RecordingIsInitialized() const override { return isRecording; }
+
+    int microphone = -1, speakers = -1, opened = -1;
+    bool isThere = true, isRecording = false;
+};
+
+static bool opensMicrophoneToRecord() {
+    const auto headset = webrtc::make_ref_counted<Headset>();
+    const auto shared = webrtc::make_ref_counted<call_engine::SharedMicrophone>(headset);
+    tgcalls::SetAudioInputDeviceById(shared.get(), "0");
+    if (shared->InitRecording() != 0 || headset->opened != -1) {
+        return false;
+    }
+    headset->isThere = false;
+    if (shared->StartRecording() == 0 || headset->isRecording) {
+        return false;
+    }
+    headset->isThere = true;
+    if (shared->StartRecording() != 0 || headset->opened != 0) {
+        return false;
+    }
+    tgcalls::SetAudioInputDeviceById(shared.get(), "1");
+    return headset->isRecording && headset->opened == 1;
+}
+
+static bool startsWithChosenDevices() {
+    const auto headset = webrtc::make_ref_counted<Headset>();
+    const auto engine = call_engine::makeReferenceEngine({
+        .threads = tgcalls::StaticThreads::getThreads(),
+        .networkStateUpdated = [](tgcalls::GroupNetworkState) {},
+        .initialInputDeviceId = "1",
+        .initialOutputDeviceId = "1",
+        .createAudioDeviceModule = [&](webrtc::TaskQueueFactory *) { return headset; },
+    });
+    std::promise<void> stopped;
+    engine->stop([&] { stopped.set_value(); });
+    stopped.get_future().wait();
+    return headset->microphone == 1 && headset->speakers == 1;
+}
+
 int main() {
 #ifdef _WIN32
     const webrtc::ScopedCOMInitializer com(webrtc::ScopedCOMInitializer::kMTA);
@@ -241,6 +314,14 @@ int main() {
     }
     if (!leavesMicrophoneOn<tgcalls::GroupInstanceCustomImpl>() || !leavesMicrophoneOn<tgcalls::GroupInstanceReferenceImpl>()) {
         std::cerr << "muting in a group call mutes the microphone of the whole computer" << std::endl;
+        return 1;
+    }
+    if (!opensMicrophoneToRecord()) {
+        std::cerr << "a call opens the microphone too early, or not the chosen one" << std::endl;
+        return 1;
+    }
+    if (!startsWithChosenDevices()) {
+        std::cerr << "a video chat starts without the chosen microphone or speakers" << std::endl;
         return 1;
     }
     tgcalls::Register<tgcalls::InstanceV2Impl>();

@@ -1,12 +1,12 @@
 #include "call_broadcast.h"
 #include "call_conference.h"
+#include "call_reference.h"
 #include "call_session.h"
 
 #include "AudioFrame.h"
 #include "StaticThreads.h"
 #include "group/GroupInstanceCustomImpl.h"
 #include "group/GroupInstanceImpl.h"
-#include "group/GroupInstanceReferenceImpl.h"
 #include "platform/PlatformInterface.h"
 
 #include <cstring>
@@ -196,12 +196,7 @@ public:
             .isConference = _options.isConference,
         };
         if (_options.usesReferenceEngine) {
-            _instance = std::make_unique<tgcalls::GroupInstanceReferenceImpl>(std::move(descriptor));
-#ifdef WEBRTC_LINUX
-            if (!isScreen) {
-                _instance->setAudioOutputDevice(_output);
-            }
-#endif
+            _instance = makeReferenceEngine(std::move(descriptor));
         } else {
             _instance = std::make_unique<tgcalls::GroupInstanceCustomImpl>(std::move(descriptor));
         }
