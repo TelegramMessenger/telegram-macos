@@ -249,6 +249,7 @@ enum L {
 
     enum report {
         static var complicatedMessageTitle: String { Localization.translate(key: "Report.Complicated.Message.Title", hash: 0x409496f49eaf1882) }
+        static func complicatedPeerTitle(_ p1: String) -> String { Localization.translate(key: "Report.Complicated.Peer.Title", hash: 0xb4e0882c79e7ea53, [p1]) }
     }
 
     enum share {
