@@ -196,7 +196,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     func testTypingColorFollowsSpecialAttributesAnywhereInTheDraft() throws {
         let editor = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
         let view = editor.textView
-        editor.allowsUndoMutation = { false }
+        editor.textView.allowsHistoryChanges = { false }
         let storage = try XCTUnwrap(view.textStorage)
         let text = String(repeating: "😀 link text ", count: 40) + "😀"
         let end = text.utf16.count
