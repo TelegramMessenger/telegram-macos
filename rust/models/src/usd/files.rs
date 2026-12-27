@@ -10,6 +10,7 @@ pub struct Files<'a> {
     limit: usize,
     resources: Option<&'a dyn Resources>,
     archives: Vec<(String, super::archive::Archive)>,
+    pub threads: usize,
     loaded_bytes: usize,
 }
 
@@ -43,6 +44,7 @@ impl<'a> Files<'a> {
             resources: if is_package { None } else { Some(resources) },
             archives: Vec::new(),
             loaded_bytes: 0,
+            threads: 0,
         }
     }
 
@@ -61,7 +63,7 @@ impl<'a> Files<'a> {
             let layer = if crate_file::is_crate(bytes) {
                 crate_file::read(bytes, symbols)?
             } else {
-                super::usda::parse(bytes, symbols)?
+                super::usda::parse_with_threads(bytes, symbols, self.threads)?
             };
             return Ok((layer, name.to_string()));
         }

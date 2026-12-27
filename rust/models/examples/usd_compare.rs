@@ -132,6 +132,7 @@ fn main() {
         }
         return;
     }
+    let threads = std::env::var("USD_THREADS").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
     let stdin = std::io::stdin();
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     for line in stdin.lock().lines() {
@@ -156,7 +157,8 @@ fn main() {
                 } else if data.is_empty() {
                     Err(telegram_models::Error::EmptyModel)
                 } else {
-                    usd::payload(&data, limits, &Files(files)).map(|payload| encode(&payload.encode()))
+                    usd::payload_with_threads(&data, limits, &Files(files), threads)
+                        .map(|payload| encode(&payload.encode()))
                 }
             }
             _ => Err(telegram_models::Error::UnsupportedFormat),

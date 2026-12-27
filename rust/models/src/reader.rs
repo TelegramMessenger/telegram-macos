@@ -29,7 +29,7 @@ pub fn read_with_threads(
         return Err(Error::EmptyModel);
     }
     if format.starts_with("usd") {
-        return usd::payload(data, limits, resources);
+        return usd::payload_with_threads(data, limits, resources, threads);
     }
     let mut assembly = Assembly::new(limits, resources);
     assembly.set_threads(threads);
