@@ -811,6 +811,10 @@ name = "telegram-news-rail"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-news-reader-plan"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-notification-store"
 version = "0.1.0"
 dependencies = [
