@@ -28,26 +28,6 @@ extension ChatController {
         return .invoked
     }
 
-    public func confirmDiscardRecordingIfNeeded(confirmed: @escaping () -> Void) -> Bool {
-        guard chatInteraction.presentation.recordingState != nil else {
-            return true
-        }
-        guard !isConfirmingDiscardRecording else {
-            return false
-        }
-        isConfirmingDiscardRecording = true
-        LoomAppUI.ask(L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, for: context.window) { [weak self] answer in
-            self?.isConfirmingDiscardRecording = false
-            guard answer.ok, let self, let recordingState = self.chatInteraction.presentation.recordingState else {
-                return
-            }
-            recordingState.discard(from: self.chatInteraction, closingOtherModals: true)
-            confirmed()
-        }
-
-        return false
-    }
-
     func chatEscapeKeyAction() -> KeyHandlerResult {
         if genericView.inputView.textView.hasMarkedText {
             return .invokeNext
@@ -94,22 +74,26 @@ extension ChatController {
     }
 
     public func invokeNavigationBack() -> Bool {
-        let presentation = chatInteraction.presentation
+        chatInteraction.presentation.recordingState == nil && page?.asksBeforeLeaving { [weak self] in self?.navigationController?.back(checkHandler: false) } != true
+    }
+
+    func leavingQuestion(isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)? {
+        let presentation = chatInteraction.presentation, isRecording = presentation.recordingState != nil
         let linkChanged = mode.customChatLink.map { link in
             let current = presentation.effectiveInput
             return link.text.attributes != current.attributes || link.text.inputText != current.inputText
         } ?? false
-        guard let result = ChatModePolicy.output([
-            "kind": .string("leave"), "recording": .bool(presentation.recordingState != nil),
+        guard isRecording || isReplaced, case let .record(plan)? = ChatModePolicy.output([
+            "kind": .string("leave"), "recording": .bool(isRecording),
             "linkChanged": .bool(linkChanged), "historyCount": presentation.historyCount.map(Value.int) ?? .null,
             "contents": mode.customChatContents.map { .string(chatContentsName($0.kind)) } ?? .null
-        ]) else { return false }
-        guard case let .record(plan) = result else { return true }
-        guard let text = plan["text"]?.asString, let ok = plan["ok"]?.asString else { return false }
-        LoomAppUI.ask(text, title: plan["title"]?.asString ?? appName, ok: ok, for: context.window) { [weak self] answer in
-            if answer.ok { self?.navigationController?.back(checkHandler: false) }
+        ]) else { return nil }
+        return { [context, chatInteraction] reply in
+            LoomAppUI.ask(plan["text"]?.asString ?? L.chat.recordingCancel, title: plan["title"]?.asString ?? appName, ok: plan["ok"]?.asString ?? L.alert.discard,
+                          cancel: isRecording ? L.alert.no : nil, for: context.window) { answer in
+                reply(answer.ok && (!isRecording || chatInteraction.presentation.recordingState?.discard(from: chatInteraction, closingOtherModals: true) != nil))
+            }
         }
-        return false
     }
 
     private func extendSelectionWithShift(forward: Bool) -> Bool {

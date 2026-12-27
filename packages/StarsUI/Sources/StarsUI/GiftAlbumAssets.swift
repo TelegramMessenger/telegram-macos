@@ -167,10 +167,12 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void) {
         let cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        LoomScreens.open("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["layers": cards.layers, "images": cards.images]) { result in
+        guard let modal = LoomScreens.modal("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["layers": cards.layers, "images": cards.images], onResult: { result in
             guard let lists = result.asList, lists.count == 2, let added = lists[0].asList, let removed = lists[1].asList else { return }
             apply(added.compactMap { cards.profileGifts[$0.text] }, removed.compactMap { cards.profileGifts[$0.text] })
-        }
+        }) else { return }
+        _ = modal.screen.hostObject("page") { cards }
+        LoomScreens.present(modal, for: context.hostWindow)
     }
 
     private var hasPresentedGiftModal: Bool {

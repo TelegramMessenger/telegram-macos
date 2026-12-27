@@ -40,6 +40,8 @@ on done() {
         let title = typedName.title(name)
         if title == "" {
             ui.shake("name")
+        } else if utf16(about) > 255 {
+            ui.shake("about")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
         } else if options.requiresUsername && (!hasValidation() || validation.availability != "available") {

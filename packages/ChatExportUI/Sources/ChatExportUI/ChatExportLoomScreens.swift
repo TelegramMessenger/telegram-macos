@@ -7,6 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 
 public enum ChatExportLoomScreens {
     private static let sectionsById: [String: FullExportSections] = [
@@ -71,6 +72,6 @@ public final class ChatExportScreen: LoomBoundLibrary {
 
     public func finish(_ result: Value) {
         guard case let .record(result) = result, let settings = ChatExportLoomScreens.settings(result) else { return }
-        startChatExport(context: context, peerId: peer.id, peerTitle: peer.displayTitle, settings: settings)
+        startChatExport(context: context, peerId: peer.id, peerTitle: peer.chatTitle(for: context.peerId), settings: settings)
     }
 }

@@ -129,12 +129,12 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     func observe(_: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        (states.get() |> map { s -> (Value, Peer?) in
+        (states.get() |> map { [own = context.peerId] s -> (Value, Peer?) in
             let (stats, peer) = (s.stats, s.peer)
             let keep = Self.peerCategories.map { ($0.1, Value.int(Int(s.cacheSettings.categoryStorageTimeout[$0.0] ?? .max))) }
             return ([
                 "ready": .bool(s.allStats != nil), "headerAppearance": .int(s.appearanceHash), "peer": .string(s.peerId.map { String($0.toInt64()) } ?? ""),
-                "avatar": .string(peer.map { LoomPeerAvatars.name($0.id) } ?? ""), "title": .string(peer?.displayTitle ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
+                "avatar": .string(peer.map { LoomPeerAvatars.savedLookName($0.id, accountPeerId: own) } ?? ""), "title": .string(peer?.chatTitle(for: own) ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
                 "total": .int(Int(stats.map(StorageUsageSnapshot.totalCount) ?? 0)), "allTotal": .int(Int(s.allStats.map { StorageUsageSnapshot.totalCount($0.totalStats) } ?? 0)),
                 "device": .int(Int(clamping: s.totalDeviceBytes)),
                 "categories": .list(Self.categories.compactMap { key, id in stats?.categories[key].map { ["id": .string(id), "bytes": .int(Int($0.size))] } }),

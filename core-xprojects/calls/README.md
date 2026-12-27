@@ -184,11 +184,12 @@ The versions and checksums of OpenSSL, Opus and FFmpeg are read from the build s
 
 Everything is compiled by clang 18 in release mode against libstdc++, which the app links too. `RECIPES` in `calls.py` has the flags of every library.
 
-`calls.patch` changes a few lines in eight files of WebRTC:
+`calls.patch` changes a few lines in eleven files of WebRTC:
 
 - `payload_type_picker.cc`, `rtp_config.cc`, `ssl_stream_adapter.h` and the two files of `echo_detector` use what only libc++ allows. WebRTC is built with libc++ upstream.
 - `pipewire_session.cc` calls `spa_pod_type_size`, which the PipeWire 1.0 of Ubuntu 24.04 doesn't have.
 - `video_capture_impl.cc` brings the frame of a camera that sends JPEG to limited range (16 to 235). JPEG has the full range, the other formats don't, and nothing marks the frame.
+- `audio_device_pulse_linux.cc` and its two headers give the sound devices of PulseAudio an id, `hw:` with the numbers of the sound card and of the device, take the request for the default device, which WebRTC refuses there, and keep the name of the chosen device instead of its place in the list, which changes when another device is unplugged. While the chosen device is gone, a stream that starts uses the default one.
 - `crypto_openssl11.cpp` calls `FIPS_mode`, which OpenSSL 3 doesn't have. The build for macOS makes the same change.
 
 In six files of tgcalls it switches on what the Mac has: the sound decoders of every kind of call and all picture decoders go through `packages/CallsMediaIsolation`, so that what the other side sends is decoded in a helper process. `probe` and `group_probe` decode in their own process, the latter with `call_engine_decode_here()`. Before that, `group_probe` checks that both group engines hand every sound decoder over: nobody answers, and no voice is heard. `engine_probe` quits in the middle of such calls, as the app does.
@@ -196,7 +197,7 @@ In six files of tgcalls it switches on what the Mac has: the sound decoders of e
 ## Sound, cameras and screens
 
 - tgcalls has no sound device of its own on Linux. `systemAudio` in `call_engine.cpp` hands it PulseAudio (also the PulseAudio server of PipeWire), or ALSA when that doesn't start, or a silent device when the machine has no sound. It has to be one that starts: otherwise WebRTC tries PulseAudio once more by itself and ends the process.
-- WebRTC names sound devices on Linux but gives them no ids, so a call always uses the system's default microphone and speakers.
+- The app names a sound device by its card in `/proc/asound`, `hw:CARD=PCH,DEV=0`. `soundID` in `call_sound.h` turns that into the id from `calls.patch`. A device without a sound card, for example a Bluetooth headset, has no id and is used only as the system's default. With ALSA alone a call always uses the default devices.
 - WebRTC's threads keep running after a call, and a program that exits while they work can crash in OpenSSL or tgcalls. Call `call_engine_prepare_to_quit` before `exit`; no call works after it.
 - A microphone has a mute switch of its own (`IAudioEndpointVolume` on Windows), which counts for the whole computer and stays as it is after a call. The group engines would use it for muting. `SharedMicrophone` in `call_microphone.h` stands in front of the sound device of every system and tells them that there is none, so muting only stops the sending.
 - `VideoCaptureInterface` opens cameras through V4L2. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet. The app names a camera by its place in `/sys/devices`, `engineCamera` in `call_video.cpp` turns that into the name WebRTC uses. On Windows it does the same for the app's names there: a device link up to `#{`, or the registry key of a virtual camera without a link.

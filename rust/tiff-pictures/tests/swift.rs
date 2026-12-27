@@ -319,3 +319,16 @@ fn turned_pictures_include_the_partial_tiles_on_both_edges() {
         }
     }
 }
+
+#[test]
+fn clear_rows_still_count_in_a_vertical_average() {
+    let entries = [(256, 64), (257, 3), (258, 16), (262, 1), (277, 2), (278, 3), (338, 2)];
+    let mut strip = vec![0; 3 * 256];
+    strip[256..512].fill(255);
+    let file = tiff(entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into(), &[strip], 1);
+    let picture = TiffPicture::new(&file, 0).unwrap();
+    let size = Size { width: 32, height: 2 };
+    let pixels = picture.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
+    assert_eq!(&pixels[..128], &[0; 128]);
+    assert_eq!(&pixels[128..], &[127; 128]);
+}

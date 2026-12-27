@@ -30,7 +30,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
 
     private let layer: LoomVideoLayer
     private let lock = NSLock()
-    private var setClock: AnyObject?
+    private var source: (clock: AnyObject?, observation: PlatformObservation?) = (nil, nil)
     private var entries: [Entry] = []
     private var marks: [ObjectIdentifier: PlatformSampleDisplay] = [:]
     private var shown: Picture?
@@ -60,9 +60,10 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
 
     var presented: ((MediaDecodeSampleBuffer) -> Void)?
     var clock: AnyObject? {
-        get { lock.withLock { setClock } }
+        get { lock.withLock { source.clock } }
         set {
-            lock.withLock { setClock = newValue }
+            let observation = (newValue as? PlatformMediaClock)?.observe { [weak self] in self?.onMain { $0.advance() } }
+            lock.withLock { source = (newValue, observation) }
             onMain { $0.advance() }
         }
     }
@@ -84,7 +85,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
 
     func mark(_ sample: AnyObject, display: PlatformSampleDisplay, resetsDecoder: Bool) { lock.withLock { marks[ObjectIdentifier(sample)] = display } }
 
-    private func onMain(_ action: @escaping (PortableSampleVideoLayer) -> Void) {
+    func onMain(_ action: @escaping (PortableSampleVideoLayer) -> Void) {
         guard !Thread.isMainThread else { return action(self) }
         DispatchQueue.main.async { [weak self] in self.map(action) }
     }
@@ -132,7 +133,8 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     }
 
     func advance() {
-        let clock = clock as? PlatformMediaClock, now = clock?.seconds ?? -.infinity
+        let (clock, observed) = lock.withLock { (source.clock as? PlatformMediaClock, source.observation != nil) }
+        let rate = clock?.rate, now = clock?.seconds ?? -.infinity
         let (due, next, asked) = lock.withLock { () -> (Entry?, Entry?, Int) in
             turn += 1
             var due: Entry?
@@ -149,8 +151,8 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
             presented?(due.sample)
         }
         askForMore()
-        guard let clock, let next, next.display == .hidden || next.picture != nil else { return }
-        let rate = clock.rate, wait = rate > 0 ? min(0.1, max(0.001, (next.sample.position.seconds - now) / rate)) : 0.1
+        guard let rate, let next, next.display == .hidden || next.picture != nil, rate > 0 || !observed else { return }
+        let wait = rate > 0 ? min(0.1, max(0.001, (next.sample.position.seconds - now) / rate)) : 0.1
         schedule(wait) { [weak self] in
             guard let self, self.lock.withLock({ self.turn == asked }) else { return }
             self.advance()

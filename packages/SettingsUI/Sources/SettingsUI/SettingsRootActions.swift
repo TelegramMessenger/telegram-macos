@@ -84,7 +84,8 @@ extension SettingsRootLoom {
             LoomScreens.open(controller, in: navigation)
             return
         }
-        context.bindings.rootNavigation().push(controller, !main || context.layout == .single, clearStack: main)
+        let pages = context.bindings.rootNavigation(), animated = context.layout == .single
+        if main { pages.replacing { pages.push(controller, animated, clearStack: true) } } else { pages.push(controller) }
     }
 
     func openEditAccount() {

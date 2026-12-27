@@ -109,6 +109,16 @@ final class CommunityPageTests: AccountPageTestCase {
         })
     }
 
+    func testTheListsOfACommunityAreAnsweredByItsPageThroughTheLibrary() throws {
+        let context = try XCTUnwrap(Self.context, Self.problem), topics = key(Self.topics)
+        _ = value(context.account.postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in PreferencesEntry(CommunitiesState(communityIds: [Self.topics])) } })
+        for (id, state, field) in [("community.intro", "targets", "ids"), ("community.admins", "info", "loading"), ("community.requests", "data", "loading")] {
+            let page = try XCTUnwrap(id == "community.requests" ? LoomScreens.modal(id, context: context, state: ["communityId": topics])?.screen : LoomScreens.controller(id, context: context, state: ["communityId": topics, "peerId": topics]) as? LoomScreenController, id)
+            page.loadViewIfNeeded(CGRect(origin: .zero, size: TelegramStart.size))
+            XCTAssertTrue(Self.wait { if case let .record(data)? = page.loomView?.runtime.value(of: state) { (data[field] ?? []) != [] } else { false } }, id)
+        }
+    }
+
     func testTheChatsTheTopicsAndTheFoundMessagesOfACommunityOpen() throws {
         let page = try community([], chats: [Self.friend, Self.bob, Self.topics]), bob = key(Self.bob).text
         var log: [String] = []

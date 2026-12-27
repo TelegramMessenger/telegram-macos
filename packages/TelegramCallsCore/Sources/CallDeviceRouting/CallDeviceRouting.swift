@@ -47,7 +47,7 @@ public enum CallDeviceSelection {
         if let selectedId, let device = candidates.first(where: { $0.uniqueID == selectedId }), device.isAvailable {
             return device.uniqueID
         }
-        return defaultId
+        return defaultId ?? (candidates.isEmpty ? nil : "")
     }
 
     public static func resolveOutputDeviceId(selectedId: String?, available: [String], defaultId: String?) -> String? {

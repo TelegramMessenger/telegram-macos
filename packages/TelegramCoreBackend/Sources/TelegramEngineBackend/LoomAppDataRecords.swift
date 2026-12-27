@@ -104,31 +104,6 @@ public struct LoomAppDataRecords {
         }
         return .record(fields)
     }
-    private static let communityFlags: [String: TelegramChatAdminRightsFlags] = Dictionary(uniqueKeysWithValues: [AdminRight.changeInfo, .manageLinkedPeers, .banUsers, .addAdmins].map { ($0.name, $0.flag) })
-    static func communityRights(_ value: Value) -> TelegramChatAdminRights? {
-        guard case let .record(fields) = value else { return nil }
-        var flags = TelegramChatAdminRightsFlags()
-        for (key, flag) in communityFlags where fields[key] == true { flags.insert(flag) }
-        return TelegramChatAdminRights(rights: flags)
-    }
-    func admins(_ peer: EnginePeer?, page: LoomAppDataAccountHooks.MemberPage, limit: Int, visible: (PeerId) -> Bool) -> Value {
-        let canAdd: Bool = if case let .community(community)? = peer { community.hasPermission(.changeInfo) } else { false }
-        var roles: [String: Value] = [:], ids: [Value] = []
-        for item in page.participants.prefix(limit) where visible(item.peer.id) {
-            let id = String(item.peer.id.toInt64()), owner: Bool, info: ChannelParticipantAdminInfo?
-            switch item.participant {
-            case .creator: (owner, info) = (true, nil)
-            case let .member(_, _, admin, _, _, _): (owner, info) = (false, admin)
-            }
-            let promoter = info.flatMap { visible($0.promotedBy) ? item.peers[$0.promotedBy] : nil }
-            ids.append(.string(id))
-            roles[id] = .record(["creator": .bool(owner), "promoter": promoter.map { self.peer($0, presence: nil) } ?? .null,
-                "rights": info.map { admin in .record(Self.communityFlags.mapValues { .bool(admin.rights.rights.contains($0)) }) } ?? .null])
-        }
-        return [ "canAdd": .bool(canAdd), "loaded": .bool(!page.loading || !page.participants.isEmpty),
-            "loading": .bool(page.loading), "more": .bool(limit < LoomAppData.maxPeerList && (page.more || page.participants.count > limit)),
-            "ids": .list(ids), "roles": .record(roles)]
-    }
     func banned(_ page: LoomAppDataAccountHooks.MemberPage, limit: Int, visible: (PeerId) -> Bool) -> Value {
         .record(["loading": .bool(page.loading), "more": .bool(limit < LoomAppData.maxPeerList && (page.more || page.participants.count > limit)),
             "members": .list(page.participants.prefix(limit).compactMap { item in

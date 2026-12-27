@@ -24,6 +24,7 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     override var account: Account { offline }
     override var engine: TelegramEngine { testEngine }
     override var starsContext: StarsContext { stars }
+    override var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { PeerChannelMemberCategoriesContextsManager(testEngine, account: offline) }
     override var isPremium: Bool { premium }
     var inlineAudioController: Signal<APController?, NoError> { .single(audio) }
     func getAudioPlayer() -> APController? { audio }

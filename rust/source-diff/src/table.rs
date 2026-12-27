@@ -7,29 +7,28 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn new(removed: &[usize], added: &[usize]) -> Self {
+    pub fn new(removed: &[usize], added: &[usize], kinds: usize) -> Self {
         let width = added.len() / BITS + 1;
-        let kinds = added.iter().max().map_or(0, |&number| number + 1);
-        let mut places = vec![Vec::new(); kinds];
+        let mut masks = vec![0_u64; (kinds + 1) * width];
         for (place, &number) in added.iter().rev().enumerate() {
-            places[number].push(place);
+            if number != 0 {
+                masks[number * width + place / BITS] |= 1 << (place % BITS);
+            }
         }
-        let mut rows = vec![u64::MAX; width];
-        rows.reserve(removed.len() * width);
-        let mut found = vec![0_u64; width];
-        for (row, number) in removed.iter().rev().enumerate() {
-            let places = places.get(*number).map_or(&[][..], Vec::as_slice);
-            places.iter().for_each(|&place| found[place / BITS] |= 1 << (place % BITS));
+        let mut rows = Vec::with_capacity((removed.len() + 1) * width);
+        rows.resize(width, u64::MAX);
+        for (row, &number) in removed.iter().rev().enumerate() {
+            let mask = &masks[number * width..(number + 1) * width];
             let mut carry = false;
-            for word in 0..width {
+            for (word, &matched) in mask.iter().enumerate() {
                 let before = rows[row * width + word];
-                let (sum, first) = before.overflowing_add(before & found[word]);
+                let (sum, first) = before.overflowing_add(before & matched);
                 let (sum, second) = sum.overflowing_add(u64::from(carry));
                 carry = first || second;
-                rows.push(sum | (before & !found[word]));
+                rows.push(sum | (before & !matched));
             }
-            places.iter().for_each(|&place| found[place / BITS] = 0);
         }
+        drop(masks);
         let ones = rows
             .chunks_exact(width)
             .flat_map(|row| {

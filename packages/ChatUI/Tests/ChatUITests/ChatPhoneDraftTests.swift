@@ -2,7 +2,7 @@
 import ChatHistoryModel
 import ChatModeTypes
 import InputView
-import NetworkPrimitives
+import LoomUI
 import Postbox
 import SwiftSignalKit
 @testable import TelegramCore
@@ -221,13 +221,18 @@ extension ChatHistoryMediaModeTests {
 
     func testPhoneDraftSurvivesAnEditOpenHere() throws {
         let chat = try openAnna(draft("old", at: longAgo))
+        let undo = { _ = (chat.chat.genericView.inputView.textView.view.textView.surface as? LoomView)?.documentTextInput?.performCommand("undo:") }
+        undo()
+        chat.expectField("old")
         chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
-        XCTAssertNotNil(chat.state.interfaceState.editState)
+        undo()
+        XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "message 60")
         chat.phone(draft("from the phone", at: now))
         chat.click()
         XCTAssertEqual(chat.stored()?.text, "from the phone")
         XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "message 60")
         chat.chat.chatInteraction.cancelEditing()
+        undo()
         XCTAssertNil(chat.state.interfaceState.editState)
         chat.click()
         chat.expectField("from the phone")

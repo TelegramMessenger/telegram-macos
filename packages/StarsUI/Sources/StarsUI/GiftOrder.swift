@@ -22,6 +22,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     let session = StarPurchaseSession()
     let profile: ProfileGiftsContext
     var auction: GiftAuctionContext?
+    let premiumOrder: PremiumGiftOrder?
     var gift: StarGift.Gift? { option.nativeStarGift }
     var starsOption: CachedPremiumGiftOption? {
         option.starProduct.map { CachedPremiumGiftOption(months: $0.months, currency: $0.giftOption.currency, amount: $0.giftOption.amount, botUrl: nil, storeProductId: $0.giftOption.storeProductId) }
@@ -34,6 +35,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
         (self.context, self.option, self.peer, disallowedGifts) = (context, option, peer, arguments.native("restrictions") ?? [])
         profile = arguments.native("profile") ?? ProfileGiftsContext(account: context.account, peerId: peer.id)
         myPeer = context.myPeer.map(EnginePeer.init) ?? peer
+        premiumOrder = option.payment.map { PremiumGiftOrder(context: context, recipient: peer.id, product: $0) }
         if let gift = option.nativeStarGift, gift.isAuction { auction = GiftAuctionContext(account: context.account, gift: .generic(gift)) }
     }
 
@@ -47,11 +49,6 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
         screen.stickers = gift.map { [$0.file] } ?? []
         screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "preview" ? self?.gift?.file : nil }
         screen.images = avatars
-    }
-
-    public func attach(_ screen: LoomScreenController) {
-        guard let product = option.payment else { return }
-        _ = screen.hostObject("premiumGift") { PremiumGiftOrder(context: context, recipient: peer.id, product: product) }
     }
 
     var appearance: Signal<LoomRecord, NoError> {

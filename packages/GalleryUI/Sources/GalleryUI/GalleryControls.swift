@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices; import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -12,7 +13,7 @@ import LoomUI
 final class GalleryControls {
 
     private let context: any AccountContextProtocol
-    private let interactions: GalleryInteractions
+    private weak var viewer: GalleryViewer?
     private let thumbs: GalleryThumbnails
     let avatars: any LoomPeerAvatarSource
     private var pending: [String: Value]
@@ -21,10 +22,10 @@ final class GalleryControls {
     private var menuActions: [String: () -> Void] = [:]
     private let zoomDisposable = MetaDisposable()
 
-    init(context: any AccountContextProtocol, interactions: GalleryInteractions, thumbs: GalleryThumbnails, chrome: GalleryChrome = GalleryChrome()) {
+    init(viewer: GalleryViewer, context: any AccountContextProtocol, chrome: GalleryChrome) {
         self.context = context
-        self.interactions = interactions
-        self.thumbs = thumbs
+        self.viewer = viewer
+        self.thumbs = viewer.pager.thumbsControl
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: thumbs.images, placeholderFont: { _ in .avatar(18) })
         self.pending = ["chrome": .record(chrome.fields)]
     }
@@ -44,26 +45,27 @@ final class GalleryControls {
     }
 
     private func perform(_ value: Value) {
+        guard let viewer else { return }
         if case let .record(fields) = value {
-            if let item = fields["select"]?.asString.flatMap(thumbs.item) { interactions.select(item) }
+            if let item = fields["select"]?.asString.flatMap(thumbs.item) { viewer.pager.select(by: item) }
             if let id = fields["perform"]?.asString { menuActions[id]?() }
             return
         }
         switch value.asString {
         case "openInfo":
-            if let peerId { interactions.openInfo(peerId) }
+            if let peerId { viewer.openInfo(peerId) }
         case "share", "more":
             guard let view = screen?.loomView, let anchor = view.popoverAnchor(id: value.text, slot: value.text) else { return }
-            if value.text == "share" { interactions.share(anchor) } else { _ = interactions.showActions(anchor) }
-        case "openMessage": interactions.openMessage()
-        case "zoomIn": interactions.zoomIn()
-        case "zoomOut": interactions.zoomOut()
-        case "rotate": interactions.rotateLeft()
-        case "fastSave": interactions.fastSave()
-        case "close": interactions.close()
+            if value.text == "share" { viewer.share(anchor) } else { viewer.showControlsPopover(anchor) }
+        case "openMessage": viewer.showMessage()
+        case "zoomIn": viewer.pager.zoomIn()
+        case "zoomOut": viewer.pager.zoomOut()
+        case "rotate": viewer.pager.rotateLeft()
+        case "fastSave": viewer.saveAs(true)
+        case "close": viewer.interactions.close()
         case "dismiss":
-            guard let event = Platform.current.input.currentEvent else { return interactions.close() }
-            _ = interactions.dismiss(event)
+            guard let event = Platform.current.input.currentEvent else { return viewer.interactions.close() }
+            _ = viewer.interactions.dismiss(event)
         default: break
         }
     }
@@ -83,20 +85,20 @@ final class GalleryControls {
     func update(_ item: MGalleryItem?) {
         guard let item, let interfaceState = item.entry.interfaceState else {
             peerId = nil
-            set(["entry": item.map { Self.entryFacts($0.entry, cachedData: interactions.cachedPeerData()) } ?? .null, "author": .null, "zoom": .null, "entryCanShare": .null])
+            set(["entry": item.map { Self.entryFacts($0.entry, cachedData: viewer?.cachedPeerData) } ?? .null, "author": .null, "zoom": .null, "entryCanShare": .null])
             zoomDisposable.set(nil)
             return
         }
         peerId = interfaceState.0
         set([
-            "entry": Self.entryFacts(item.entry, cachedData: interactions.cachedPeerData()),
+            "entry": Self.entryFacts(item.entry, cachedData: viewer?.cachedPeerData),
             "author": .record([
                 "id": .string(String(interfaceState.0.toInt64())),
                 "timestamp": .double(interfaceState.1),
                 "timeDifference": .double(context.timeDifference),
             ]),
-            "entryCanShare": .bool(item.entry.canShare(cachedData: interactions.cachedPeerData())),
-            "galleryCanShare": .bool(interactions.canShare()),
+            "entryCanShare": .bool(item.entry.canShare(cachedData: viewer?.cachedPeerData)),
+            "galleryCanShare": .bool(viewer?.chatMode.map { !$0.isSavedMode && $0.customChatContents == nil } ?? false),
         ])
         zoomDisposable.set((item.magnify.get() |> deliverOnMainQueue).start(next: { [weak self, weak item] value in
             guard let self, let item else { return }

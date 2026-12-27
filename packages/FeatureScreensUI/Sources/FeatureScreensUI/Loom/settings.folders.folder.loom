@@ -292,12 +292,14 @@ func peerTitle(p) = p.categoryName == nil ? p.title : l10n([
     "excludeArchived": "ChatList.Filter.Archive"
 ][p.categoryName])
 
+func peerAvatar(p) = p.avatar == nil ? "peer:" + p.id : p.avatar
+
 component FilterPeerRow(p, rowId, kind, removeTitle, last) {
     let title = peerTitle(p)
     ZStack(alignment: .bottom) {
         PressRow(kind: .none) { HStack(spacing: 0) {
             ZStack {
-                Avatar(image: "peer:" + p.id, size: 30)
+                Avatar(image: peerAvatar(p), size: 30)
                 IconButtonFrame(image: "theme:Icon_Pip_Close:white") {
                     Icon("theme:Icon_Pip_Close:white").opacity(hoveredAvatar == rowId ? 1 : 0)
                 }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30).pressOpacity(1).clip()

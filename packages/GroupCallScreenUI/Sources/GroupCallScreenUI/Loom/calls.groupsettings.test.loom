@@ -40,6 +40,15 @@ test "a stream shows the credentials and one end row" {
     expectCall("ui.copy", count: 1)
 }
 
+test "at the default the level belongs to the system's microphone, and without a known one there is none" {
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": ""], "defaultInput": "headset"])
+    expect(microphone().id == "headset")
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": ""]])
+    expect(microphone() == nil)
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": "card"]])
+    expect(microphone().id == "card")
+}
+
 test "a pending request cannot run twice" {
     scenario("pending")
     handle("endCall", args: [])

@@ -6,6 +6,7 @@ meta width = 360
 meta height = 400
 meta returnKey = "primary"
 meta analytics = "community.creation"
+meta host = "FeatureScreensUI.CommunityHost"
 
 import typedName from "telegram:typedName"
 import "./feature.shared.loom"

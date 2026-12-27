@@ -69,6 +69,11 @@ test "Tab goes from one chat to the next and never stops on the hidden remove bu
     expectCall("folderEditor.openPeer", args: ["102"], count: 1)
 }
 
+test "a chat with a picture of its own shows it" {
+    expect(peerAvatar(["id": "101", "title": "Saved Messages", "avatar": "peerLook:saved"]) == "peerLook:saved")
+    expect(peerAvatar(data.includePeers[0]) == "peer:101")
+}
+
 test "a Premium folder accepts a colour from the palette" {
     tap("color.3")
     expectCall("folderEditor.edit", args: [["color": 3]], count: 1)

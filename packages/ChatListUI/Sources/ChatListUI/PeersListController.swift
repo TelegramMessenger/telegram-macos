@@ -867,7 +867,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
                 contents.openExternalLink = { LinkHooks.openExternalLink($0, true) }
                 if let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "additional": .bool(true)], native: ["contents": contents]) as? LoomScreenController {
-                    navigation.push(controller, !instantSelection, clearStack: true)
+                    navigation.replacing { navigation.push(controller, !instantSelection, clearStack: true) }
                 }
             }
         case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:

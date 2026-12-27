@@ -64,10 +64,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     public var scrollView: LoomView { viewport.view }
     public var shownRect: CGRect { CGRect(origin: CGPoint(x: 0, y: viewport.offset), size: scrollView.bounds.size) }
 
-    public var allowsUndoMutation: (() -> Bool)? {
-        get { textView.allowsHistoryChanges }
-        set { textView.allowsHistoryChanges = newValue }
-    }
     private var editedSinceSelectionChange = false
 
     public func removeAllUndoActions() {

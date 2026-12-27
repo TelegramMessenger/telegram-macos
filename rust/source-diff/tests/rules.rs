@@ -25,6 +25,26 @@ fn a_removed_line_comes_before_an_added_line() {
 }
 
 #[test]
+fn repeated_lines_keep_the_same_matches_across_word_boundaries() {
+    for count in [62, 63, 64, 126, 127, 128, 998] {
+        let middle = "row\n".repeat(count);
+        let change = diff(&format!("old\n{middle}old"), &format!("new\n{middle}new"));
+        let last = count - 1;
+        let context = " row\n".repeat(3);
+        let first = "--- a/main.loom\n+++ b/main.loom\n@@ -1,4 +1,4 @@\n-old\n+new";
+        assert_eq!(change, format!("{first}\n{context}@@ -{last},4 +{last},4 @@\n{context}-old\n+new"));
+    }
+}
+
+#[test]
+fn matching_keeps_the_old_spelling_whichever_side_is_shorter() {
+    let long = "old\nK\nmiddle\nA\ntail";
+    let short = "new\n\u{212a}\nA\nend";
+    assert_eq!(marked(long, short), "-old;+new; K;-middle; A;-tail;+end;");
+    assert_eq!(marked(short, long), "-new;+old; \u{212a};+middle; A;-end;+tail;");
+}
+
+#[test]
 fn a_line_with_the_same_letters_in_another_form_is_the_same() {
     assert_eq!(marked("x\ncaf\u{e9}\ny", "z\ncafe\u{301}\nw"), "-x;+z; caf\u{e9};-y;+w;");
 }
