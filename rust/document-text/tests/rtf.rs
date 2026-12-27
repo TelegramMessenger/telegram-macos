@@ -183,6 +183,32 @@ fn plain_text_stops_at_controls_and_groups() {
 }
 
 #[test]
+fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
+    let mut data = br"{\rtf1\ansicpg1251{\fonttbl{\f0\fcharset204 \'c0;}{\f1\fcharset161 B;}}\f0 \'c0 ".to_vec();
+    data.push(0xe1);
+    data.extend(br"{\f1\b \'c1\'e2}\'e2\uc2\u1044\'e4\'e5\'ff\{\'e0}");
+    for sanitized in [false, true] {
+        let text = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "А бΑβвДя{а");
+        assert_eq!(text.font_names, ["А", "B"]);
+        let runs: Vec<_> = text.runs.iter().map(|r| (r.location, r.length, r.font, r.bold)).collect();
+        assert_eq!(runs, [(0, 3, Some(0), false), (3, 2, Some(1), true), (5, 5, Some(0), false)]);
+    }
+}
+
+#[test]
+fn single_byte_text_keeps_the_outer_group_and_unicode_skip_count() {
+    let body = r"\ansicpg1251 \'c0\uc0\u1041?\uc1\u1042??\uc2\u1043?\'77\ansicpg932 \'93\'fa\'96\'7b";
+    for sanitized in [false, true] {
+        for depth in [1, 256, 257] {
+            let data = document(&format!("{}{body}{}ignored", "{".repeat(depth - 1), "}".repeat(depth)));
+            let text = rtf::read(&data, sanitized, |_| false).map(|value| value.text);
+            assert_eq!(text.as_deref(), (depth <= 256).then_some("АБ?В?Г日本"));
+        }
+    }
+}
+
+#[test]
 fn a_long_stretch_reads_as_letter_by_letter() {
     let head = r"\ansicpg1251{\fonttbl\f0\fcharset204 A;\f1\fcharset128 B;\f2\fcharset161 C-Bold;}";
     let letters =

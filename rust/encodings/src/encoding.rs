@@ -199,8 +199,13 @@ pub struct CodePage(Page);
 #[derive(Clone, Copy)]
 enum Page {
     Utf8,
-    Narrow(&'static [Letter; 256]),
+    Narrow(&'static NarrowPage),
     Wide(&'static WidePage),
+}
+
+struct NarrowPage {
+    utf8: [Letter; 256],
+    utf16: [u16; 256],
 }
 
 struct WidePage {
@@ -245,6 +250,13 @@ impl CodePage {
         !matches!(self.0, Page::Narrow(_))
     }
 
+    pub fn single_byte_units(self) -> Option<&'static [u16; 256]> {
+        match self.0 {
+            Page::Narrow(page) => Some(&page.utf16),
+            _ => None,
+        }
+    }
+
     pub fn opens_pair(self, byte: u8) -> bool {
         match self.0 {
             Page::Wide(page) => (0x81..0xff).contains(&byte) && page.single(byte).is_none(),
@@ -263,7 +275,7 @@ impl CodePage {
             Page::Narrow(page) => {
                 let mut target = Text::with_room(take(text), bytes.len() * 3);
                 for &byte in bytes {
-                    target.push_letter(page[usize::from(byte)]);
+                    target.push_letter(page.utf8[usize::from(byte)]);
                 }
                 *text = target.finish();
             }
@@ -315,18 +327,21 @@ const fn scalar(text: &[u8], index: usize) -> (u16, usize) {
     ((first as u16 & 0x0f) << 12 | second << 6 | (text[index + 2] & 0x3f) as u16, index + 3)
 }
 
-const fn narrow(text: &str) -> [Letter; 256] {
-    let mut page = [Letter::UNKNOWN; 256];
+const fn narrow(text: &str) -> NarrowPage {
+    let mut page = NarrowPage { utf8: [Letter::UNKNOWN; 256], utf16: [UNKNOWN; 256] };
     let mut place = 0;
     while place < 0x80 {
-        page[place] = Letter::new(place as u16);
+        page.utf16[place] = place as u16;
         place += 1;
     }
     let mut index = 0;
     while index < text.len() {
-        let unit;
-        (unit, index) = scalar(text.as_bytes(), index);
-        page[place] = Letter::new(unit);
+        (page.utf16[place], index) = scalar(text.as_bytes(), index);
+        place += 1;
+    }
+    place = 0;
+    while place < page.utf16.len() {
+        page.utf8[place] = Letter::new(page.utf16[place]);
         place += 1;
     }
     page
@@ -369,7 +384,7 @@ static PAGE_950: WidePage = wide(
     include_str!("tables/950.txt"),
 );
 
-static NARROW: [(i64, [Letter; 256]); 16] = [
+static NARROW: [(i64, NarrowPage); 16] = [
     (
         1252,
         narrow(

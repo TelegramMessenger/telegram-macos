@@ -32,22 +32,14 @@ pub fn page(number: u64, input: &[u8]) -> LoomBridgeAnswer {
             return None;
         }
         let page = CodePage::new(number as i64);
-        if page.is_wide() {
-            return Some(
-                (0x80u8..=0xff)
-                    .map(|byte| u8::from(page.opens_pair(byte)))
-                    .collect(),
-            );
+        if let Some(units) = page.single_byte_units() {
+            return Some(units[0x80..].iter().flat_map(|u| u.to_le_bytes()).collect());
         }
-        let upper: [u8; 128] = std::array::from_fn(|index| 0x80 + index as u8);
-        let mut utf8 = Vec::new();
-        page.decode(&upper, &mut utf8);
-        let text = std::str::from_utf8(&utf8).ok()?;
-        let mut out = Vec::with_capacity(256);
-        for unit in text.encode_utf16() {
-            out.extend_from_slice(&unit.to_le_bytes());
-        }
-        (out.len() == 256).then_some(out)
+        Some(
+            (0x80u8..=0xff)
+                .map(|byte| u8::from(page.opens_pair(byte)))
+                .collect(),
+        )
     })
 }
 
@@ -90,6 +82,24 @@ mod tests {
         }
         let id: u64 = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
         Some(find::<Vec<u8>>(id)?.as_ref().clone())
+    }
+
+    #[test]
+    fn single_byte_tables_reach_swift_in_little_endian_order() {
+        for number in [1251, 1252, 1253, 866, 10000, 9999] {
+            let input: Vec<_> = (128..=255).collect();
+            let utf8 = answer_bytes(decode_page(number, &input)).unwrap();
+            let expected: Vec<_> = std::str::from_utf8(&utf8)
+                .unwrap()
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            assert_eq!(
+                answer_bytes(page(number, &[])).unwrap(),
+                expected,
+                "{number}"
+            );
+        }
     }
 
     #[test]
