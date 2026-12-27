@@ -130,12 +130,12 @@ func direct(t) = t != nil && t.action == "draw" && t.alpha == 1 && count(t.point
 func visible(e) = sampling || e.id != editing
 
 component PaintedPhoto() {
-    Picture(name: "photo").frame(width: width, height: height)
+    Picture(name: "photo").contentMode("stretch").frame(width: width, height: height)
     if draft != nil && !direct(draft) {
-        Picture(name: "combined." + str(draft.sequence)).frame(width: width, height: height)
+        Picture(name: "combined." + str(draft.sequence)).contentMode("stretch").frame(width: width, height: height)
     } else {
         if painted {
-            Picture(name: "paint." + str(revision)).frame(width: width, height: height)
+            Picture(name: "paint." + str(revision)).contentMode("stretch").frame(width: width, height: height)
         }
         if direct(draft) {
             let k = width / max(1, draft.width)
