@@ -304,13 +304,12 @@ public func openCancellableIsolatedAudio(path: String, cancellation: MediaDecode
             completion(.failure(cancellation.isCancelled ? .closed : .rejected))
             return
         }
-        MediaDecodeClient.shared.openCancellableLocalInput(input, size: input.size, identity: input.identity,
-                                                           audio: true, cancellation: cancellation, completion: completion)
+        openIsolatedMedia(input: input, audio: true, cancellation: cancellation, completion: completion)
     }
 }
 
-func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
-    MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
+func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, cancellation: MediaDecodeOpenCancellation? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, cancellation: cancellation, completion: completion)
 }
 
 public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> LoomPixelImage? {
@@ -318,63 +317,16 @@ public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecode
 }
 
 private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<LoomPixelImage?, NoError> {
-    guard maximumSize.width.isFinite, maximumSize.height.isFinite,
-          maximumSize.width > 0, maximumSize.height > 0,
-          maximumSize.width <= 2048, maximumSize.height <= 2048 else { return .single(nil) }
-    return Signal { subscriber in
-        let stream = Atomic<MediaDecodeStream?>(value: nil)
+    Signal { subscriber in
         let cancelled = Atomic(value: false)
-        let queue = DispatchQueue.global(qos: .userInitiated)
-        queue.async {
+        IsolatedVideoSource.open(path: path, hardware: true, patience: .infinity, isCancelled: { cancelled.with { $0 } }) { source in
             guard !cancelled.with({ $0 }) else { return }
-            guard let input = IsolatedMediaFileInput(path: path) else {
-                if !cancelled.with({ $0 }) { subscriber.putNext(nil); subscriber.putCompletion() }
-                return
-            }
-            var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.16)
-            func deliver(_ image: LoomPixelImage?) {
-                subscriber.putNext(image)
-                subscriber.putCompletion()
-            }
-            func read(_ value: MediaDecodeStream) {
-                value.read { result in
-                    guard !cancelled.with({ $0 }) else { stream.swap(nil)?.close(); return }
-                    if case .failure(.busy) = result {
-                        queue.asyncAfter(deadline: .now() + busy.next()) { read(value) }
-                        return
-                    }
-                    defer { stream.swap(nil)?.close() }
-                    if case let .success(.video(frame)) = result {
-                        deliver(isolatedMediaImage(frame, info: value.info, maximumSize: maximumSize))
-                    } else {
-                        deliver(nil)
-                    }
-                }
-            }
-            func attempt() {
-                guard !cancelled.with({ $0 }) else { return }
-                openIsolatedMedia(input: input, audio: false, prefetchVideo: true) { result in
-                    guard !cancelled.with({ $0 }) else {
-                        if case let .success(value) = result { value.close() }
-                        return
-                    }
-                    if case .failure(.busy) = result {
-                        queue.asyncAfter(deadline: .now() + busy.next()) { attempt() }
-                        return
-                    }
-                    guard case let .success(value) = result else { deliver(nil); return }
-                    busy.reset()
-                    _ = stream.swap(value)
-                    if cancelled.with({ $0 }) { stream.swap(nil)?.close(); return }
-                    read(value)
-                }
-            }
-            attempt()
+            var image: LoomPixelImage?
+            if let source, case let .value(frame) = source.takeFrame(loop: false) { image = isolatedMediaImage(frame, info: source.info, maximumSize: maximumSize) }
+            subscriber.putNext(image)
+            subscriber.putCompletion()
         }
-        return ActionDisposable {
-            _ = cancelled.swap(true)
-            stream.swap(nil)?.close()
-        }
+        return ActionDisposable { _ = cancelled.swap(true) }
     }
 }
 

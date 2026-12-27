@@ -13,11 +13,11 @@ final class MediaDecodeLargeFilmTests: XCTestCase {
     private static var room = Int64.max
     private static var reserved: Int64 = 0
 
-    private func play(_ name: String, room: Int64 = .max, after count: Int = 0, from milliseconds: Int64? = nil) throws -> (pictures: [Picture], status: Int, reserved: Int64) {
+    private func play(_ name: String, room: Int64 = .max, hardware: Bool = false, after count: Int = 0, from milliseconds: Int64? = nil) throws -> (pictures: [Picture], status: Int, reserved: Int64) {
         Self.room = room
         Self.reserved = 0
         var options = MDSessionOptions(), frame = MDSessionFrame()
-        options.video = true
+        (options.video, options.hardware) = (true, hardware)
         options.reserveWorking = { _, bytes in
             guard bytes <= MediaDecodeLargeFilmTests.room else { return false }
             MediaDecodeLargeFilmTests.reserved = bytes
@@ -63,6 +63,13 @@ final class MediaDecodeLargeFilmTests: XCTestCase {
         XCTAssertTrue(several.pictures == one.pictures)
         XCTAssertEqual(one.reserved, alone)
         XCTAssertEqual(several.reserved, alone + (min(Self.processors, 3) - 1) * pixels * 5)
+    }
+
+    func testAFilmOnTheGraphicsCardAsksOnlyForWhatItTakesThere() throws {
+        try XCTSkipUnless(try MediaDecodeFilmTests.usesCard("large.mp4"), "no graphics card decodes H.264 here")
+        let alone: Int64 = 1920 * 1088 * (MDHardwareSharesMemory() ? 20 : 4) + 2 << 20, film = try play("large.mp4", room: alone, hardware: true)
+        XCTAssertEqual(film.pictures.count, 20)
+        XCTAssertEqual(film.reserved, alone)
     }
 
     func testNoPictureFromBeforeASeekComesAfterIt() throws {

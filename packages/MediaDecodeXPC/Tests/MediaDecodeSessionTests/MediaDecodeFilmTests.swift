@@ -111,7 +111,7 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         try checkTheCardAgainstTheProcessor("ten-bits-4k.mp4", pictures: 8, seekTo: 0.2)
     }
 
-    private static func usesCard(_ name: String, hardware: Bool = true) throws -> Bool {
+    static func usesCard(_ name: String, hardware: Bool = true) throws -> Bool {
         var options = MDSessionOptions(), frame = MDSessionFrame()
         (options.video, options.hardware) = (true, hardware)
         return try MediaDecodeSessionTests.withSession(film(name), options) { session in
@@ -137,8 +137,9 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         XCTAssertThrowsError(try open(hardware: false)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
         processor.close()
         try XCTSkipUnless(try Self.usesCard("ten-bits-4k.mp4"), "no graphics card decodes HEVC with 10 bits here")
-        let films = try (0 ..< 2).map { _ in try open(hardware: true) }
+        let films = (0 ..< 2).compactMap { _ in try? open(hardware: true) }
         defer { films.forEach { $0.close() } }
+        XCTAssertEqual(films.count, MDHardwareSharesMemory() ? 1 : 2)
         for time in 0 ..< 6 {
             for film in films {
                 let frame = try XCTUnwrap(picture(film))
@@ -146,6 +147,37 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
                 XCTAssertEqual([frame.pixels.native?.width, frame.pixels.native?.height], [3840, 2160])
             }
         }
+    }
+
+    func testAFilmThatRestsGivesItsPlaceAndGoesOnWhereItStood() throws {
+        let data = try Self.film("ten-bits-4k.mp4"), client = client()
+        func open() throws -> MediaDecodeStream {
+            try value { client.open(input: ClipInput(data), size: Int64(data.count), identity: UUID().uuidString, audio: false, hardware: false, completion: $0) }.get()
+        }
+        let resting = try open(), start = Date()
+        defer { resting.close() }
+        var shown: [Double?] = []
+        while Date().timeIntervalSince(start) < 1 {
+            XCTAssertTrue(try value { resting.seek(to: .zero, completion: $0) })
+            shown = [try picture(resting)?.pts.seconds]
+            XCTAssertThrowsError(try open(), "a film that plays lost its place") { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
+        }
+        var other: MediaDecodeStream?, times: [Double?] = []
+        for _ in 0 ..< 30 where other == nil {
+            Thread.sleep(forTimeInterval: 0.1)
+            other = try? open()
+        }
+        let playing = try XCTUnwrap(other, "a film that rests kept its place"), goesOn = expectation(description: "the film goes on")
+        resting.read {
+            if case let .success(.video(frame)?) = $0 { shown.append(frame.pts.seconds) }
+            goesOn.fulfill()
+        }
+        while let frame = try picture(playing) { times.append(frame.pts.seconds) }
+        XCTAssertEqual(shown, [0], "two films took the place from each other")
+        playing.close()
+        wait(for: [goesOn], timeout: 20)
+        while let frame = try picture(resting) { shown.append(frame.pts.seconds) }
+        XCTAssertEqual(shown, times)
     }
 
     func testA4KFilmWithTenBitsPlaysNextToASmallerFilm() throws {
@@ -186,6 +218,17 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
             XCTAssertEqual(times, Array(0 ..< 24))
             XCTAssertEqual(status, Int(MDDecodeEnd))
         }
+    }
+
+    func testAFilmThatKeepsMorePicturesThanItsLevelAllowsPlaysOnTheGraphicsCard() throws {
+        try XCTSkipUnless(try Self.usesCard("understated.mp4"), "no graphics card decodes HEVC with 10 bits here")
+        let stream = try open(Self.film("understated.mp4"), in: client())
+        var times: [Double] = []
+        for _ in 0 ..< 40 where times.count < 14 {
+            do { if let frame = try picture(stream) { times.append((frame.pts.seconds * 30).rounded()) } } catch MediaDecodeError.busy {}
+        }
+        XCTAssertEqual(times, (0 ..< 14).map(Double.init))
+        stream.close()
     }
 
     func testAFilmWithoutAMemoryLimitLeavesTheGraphicsCardToo() throws {

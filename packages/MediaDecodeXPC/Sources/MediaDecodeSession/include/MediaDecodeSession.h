@@ -123,6 +123,7 @@ static inline uintptr_t MDSessionToken(const void *context) { return (uintptr_t)
 int32_t MDInputSinkWriteBytes(MDInputSink *sink, const uint8_t *bytes, int64_t length, int64_t offset, int32_t count);
 bool MDDecoderLastOpenHadNoTrack(void);
 int64_t MDDecoderReservingOutputBytes(void);
+bool MDHardwareSharesMemory(void);
 bool MDValidDimensions(int width, int height);
 bool MDFrameGetLayout(const struct AVFrame *frame, MDFrameLayout *layout);
 bool MDFrameWritePlane(const struct AVFrame *frame, int plane, uint8_t *destination, size_t stride, size_t rows);
