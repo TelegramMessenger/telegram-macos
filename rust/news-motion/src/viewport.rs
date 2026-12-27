@@ -23,6 +23,30 @@ fn ordered(mut scores: Vec<(i64, f64)>) -> Vec<i64> {
     scores.into_iter().map(|(key, _)| key).collect()
 }
 
+fn prefetch_keys(scores: Vec<(i64, f64)>) -> Vec<i64> {
+    if scores.len() < 16 {
+        return ordered(scores);
+    }
+    let split = scores.windows(2).take_while(|pair| pair[0].1 > pair[1].1).count();
+    let (mut above, below) = scores.split_at(split);
+    if split == 0 || !below.is_sorted_by(|a, b| a.1 <= b.1) {
+        return ordered(scores);
+    }
+    let mut keys = Vec::with_capacity(scores.len());
+    for &(key, distance) in below {
+        while let Some((&(previous, d), rest)) = above.split_last() {
+            if d > distance {
+                break;
+            }
+            keys.push(previous);
+            above = rest;
+        }
+        keys.push(key);
+    }
+    keys.extend(above.iter().rev().map(|row| row.0));
+    keys
+}
+
 impl Viewport {
     pub fn new(top: f64, height: f64, velocity: f64) -> Result<Self, InvalidViewport> {
         if !top.is_finite() || !height.is_finite() || !velocity.is_finite() || height < 0.0 {
@@ -83,7 +107,7 @@ impl Viewport {
             .filter(|row| wants(row.key))
             .map(|&row| (row.key, self.distance(row)))
             .collect();
-        ordered(scores)
+        prefetch_keys(scores)
     }
 
     pub fn fill_order(&self, lazy: &[Row], stubbed: &[Row], waits: impl Fn(i64) -> bool) -> Vec<i64> {
