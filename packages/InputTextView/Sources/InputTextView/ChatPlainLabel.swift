@@ -59,8 +59,7 @@ public final class ChatPlainLabel {
     }
 
     public func update(_ label: TelegramTextLayout) {
-        let filter = presentation.contentFilter
-        let textFilter = filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA)
+        let textFilter = presentation.hostTextContentFilter
         let filterChanged = ink.theme.hostTextContentFilter?.id != textFilter?.id
         let changed = self.label !== label || filterChanged
         let frame = CGRect(origin: view.frame.origin, size: label.layoutSize)

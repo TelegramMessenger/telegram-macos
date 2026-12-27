@@ -152,8 +152,7 @@ final class ChatHistoryContentFallbackMount {
         let previousSelection = selection(in: selectionCanvas)
         screen.presentationOverride = item.presentation
         let fill = item.bubbleColor.cgColor
-        let filter = presentation.contentFilter
-        let hostFilter = filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA)
+        let hostFilter = presentation.hostTextContentFilter
         let paletteChanged = view.theme.colors["chatFallbackBubble"] != fill || view.theme.hostTextContentFilter?.id != hostFilter?.id
         if paletteChanged {
             view.theme.colors["chatFallbackBubble"] = fill

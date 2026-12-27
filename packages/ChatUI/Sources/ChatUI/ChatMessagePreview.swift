@@ -836,8 +836,7 @@ private final class ChatPreviewInk {
         self.layout = layout
         self.string = string
         bodyFrame.size = size
-        let filter = presentation.contentFilter
-        let textFilter = filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA)
+        let textFilter = presentation.hostTextContentFilter
         view.performPresentationUpdate {
             if view.theme.hostTextContentFilter?.id != textFilter?.id { view.theme.hostTextContentFilter = textFilter }
             updateCanvas()

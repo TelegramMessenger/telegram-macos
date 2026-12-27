@@ -152,8 +152,7 @@ public enum AppTheme {
         if presentation.fonts != .system { loomTheme.fontFamily = presentation.fonts }
         loomTheme.setNativeRichTruncationInk(presentation.colors.grayText.cgColor, for: "chatListTopicMain")
         loomTheme.imageScale = imageScale
-        let filter = presentation.contentFilter
-        if !filter.isIdentity { loomTheme.hostTextContentFilter = .init(id: filter, applyBGRA: filter.applyBGRA) }
+        loomTheme.hostTextContentFilter = presentation.hostTextContentFilter
         loomTheme.colors["emptyChatBackground"] = presentation.chatBackground.cgColor
         loomTheme.colors["emptyChatService"] = presentation.chatServiceItemColor.cgColor
         loomTheme.colors["emptyChatServiceText"] = presentation.chatServiceItemTextColor.cgColor

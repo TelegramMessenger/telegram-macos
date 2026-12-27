@@ -118,16 +118,11 @@ final class GalleryCaptionPanel {
         registry.removeAll()
         screen.view.nativeParagraphText = photo?.text ?? message.map { _ in LoomCoreTextBackend.Label.empty }
         var theme = screen.view.theme
-        let filter = message == nil ? nil : contentFilter
+        let filter = message == nil ? nil : presentation.hostTextContentFilter
         if theme.hostTextContentFilter?.id != filter?.id {
             theme.hostTextContentFilter = filter
             screen.view.performPresentationUpdate { screen.view.theme = theme }
         }
-    }
-
-    private var contentFilter: LoomHostTextContentFilter? {
-        let filter = presentation.contentFilter
-        return filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA)
     }
 
     func refresh(animated: Bool) {

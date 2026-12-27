@@ -343,6 +343,7 @@ private extension TelegramMediaFile {
 }
 
 public func purgeImageCachesForMemoryPressure() {
+    LoomImagePipeline.purge()
     peerPhotoCache.removeAll()
     photosCache.removeAll()
     photoThumbsCache.removeAll()
