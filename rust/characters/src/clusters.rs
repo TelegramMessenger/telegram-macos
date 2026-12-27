@@ -1,3 +1,4 @@
+use crate::canonical::is_plain;
 use crate::properties::RANGES;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,5 +118,5 @@ pub fn joins_the_last(character: char) -> bool {
 
 #[inline]
 pub fn combining_class(character: char) -> u8 {
-    find(character).1
+    if is_plain(character) || matches!(character, '\u{AC00}'..='\u{D7A3}') { 0 } else { find(character).1 }
 }
