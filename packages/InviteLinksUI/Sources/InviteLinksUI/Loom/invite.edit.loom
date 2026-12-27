@@ -38,6 +38,8 @@ state feeOn = false
 state fee = ""
 state saved = false
 state saving = false
+state submitted = nil
+state visible = true
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state heading = "EditInvitation.NewTitle"
@@ -109,6 +111,9 @@ on prepare() {
     }
 }
 
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+
 on appear() {
     if opened == nil { opened = choices() }
     emit("prepare")
@@ -125,6 +130,11 @@ on change(slot) {
 }
 
 on input(id, raw) {
+    if saving {
+        name = submitted.name
+        fee = submitted.fee
+        return
+    }
     if id == "fee" && feeOn && !isEditing {
         let digits = text.digits(raw)
         if digits != "" && digits - 0 > maxFee() {
@@ -137,6 +147,7 @@ on input(id, raw) {
 }
 
 on toggle(id) {
+    if saving { return }
     if id == "subscription" && !isEditing {
         feeOn = !feeOn
         fee = feeOn ? str(min(500, maxFee())) : ""
@@ -147,16 +158,19 @@ on toggle(id) {
 }
 
 on select(id, index) {
+    if saving { return }
     if id == "period" { expires = periodSteps()[index] ?? expires }
     if id == "uses" { uses = countSteps()[index] ?? uses }
 }
 
 on open(id) {
+    if saving || !visible { return }
     if id == "expiry" { ui.pickDate("datePicked", expiresAt() ?? (floor(clock) + week()), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save")) }
     if id == "count" { ui.pickNumber("countPicked", uses == never() ? nil : uses, l10n("EditInvitation.NumberOfUsers"), l10n("EditInvitation.EnterNumber"), l10n("EditInvitation.Save")) }
 }
 
 on datePicked(at) {
+    if saving || !visible { return }
     clock = app.now()
     let seconds = floor(at - clock)
     expires = seconds
@@ -165,6 +179,7 @@ on datePicked(at) {
 }
 
 on countPicked(n) {
+    if saving || !visible { return }
     uses = n ?? never()
     tempCount = n
 }
@@ -174,10 +189,11 @@ on link(url) { navigate.link(url) }
 on submit(id) { emit("primary") }
 
 on primary() {
-    if chat != nil && !saved && !saving {
+    if visible && chat != nil && !saved && !saving {
         if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")
         } else {
+            submitted = ["name": name, "fee": fee]
             saving = true
             clock = app.now()
             button = buttonState()
@@ -189,9 +205,9 @@ on primary() {
                 if !isEditing { result = await peers.createInviteLink(peerId, spec) }
                 else if hasEdits(spec) { result = await peers.editInviteLink(peerId, invite.url, spec) }
                 saved = true
-                ui.done(result)
+                if visible { ui.done(result) }
             } catch err {
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
             saving = false
             button = buttonState()
@@ -225,4 +241,4 @@ FormPage(sections: [
             Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: uses == never() ? l10n("EditInvitation.Unlimited") : formatCompactNumber(uses)) }
         }
     }
-}
+}.busy(saving)
