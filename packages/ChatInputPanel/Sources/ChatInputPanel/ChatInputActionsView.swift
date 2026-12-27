@@ -57,6 +57,8 @@ final class ChatInputActionsModel {
     private var document: ChatInputDocumentHost? { screen.documentHost }
     private var entertainmentPopover: LoomPopoverHandle?
     private let hover = MetaDisposable()
+    private var scrollGestureUntil: TimeInterval = 0
+    private var inputMonitor: PlatformObservation?
 
     var window: PlatformWindow? { screen.hostWindow }
     func showTooltip(_ text: String, button: String) { screen.tooltip(text, at: "tap." + button) }
@@ -71,12 +73,31 @@ final class ChatInputActionsModel {
             case "partFieldHover":
                 guard args.count == 3, args[1].asString == "entertainments" else { return }
                 guard args[2] == .bool(true) else { hover.set(nil); return }
+                guard entertainmentHoverOpenAllowed() else { return }
                 hover.set((Signal<Void, NoError>.single(()) |> delay(0.3, queue: .mainQueue())).start(next: { [weak self] in
-                    if Platform.current.input.pressedMouseButtons & 1 == 0 { self?.showEntertainment(hovering: true) }
+                    guard let self, entertainmentHoverOpenAllowed() else { return }
+                    showEntertainment(hovering: true)
                 }))
             default: break
             }
         }
+        inputMonitor = Platform.current.input.monitorLocal([.scroll, .mouseDragged, .swipe]) { [weak self] event in
+            self?.markScrollGesture()
+            return event
+        }
+    }
+
+    private func entertainmentHoverOpenAllowed() -> Bool {
+        #if os(Android)
+        return false
+        #else
+        guard Platform.current.input.pressedMouseButtons & 1 == 0 else { return false }
+        return PlatformClock.now >= scrollGestureUntil
+        #endif
+    }
+
+    private func markScrollGesture() {
+        scrollGestureUntil = max(scrollGestureUntil, PlatformClock.now + 0.35)
     }
 
     private func perform(_ command: LoomRecord) {
@@ -116,6 +137,7 @@ final class ChatInputActionsModel {
     }
 
     deinit {
+        inputMonitor?.cancel()
         hover.dispose()
         closeEntertainment()
     }
