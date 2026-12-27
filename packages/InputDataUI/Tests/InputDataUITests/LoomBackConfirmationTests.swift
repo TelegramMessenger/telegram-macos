@@ -131,7 +131,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         let plain = try LoomCompiler.compile(source + "Text(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         let morphing = try LoomCompiler.compile("meta pageTransition = \"morph\"\n" + source + "on close() { ui.done() }\nText(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         func answer(_ button: String) { if replies.isEmpty { XCTFail("no question to answer") } else { replies.removeFirst()(.record(["button": .string(button)])) } }
-        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph"] {
+        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window"] {
             func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
                 let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
                 let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
@@ -139,10 +139,10 @@ final class LoomBackConfirmationTests: XCTestCase {
                 let navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window, isPrimary: way == "chat" ? { $0 === next } : way == "section" ? { _ in false } : nil)
                 LoomScreenController.replacesPages = { $0 === next && way == "chat" }
                 if isPage || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if isPage { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
-                else { host = LoomScreenModal(way == "modal" ? page : try LoomScreenController(self.source, environment: environment)) }
+                else { host = LoomScreenModal(["modal", "window"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
                 if !isPage { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
                 let card = host as? LoomScreenModal
-                if ["page", "escape", "morph"].contains(way) { card?.push(page, animated: false) }
+                if way != "modal" { card?.push(way == "window" ? next : page, animated: false) }
                 _ = page.view; let modal = host.modal
                 if let card, card.screen !== page {
                     page.readyOnce()
@@ -157,6 +157,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                     return (type, { navigation.replacing(keeping: 1) { navigation.to(index: 0) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "back", "chat", "section": return (type, { way == "back" ? navigation.back(animated: false) : way == "chat" ? navigation.push(next, false) : navigation.replacing { navigation.push(next, false, clearStack: true) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
+                case "window": return (type, { navigation.replacing(under: [card!]) { card?.closeDirectly() } }, { modal!.isClosing }, { page.finish(.null) })
                 default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
                 }
             }

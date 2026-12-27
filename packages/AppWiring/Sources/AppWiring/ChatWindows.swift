@@ -57,9 +57,7 @@ public final class ChatWindow<Context: AppAccountContext>: WindowPanes {
 
 public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol, Context: AppContext<Shared> & AppAccountContext> {
     private let content: (_ parent: Context, _ size: CGSize, _ minimum: CGSize) -> Context?, show: (ChatWindow<Context>) -> Void, account: (AccountRecordId) -> Context?
-    private struct Key: Hashable {
-        let peerId: PeerId, accountId: AccountRecordId
-    }
+    private struct Key: Hashable { let peerId: PeerId, accountId: AccountRecordId }
 
     private var windows: [Key: ChatWindow<Context>] = [:]
     var page: (Context, PeerId) -> LoomScreenController = { LoomScreens.controller("chat.screen", context: $0, state: ["peerId": .int(Int($1.toInt64()))]) as! LoomScreenController }
@@ -95,16 +93,11 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         let key = Key(peerId: peerId, accountId: parent.account.id)
         guard !bringToFront(key) else { return }
         confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
-            guard let self, !bringToFront(key) else { return }
-            make(key, from: parent)
+            if let self, !bringToFront(key) { make(key, from: parent) }
         }
     }
 
-    private func bringToFront(_ key: Key) -> Bool {
-        guard let chat = windows[key] else { return false }
-        chat.context.window.makeKeyAndOrderFront(nil)
-        return true
-    }
+    private func bringToFront(_ key: Key) -> Bool { windows[key].map { $0.context.window.makeKeyAndOrderFront(nil) } != nil }
 
     private func make(_ key: Key, from parent: Context) {
         guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)) else { return }
@@ -122,7 +115,8 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.split.layoutSubtreeIfNeeded()
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
-            self?.close(key)
+            guard let chat = self?.windows[key], !chat.context.sharedContext.lockState.isLocked else { self?.close(key); return true }
+            chat.navigation.replacing(under: LoomModals.controllers(in: chat.context.window)) { self?.close(key) }
             return true
         }
         window.set(shortcut: "global_search", with: chat.navigation) { event in
