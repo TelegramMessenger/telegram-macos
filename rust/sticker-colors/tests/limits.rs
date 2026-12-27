@@ -56,3 +56,26 @@ fn numbers_have_a_longest_length() {
         assert_eq!(output != input, is_changed, "{zeros}");
     }
 }
+
+#[test]
+fn color_keys_between_arrays_and_partial_keys() {
+    let options = Options { color: Some([0.25, 0.5, 1.0]), ..Options::default() };
+    for padding in ["", " ", "               "] {
+        let arrays = format!("[{padding}[1,2],{padding}[3,4]]").repeat(128);
+        let input = format!("k{arrays}  \u{301}\" k \" : [ 0,1,1,1]  \u{200d}kk\"k\":");
+        let compact = "[[1,2],[3,4]]".repeat(128);
+        let expected = format!("k{compact} \u{301}\"k\":[0.25,0.5,1.0,1]\u{200d}kk\"k\":");
+        assert_eq!(prepare_lottie_input(input.as_bytes(), options, |_, _| None), Some(expected));
+    }
+}
+
+#[test]
+fn indented_arrays_keep_partial_blocks() {
+    let options = Options { color: Some([0.25, 0.5, 1.0]), ..Options::default() };
+    for n in 0..8 {
+        let tail = "k".repeat(n);
+        let input = format!("        [        [0],        [1]]  \"k\":[0,0,0,1] {tail}");
+        let expected = format!("[[0],[1]]\"k\":[0.25,0.5,1.0,1]{tail}");
+        assert_eq!(prepare_lottie_input(input.as_bytes(), options, |_, _| None), Some(expected));
+    }
+}
