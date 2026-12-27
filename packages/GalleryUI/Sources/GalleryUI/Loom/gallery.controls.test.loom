@@ -239,6 +239,24 @@ test "the author date is the relative medium date and short time of the server t
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 60]) == authorDate(["timestamp": 1773312000, "timeDifference": 0]))
 }
 
+test "an older profile photo keeps its date without a message link" {
+    set(phase: "visible", data: ["entry": ["kind": "photo"], "author": ["id": "42", "date": "29 September"]])
+    set(person: ["id": "42", "title": "Alice"])
+    expect(element("date").text == "29 September")
+    handle("galleryDate")
+    expectCall("ui.publish", count: 0)
+    expect(author().dateLink == false)
+}
+
+test "a chat photo date opens its message" {
+    set(phase: "visible", data: ["entry": ["kind": "message"], "author": ["id": "42", "date": "29 September"]])
+    set(person: ["id": "42", "title": "Alice"])
+    tap("date")
+    expectCall("ui.publish", args: ["openMessage"])
+    handle("controlsChanged", args: [["author": ["id": "42", "timestamp": 0]]])
+    expect(author().dateLink == false)
+}
+
 test "a thumbnail of the strip is named by its place" {
     expect(thumbName(0, 3) == "1 of 3")
     expect(thumbName(2, 3) == "3 of 3")

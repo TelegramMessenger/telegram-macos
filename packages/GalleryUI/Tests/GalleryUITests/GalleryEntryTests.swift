@@ -93,6 +93,7 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertTrue(attached.canShare(cachedData: nil))
         XCTAssertFalse(embedded.canShare(cachedData: nil))
         XCTAssertNil(embedded.interfaceState)
+        XCTAssertNil(GalleryEntry.instantMedia(instant(3), message(1)).interfaceState)
         XCTAssertEqual(attached.interfaceState?.0, peerId)
 
         let image = LoomImage(size: CGSize(width: 13, height: 17))
@@ -145,6 +146,8 @@ final class GalleryEntryTests: XCTestCase {
         let group = TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 2, role: .creator(rank: nil), membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         let groupMessage = Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 2, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(2)], peers: SimpleDictionary([groupId: group]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let groupEntry = GalleryEntry.media(image(2), 0, groupMessage)
+        XCTAssertEqual(groupEntry.interfaceState?.0, user.id)
+        XCTAssertEqual(groupEntry.interfaceState?.1, TimeInterval(groupMessage.timestamp))
         XCTAssertFalse(groupEntry.canShare(cachedData: nil))
         XCTAssertTrue(groupEntry.isProtected(cachedData: nil))
     }
