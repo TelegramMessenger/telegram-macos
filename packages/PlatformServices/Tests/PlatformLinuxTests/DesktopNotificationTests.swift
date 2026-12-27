@@ -6,6 +6,7 @@ import XCTest
 final class DesktopNotificationTests: XCTestCase {
     private let full = DesktopNotificationCapabilities(["actions", "body", "body-markup", "inline-reply", "sound"])
     private let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Reply", buttonTitle: "Send", placeholder: "Message")
+    private lazy var log = Log(capabilities: full)
 
     func testCallUsesOnlyWhatTheServerSupports() {
         let request = PlatformNotificationRequest(identifier: "a", title: "A & B", subtitle: "Group", body: "1 < 2 & 3", soundName: PlatformNotificationRequest.defaultSoundName,
@@ -49,7 +50,6 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testTheSameIdentifierInTwoAccountsStaysSeparate() {
-        var log = Log(capabilities: full)
         log.post("m1", account: 1)
         log.post("m1", account: 2)
         log.acknowledge(1, id: 10)
@@ -61,7 +61,6 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testReplacementKeepsOneRecordWhenAcknowledgementsArriveOutOfOrder() {
-        var log = Log(capabilities: full)
         log.post("m1")
         log.post("m1")
         log.acknowledge(2, id: 21)
@@ -78,7 +77,6 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testRemovalBeforeDeliveryClosesTheLateNotification() {
-        var log = Log(capabilities: full)
         log.post("m1")
         XCTAssertEqual(log.store.removePending(identifiers: ["m1"]), [1])
         XCTAssertEqual(log.pending, [])
@@ -89,10 +87,7 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testRemovingAReplacementAlsoClosesTheAlertItOverwrote() {
-        var log = Log(capabilities: full)
-        log.post("m1")
-        log.acknowledge(1, id: 30)
-        log.post("m1")
+        log.deliver("m1", id: 30, replacing: true)
         log.store.removePending(identifiers: ["m1"])
         log.acknowledge(2, id: 30)
         XCTAssertEqual(log.commands.last, "close 30")
@@ -100,10 +95,7 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testRemovingADeliveredAlertKeepsItsReplacement() {
-        var log = Log(capabilities: full)
-        log.post("m1")
-        log.acknowledge(1, id: 30)
-        log.post("m1")
+        log.deliver("m1", id: 30, replacing: true)
         log.removeDelivered("m1")
         XCTAssertEqual(log.commands.last, "notify 2 replaces 30")
         log.acknowledge(2, id: 30)
@@ -117,9 +109,7 @@ final class DesktopNotificationTests: XCTestCase {
 
     func testReplacementWithNewIDClosesOnlyRemovedAlerts() {
         var original = Log(capabilities: full)
-        original.post("m1")
-        original.acknowledge(1, id: 30)
-        original.post("m1")
+        original.deliver("m1", id: 30, replacing: true)
         let calls = original.commands
         var normal = original
         normal.acknowledge(2, id: 31)
@@ -143,10 +133,7 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testClosedAlertIsNotClosedAgainWhenCancelledReplacementFails() {
-        var log = Log(capabilities: full)
-        log.post("m1")
-        log.acknowledge(1, id: 30)
-        log.post("m1")
+        log.deliver("m1", id: 30, replacing: true)
         log.removeDelivered("m1")
         log.store.removePending(identifiers: ["m1"])
         log.store.closed(id: 30)
@@ -155,9 +142,7 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testLosingTheServerDropsEveryRecordAndReturnsUnsentPosts() {
-        var log = Log(capabilities: full)
-        log.post("old")
-        log.acknowledge(1, id: 5)
+        log.deliver("old", id: 5)
         log.post("new")
         XCTAssertEqual(log.store.serverLost(), [2])
         XCTAssertEqual(log.delivered + log.pending, [])
@@ -234,7 +219,6 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testEarlyActionLimitResetsWhenTheLastPostFails() {
-        var log = Log(capabilities: full)
         log.post("lost")
         for id in UInt32(1)...64 { log.invoke(id, "default") }
         log.fail(1)
@@ -245,9 +229,7 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testEachActionIsReportedOnce() {
-        var log = Log(capabilities: full)
-        log.post("m1")
-        log.acknowledge(1, id: 1)
+        log.deliver("m1", id: 1)
         log.invoke(1, "snooze")
         log.invoke(2, "default")
         log.invoke(1, "dismiss")
@@ -273,17 +255,14 @@ final class DesktopNotificationTests: XCTestCase {
         log.reply(2, "again")
         XCTAssertEqual(log.events.suffix(2), ["dismissed m1/1", "replied  hi  m2/1"])
         var unsupported = Log(capabilities: DesktopNotificationCapabilities(["actions"]), reply: reply)
-        unsupported.post("m1")
-        unsupported.acknowledge(1, id: 1)
+        unsupported.deliver("m1", id: 1)
         unsupported.reply(1, "hi")
         XCTAssertEqual(unsupported.events, ["delivered m1/1"])
         XCTAssertEqual(unsupported.delivered, ["m1/1"])
     }
 
     func testAnAlertClosedByTheUserLeavesNoRecordAndNoResponse() {
-        var log = Log(capabilities: full)
-        log.post("m1")
-        log.acknowledge(1, id: 1)
+        log.deliver("m1", id: 1)
         log.store.closed(id: 1)
         log.post("m2")
         log.store.closed(id: 2)
@@ -293,10 +272,7 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testClosingTheOldIDKeepsAReplacementWithANewID() {
-        var log = Log(capabilities: full)
-        log.post("m1")
-        log.acknowledge(1, id: 30)
-        log.post("m1")
+        log.deliver("m1", id: 30, replacing: true)
         log.store.closed(id: 30)
         log.acknowledge(2, id: 31)
         XCTAssertEqual(log.delivered, ["m1/1"])
@@ -308,7 +284,6 @@ final class DesktopNotificationTests: XCTestCase {
     }
 
     func testAFailedPostLeavesNoRecord() {
-        var log = Log(capabilities: full)
         log.post("m1")
         log.fail(1)
         log.post("m2")
@@ -328,15 +303,10 @@ final class DesktopNotificationTests: XCTestCase {
 
 private struct Log {
     let capabilities: DesktopNotificationCapabilities
-    var reply: PlatformNotificationReplyAction?
+    var reply: PlatformNotificationReplyAction? = nil
     var store = DesktopNotificationStore()
     var commands: [String] = []
     var events: [String] = []
-
-    init(capabilities: DesktopNotificationCapabilities, reply: PlatformNotificationReplyAction? = nil) {
-        self.capabilities = capabilities
-        self.reply = reply
-    }
 
     var delivered: [String] { store.delivered.map(Self.name) }
     var pending: [String] { store.pending.map(Self.name) }
@@ -344,6 +314,12 @@ private struct Log {
     mutating func post(_ identifier: String, account: Int64 = 1, dismiss: String? = nil) {
         let request = PlatformNotificationRequest(identifier: identifier, title: "", body: "", userInfo: ["accountId": account], dismissButtonTitle: dismiss)
         record(store.post(request, call: DesktopNotificationCall(request, reply: reply, capabilities: capabilities)))
+    }
+
+    mutating func deliver(_ identifier: String, id: UInt32, replacing: Bool = false) {
+        post(identifier)
+        acknowledge(1, id: id)
+        if replacing { post(identifier) }
     }
 
     mutating func acknowledge(_ ticket: UInt64, id: UInt32) { record(store.acknowledge(ticket: ticket, id: id)) }
