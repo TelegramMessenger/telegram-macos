@@ -9,6 +9,7 @@ import shutil
 import string
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cache
@@ -321,7 +322,13 @@ def place_program(source, target):
                         break
                 else:
                     return
-    shutil.copy2(source, target)
+    if SYSTEM == "Linux":
+        with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+            pending = Path(folder) / target.name
+            shutil.copy2(source, pending)
+            pending.replace(target)
+    else:
+        shutil.copy2(source, target)
 
 
 def place_helpers(output, ready):
