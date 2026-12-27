@@ -2430,15 +2430,44 @@ component EdgeFade(width, height, fill = "background", alpha = 0.6, fade = 0, ed
 component NavigationBarSurface(width, height, inset, blur = false) {
     EdgeFade(width: width, height: height, fill: "listBackground", fade: max(1, height * 0.6), blur: blur ? 1 : 0).id("navigation.edge")
 }
+component NavigationBarTitle(bar, ink, space = false) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id(space ? nil : "navigation.title")
+        if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id(space ? nil : "navigation.status") }
+    }.pixelCenter()
+}
+component NavigationBarActionSpace(actions) {
+    HStack(spacing: 0) {
+        for a in actions key a.id {
+            Text(a.title ?? "").font(size: 14, weight: a.style == "plain" ? "regular" : "medium").lineLimit(1).frame(minWidth: a.loading == true ? 20 : nil).priority(1).opacity(0)
+            HStack { Spacer() }.frame(maxWidth: (a.title ?? "") != "" ? 30 : 50)
+        }
+        HStack { Spacer() }.frame(maxWidth: 12)
+    }.accessibility(role: "none")
+}
 component NavigationBarContent(bar, width, height, leading = 0) {
     let actions = filter(bar.actions ?? [], a => a.hidden != true)
     let ink = bar.colored == true ? "white" : "text"
+    let before = leading + 12 + (bar.back != nil ? 50 : 0)
     ZStack(alignment: .topLeading) {
         if bar.title != nil {
-            VStack(spacing: 0, alignment: .center) {
-                Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id("navigation.title")
-                if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id("navigation.status") }
-            }.pixelCenter().frame(width: width, height: height)
+            HStack(spacing: 0, alignment: .center) {
+                Rect().frame(width: before, height: 0)
+                ZStack(alignment: .leading) {
+                    Rect().frame(width: before, height: 0)
+                    NavigationBarActionSpace(actions: actions)
+                }.margin(leading: -before).priority(-1)
+                ZStack(alignment: .leading) {
+                    HStack(spacing: 0, alignment: .center) {
+                        NavigationBarTitle(bar: bar, ink: ink)
+                        NavigationBarActionSpace(actions: actions).priority(1)
+                    }
+                    HStack(spacing: 0) {
+                        NavigationBarTitle(bar: bar, ink: ink, space: true)
+                        Rect().frame(width: before, height: 0)
+                    }.opacity(0).accessibility(role: "none")
+                }
+            }.justify(.center).pixelCenter().frame(width: width, height: height)
         }
         HStack(spacing: 0, alignment: .center) {
             if bar.back != nil {
