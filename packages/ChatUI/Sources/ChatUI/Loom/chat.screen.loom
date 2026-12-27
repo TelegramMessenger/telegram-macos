@@ -1753,7 +1753,7 @@ func composerPresentationUpdate(changes) {
     let preview = changes.previewURL || changes.previewDisabled || changes.previewMedia
     let additions = changes.forwardMessages || changes.forwardIds || changes.replyId || changes.edit || preview
         || changes.hiddenSenders || changes.hiddenCaptions || changes.linkPosition || changes.largeMedia
-        || changes.peer || changes.suggestedPost
+        || changes.peer || changes.suggestedPost || changes.state
     return [
         "rebindLocation": changes.location,
         "switchLocation": switchedLocation,
