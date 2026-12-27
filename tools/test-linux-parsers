@@ -39,7 +39,7 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentXPCTests", "submodules": ["packages/Loom"], "platform": "windows"},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
-    {"package": "WidgetRenderXPC", "suite": "WidgetRenderProcessTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "platform": "linux"},
+    {"package": "WidgetRenderXPC", "suite": "WidgetRenderProcessTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "optimized": PLATFORM != "windows"},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CaptionResamplerTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
@@ -444,8 +444,11 @@ def run(entry, scratch, prefix):
         command = [*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy),
                    "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []),
                    *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report), "--verbose"]
+        env = None
+        if PLATFORM == "windows" and entry["suite"] == "WidgetRenderProcessTests":
+            env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
         with tempfile.TemporaryFile() as output:
-            code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT).returncode
+            code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
             count = executed(report, test_output(output, code))
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result

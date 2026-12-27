@@ -71,13 +71,18 @@ def skipped(name, listed, prefix=()):
     return part["skips"]
 
 
-def build(name, prefix):
+def build(name, prefix, *, refresh_manifest):
     scratch = ROOT / ".build" / f"{PLATFORM}-packages" / name
     command = [*prefix, "swift", "build", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), *ALLOW_NEWER_VISUAL_STUDIO]
-    code = subprocess.run(command).returncode
+    if refresh_manifest:
+        command.extend(["--manifest-cache", "none", "--disable-build-manifest-caching"])
+    env = None
+    if PLATFORM == "windows" and name == "WidgetRenderXPC":
+        env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
+    code = subprocess.run(command, env=env).returncode
     if code < 0 or code > 128:
         print(f"SwiftPM crashed with exit code {code}; building {name} once more", flush=True)
-        code = subprocess.run(command).returncode
+        code = subprocess.run(command, env=env).returncode
     return code
 
 
@@ -108,7 +113,7 @@ def main(argv=None):
         if name in skips:
             print(f"SKIPPED in {name}: {skips[name]}", flush=True)
         started = time.time()
-        if build(name, options.prefix):
+        if build(name, options.prefix, refresh_manifest=name in listed.get("partial", {})):
             failed.append(name)
         lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built in part, the rest SKIPPED' if name in skips else 'built'} |")
     if skips:
