@@ -38,6 +38,11 @@ class AccountPageTestCase: XCTestCase {
         row.forEachDescendant { if target == nil, $0.style.onTap != nil { target = $0 } }
         view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
     }
+
+    func message(_ id: Int32, in chat: PeerId, thread: PeerId? = nil, _ text: String, at timestamp: Int32, flags: StoreMessageFlags = [], media: [Media] = []) -> StoreMessage {
+        StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
+                     localTags: [], forwardInfo: nil, authorId: thread ?? chat, text: text, attributes: [], media: media)
+    }
 }
 
 final class AccountPagesTests: AccountPageTestCase {
@@ -138,11 +143,6 @@ final class AccountPagesTests: AccountPageTestCase {
         return fields[name]
     }
     private func texts(_ list: String, _ key: String, in page: LoomScreenController) -> [String] { (field(list, value("data", in: page))?.asList ?? []).map { field(key, $0)?.text ?? "" } }
-
-    private func message(_ id: Int32, in chat: PeerId, thread: PeerId? = nil, _ text: String, at timestamp: Int32, flags: StoreMessageFlags = [], media: [Media] = []) -> StoreMessage {
-        StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
-                     localTags: [], forwardInfo: nil, authorId: thread ?? chat, text: text, attributes: [], media: media)
-    }
 
     private func file(_ id: Int64, _ name: String) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [],
