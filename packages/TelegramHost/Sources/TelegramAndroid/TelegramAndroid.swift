@@ -21,7 +21,7 @@ public func telegramAndroidMain() {
     let isSample = arguments.contains("--sample"), usesTestServers = arguments.contains("--test-servers")
     arguments.removeAll { ["--sample", "--test-servers"].contains($0) }
     do {
-        Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make(), appearance: AndroidSystemAppearance()))
+        Platform.install(Platform.headless(appearance: AndroidSystemAppearance(), input: WindowInput.start(), films: StartFilms.make()))
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
         let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: report)
         start.start(sample: isSample ? files.appendingPathComponent("sample-media").path : nil)
