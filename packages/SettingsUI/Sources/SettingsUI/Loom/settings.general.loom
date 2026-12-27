@@ -29,6 +29,7 @@ state largePhotos = nil from settings.get("media.send_large_photos")
 state forceTouch = nil from settings.get("app.force_touch")
 state sending = nil from settings.get("input.send_with")
 state profileId = nil from settings.get("app.show_ids")
+state tabsHidden = false
 state groupedData = nil
 state ready = nil
 
@@ -77,8 +78,8 @@ SettingsPage(ready: ready == true, sections: [
         ["kind": "switch", "id": "predictEmoji", "title": l10n("GeneralSettings.EmojiPrediction"), "on": predictEmoji, "hidden": predictEmoji],
         ["kind": "switch", "id": "bigEmoji", "title": l10n("GeneralSettings.BigEmoji"), "on": bigEmoji]]],
     ["header": l10n("GeneralSettings.InterfaceHeader"), "footer": l10n("GeneralSettings.PreviewChats.Info"), "rows": [
-        ["kind": "switch", "id": "contactsTab", "title": l10n("GeneralSettings.ShowContactsTab"), "on": contactsTab, "hidden": features.assistantTab],
-        ["kind": "switch", "id": "callsTab", "title": l10n("GeneralSettings.ShowCallsTab"), "on": callsTab],
+        ["kind": "switch", "id": "contactsTab", "title": l10n("GeneralSettings.ShowContactsTab"), "on": contactsTab, "hidden": tabsHidden || features.assistantTab],
+        ["kind": "switch", "id": "callsTab", "title": l10n("GeneralSettings.ShowCallsTab"), "on": callsTab, "hidden": tabsHidden],
         ["kind": "switch", "id": "statusBar", "title": l10n("GeneralSettings.StatusBarItem"), "on": statusBar],
         ["kind": "switch", "id": "previewChats", "title": l10n("GeneralSettings.PreviewChats.Text"), "on": previewChats]]],
     ["header": l10n("GeneralSettings.ShortcutsHeader"), "rows": [
