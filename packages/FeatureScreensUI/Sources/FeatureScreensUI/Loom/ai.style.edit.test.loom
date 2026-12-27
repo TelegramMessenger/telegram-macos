@@ -87,3 +87,88 @@ test "a new name or instruction counts as unsaved until it is put back" {
     set(saving: true)
     expect(!hasDraft())
 }
+
+test "Save blocks Delete until the edit is refused" {
+    scenario("retryEdit")
+    handle("appear")
+    type("name", "s")
+    handle("primary")
+    tap("delete")
+    handle("open", args: ["delete"])
+    expectCall("ui.confirmOption", count: 0)
+    advance(100)
+    expect(hasDraft())
+    tap("delete")
+    expectCall("ui.confirmOption", count: 1)
+    handle("deleteConfirmed", args: [false])
+    expectCall("aiStyles.delete", args: ["11", "22", false], count: 1)
+    expectCall("ui.done", args: [["saved": true, "deleted": true]], count: 1)
+}
+
+test "a confirmation opened before Save cannot delete the style during the edit" {
+    scenario("retryEdit")
+    handle("appear")
+    tap("delete")
+    expectCall("ui.confirmOption", count: 1)
+    handle("primary")
+    handle("deleteConfirmed", args: [true])
+    expectCall("aiStyles.delete", count: 0)
+    expectCall("ui.done", count: 0)
+    advance(100)
+    tap("delete")
+    handle("deleteConfirmed", args: [true])
+    expectCall("aiStyles.delete", args: ["11", "22", true], count: 1)
+}
+
+test "the submitted text stays in both inputs until a refused edit can be retried" {
+    scenario("retryEdit")
+    handle("appear")
+    type("name", "s")
+    handle("primary")
+    handle("submit", args: ["name"])
+    type("name", "!")
+    type("instructions", "!")
+    expect(name == "Pirates" && instructions == "Arr")
+    expectCall("aiStyles.edit", count: 1)
+    advance(100)
+    expect(hasDraft())
+    type("instructions", "?")
+    handle("primary")
+    handle("primary")
+    advance(100)
+    expectCall("aiStyles.edit", args: ["11", "22", "Pirates", "Arr?", true, "5"], count: 1)
+    expectCall("aiStyles.edit", count: 2)
+    expectCall("ui.done", args: [["saved": true]], count: 1)
+}
+
+test "cancelling creation restores the draft without an error" {
+    scenario("cancelled")
+    handle("appear")
+    set(name: "Pirate", instructions: "Arr", fileId: "5")
+    handle("primary")
+    type("name", "s")
+    advance(100)
+    expect(name == "Pirate" && !saving && !button.loading && hasDraft())
+    expectCall("ui.alert", count: 0)
+    type("name", "s")
+    expect(name == "Pirates")
+}
+
+test "the icon and author wait for Save including a late picker result" {
+    scenario("retryEdit")
+    handle("appear")
+    tap("icon")
+    handle("primary")
+    tap("icon")
+    handle("pickIcon")
+    expectCall("ui.pickStatusEmoji", count: 1)
+    handle("picked", args: ["6"])
+    handle("toggle", args: ["displayAuthor"])
+    expect(fileId == "5" && displayAuthor)
+    advance(100)
+    tap("icon")
+    expectCall("ui.pickStatusEmoji", count: 2)
+    handle("picked", args: ["6"])
+    tap("displayAuthor")
+    expect(fileId == "6" && !displayAuthor)
+}
