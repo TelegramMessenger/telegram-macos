@@ -417,6 +417,7 @@ $(SRCROOT)/skins/tdesktop/components/TokenFieldTokens.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipBubble.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipText.loom
 $(SRCROOT)/skins/tdesktop/components/TopicIconMedia.loom
+$(SRCROOT)/skins/tdesktop/components/VideoPlayerBar.loom
 $(SRCROOT)/skins/tdesktop/components/TopicPill.loom
 $(SRCROOT)/skins/tdesktop/components/TranscribeButton.loom
 $(SRCROOT)/skins/tdesktop/components/TypingDots.loom
