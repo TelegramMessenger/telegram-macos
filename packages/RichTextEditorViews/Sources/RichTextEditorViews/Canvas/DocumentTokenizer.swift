@@ -1,9 +1,11 @@
 import Foundation
+import LoomCore
 import PlatformServices
 
 @available(macOS 12, *)
 final class DocumentTokenizer {
     private unowned let canvas: DocumentEditor
+    var system = LoomSystem.current
     init(canvas: DocumentEditor) { self.canvas = canvas }
 
     func wordBoundary(fromGlobal pos0: Int, forward fwd: Bool) -> Int {
@@ -13,7 +15,7 @@ final class DocumentTokenizer {
     func lineBoundary(fromGlobal pos0: Int, forward fwd: Bool) -> Int {
         let pos = canvas.clampGlobal(pos0)
         guard let (region, local) = canvas.leafRegion(containingGlobal: pos) else {
-            return regionBoundary(from: pos, forward: fwd)
+            return boundaryOutsideText(from: pos, forward: fwd)
         }
         let offset = region.layout.visualLineBoundary(atOffset: local, forward: fwd)
         let boundary = region.globalStart + offset
@@ -25,17 +27,18 @@ final class DocumentTokenizer {
     }
 
     func paragraphRange(atGlobal pos: Int) -> (Int, Int)? {
-        enclosingRegion(at: canvas.clampGlobal(pos))
+        canvas.leafRegion(containingGlobal: canvas.clampGlobal(pos)).map { ($0.region.globalStart, $0.region.globalStart + $0.region.length) }
     }
 
     private func wordBoundary(from pos: Int, forward fwd: Bool) -> Int {
         guard let (r, local) = canvas.leafRegion(containingGlobal: pos) else {
-            if canvas.isGapPosition(pos) {
-                return fwd ? canvas.nextTextPosition(after: pos) : canvas.prevTextPosition(before: pos)
-            }
-            return canvas.snapToRenderable(pos, forward: fwd)
+            return boundaryOutsideText(from: pos, forward: fwd)
         }
         let s = r.layout.attributedString.string as NSString
+        if fwd, system == .windows {
+            guard local < r.length else { return canvas.nextTextPosition(after: pos) }
+            return r.globalStart + LoomTextEdit(r.layout.attributedString.string, multiline: true).dictionaryWord(from: local, forward: true, on: system)
+        }
         let ranges = s.wordRanges(in: NSRange(location: 0, length: s.length))
         if fwd {
             if let end = ranges.map({ $0.location + $0.length }).filter({ $0 > local }).min() {
@@ -62,19 +65,8 @@ final class DocumentTokenizer {
             .map { (r.globalStart + $0.location, r.globalStart + $0.location + $0.length) }
     }
 
-    private func enclosingRegion(at pos: Int) -> (Int, Int)? {
-        guard let (r, _) = canvas.leafRegion(containingGlobal: pos) else { return nil }
-        return (r.globalStart, r.globalStart + r.length)
-    }
-
-    private func regionBoundary(from pos: Int, forward fwd: Bool) -> Int {
-        guard let (lo, hi) = enclosingRegion(at: pos) else {
-            if canvas.isGapPosition(pos) {
-                return fwd ? canvas.nextTextPosition(after: pos) : canvas.prevTextPosition(before: pos)
-            }
-            return canvas.snapToRenderable(pos, forward: fwd)
-        }
-        if fwd { return pos < hi ? hi : canvas.nextTextPosition(after: hi) }
-        return pos > lo ? lo : canvas.prevTextPosition(before: lo)
+    private func boundaryOutsideText(from pos: Int, forward fwd: Bool) -> Int {
+        guard canvas.isGapPosition(pos) else { return canvas.snapToRenderable(pos, forward: fwd) }
+        return fwd ? canvas.nextTextPosition(after: pos) : canvas.prevTextPosition(before: pos)
     }
 }
