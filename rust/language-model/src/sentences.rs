@@ -46,7 +46,7 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
     let mut places = Vec::new();
     let ascii = text.is_ascii() && !text.contains('\r');
     if !ascii {
-        places.reserve(text.len() + 1);
+        places.reserve(text.chars().count() + 1);
         let mut i = 0;
         while i < text.len() {
             places.push(i);
