@@ -273,21 +273,29 @@ final class PageWiringTests: WiringTestCase {
     func testTheArticleOpensWhereItWasLeft() throws {
         AppHooks.install { nil }
         let context = try account(), url = "https://example.com/shore", lines = (1 ... 80).map { InstantPageBlock.paragraph(.plain("Line \($0)")) }
-        let blocks = [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines[..<40] + [.anchor("shore")] + lines[40...]
-        func open(_ anchor: String? = nil) throws -> (page: LoomScreenController, view: LoomView) {
-            let article = InstantPageArticle(context: context, url: url, webPage: webPage(url, blocks), anchor: anchor)
-            let page = try XCTUnwrap(LoomScreens.controller("instantPage.article", context: context, native: ["title": "", "article": article]) as? LoomScreenController)
+        let article = webPage(url, [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines)
+        var asked: [[Value]] = [], articles: [InstantPageArticle] = []
+        defer { articles = [] }
+        AppData.install(libraries, backend: AppData.backend { nil })
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        libraries.implementAction("scroll.to") { args, _ in asked.append(args) }
+        func open() throws -> (page: LoomScreenController, view: LoomView) {
+            articles.append(InstantPageArticle(context: context, url: url, webPage: article))
+            let page = try XCTUnwrap(LoomScreens.controller("instantPage.article", context: context, native: ["title": "", "article": try XCTUnwrap(articles.last)]) as? LoomScreenController)
+            page.libraries = page.libraries.map(libraries.merged) ?? libraries
             page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 400, height: 300))
-            return (page, try XCTUnwrap(page.loomView))
+            let view = try XCTUnwrap(page.loomView)
+            waitUntil("The article is shown") { view.updateNow(); return view.scrollPosition() != nil }
+            return (page, view)
         }
-        let first = try open("shore")
-        waitUntil("The link opens its part") { first.view.updateNow(); return (first.view.firstScroll()?.scrollOffset.y ?? 0) > 500 }
+        let first = try open()
         first.page.handle("toggleDetails", [0, false])
-        first.view.updateNow()
-        let left = first.view.scrollPosition()
+        first.view.setScrollPosition(.init(key: "block_30", offset: -5))
+        XCTAssertEqual(first.view.scrollPosition(), .init(key: "block_30", offset: -5))
         first.page.viewWillDisappear(false)
+        XCTAssertEqual(asked, [])
         let again = try open()
-        waitUntil("The article opens where it was left") { again.view.updateNow(); return again.view.scrollPosition() == left && again.view.runtime.value(of: "expanded") == ["0": true] }
+        waitUntil("The article opens where it was left") { asked == [["block_30", "top", false, 5.0]] && again.page.slotValue("expanded") == ["0": true] }
     }
 
     func testThePremiumPagesAnswerForTheOfferAndTheLimitTheyWereOpenedWith() throws {
