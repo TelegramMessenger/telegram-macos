@@ -77,62 +77,69 @@ pub fn segments(spans: &[Span], formats: &[Format]) -> Option<Caption> {
     let mut cuts = cuts.into_iter().peekable();
     let mut active: [BinaryHeap<usize>; KINDS] = Default::default();
     let mut previous = [None; KINDS];
+    let mut current = [None; KINDS];
     let mut result = Caption::default();
     let mut lower = 0;
-    for (span, s) in spans.iter().enumerate() {
-        let end = lower + s.length.max(0);
-        while lower < end {
-            while let Some((_, i)) = cuts.next_if(|&(at, _)| at == lower) {
-                let f = formats[i];
-                if f.lower == lower {
-                    active[f.kind as usize].push(i);
-                }
-            }
-            let upper = cuts.peek().map_or(end, |&(at, _)| end.min(at));
-            let mut values = active.each_mut().map(|heap| {
-                while let Some(&i) = heap.peek() {
-                    let f = formats[i];
-                    if f.upper > lower {
-                        return Some(match f.kind {
-                            Bold | Italic | Monospace | Strike | Underline | LinkUnderline | Spoiler => 0,
-                            _ => f.value,
-                        });
-                    }
+    let mut span = 0;
+    let mut span_end = spans.first().map_or(0, |s| s.length.max(0));
+    while lower < length {
+        while let Some((_, i)) = cuts.next_if(|&(at, _)| at == lower) {
+            let f = formats[i];
+            let kind = f.kind as usize;
+            let heap = &mut active[kind];
+            if f.lower == lower {
+                heap.push(i);
+            } else {
+                while heap.peek().is_some_and(|&index| formats[index].upper <= lower) {
                     heap.pop();
                 }
-                None
-            });
-            if values[Underline as usize].is_some() {
-                values[LinkUnderline as usize] = Some(0);
             }
-            for (kind, list) in [
-                (Embedded, &mut result.embedded),
-                (Quote, &mut result.quotes),
-                (Spoiler, &mut result.spoilers),
-                (FormattedDate, &mut result.dates),
-                (Link, &mut result.links),
-            ] {
-                let k = kind as usize;
-                if let Some(&format) = active[k].peek() {
-                    if values[k] == previous[k]
-                        && let Some(last) = list.last_mut()
-                    {
-                        last.upper = upper;
-                    } else {
-                        list.push(Occurrence { lower, upper, format });
-                    }
+            current[kind] = heap.peek().map(|&index| match f.kind {
+                Bold | Italic | Monospace | Strike | Underline | LinkUnderline | Spoiler => 0,
+                _ => formats[index].value,
+            });
+        }
+        let upper = cuts.peek().map_or(length, |&(at, _)| at);
+        let mut values = current;
+        if values[Underline as usize].is_some() {
+            values[LinkUnderline as usize] = Some(0);
+        }
+        for (kind, list) in [
+            (Embedded, &mut result.embedded),
+            (Quote, &mut result.quotes),
+            (Spoiler, &mut result.spoilers),
+            (FormattedDate, &mut result.dates),
+            (Link, &mut result.links),
+        ] {
+            let k = kind as usize;
+            if let Some(&format) = active[k].peek() {
+                if values[k] == previous[k]
+                    && let Some(last) = list.last_mut()
+                {
+                    last.upper = upper;
+                } else {
+                    list.push(Occurrence { lower, upper, format });
                 }
             }
+        }
+        let mut same_formats = values == previous;
+        while lower < upper {
+            while lower == span_end {
+                span += 1;
+                span_end += spans[span].length.max(0);
+            }
+            let s = &spans[span];
+            let next = span_end.min(upper);
             if let Some(last) = result.runs.last_mut()
-                && previous == values
+                && same_formats
                 && spans[last.span].font == s.font
                 && spans[last.span].ink == s.ink
             {
-                last.upper = upper;
+                last.upper = next;
             } else {
                 result.runs.push(Run {
                     lower,
-                    upper,
+                    upper: next,
                     span,
                     strikethrough: values[Strike as usize].is_some(),
                     underline: values[LinkUnderline as usize].is_some(),
@@ -140,9 +147,10 @@ pub fn segments(spans: &[Span], formats: &[Format]) -> Option<Caption> {
                     custom_emoji: values[CustomEmoji as usize].is_some(),
                 });
             }
-            previous = values;
-            lower = upper;
+            lower = next;
+            same_formats = true;
         }
+        previous = values;
     }
     Some(result)
 }
