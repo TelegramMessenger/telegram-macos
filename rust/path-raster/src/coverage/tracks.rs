@@ -4,6 +4,8 @@ use crate::number::{least, most};
 
 pub const STEP: usize = 4;
 const LONGEST: usize = 64 + STEP;
+const DENSE_TRACKS: usize = 4096;
+const TRACKS_PER_PIXEL: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Track {
@@ -32,7 +34,7 @@ impl Track {
         width: f64,
         start: u32,
         heights: &[f64; LONGEST],
-        column: &mut [f64],
+        mut column: Option<&mut [f64]>,
     ) {
         let edges = &edges[self.chain.edge as usize..];
         let done = edges.iter().take_while(|edge| edge.last <= start).count();
@@ -43,18 +45,20 @@ impl Track {
         let (mut line, mut low, mut high) = (from, width, 0.0);
         for edge in &edges[done..] {
             let (first, end) = (line, ((edge.last - start) as usize).min(to));
-            while line < end {
-                let mut places = [0.0; STEP];
-                places.copy_from_slice(&heights[line & 63..][..STEP]);
-                for place in &mut places {
-                    let x = edge.crossing(*place);
-                    let x = if x < width { x } else { width };
-                    *place = if x > 0.0 { x } else { 0.0 };
+            let ends = if let Some(column) = column.as_deref_mut() {
+                while line < end {
+                    let mut places = [0.0; STEP];
+                    places.copy_from_slice(&heights[line & 63..][..STEP]);
+                    for place in &mut places {
+                        *place = edge.crossing(*place, width);
+                    }
+                    column[line..line + STEP].copy_from_slice(&places);
+                    line += STEP;
                 }
-                column[line..line + STEP].copy_from_slice(&places);
-                line += STEP;
-            }
-            let ends = [column[first], column[end - 1]];
+                [column[first], column[end - 1]]
+            } else {
+                [edge.crossing(heights[first], width), edge.crossing(heights[end - 1], width)]
+            };
             low = least(low, least(ends[0], ends[1]));
             high = most(high, most(ends[0], ends[1]));
             line = end;
@@ -62,7 +66,6 @@ impl Track {
                 break;
             }
         }
-        column[to] = f64::NAN;
         (self.low, self.high, self.middle) = (low as u32, high as u32, (low + high) as f32);
     }
 }
@@ -74,7 +77,7 @@ pub struct Tracks<const LINES: usize> {
     next: usize,
     pub tracks: Vec<Track>,
     sorter: Sorter<Track>,
-    columns: Vec<f64>,
+    pub columns: Columns<LINES>,
 }
 
 impl<const LINES: usize> Tracks<LINES> {
@@ -89,7 +92,14 @@ impl<const LINES: usize> Tracks<LINES> {
     };
 
     pub fn new(width: usize) -> Self {
-        Self { width: width as f64, row: 0, next: 0, tracks: Vec::new(), sorter: Sorter::new(), columns: Vec::new() }
+        Self {
+            width: width as f64,
+            row: 0,
+            next: 0,
+            tracks: Vec::new(),
+            sorter: Sorter::new(),
+            columns: Columns { values: Vec::new() },
+        }
     }
 
     pub fn start(&mut self) {
@@ -111,17 +121,13 @@ impl<const LINES: usize> Tracks<LINES> {
             self.tracks.push(Track { chain: *chain, low: 0, high: 0, rest: 0, middle: 0.0, column: 0, from: 0, to: 0 });
             self.next += 1;
         }
-        let mut heights = Self::HEIGHTS;
-        for height in &mut heights[..Self::TALL] {
-            *height += row as f64;
-        }
-        if self.columns.len() < self.tracks.len() * Self::TALL {
-            self.columns.resize(self.tracks.len() * Self::TALL, 0.0);
-        }
-        for (index, track) in self.tracks.iter_mut().enumerate() {
-            track.column = index as u32;
-            let column = &mut self.columns[index * Self::TALL..][..Self::TALL];
-            track.trace::<LINES>(&chains.edges, self.width, start, &heights, column);
+        let heights = Self::heights(row);
+        if self.is_dense() {
+            for track in &mut self.tracks {
+                track.trace::<LINES>(&chains.edges, self.width, start, &heights, None);
+            }
+        } else {
+            self.columns.trace(&mut self.tracks, &chains.edges, self.width, start, &heights);
         }
         let is_wild = is_many(self.tracks.len() - kept);
         self.sorter.sort(&mut self.tracks, is_wild);
@@ -135,17 +141,50 @@ impl<const LINES: usize> Tracks<LINES> {
 
     #[cfg(test)]
     pub fn kept(&self) -> usize {
-        self.tracks.capacity() + self.columns.capacity()
+        self.tracks.capacity() + self.columns.values.capacity()
+    }
+
+    pub fn is_dense(&self) -> bool {
+        self.tracks.len() > DENSE_TRACKS && self.tracks.len() / TRACKS_PER_PIXEL >= self.width as usize
+    }
+
+    pub fn heights(row: usize) -> [f64; LONGEST] {
+        let mut heights = Self::HEIGHTS;
+        for height in &mut heights[..Self::TALL] {
+            *height += row as f64;
+        }
+        heights
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Columns<const LINES: usize> {
+    values: Vec<f64>,
+}
+
+impl<const LINES: usize> Columns<LINES> {
+    const TALL: usize = Tracks::<LINES>::TALL;
+
+    #[inline]
+    pub fn trace(&mut self, tracks: &mut [Track], edges: &[Edge], width: f64, start: u32, heights: &[f64; LONGEST]) {
+        if self.values.len() < tracks.len() * Self::TALL {
+            self.values.resize(tracks.len() * Self::TALL, 0.0);
+        }
+        let columns = self.values.chunks_exact_mut(Self::TALL);
+        for (index, (track, column)) in tracks.iter_mut().zip(columns).enumerate() {
+            track.column = index as u32;
+            track.trace::<LINES>(edges, width, start, heights, Some(column));
+        }
     }
 
     #[inline(always)]
     pub fn column(&self, track: &Track) -> &[f64] {
-        &self.columns[track.column as usize * Self::TALL..][..Self::TALL]
+        &self.values[track.column as usize * Self::TALL..][..Self::TALL]
     }
 
     #[inline(always)]
     pub fn crossing(&self, column: u32, line: usize) -> f64 {
-        self.columns[column as usize * Self::TALL + line]
+        self.values[column as usize * Self::TALL + line]
     }
 }
 
