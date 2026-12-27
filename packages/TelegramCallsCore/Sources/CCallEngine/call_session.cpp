@@ -1,3 +1,4 @@
+#include "call_microphone.h"
 #include "call_session.h"
 
 #include "api/audio/create_audio_device_module.h"
@@ -128,7 +129,10 @@ size_t Events::copyVoices(CallEngineVoice *voices, size_t capacity) {
 
 MakeAudio Session::makeAudio(CallEngineAudio audio, bool isProcessed) const {
     if (audio == CallEngineAudioSystem) {
-        return systemAudio;
+        return [](webrtc::TaskQueueFactory *factory) {
+            auto module = systemAudio(factory);
+            return module ? AudioModule(webrtc::make_ref_counted<SharedMicrophone>(std::move(module))) : nullptr;
+        };
     }
     tgcalls::FakeAudioDeviceModule::Options options;
     options.num_channels = 1;
