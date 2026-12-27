@@ -24,6 +24,7 @@ mod sweep;
 mod texture;
 mod tint;
 mod tree;
+mod window;
 mod words;
 
 pub use crate::matrix::Matrix;

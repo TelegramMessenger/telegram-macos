@@ -28,7 +28,7 @@ pub struct Sheets {
 }
 
 #[derive(Clone, Copy)]
-struct Area {
+pub struct Area {
     left: usize,
     right: usize,
     top: usize,
@@ -37,6 +37,26 @@ struct Area {
 
 impl Area {
     const NONE: Self = Self { left: usize::MAX, right: 0, top: usize::MAX, bottom: 0 };
+    pub const ALL: Self = Self { left: 0, right: usize::MAX, top: 0, bottom: usize::MAX };
+
+    pub fn around(low: Point, high: Point) -> Self {
+        let [left, top] = low.map(|side| side.floor() as usize);
+        let [right, bottom] = high.map(|side| side.ceil() as usize);
+        Self { left, right, top, bottom }
+    }
+
+    pub fn within(self, other: Self) -> Self {
+        Self {
+            left: self.left.max(other.left),
+            right: self.right.min(other.right),
+            top: self.top.max(other.top),
+            bottom: self.bottom.min(other.bottom),
+        }
+    }
+
+    pub fn holds(self, other: Self) -> bool {
+        self.left <= other.left && self.right >= other.right && self.top <= other.top && self.bottom >= other.bottom
+    }
 
     fn add(&mut self, columns: Range<usize>, row: usize) {
         (self.left, self.right) = (self.left.min(columns.start), self.right.max(columns.end));
@@ -60,13 +80,14 @@ pub struct Sheet {
     depth: usize,
     values: Vec<u8>,
     area: Area,
+    window: Area,
     number: usize,
     hold: Option<Hold>,
 }
 
 impl Sheet {
     fn new(width: usize, height: usize, depth: usize, hold: Option<Hold>) -> Self {
-        Self { depth, values: vec![0; width * height * depth], area: Area::NONE, number: 0, hold }
+        Self { depth, values: vec![0; width * height * depth], area: Area::NONE, window: Area::ALL, number: 0, hold }
     }
 
     pub fn number(&self) -> usize {
@@ -74,7 +95,7 @@ impl Sheet {
     }
 
     fn clear(&mut self, width: usize) {
-        for row in self.area.rows() {
+        for row in self.area.within(self.window).rows() {
             let columns = self.area.columns();
             let range = row * width + columns.start..row * width + columns.end;
             self.values[range.start * self.depth..range.end * self.depth].fill(0);
@@ -86,6 +107,7 @@ impl Sheet {
 
 pub struct Canvas {
     pub budget: Budget,
+    pub window: Area,
     width: usize,
     height: usize,
     room: Point,
@@ -108,6 +130,7 @@ impl Canvas {
         let (width, height) = (width as usize, height as usize);
         Ok(Self {
             budget: Budget::new(limits),
+            window: Area::ALL,
             width,
             height,
             room: size,
@@ -183,6 +206,9 @@ impl Canvas {
                 return;
             }
             self.top.area.add(columns.clone(), row.row);
+            if !self.top.window.rows().contains(&row.row) {
+                continue;
+            }
             let start = row.row * self.width;
             let pixels = &mut self.top.values[start * 4..][..self.width * 4];
             if let (Some(ink), None) = (&ink, veil) {
@@ -255,9 +281,12 @@ impl Canvas {
             return;
         };
         if let Some(blend) = self.allowed_blend(&sheet, blend, is_extra) {
-            for row in sheet.area.rows() {
-                let columns = sheet.area.columns();
-                self.top.area.add(columns.clone(), row);
+            let columns = sheet.area.columns();
+            if !sheet.area.rows().is_empty() {
+                self.top.area.add(columns.clone(), sheet.area.top);
+                self.top.area.add(columns.clone(), sheet.area.bottom - 1);
+            }
+            for row in sheet.area.within(sheet.window).rows() {
                 let start = row * self.width;
                 let range = start + columns.start..start + columns.end;
                 let veil = veil.map(|veil| &veil.values[range.clone()]);
@@ -307,9 +336,10 @@ impl Canvas {
             self.veils += 1;
             result.number = self.veils;
             result.area = sheet.area;
-            for row in sheet.area.rows() {
+            let area = sheet.area.within(sheet.window);
+            for row in area.rows() {
                 let start = row * self.width;
-                let range = start + sheet.area.columns().start..start + sheet.area.columns().end;
+                let range = start + area.columns().start..start + area.columns().end;
                 let (pixels, _) = sheet.values[range.start * 4..range.end * 4].as_chunks::<4>();
                 let values = result.values[range.clone()].iter_mut().zip(pixels);
                 let light =
@@ -363,7 +393,8 @@ impl Canvas {
         if !self.budget.allows(PIXELS_PER_WORK) {
             return None;
         }
-        if let Some(sheet) = self.spare(depth) {
+        if let Some(mut sheet) = self.spare(depth) {
+            sheet.window = self.window;
             return Some(sheet);
         }
         self.made += 1;
@@ -372,6 +403,9 @@ impl Canvas {
             self.spare.clear();
         }
         let hold = self.budget.hold(count)?;
-        self.budget.allows(count / PIXELS_PER_CLEARING).then(|| Sheet::new(self.width, self.height, depth, Some(hold)))
+        let window = self.window;
+        self.budget
+            .allows(count / PIXELS_PER_CLEARING)
+            .then(|| Sheet { window, ..Sheet::new(self.width, self.height, depth, Some(hold)) })
     }
 }
