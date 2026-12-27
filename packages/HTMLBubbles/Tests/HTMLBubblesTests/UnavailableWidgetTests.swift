@@ -45,7 +45,6 @@ final class UnavailableWidgetTests: WidgetTestCase {
         let surface = try XCTUnwrap(HTMLWidgetSystem.mounted(state.twidgetHost?.view) as? LoomPlatformView)
         XCTAssertTrue(surface.isDescendant(of: bubble.view))
         XCTAssertEqual(reported?.height, TwidgetUnavailableRenderer.height)
-        XCTAssertFalse(HTMLInteractiveBubble.hasSelection(in: bubble.view))
     }
 
     func testASystemWithoutAWidgetEngineStartsNoHostAndSaysSo() throws {

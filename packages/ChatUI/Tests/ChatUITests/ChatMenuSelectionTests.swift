@@ -304,6 +304,25 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testOnlyTextThatMayLeaveTheChatIsOffered() throws {
+        let smile = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 8, type: .CustomEmoji(stickerPack: nil, fileId: 7))])
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 5 ..< 11, type: .Spoiler)])
+        try withRows(5181, [Line(text: "first 👍 words", attributes: [smile]), Line(text: "seen hidden seen", attributes: [spoiler]), Line(text: "kept here", flags: [.CopyProtected])]) { rows in
+            func offered(_ row: Int, to end: Int? = nil) throws -> String? {
+                try rows.drag(rows.point(row, 1), rows.point(end ?? row, -1))
+                return selectManager.offeredText
+            }
+            XCTAssertNil(try offered(1))
+            XCTAssertNil(try offered(0, to: 1))
+            rows.click(try rows.point(2, -4), 3)
+            XCTAssertNil(selectManager.offeredText)
+            XCTAssertEqual(try offered(0), "first 👍 words")
+            let group = try XCTUnwrap(rows.interaction.peer as? TelegramGroup)
+            rows.interaction.update { $0.updatingHeader { $0.peer = group.updateFlags(flags: [.copyProtectionEnabled], version: 1) } }
+            XCTAssertNil(selectManager.offeredText)
+        }
+    }
+
     func testMenuCopiesASelectionInsideOneMessageAsBefore() throws {
         let text = "plain docs words"
         let link = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 10, type: .TextUrl(url: "https://example.org/docs"))])

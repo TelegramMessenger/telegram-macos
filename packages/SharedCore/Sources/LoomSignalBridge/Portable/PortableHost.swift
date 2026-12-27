@@ -227,6 +227,8 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
     deinit { observers.forEach { $0.cancel() } }
 
+    open override var selectedText: String? { (focusTarget as? PortableHosts.FocusAnchor)?.selected() }
+
     private func copies() -> Bool {
         guard let copy = router.copy ?? copyhandler ?? (focusTarget as? PortableHosts.FocusAnchor)?.copied else { return false }
         copy()
@@ -508,8 +510,8 @@ final class PortableHosts: HostProvider {
     }
 
     fileprivate final class FocusAnchor: LoomFocusObserver {
-        let copied: () -> Void, resigned: () -> Void
-        init(copied: @escaping () -> Void, resigned: @escaping () -> Void) { (self.copied, self.resigned) = (copied, resigned) }
+        let copied: () -> Void, selected: () -> String?, resigned: () -> Void
+        init(copied: @escaping () -> Void, selected: @escaping () -> String?, resigned: @escaping () -> Void) { (self.copied, self.selected, self.resigned) = (copied, selected, resigned) }
         func focusChanged(_ focused: Bool) { if !focused { resigned() } }
     }
 
@@ -563,7 +565,7 @@ final class PortableHosts: HostProvider {
         return { [weak notice] in notice?.close() }
     }
 
-    func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
+    func focusAnchor(copied: @escaping () -> Void, selected: @escaping () -> String?, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, selected: selected, resigned: resigned) }
     var controlsInset: CGFloat { 0 }
     var flipsScreenY: Bool { true }
     func controlClickHandled() {}

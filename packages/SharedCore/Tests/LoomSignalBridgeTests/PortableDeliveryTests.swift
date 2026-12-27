@@ -276,13 +276,15 @@ final class PortableDeliveryTests: XCTestCase {
         let window = makeWindow(), view = try makeView(in: window.root), input = TextInput(), board = Platform.current.pasteboard
         view.documentTextInput = input
         var selected: String? = "from a message"
-        let selection = Hosts.current.focusAnchor(copied: { selected.map { _ = board.copy($0) } }, resigned: { selected = nil })
+        let selection = Hosts.current.focusAnchor(copied: { selected.map { _ = board.copy($0) } }, selected: { selected }, resigned: { selected = nil })
         func copy() { window.sendEvent(event(.keyDown, key: 8, characters: "c", modifiers: .meta, in: window)) }
         board.copy("before")
         copy()
         XCTAssertEqual(board.string(forType: .string), "before")
 
+        XCTAssertNil(window.selectedText)
         window.makeFirstResponder(selection)
+        XCTAssertEqual(window.selectedText, "from a message")
         copy()
         XCTAssertEqual(board.string(forType: .string), "from a message")
         XCTAssertEqual(input.commands, [])

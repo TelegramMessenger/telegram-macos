@@ -12,7 +12,6 @@ import InputTextView
 import InputView
 import TelegramTheme
 import TelegramUtils
-import HTMLBubbles
 import InputDataUI
 
 struct SelectContainer {
@@ -25,7 +24,7 @@ struct SelectContainer {
 
 final class SelectManager {
     fileprivate weak var chatInteraction: ChatInteraction?
-    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, resigned: { [weak self] in self?.removeAll() })
+    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.removeAll() })
     
     fileprivate final class RangeEntry {
         let stableId: AnyHashable
@@ -110,6 +109,16 @@ final class SelectManager {
     }
     
     
+    var offeredText: String? {
+        guard let chatInteraction, let peer = chatInteraction.peer else { return nil }
+        let cachedData = chatInteraction.presentation.cachedData
+        guard !chatExportIsRestricted(peer: peer, cachedData: cachedData), protectedMessage(cachedData) == nil, ranges.with({ $0.allSatisfy { entry in
+            let hidden = (entry.selection as? ChatHostSelectableText)?.host.spoilers.map(\.range) ?? entry.container.value.spoilerRanges
+            return hidden.allSatisfy { NSIntersectionRange($0, entry.container.range).length == 0 }
+        } }) else { return nil }
+        return renderSelectedText(copying: true)?.copy?.text
+    }
+
     var selectedText: String {
         renderSelectedText()?.text ?? ""
     }
@@ -437,29 +446,9 @@ final class ChatSelectText {
             self?.pressedOnHistory = false
 
             Queue.mainQueue().justDispatch { [weak chatInteraction] in
-                guard let table = self?.table else {return}
-                guard let coordinates = table.selectionCoordinates else {return}
-                guard let chatInteraction = chatInteraction else { return }
-                
-                let documentPoint = coordinates.point(fromWindow: event.locationInWindow)
-                let row = table.selectionRow(at: documentPoint)
-                if !chatInteraction.presentation.isSelecting, let view = self?.table.selectionChatRow(at: row), !view.canStartTextSelecting() {
-                    self?.beginInnerLocation = .zero
-                }
-
-                if row > 0, let view = self?.table.selectionChatRow(at: row) {
-                    
-                    if event.clickCount > 1, selectManager.isEmpty {
-                        if !view.selectTextAllowsDoubleAction(windowPoint: event.locationInWindow),
-                           !HTMLInteractiveBubble.hasSelection(in: window.focusTarget) {
-                            view.selectTextRestoreFocus(in: window)
-                        }
-                    }
-
-                }
-                if pressedOnHistory, chatInteraction.presentation.reportMode == nil, chatInteraction.presentation.selectionState?.selectedIds.isEmpty == true {
-                    chatInteraction.update({$0.withoutSelectionState()})
-                }
+                guard pressedOnHistory, self?.table.selectionCoordinates != nil, let chatInteraction, chatInteraction.presentation.reportMode == nil,
+                      chatInteraction.presentation.selectionState?.selectedIds.isEmpty == true else { return }
+                chatInteraction.update { $0.withoutSelectionState() }
             }
             return .invokeNext
         }
