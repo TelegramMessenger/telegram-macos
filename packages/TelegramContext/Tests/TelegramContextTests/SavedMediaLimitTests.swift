@@ -50,6 +50,32 @@ final class SavedMediaLimitTests: XCTestCase {
         }
     }
 
+    func testOnlyMediaWhoseMessagesHaveAllExpiredLeavesTheDisk() throws {
+        let postbox = try openStorage(), box = postbox.mediaBox, user = Namespaces.Peer.CloudUser, expired = TelegramMediaExpiredContent(data: .voiceMessage), kept = ["shared", "waiting", "failed", "playing", "secret-file-1-2"]
+        let messages: [(String, PeerId.Namespace, Int32, Media)] = (0 ..< 250).map { ("once\($0)", user, 0, expired) } + [("shared", user, 0, expired), ("shared", user, 0, file(1)), ("waiting", user, 0, file(2)), ("failed", user, 1, file(3)),
+            ("playing", user, 0, expired), ("secret-file-1-2", Namespaces.Peer.SecretChat, 1, file(4))]
+        let stored = messages.enumerated().map { index, item in
+            StoreMessage(id: MessageId(peerId: PeerId(namespace: item.1, id: ._internalFromInt64Value(5)), namespace: item.2, id: Int32(index + 1)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [], tags: [],
+                         globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "", attributes: [], media: [item.3])
+        }
+        _ = try value(postbox.transaction { $0.addMessages(stored, location: .Random) })
+        for (message, item) in zip(stored, messages) {
+            guard case let .Id(id) = message.id else { continue }
+            for reference in [StorageBox.Reference(peerId: 0, messageNamespace: 0, messageId: 0), .init(peerId: id.peerId.toInt64(), messageNamespace: UInt8(id.namespace), messageId: id.id)] { box.storageBox.add(reference: reference, to: Data(item.0.utf8), contentType: 0) }
+        }
+        for name in Set(messages.map(\.0)).flatMap({ [$0, "cache/\($0):first-frame"] }) + ["cache/secret-file-3-2:first-frame"] { try Data([1]).write(to: URL(fileURLWithPath: box.basePath + "/" + name)) }
+        XCTAssertTrue(FileManager.default.createFile(atPath: box.basePath + "/secret-file-3-2_partial", contents: nil))
+        func left() throws -> [Set<String>] {
+            _ = try value(postbox.removeExpiredMedia() |> map { _ in } |> then(.single(())))
+            let names = messages.map(\.0) + ["secret-file-3-2"]
+            return [("", ""), ("cache/", ":first-frame")].map { folder, ending in Set(names.filter { FileManager.default.fileExists(atPath: box.basePath + "/" + folder + $0 + ending) }) }
+        }
+        let playing = box.keepResource(id: MediaResourceId("playing")).start()
+        XCTAssertEqual(try left(), [Set(kept), Set(kept)])
+        playing.dispose()
+        XCTAssertEqual(try left(), [Set(kept).subtracting(["playing"]), Set(kept).subtracting(["playing"])])
+    }
+
     private func limits(_ served: [String: JSON]) -> PremiumLimitConfig {
         var configuration = AppConfiguration.defaultValue
         configuration.data = .dictionary(served)
