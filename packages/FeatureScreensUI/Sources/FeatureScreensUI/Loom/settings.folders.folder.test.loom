@@ -22,17 +22,19 @@ test "Create checks the name from the footer" {
     expectCall("ui.shake", args: ["name"], count: 1)
 }
 
-test "the compact folder editor shows the animation link only while the title has entities" {
+test "the folder editor shows the animation link only while the title has entities" {
     scenario("new")
-    expect(element("toggleNameAnimation").exists == (!leadingFolderIcon()))
+    expect(!element("toggleNameAnimation").exists)
     handle("input", args: ["name", "Work", []])
-    expect(element("toggleNameAnimation").exists == (!leadingFolderIcon()))
+    expect(!element("toggleNameAnimation").exists)
+    expect(leadingFolderIcon() || element("name").frame.y - element("newHeader").frame.y == 171)
     handle("input", args: ["name", "Work 🙂", [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "7"]]])
     expect(element("toggleNameAnimation").exists)
+    expect(leadingFolderIcon() || element("name").frame.y - element("newHeader").frame.y == 171)
     expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.x + element("toggleNameAnimation").frame.width == 378)
     expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.y + element("toggleNameAnimation").frame.height <= element("name").frame.y - 3)
     handle("input", args: ["name", "Work", []])
-    expect(element("toggleNameAnimation").exists == (!leadingFolderIcon()))
+    expect(!element("toggleNameAnimation").exists)
 }
 
 test "a folder that only leaves chats out asks for chats instead of being saved" {
