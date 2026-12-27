@@ -75,6 +75,8 @@ mod news_avatars;
 mod news_changes;
 mod skin_folder;
 mod currency_format;
+mod text_fields;
+mod notification_store;
 
 pub use loom_bridge;
 

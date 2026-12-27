@@ -981,6 +981,7 @@ dependencies = [
  "telegram-neural-motion",
  "telegram-news-avatars",
  "telegram-news-changes",
+ "telegram-notification-store",
  "telegram-particles",
  "telegram-pdf",
  "telegram-photo-editing",

@@ -73,10 +73,18 @@ fn list(values: &[u64]) -> String {
     values.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
 }
 
+fn key(n: u64) -> Key {
+    Key::new((n >= 2).then_some((n / 2) as i64), ["0", "1"][(n % 2) as usize])
+}
+
+fn offered(call: &Call) -> Vec<Action> {
+    call.actions.iter().map(|(action, _)| *action).collect()
+}
+
 fn append(out: &mut String, u: Update) {
     for command in u.commands {
         match command {
-            Command::Notify { ticket, replaces, .. } => write!(out, "n{ticket}:{replaces}").unwrap(),
+            Command::Notify { ticket, replaces } => write!(out, "n{ticket}:{replaces}").unwrap(),
             Command::Close(id) => write!(out, "c{id}").unwrap(),
         }
     }
@@ -103,13 +111,14 @@ pub fn answer(line: &str) -> String {
         let a = a.parse::<u64>().unwrap();
         let b = b.parse::<u32>().unwrap();
         let id = a as u32;
+        let names = [a.to_string(), b.to_string()];
+        let names = [names[0].as_str(), names[1].as_str()];
         match op.as_bytes()[0] {
             b't' => return payload(a as usize, b as usize),
             b'p' => {
-                let key = Key { account: (a >= 2).then_some((a / 2) as i64), identifier: a % 2 };
-                append(&mut out, store.post(key, call(b as usize, 0)).unwrap());
+                append(&mut out, store.post(key(a), &offered(&call(b as usize, 0))).unwrap());
             }
-            b'a' => append(&mut out, store.acknowledge(a, b).unwrap()),
+            b'a' => append(&mut out, store.acknowledge(a, b)),
             b'f' => append(&mut out, store.fail(a)),
             b'o' => append(&mut out, store.invoked(id, ["default", "dismiss", "inline-reply", "unknown"][b as usize])),
             b'r' => {
@@ -121,10 +130,10 @@ pub fn answer(line: &str) -> String {
             }
             b'c' => store.closed(id),
             b'l' => write!(out, "l{}", list(&store.server_lost())).unwrap(),
-            b'm' => write!(out, "m{}", list(&store.remove_pending(&[a, b as u64]))).unwrap(),
-            b'd' => append(&mut out, store.remove_delivered(&[a, b as u64])),
+            b'm' => write!(out, "m{}", list(&store.remove_pending(&names))).unwrap(),
+            b'd' => append(&mut out, store.remove_delivered(&names)),
             b'k' => {
-                let cancel = store.cancel_pending(&[a, b as u64]);
+                let cancel = store.cancel_pending(&names);
                 write!(out, "k{}", list(&cancel.tickets)).unwrap();
                 for (ticket, id) in cancel.banners {
                     write!(out, "b{ticket}:{id}").unwrap();
