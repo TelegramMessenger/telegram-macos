@@ -1628,7 +1628,7 @@ private final class PreviewSenderSession {
                 chat.sendFlight?.launch(from: source.0, rect: source.1)
             }
             chat.setSendWindowText { nil }
-            chat.sendAppFile(appFile, silent, nil, false, nil, caption, atDate)
+            chat.sendAppFileObserved(appFile, silent, nil, false, nil, caption, atDate, effect: draft.presentation.messageEffect, analyticsContext: analyticsContext)
             emoji?.closePopover()
             cleanup()
             call.send(event, [.string("sent"), .string("")])

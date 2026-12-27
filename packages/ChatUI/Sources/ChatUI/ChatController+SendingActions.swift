@@ -917,7 +917,7 @@ extension ChatController {
         chatInteraction.sendMediaWithJourney = { sendMediaWithAnalytics($0, $1, $2, nil, nil) }
         chatInteraction.sendRecordingMediaWithAnalytics = { sendMediaWithAnalytics($0, nil, $1, $2, $3) }
 
-        let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, inheritedContext, stickerRequest in
+        let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AvailableMessageEffects.MessageEffect?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, messageEffect, inheritedContext, stickerRequest in
             let inherited = inheritedContext ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
             let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
@@ -945,25 +945,19 @@ extension ChatController {
                         defer { presentation.end() }
                         stickerRequest?.restrict(to: resultContext)
                         let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(file), analyticsContext: resultContext, scheduled: atDate != nil, silent: silent)
-                        let observedResult: (Int, [MessageId?]) -> Void = { expectedCount, ids in
-                            sendObservation?.complete(expectedCount: expectedCount, ids: ids)
-                        }
                         if resultContext.scope == nil { stickerRequest?.end() }
                         let stickerSubmission = stickerRequest?.commit(scheduled: atDate != nil, silent: silent)
-                        let completed: () -> Void = {
+                        let _ = resultContext.preservingPresentation(Sender.enqueue(media: [file], caption: caption ?? ChatTextInputState(), context: context, peerId: peerId, replyId: replyId, threadId: controller.chatInteraction.sendingThread(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, messageEffect: messageEffect, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, observedResult: { expectedCount, ids in
+                            sendObservation?.complete(expectedCount: expectedCount, ids: ids)
+                        }) |> deliverOnMainQueue).start(next: { ids in
+                            stickerSubmission?.complete {
+                                guard ids.count == 1 else { return nil }
+                                return ids[0] != nil ? .accepted : .terminalFailure(.enqueueRejected)
+                            }
+                        }, completed: {
                             stickerSubmission?.end()
                             scrollAfterSend()
-                        }
-                        if let caption = caption {
-                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: [file], caption: caption, context: context, peerId: peerId, replyId: replyId, threadId: controller.chatInteraction.sendingThread(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, observedResult: observedResult) |> deliverOnMainQueue).start(completed: completed)
-                        } else {
-                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: peerId, replyId: replyId, threadId: controller.chatInteraction.sendingThread(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, observedResult: observedResult) |> deliverOnMainQueue).start(next: { ids in
-                                stickerSubmission?.complete {
-                                    guard ids.count == 1 else { return nil }
-                                    return ids[0] != nil ? .accepted : .terminalFailure(.enqueueRejected)
-                                }
-                            }, completed: completed)
-                        }
+                        })
                         guard hasFwd, atDate == nil else { return clearWhenSent(controller, atDate: atDate) }
                         _ = controller.nextTransaction.swap {
                             DispatchQueue.main.async {
@@ -1026,9 +1020,9 @@ extension ChatController {
             }
         }
 
-        chatInteraction.sendAppFile = { sendAppFileWithAnalytics($0, $1, $2, $3, $4, $5, $6, nil, nil) }
-        chatInteraction.sendAppFileWithContext = { sendAppFileWithAnalytics($0, $1, $2, $3, $4, $5, $6, $7, nil) }
-        chatInteraction.sendCreatedStickerWithAnalytics = { sendAppFileWithAnalytics($0, false, nil, false, nil, nil, nil, $1, $2) }
+        chatInteraction.sendAppFile = { sendAppFileWithAnalytics($0, $1, $2, $3, $4, $5, $6, nil, nil, nil) }
+        chatInteraction.sendAppFileWithContext = { sendAppFileWithAnalytics($0, $1, $2, $3, $4, $5, $6, $7, $8, nil) }
+        chatInteraction.sendCreatedStickerWithAnalytics = { sendAppFileWithAnalytics($0, false, nil, false, nil, nil, nil, nil, $1, $2) }
 
         chatInteraction.sendMedias = { [weak self] in self?.chatInteraction.sendMediasWithAnalytics?($0, $1, $2, $3, $4, $5, $6, $7, $8, nil, 0, []) }
 
