@@ -858,6 +858,10 @@ def packing_run(output, stop, *arguments):
         Path(f"{base}.{ending}").write_bytes(b"wh")
         reach("archive")
         Path(f"{base}.{ending}").write_bytes(b"whole")
+        if stop == "locked":
+            files.callback(os.close, os.open(f"{base}.{ending}", os.O_RDONLY))
+        if stop == "late":
+            Path(f"{output}.{ending}").write_bytes(b"other build")
         return f"{base}.{ending}"
 
     def setup(tree, script, folder, *_):
@@ -881,7 +885,8 @@ def packing_run(output, stop, *arguments):
         made.tree, made.setup, made.crates, made.window = Path(output).parent, "telegram.iss", {}, {"crate": "window"}
         made.build.return_value = (None, None)
         made.collect = collect
-        package.main()
+        with contextlib.ExitStack() as files:
+            package.main()
 
 
 class WholePackageTests(unittest.TestCase):
@@ -892,7 +897,8 @@ class WholePackageTests(unittest.TestCase):
 
     def pack(self, stop, *arguments):
         command = "import sys, test_package; test_package.packing_run(*sys.argv[1:])"
-        return subprocess.run([sys.executable, "-B", "-c", command, str(self.root / "new"), stop, *arguments], cwd=Path(__file__).parent, capture_output=True, encoding="utf-8")
+        return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", command, str(self.root / "new"), stop, *arguments],
+                              cwd=Path(__file__).parent, capture_output=True, encoding="utf-8", check=False)
 
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
@@ -930,6 +936,24 @@ class WholePackageTests(unittest.TestCase):
     def test_a_package_that_does_not_start_is_not_handed_out(self):
         self.assertIn("is blank", self.pack("blank", "--smoke").stderr)
         self.assertEqual(list(self.root.glob("*new*")), [])
+
+    @unittest.skipUnless(os.name == "nt", "an open file blocks renaming on Windows")
+    def test_a_locked_zip_leaves_no_package_and_the_next_run_succeeds(self):
+        failed = self.pack("locked", "--setup")
+        self.assertIn("WinError 32", failed.stderr)
+        self.assertEqual(self.published(), [])
+        done = self.pack("never", "--setup")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.published(), ["new", "new-symbols", "new.zip", "new-setup.exe"])
+
+    def test_an_archive_that_appears_during_the_build_is_left_alone(self):
+        failed = self.pack("late")
+        self.assertEqual((self.root / "new.tar.gz").read_bytes(), b"other build")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(self.published(), ["new.tar.gz"])
+        recovered, = self.root.glob("unfinished-*/new/Telegram")
+        self.assertEqual(recovered.read_bytes(), b"program")
+        self.assertIn(str(recovered.parent.parent), failed.stderr)
 
     def test_an_older_archive_or_setup_program_is_not_overwritten(self):
         for name, arguments in (("new.tar.gz", ()), ("new-setup.exe", ("--setup",))):
