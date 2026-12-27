@@ -222,6 +222,19 @@ fn limits_match_swift() {
 }
 
 #[test]
+fn a_table_whose_cells_hold_paragraphs_keeps_its_rows() {
+    let docs = "<table><tbody><tr><td><p dir=\"ltr\"><span>a</span></p></td><td><p dir=\"ltr\"><span>b</span></p></td></tr>\
+<tr><td><p dir=\"ltr\"><span>c</span></p></td><td><p dir=\"ltr\"><span>d</span></p></td></tr></tbody></table>";
+    let word = "<table>\n <tr>\n  <td><p class=MsoNormal>a<o:p></o:p></p></td>\n  <td><p class=MsoNormal>b<o:p></o:p></p></td>\n </tr>\n</table>";
+    let two = "<table><tr><td><p>a</p><p>b</p></td><td><p><br></p></td><td><div>c</div></td></tr></table>";
+    let bold = "<table><tr><td><div><b>a</b><br></div></td><td>b</td></tr></table>";
+    for (input, expected) in [(docs, "a\tb\nc\td\n"), (word, "a\tb\n"), (two, "a\nb\t\tc\n"), (bold, "a\tb\n")] {
+        let html = html::read(input.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(String::from_utf8_lossy(&html.text), expected, "{input}");
+    }
+}
+
+#[test]
 fn a_second_mark_at_the_start_goes_except_on_apple() {
     let html = html::read("\u{feff}\u{feff}a".as_bytes(), true, |_| false).unwrap();
     let kept = if cfg!(target_vendor = "apple") { "\u{feff}a" } else { "a" };
