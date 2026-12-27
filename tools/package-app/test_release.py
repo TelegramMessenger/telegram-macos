@@ -2,6 +2,7 @@ import io
 import os
 import plistlib
 import shutil
+import stat
 import struct
 import sys
 import tarfile
@@ -33,7 +34,7 @@ class ReleaseTests(unittest.TestCase):
         self.folder = Path(scratch.name)
         self.key = KEY
 
-    def package(self, name, program, *, program_root=None, extra_root=False, directory_entry=False, **changes):
+    def package(self, name, program, *, program_root=None, extra_root=False, directory_entry=False, symlink=False, **changes):
         information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875", "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key, **changes}
         path = self.folder / name
         root = name.split(".")[0]
@@ -44,12 +45,18 @@ class ReleaseTests(unittest.TestCase):
         }
         if extra_root:
             files["other/readme.txt"] = b"unrelated"
+        alias = f"{root}/Telegram_Strings.resources/alias"
         if name.endswith(".zip"):
             with zipfile.ZipFile(path, "w") as archive:
                 if directory_entry:
                     archive.writestr(root + "/", b"")
                 for file, data in files.items():
                     archive.writestr(file, data)
+                if symlink:
+                    link = zipfile.ZipInfo(alias)
+                    link.create_system = 3
+                    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+                    archive.writestr(link, b"Info.plist")
             return path
         with tarfile.open(path, "w:gz") as archive:
             if directory_entry:
@@ -60,6 +67,11 @@ class ReleaseTests(unittest.TestCase):
                 member = tarfile.TarInfo(file)
                 member.size = len(data)
                 archive.addfile(member, io.BytesIO(data))
+            if symlink:
+                link = tarfile.TarInfo(alias)
+                link.type = tarfile.SYMTYPE
+                link.linkname = "Info.plist"
+                archive.addfile(link)
         return path
 
     def four(self):
@@ -198,6 +210,18 @@ class ReleaseTests(unittest.TestCase):
             output = self.run_script(*packages)
         self.assertEqual(signer.call_count, 4)
         self.assertEqual(len(ElementTree.parse(output).findall("channel/item/enclosure")), 2)
+
+    def test_symbolic_links_in_resources_are_refused_before_signing(self):
+        output = self.folder / "versions.xml"
+        for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
+            with self.subTest(name=name):
+                package = self.package(name, program, directory_entry=True, symlink=True)
+                output.write_bytes(b"previous feed")
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "is not a package"):
+                        self.run_script(package)
+                    signer.assert_not_called()
+                self.assertEqual(output.read_bytes(), b"previous feed")
 
     def test_packages_with_more_than_one_root_are_refused_before_signing(self):
         for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
