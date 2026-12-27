@@ -29,6 +29,7 @@ final class WebappBrowserTests: WebPageTestCase {
     private var tabs: [BrowserTabData] = []
     private var answer: Subscriber<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>?
     private var cancelled = 0
+    private let account = AccountRecordId(rawValue: 1)
     private let updates = MetaDisposable()
 
     override func setUp() {
@@ -55,6 +56,7 @@ final class WebappBrowserTests: WebPageTestCase {
 
     override func tearDown() {
         updates.set(nil)
+        _ = accountHolder.swap([:])
         if let browser {
             if !browser.markAsDeinit { browser.hide {} }
             wait { browser.window == nil }
@@ -256,6 +258,75 @@ final class WebappBrowserTests: WebPageTestCase {
         wait { cancelled == 2 }
         XCTAssertEqual(shown, "one.ton*")
         XCTAssertEqual(webViews.views.count, 2)
+    }
+
+    private func showMiniApp() throws -> (page: HeadlessWebView, window: TestWindow) {
+        try show("one")
+        _ = accountHolder.swap([account: state])
+        browser.addConfirmed(.mainapp(bot: EnginePeer(bot), source: .generic), analyticsContext: nil)
+        answer?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
+        wait { webViews.views.count == 2 }
+        view.serve()
+        view.send(.window(browser.window))
+        return (view, try XCTUnwrap(browser.window as? TestWindow))
+    }
+
+    func testTheQuestionsOfAMiniAppWaitUntilTelegramIsUnlocked() throws {
+        let (page, window) = try showMiniApp(), unlock = BrowserStateContext.hideAll()
+        let answers = (0 ..< 2).map { number in page.ask(false) { .confirm("Sure \(number)?", $0) } }
+        let next = page.ask(false) { .decide(self.request("https://shop.example/next"), $0) }
+        page.send(message("web_app_request_phone", from: "https://shop.example"))
+        page.send(message("web_app_device_storage_get_key", "{\"req_id\":\"1\",\"key\":\"a\"}", from: "https://shop.example"))
+        wait { !window.isVisible && page.scripts.contains { $0.contains("device_storage_key_received") } }
+        XCTAssertEqual(questions.count, 0)
+        XCTAssertNil(next.value)
+        unlock()
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(next.value, true)
+        wait { questions.count == 2 }
+        XCTAssertEqual(questions[0].text, "Sure 1?")
+        questions[0].answer(true)
+        XCTAssertEqual(answers.map(\.value), [false, true])
+    }
+
+    func testAWaitingQuestionEndsWithItsPage() throws {
+        let (page, _) = try showMiniApp(), unlock = BrowserStateContext.hideAll()
+        let left = page.ask(true) { .confirm("Left?", $0) }
+        page.send(.started)
+        XCTAssertEqual(left.value, true)
+        let closed = page.ask(true) { .confirm("Closed?", $0) }
+        browser.removeTab(tabs[1].unique)
+        XCTAssertEqual(closed.value, true)
+        unlock()
+        XCTAssertEqual(questions.count, 0)
+    }
+
+    func testAWindowThatASiteOpensWaitsForTheUnlock() throws {
+        try show("one")
+        _ = accountHolder.swap([account: state])
+        let site = try page("one"), unlock = BrowserStateContext.hideAll()
+        site.send(.newWindow(try XCTUnwrap(URL(string: "https://known.example/"))))
+        XCTAssertEqual(opened, [])
+        unlock()
+        XCTAssertEqual(opened, ["https://known.example/"])
+    }
+
+    func testNothingBringsTheBrowserOverTheLock() throws {
+        let (_, window) = try showMiniApp()
+        _ = BrowserStateContext.hideAll()
+        let unlock = BrowserStateContext.hideAll()
+        wait { !window.isVisible }
+        window.makeKeyAndOrderFront(nil)
+        browser.makeKeyAndOrderFront()
+        BrowserStateContext.focus([account])
+        XCTAssertFalse(window.isVisible)
+        unlock()
+        XCTAssertTrue(window.isVisible)
+        let unlockAgain = BrowserStateContext.hideAll()
+        state.hide()
+        wait { state.browser == nil }
+        unlockAgain()
+        XCTAssertFalse(window.isVisible)
     }
 
     func testLockdownKeepsANewTabOut() throws {

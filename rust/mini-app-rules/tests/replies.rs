@@ -34,3 +34,13 @@ fn a_sign_that_needs_an_escape_is_found_wherever_it_stands() {
     assert_eq!(json_string("a/\u{1}\u{2028}"), "\"a/\\u0001\\u2028\"");
     assert_eq!(script_string("a/\u{1}\u{2028}"), "\"a\\/\\u0001\u{2028}\"");
 }
+
+#[test]
+fn while_the_window_is_hidden_only_requests_that_show_nothing_run() {
+    for event in ["web_app_ready", "web_app_setup_main_button", "web_app_secure_storage_get_key"] {
+        assert!(security::works_while_hidden(event), "{event}");
+    }
+    for event in ["web_app_request_phone", "web_app_open_popup", "web_app_secure_storage_restore_key", "web_app", ""] {
+        assert!(!security::works_while_hidden(event), "{event}");
+    }
+}

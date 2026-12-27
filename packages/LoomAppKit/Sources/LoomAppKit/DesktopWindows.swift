@@ -20,6 +20,9 @@ extension Window: DesktopWindow {
 final class BrowserPanel: Window, BrowserWindow {
     private var hostedSize = CGSize.zero
     private var resized: ((CGSize) -> Void)?
+    var staysHidden = true
+
+    override func makeKeyAndOrderFront(_ sender: Any?) { if !staysHidden { super.makeKeyAndOrderFront(sender) } }
 
     init(over parent: Window, frame: CGRect) {
         super.init(contentRect: frame, styleMask: [.fullSizeContentView, .titled, .borderless, .resizable], backing: .buffered, defer: true)

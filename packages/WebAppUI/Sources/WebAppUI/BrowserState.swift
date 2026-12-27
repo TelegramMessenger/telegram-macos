@@ -38,7 +38,7 @@ extension BrowserTabData.Data {
     }
 }
 
-private let accountHolder = Atomic<[AccountRecordId: BrowserStateContext]>(value: [:])
+let accountHolder = Atomic<[AccountRecordId: BrowserStateContext]>(value: [:])
 
 public final class BrowserStateContext {
     public static func termsHeader(context: any AccountContextProtocol, peer: EnginePeer, onInfo: @escaping () -> Void) -> ModalAlertData.Header {
@@ -119,9 +119,15 @@ public final class BrowserStateContext {
     }
 
     public static func hideAll() -> () -> Void {
-        let shown = accountHolder.with { $0.values.filter { $0.browser?.isHidden == false } }
-        shown.forEach { $0.hide(close: false) }
-        return { shown.forEach { holder in holder.browser.map(holder.show) } }
+        isCovered = true
+        for holder in accountHolder.with({ $0.values }) where holder.browser?.isHidden == false {
+            holder.hide(close: false)
+            holder.showsLater = true
+        }
+        return {
+            isCovered = false
+            for holder in accountHolder.with({ $0.values }) where holder.showsLater { holder.browser.map(holder.show) }
+        }
     }
 
     public static func checkActive(_ active: [AccountRecordId]) {
@@ -142,6 +148,8 @@ public final class BrowserStateContext {
     }
 
     public private(set) var browser: WebappBrowserController? = nil
+    private static var isCovered = false
+    private var showsLater = false
     private let context: any AccountContextProtocol
     private let browserState: Promise<[BrowserTabData]> = Promise([])
     private var joinChatOperations: [BrowserTabData.Unique: JoinChatWebViewOperation] = [:]
@@ -150,11 +158,14 @@ public final class BrowserStateContext {
     public func show(_ browser: WebappBrowserController) {
         guard !browser.markAsDeinit else { return }
         self.browser = browser
+        showsLater = Self.isCovered
+        guard !showsLater else { return }
         browser.show()
         browserState.set(browser.publicState)
     }
 
     func hide(close: Bool = true, cancelJoinOperations: Bool = true) {
+        showsLater = false
         if close, cancelJoinOperations { cancelJoinChatOperations() }
         let browser = self.browser
         browser?.hide({ [weak self, weak browser] in

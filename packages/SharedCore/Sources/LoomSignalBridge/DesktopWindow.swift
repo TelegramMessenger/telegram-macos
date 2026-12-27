@@ -22,5 +22,6 @@ public protocol DesktopWindow: LoomHostWindow {
 }
 
 public protocol BrowserWindow: DesktopWindow {
+    var staysHidden: Bool { get set }
     func host(_ content: LoomHost, resized: @escaping (CGSize) -> Void)
 }

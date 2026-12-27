@@ -76,6 +76,37 @@ pub fn is_sensitive(event: &str) -> bool {
         || SENSITIVE_EVENTS.iter().any(|name| is_same(event, name))
 }
 
+pub fn works_while_hidden(event: &str) -> bool {
+    matches!(
+        event,
+        "web_app_ready"
+            | "web_app_expand"
+            | "web_app_close"
+            | "web_app_request_theme"
+            | "web_app_request_viewport"
+            | "web_app_request_safe_area"
+            | "web_app_request_content_safe_area"
+            | "web_app_setup_main_button"
+            | "web_app_setup_secondary_button"
+            | "web_app_setup_back_button"
+            | "web_app_setup_settings_button"
+            | "web_app_setup_closing_behavior"
+            | "web_app_set_background_color"
+            | "web_app_set_header_color"
+            | "web_app_set_bottom_bar_color"
+            | "web_app_invoke_custom_method"
+            | "web_app_check_location"
+            | "web_app_biometry_get_info"
+            | "web_app_biometry_update_token"
+            | "web_app_device_storage_save_key"
+            | "web_app_device_storage_get_key"
+            | "web_app_device_storage_clear"
+            | "web_app_secure_storage_save_key"
+            | "web_app_secure_storage_get_key"
+            | "web_app_secure_storage_clear"
+    )
+}
+
 pub fn origin(scheme: Option<&str>, host: Option<&str>, port: Option<i64>) -> Option<String> {
     let scheme = lowercased(scheme?);
     let scheme = ["https", "http"].into_iter().find(|known| is_same(&scheme, known))?;

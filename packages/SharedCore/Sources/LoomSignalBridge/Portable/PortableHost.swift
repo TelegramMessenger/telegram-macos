@@ -377,6 +377,9 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
 private final class PortableBrowserWindow: PortableWindow, BrowserWindow {
     private var observation: PlatformObservation?
+    var staysHidden = true
+
+    override func makeKeyAndOrderFront(_ sender: Any?) { if !staysHidden { super.makeKeyAndOrderFront(sender) } }
 
     func host(_ content: LoomHost, resized: @escaping (CGSize) -> Void) {
         guard let view = Self.view(of: content) else { return }

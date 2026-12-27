@@ -374,6 +374,24 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func receive(_ event: PlatformWebEvent) {
+        guard let browser, let request = Self.request(in: event) else { return handle(event) }
+        browser.whenShown(request) { [weak self] in self?.handle(event) }
+    }
+
+    private static func request(in event: PlatformWebEvent) -> String? {
+        switch event {
+        case let .message(message): message.fields["eventName"].flatMap { WebAppBridgeSecurity.worksWhileHidden($0) ? nil : $0 }
+        case let .decide(request, _): request.isLink || request.target != .subframe ? "link" : nil
+        case .newWindow: "newWindow"
+        case .alert: "alert"
+        case .confirm: "confirm"
+        case .chooseFiles: "chooseFiles"
+        case .capture: "capture"
+        default: nil
+        }
+    }
+
+    private func handle(_ event: PlatformWebEvent) {
         switch event {
         case let .decide(request, reply): decide(request, reply)
         case .started: cancelPendingPageActions()
@@ -1341,6 +1359,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     func cancelPendingInvoices() { invoiceAction.reset() }
 
     func cancelPendingPageActions() {
+        browser?.dropWaiting()
         biometryOperation.cancel()
         userGesture.reset()
         locationAction.reset()
