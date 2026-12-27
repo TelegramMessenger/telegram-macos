@@ -20,6 +20,7 @@ state appearance = "default" from settings.get("app.folder_tabs")
 state limits = nil from account.limits()
 state removing = ""
 state viewportWidth = 360
+state compact = nil
 
 func hasRoom() = folderCount() < (limits.current.folders ?? 0)
 func maxLimit() = limits.max.folders ?? 0
@@ -66,12 +67,23 @@ on removeConfirmed() {
     let f = find(data.filters, x => x.id == id)
     if f != nil && !f.all && !f.shared { folders.remove(id) }
 }
+func compactLayout() = compact ?? (folderSettingsLayout == 1)
+
 on reordered(from, to) { reorderFolder(from, to) }
 func reorderFolder(from, to) {
     let size = count(data.filters)
     if from != to && from >= 0 && to >= 0 && from < size && to < size {
-        data["filters"] = featureMoved(data.filters, from, to)
+        let hiddenBefore = compactLayout() ? findIndex(data.filters, f => f.all) : nil
+        let moved = featureMoved(data.filters, from, to)
+        data["filters"] = moved
         folders.move(from, to)
+        if hiddenBefore != nil && hiddenBefore >= 0 {
+            let hiddenAfter = findIndex(moved, f => f.all)
+            if hiddenAfter != nil && hiddenAfter >= 0 && hiddenAfter != hiddenBefore {
+                data["filters"] = featureMoved(moved, hiddenAfter, hiddenBefore)
+                folders.move(hiddenAfter, hiddenBefore)
+            }
+        }
     }
 }
 on toggle(id) {
