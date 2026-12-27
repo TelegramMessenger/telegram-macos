@@ -1,6 +1,6 @@
 use crate::{
-    BYTE_TO_F32, Ink, Rect, ink_to_rgba, limited_channel, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32,
-    swift_min_f64, thread_count, valid_rgba_layout,
+    BYTE_TO_F32, Ink, Rect, byte, ink_to_rgba, limited_channel, rgba_to_ink, swift_max_f32, swift_max_f64,
+    swift_min_f32, swift_min_f64, thread_count, valid_rgba_layout,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -371,9 +371,9 @@ impl AdjustmentFilter {
                                 [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]];
                             color = self.apply_color(color);
                             color = self.apply_vignette_sq(color, u_sq_ref[col], v_sq);
-                            px[0] = swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)).round() as u8;
-                            px[1] = swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)).round() as u8;
-                            px[2] = swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)).round() as u8;
+                            px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)));
+                            px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)));
+                            px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)));
                         } else if a == 0 {
                             px[0] = 0;
                             px[1] = 0;
@@ -397,9 +397,9 @@ impl AdjustmentFilter {
                             let mut color =
                                 [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]];
                             color = self.apply_color(color);
-                            px[0] = swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)).round() as u8;
-                            px[1] = swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)).round() as u8;
-                            px[2] = swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)).round() as u8;
+                            px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)));
+                            px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)));
+                            px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)));
                         } else if a == 0 {
                             px[0] = 0;
                             px[1] = 0;
