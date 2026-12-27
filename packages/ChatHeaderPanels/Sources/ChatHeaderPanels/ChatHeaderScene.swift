@@ -46,8 +46,8 @@ public final class ChatHeaderSceneSources: LoomRoutedImages {
 
     override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
         if let routed = panel(name) { return routed }
-        let shared = [scene, fallback].compactMap { $0 }
-        return (shared + (document?.imageSources ?? [])).first { $0.handles(name) }.map { ($0, name) }
+        let shared = [scene, fallback].compactMap { $0 }.first { $0.handles(name) }
+        return (shared ?? document?.imageSources.first { $0.handles(name) }).map { ($0, name) }
     }
 
     override public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
