@@ -24,9 +24,11 @@ state theme = nil from app.theme()
 state focus = ""
 state speech = ["ready": false] from transcription.settings()
 state loaded = false
-state savedSources = [:] from store.watch("savedSources", [:])
+state savedSources = nil from store.watch("savedSources", [:])
+state pendingSources = [:]
 
 state groupedDownloads = dataStorageLayout == 1
+let sourceIds = ["privateChats", "groupChats", "channels"]
 let sourceTitles = ["privateChats": "DataAndStorage.CategorySettings.PrivateChats", "groupChats": "DataAndStorage.CategorySettings.GroupChats", "channels": "DataAndStorage.CategorySettings.Channels"]
 let defaultSourceChoices = ["photo": true, "video": true, "file": false]
 func sourceChoices(id) {
@@ -34,7 +36,9 @@ func sourceChoices(id) {
     return ["photo": data.photo[field] == true, "video": data.video[field] == true, "file": data.file[field] == true]
 }
 func anySourceChoice(types) = types != nil && (types.photo == true || types.video == true || types.file == true)
+func sameSourceChoices(a, b) = a != nil && b != nil && a.photo == b.photo && a.video == b.video && a.file == b.file
 func sourceEnabled(id) = anySourceChoice(sourceChoices(id))
+func sourcePending(id) = pendingSources[id] != nil && !sameSourceChoices(sourceChoices(id), pendingSources[id])
 func restoredSourceChoices(id) {
     let saved = savedSources[id]
     return anySourceChoice(saved) ? ["photo": saved.photo == true, "video": saved.video == true, "file": saved.file == true] : defaultSourceChoices
@@ -65,9 +69,28 @@ func proxyTitle(kind) = kind == "socks5" ? l10n("ProxySettings.Socks5")
     : systemProxy == true ? l10n("ProxySettings.SystemProxy")
     : l10n("ProxySettings.Disabled")
 
+func syncSources() {
+    if !data.ready { return }
+    var changed = false
+    for id in sourceIds {
+        let choices = sourceChoices(id)
+        if pendingSources[id] != nil && sameSourceChoices(choices, pendingSources[id]) {
+            pendingSources[id] = nil
+        }
+        if savedSources != nil && pendingSources[id] == nil && anySourceChoice(choices) && savedSources[id] != nil {
+            savedSources[id] = nil
+            changed = true
+        }
+    }
+    if changed { store.set("savedSources", savedSources) }
+}
+
 on change(name) {
     if !loaded && (name == "data" || name == "speech") && data.ready && speech.ready {
         loaded = true
+    }
+    if name == "data" || name == "savedSources" {
+        syncSources()
     }
 }
 on appear() {
@@ -84,6 +107,7 @@ func usageIcon(id) = (theme.monochrome == true ? "gray:" : "") + (id == "storage
 
 on resetConfirmed() {
     savedSources = [:]
+    pendingSources = [:]
     store.remove("savedSources")
     dataStorage.reset()
 }
@@ -113,16 +137,15 @@ on open(id) {
 on disabled(id) { }
 
 on toggleSource(id) {
-    if groupedDownloads && data.autoDownload && sourceTitles[id] != nil {
+    if groupedDownloads && data.autoDownload && savedSources != nil && !sourcePending(id) && sourceTitles[id] != nil {
         let choices = sourceChoices(id)
-        let target = anySourceChoice(choices) ? ["photo": false, "video": false, "file": false] : restoredSourceChoices(id)
-        if anySourceChoice(choices) {
+        let enabled = anySourceChoice(choices)
+        let target = enabled ? ["photo": false, "video": false, "file": false] : restoredSourceChoices(id)
+        if enabled {
             savedSources[id] = choices
             store.set("savedSources", savedSources)
-        } else if savedSources[id] != nil {
-            savedSources[id] = nil
-            store.set("savedSources", savedSources)
         }
+        pendingSources[id] = target
         if choices.photo != target.photo { autoDownload.toggle("photo", id) }
         if choices.video != target.video { autoDownload.toggle("video", id) }
         if choices.file != target.file { autoDownload.toggle("file", id) }
@@ -195,7 +218,7 @@ SettingsPage(ready: loaded, sections: [
                 RowTitle(text: l10n(sourceTitles[r.id]), enabled: data.autoDownload)
                 Spacer()
                 HStack(spacing: 0) {
-                    RowSwitch(on: data.autoDownload && sourceEnabled(r.id), enabled: data.autoDownload, controlled: true)
+                    RowSwitch(on: data.autoDownload && sourceEnabled(r.id), enabled: data.autoDownload && savedSources != nil, controlled: true)
                 }.padding(leading: 12).frame(height: 39).id("toggle." + r.id).onTap { emit("toggleSource", r.id) }
             }
         } else if r.kind == "category" && groupedDownloads {
