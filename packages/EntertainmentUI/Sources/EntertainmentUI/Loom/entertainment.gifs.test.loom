@@ -40,6 +40,21 @@ test "the saved GIF limit toast formats the premium limit and opens the upgrade 
     expectCall("navigate.mediaLimit", args: ["savedGifs"])
 }
 
+test "Saved Messages offers a reminder for a saved GIF" {
+    set(isSelfChat: true, restriction: ["ban": nil, "canSchedule": true], saved: ["items": [["id": "1_42", "file": true]]])
+    handle("menu", args: ["1_42"])
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["id": "remove", "title": "Remove GIF", "icon": "menu_remove_gif"],
+        ["id": "schedule", "title": "Set a Reminder", "icon": "menu_schedule_message"],
+        ["id": "caption", "title": "Add Caption", "icon": "menu_bio"],
+        ["id": "saveAs", "title": "Save As...", "icon": "menu_save_as"]
+    ]])
+    handle("menuPicked", args: ["schedule"])
+    expectEvent("sendMedia", args: ["1_42", false, true])
+    set(isSelfChat: false)
+    expect(gifMenu("1_42")[1].id == "silent" && gifMenu("1_42")[2].title == "Schedule Message")
+}
+
 test "sending a GIF preserves both send flags and closes only on success" {
     handle("send", args: ["1_42", true, false])
     expectEvent("sendMedia", args: ["1_42", true, false])
