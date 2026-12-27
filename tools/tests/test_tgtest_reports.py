@@ -10,6 +10,7 @@ from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tgtest"
+sys.path.insert(0, str(SCRIPT.parent))
 
 DRIVER = '''
 import pathlib, runpy, shutil, subprocess, sys
@@ -18,6 +19,7 @@ shutil.which = lambda command: "bash" if command == "bash" else real_which(comma
 real = subprocess.Popen
 fixture = pathlib.Path(sys.argv[1])
 script = sys.argv[2]
+sys.path.insert(0, str(pathlib.Path(script).parent))
 class FixtureProcess(real):
     def __init__(self, args, *more, **options):
         if args == ["bash", str(pathlib.Path(script).resolve().parents[1] / "rust/app/build.sh")]:
