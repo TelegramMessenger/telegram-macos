@@ -55,6 +55,30 @@ fn check(range: &Range<usize>, length: usize) -> Result<(), Refusal> {
     Ok(())
 }
 
+impl Timed {
+    fn check(&self, length: usize) -> Result<(), Refusal> {
+        check(&self.range, length)?;
+        for range in self.unclear.iter().flatten() {
+            check(range, length)?;
+        }
+        Ok(())
+    }
+
+    fn resolve(&self, reference: Reference, calendar: &impl Calendar) -> Result<Option<Extracted>, Refusal> {
+        if let (Some(day), Some(clock)) = (self.day, self.clock)
+            && let Some(hour) = clock.resolve()?
+            && let Some(seconds) = day.resolve(reference, calendar, hour, clock.minute)?
+        {
+            return Ok(Some(Extracted {
+                range: self.range.clone(),
+                seconds_since_2001: seconds,
+                format: Format::Full,
+            }));
+        }
+        Ok(None)
+    }
+}
+
 pub fn extract(
     utf16_length: usize,
     reference: Reference,
@@ -66,24 +90,34 @@ pub fn extract(
     if !reference.seconds_since_2001.is_finite() || !(1..i32::MAX).contains(&reference.year) || reference.weekday > 6 {
         return Err(Refusal::InvalidReference);
     }
+    let timed = day_first.iter().chain(time_first);
+    if relative.is_empty() && timed.clone().map(|item| item.range.start).is_sorted() {
+        let mut dates = Vec::new();
+        let mut end = 0;
+        for item in timed {
+            item.check(utf16_length)?;
+            if item.range.start >= end
+                && let Some(date) = item.resolve(reference, calendar)?
+            {
+                end = item.range.end;
+                dates.push(date);
+            }
+        }
+        return Ok(dates);
+    }
     let mut dates = Dates::new();
     let mut unclear = Vec::new();
-    for item in day_first.iter().chain(time_first) {
-        check(&item.range, utf16_length)?;
-        for range in item.unclear.iter().flatten() {
-            check(range, utf16_length)?;
-        }
-        if overlaps(&dates, &item.range) {
+    let mut first_start = usize::MAX;
+    let mut last_end = 0;
+    for item in timed {
+        item.check(utf16_length)?;
+        if item.range.end > first_start && item.range.start < last_end && overlaps(&dates, &item.range) {
             continue;
         }
-        if let (Some(day), Some(clock)) = (item.day, item.clock)
-            && let Some(hour) = clock.resolve()?
-            && let Some(seconds) = day.resolve(reference, calendar, hour, clock.minute)?
-        {
-            dates.insert(
-                item.range.start,
-                Extracted { range: item.range.clone(), seconds_since_2001: seconds, format: Format::Full },
-            );
+        if let Some(date) = item.resolve(reference, calendar)? {
+            first_start = first_start.min(item.range.start);
+            last_end = last_end.max(item.range.end);
+            dates.insert(item.range.start, date);
         } else {
             unclear.extend(item.unclear.iter().flatten().cloned());
         }
@@ -96,6 +130,9 @@ pub fn extract(
         {
             durations.insert(item.range.start, date);
         }
+    }
+    if dates.is_empty() && unclear.is_empty() {
+        return Ok(durations.into_values().collect());
     }
     unclear.sort_unstable_by_key(|r| r.start);
     let mut blocked_until = 0;
