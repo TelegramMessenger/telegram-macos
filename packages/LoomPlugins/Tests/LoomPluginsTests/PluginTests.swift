@@ -459,6 +459,52 @@ final class PluginTests: PluginExampleTestCase {
         restoredPanels.close(restored)
     }
 
+    func testFloatingPanelWindowConfigurationAndManagementState() throws {
+        startPluginTestApplication()
+        let apiProgram = "state window = [:] from plugin.windowState()\nButton(\"Resize\") { plugin.resizeWindow(800, 500) }"
+        XCTAssertNoThrow(try LoomPluginPackage(files: files(source: apiProgram, entries: [entry(.floatingPanel)])))
+        XCTAssertThrowsError(try LoomPluginPackage(files: files(source: apiProgram, entries: [entry(.settings)])))
+        let package = try LoomPluginPackage(files: files(
+            source: "state context = [:]\nText(\"Panel\")",
+            entries: [[
+                "id": "panel", "point": "floatingPanel", "document": "main", "title": "Panel",
+                "window": ["width": 600, "height": 420, "minWidth": 300, "minHeight": 240,
+                            "maxWidth": 900, "maxHeight": 700, "resizable": true]
+            ]]
+        ))
+        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
+        try install(package, into: registry)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let item = try XCTUnwrap(runtime.contributions(.floatingPanel).first)
+        let session = try runtime.open(item, context: .floatingPanel(peer))
+        let parent = pluginTestWindow(CGRect(x: 0, y: 0, width: 1200, height: 900))
+        let panels = LoomPluginPanels(parent: parent, persistence: scratch().appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
+        let windows = PluginMemoryWindows()
+        panels.makeWindow = windows.make
+        let id = try panels.open(item, session: session)
+        let window = try XCTUnwrap(windows.all.last)
+        XCTAssertEqual(window.frame.size, CGSize(width: 600, height: 420))
+        XCTAssertEqual(window.minimumContentSize.width, 300, accuracy: 0.1)
+        XCTAssertEqual(window.minimumContentSize.height, 220, accuracy: 0.1)
+        XCTAssertEqual(window.maximumContentSize.width, 880, accuracy: 0.1)
+        XCTAssertEqual(window.maximumContentSize.height, 680, accuracy: 0.1)
+        XCTAssertEqual(panels.windowState(for: session).recordValue?["width"]?.asDouble ?? 0, 600, accuracy: 0.1)
+        panels.windowAction(for: session, action: "resizeWindow", arguments: [.double(800), .double(500)])
+        XCTAssertEqual(window.frame.size, CGSize(width: 800, height: 500))
+        panels.windowAction(for: session, action: "maximizeWindow", arguments: [])
+        XCTAssertTrue(panels.windowState(for: session).recordValue?["maximized"]?.isTruthy == true)
+        panels.windowAction(for: session, action: "restoreWindow", arguments: [])
+        XCTAssertFalse(panels.windowState(for: session).recordValue?["maximized"]?.isTruthy == true)
+        panels.windowAction(for: session, action: "minimizeWindow", arguments: [])
+        XCTAssertTrue(panels.windowState(for: session).recordValue?["minimized"]?.isTruthy == true)
+        panels.windowAction(for: session, action: "restoreWindow", arguments: [])
+        XCTAssertTrue(window.isVisible)
+        panels.windowAction(for: session, action: "closeWindow", arguments: [])
+        XCTAssertTrue(window.closed)
+        XCTAssertFalse(session.active)
+        _ = id
+    }
+
     func testWriteRequiresAppRenderedConfirmationSheetAndCannotAutoConfirm() throws {
         startPluginTestApplication()
         let root = try scratch()

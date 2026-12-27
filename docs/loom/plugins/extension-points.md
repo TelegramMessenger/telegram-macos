@@ -38,6 +38,29 @@ In the Telegram app, background delivery is wired for incoming notification mess
 
 Panels can be resized, pinned above the app, collapsed to their chrome, snapped to a display edge, and reopened with their last placement. Drag a floating panel into the selected chat's trailing edge or choose **Dock**. Drag the docked title area or choose **Undock** to detach it. A floating panel uses a separate AppKit window. The host reuses the same Loom view when docking and undocking. A chat change releases the previous chat's dock into a floating window.
 
+A `floatingPanel` entry may include an optional `window` object. `width` and `height` set the initial size, `minWidth` and `minHeight` set the smallest size, `maxWidth` and `maxHeight` set the largest size, and `resizable: false` locks the panel to its minimum size. Values are finite points between 80 and 8192, and inconsistent bounds are rejected. Saved placement still wins over the initial size, and all values are clamped to the visible screen.
+
+```json
+{
+  "id": "utility",
+  "point": "floatingPanel",
+  "document": "main",
+  "title": "Utility",
+  "header": "plugin",
+  "window": {
+    "width": 1000,
+    "height": 740,
+    "minWidth": 640,
+    "minHeight": 480,
+    "maxWidth": 1600,
+    "maxHeight": 1200,
+    "resizable": true
+  }
+}
+```
+
+Inside a foreground floating panel, a direct button or key action may call `plugin.closeWindow()`, `plugin.minimizeWindow()`, `plugin.maximizeWindow()`, `plugin.restoreWindow()` or `plugin.resizeWindow(width, height)`. These calls only affect that plugin's own panel and are ignored outside direct input. `state window = [:] from plugin.windowState()` exposes the live `width`, `height`, `minWidth`, `minHeight`, `maxWidth`, `maxHeight`, `maximized`, `minimized`, `focused`, `visible`, `docked` and `pinned` fields. The host identity badge and a reliable close control remain host-owned, including when `header` is `plugin`.
+
 The runtime suspends background work when the app is hidden, passcode-locked, in Lockdown Mode, or in the unlocked Hidden Chats space. It runs one background invocation per plugin at a time and rate-limits incoming message dispatch. Timer schedules restart on resume. Handlers are best effort and unprocessed events are dropped when a plugin is busy or suspended.
 
 ## Chat header scope
