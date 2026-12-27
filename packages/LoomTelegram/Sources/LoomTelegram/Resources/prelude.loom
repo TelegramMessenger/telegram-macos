@@ -724,8 +724,11 @@ component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, cou
     HStack(spacing: 0) {
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
-                TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).placeholderLines(placeholderLines).id(id).fillWidth()
-                    .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+                HStack(spacing: 0, alignment: .top) {
+                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).placeholderLines(placeholderLines).id(id).fillWidth()
+                        .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+                    content
+                }.fillWidth()
             }
         }
     }.padding(leading: inset, top: padded ? 12 : 0, bottom: padded ? 12 : 0, trailing: inset + (emoji ? 28 : 0)).fillWidth()
