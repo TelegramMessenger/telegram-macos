@@ -46,7 +46,10 @@ SYSTEM_HEADERS = Path("/usr/include")
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
-    return subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True, stdout=output, encoding="utf-8").stdout
+    env = os.environ | environment
+    if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
+        env["PYTHON"] = sys.executable
+    return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():
