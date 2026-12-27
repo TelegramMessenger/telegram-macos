@@ -59,6 +59,6 @@ The app has to understand `--compile <folder>`, `--root <folder>` and `--shot <f
 python3 -B tools/package-app/release.py Telegram-windows-x86_64.zip Telegram-linux-x86_64.tar.gz --key <private key> --address https://<folder of the packages> --notes notes.txt
 ```
 
-It signs with `buildbox/ed25519-sign.swift`, like the Mac build, so it runs on a Mac. The packages have to be made with `--feed`. It stops before it signs anything when their build, version, feed or public key differ, when two are for the same system, or when the private key is not the one that the packages expect. It uploads nothing: upload the packages first and `versions.xml` last.
+It signs with `buildbox/ed25519-sign.swift`, like the Mac build, so it runs on a Mac. The packages have to be made with `--feed`. It stops before it signs anything when their build, version, feed or public key differ, when two are for the same system, when two archive names would give the same download URL (even from different local folders), or when the private key is not the one that the packages expect. It uploads nothing: upload the packages first and `versions.xml` last.
 
 Tests: `python3 -B tools/package-app/test_package.py`, `python3 -B tools/package-app/test_symbolicate.py` and `python3 -B tools/package-app/test_release.py`. The last one signs with a new key on a Mac and with a stand-in elsewhere.
