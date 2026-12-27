@@ -2127,12 +2127,12 @@ private func agentAppSettings() -> [LocalAgentAppSetting] {
         autoplay("media.sound_on_hover", "Play video sound on hover", get: \.soundOnHover, set: { $0.with(\.soundOnHover, $1) }),
         autoplay("media.preload_videos", "Preload videos", get: \.preloadVideos, set: { $0.with(\.preloadVideos, $1) }),
         baseBool("media.high_quality_stories", "Media", "High-quality stories", get: \.highQualityStories, set: { $0.with(\.highQualityStories, $1) }),
-        device("calls.microphone", "Microphone", type: .audio, get: \.audioInputDeviceId, set: { $0.withUpdatedAudioInputDeviceId($1) }),
-        device("calls.camera", "Camera", type: .video, get: \.cameraInputDeviceId, set: { $0.withUpdatedCameraInputDeviceId($1) }),
+        device("calls.microphone", "Microphone", type: .audio, get: \.audioInputDeviceId, set: { $0.with(\.audioInputDeviceId, $1) }),
+        device("calls.camera", "Camera", type: .video, get: \.cameraInputDeviceId, set: { $0.with(\.cameraInputDeviceId, $1) }),
         LocalAgentAppSetting(key: "calls.noise_suppression", group: "Calls", title: "Noise suppression", read: {
             voiceCallSettings($0.sharedContext.accountManager) |> take(1) |> map { $0.noiseSuppression as Any }
         }, write: { context, value in
-            updateVoiceCallSettingsSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedNoiseSuppression(value as? Bool ?? true) }
+            updateVoiceCallSettingsSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.noiseSuppression, value as? Bool ?? true) }
         }),
         baseBool("app.calls_tab", "App", "Show the Calls tab", get: \.showCallsTab, set: { $0.with(\.showCallsTab, $1) }),
         baseBool("app.menu_bar_icon", "App", "Show the icon in the menu bar", get: \.statusBar, set: { $0.with(\.statusBar, $1) }),

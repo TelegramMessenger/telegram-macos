@@ -78,7 +78,7 @@ final class PushToTalkReleaseTests: XCTestCase {
     func testShiftSpaceTogglesOnlyOnceInTheCallWindow() {
         let shift = PushToTalkValue.ModifierFlag(keyCode: 56, flag: NSEvent.ModifierFlags.shift.rawValue)
         let binding = PushToTalkValue(keyCodes: [49], otherMouse: [], modifierFlags: [shift], string: "⇧⎵")
-        let settings = VoiceCallSettings.defaultSettings.withUpdatedMode(.always).withUpdatedPushToTalk(binding)
+        let settings = VoiceCallSettings.defaultSettings.with(\.mode, .always).with(\.pushToTalk, binding)
         let spaceHandler = localHandler()
         let pushToTalk = PushToTalk(settings: .single(settings), monitor: handler, spaceMonitor: spaceHandler)
         var updates: [PushToTalkEvent] = []
@@ -115,7 +115,7 @@ final class PushToTalkReleaseTests: XCTestCase {
     }
 
     private static func settings(_ mode: VoiceChatInputMode, _ key: UInt16) -> VoiceCallSettings {
-        VoiceCallSettings.defaultSettings.withUpdatedMode(mode).withUpdatedPushToTalk(.init(keyCodes: [key], otherMouse: [], modifierFlags: [], string: ""))
+        VoiceCallSettings.defaultSettings.with(\.mode, mode).with(\.pushToTalk, .init(keyCodes: [key], otherMouse: [], modifierFlags: [], string: ""))
     }
 
     func testHoldEndsOnceInBothModes() {
@@ -125,7 +125,7 @@ final class PushToTalkReleaseTests: XCTestCase {
         let source = ValuePromise<VoiceCallSettings>()
         var pushToTalk: PushToTalk?
         let cases: [(String, endsHold: Bool, (VoiceChatInputMode) -> Void)] = [
-            ("unrelated setting", false, { source.set(Self.settings($0, 0).withUpdatedNoiseSuppression(false)) }),
+            ("unrelated setting", false, { source.set(Self.settings($0, 0).with(\.noiseSuppression, false)) }),
             ("binding", true, { source.set(Self.settings($0, 1)) }),
             ("mode", true, { source.set(Self.settings($0 == .always ? .pushToTalk : .always, 0)) }),
             ("disabled", true, { _ in source.set(Self.settings(.none, 0)) }),

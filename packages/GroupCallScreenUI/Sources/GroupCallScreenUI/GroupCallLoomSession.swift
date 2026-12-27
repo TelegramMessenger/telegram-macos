@@ -376,7 +376,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func updateSharing(_ arguments: [Value]) { statusBar?.update(arguments) }
 
     private func setupPushToTalk() {
-        guard let window = resolvedWindow() else { return }
+        guard !data.call.isStream, let window = resolvedWindow() else { return }
         let spaceMonitor = KeyboardGlobalHandler(mode: .local(window, isTyping: { [weak window] in window?.isEditingText == true }))
         pushToTalk = PushToTalk(settings: voiceCallSettings(data.call.sharedContext.accountManager),
             monitor: KeyboardGlobalHandler(mode: .global), spaceMonitor: spaceMonitor)

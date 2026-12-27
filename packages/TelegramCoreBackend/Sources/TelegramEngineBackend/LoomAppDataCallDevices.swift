@@ -64,9 +64,9 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
             let id = id.isEmpty ? nil : id
             _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { settings in
                 switch kind {
-                case "camera": settings.withUpdatedCameraInputDeviceId(id)
-                case "input": settings.withUpdatedAudioInputDeviceId(id)
-                case "output": settings.withUpdatedAudioOutputDeviceId(id)
+                case "camera": settings.with(\.cameraInputDeviceId, id)
+                case "input": settings.with(\.audioInputDeviceId, id)
+                case "output": settings.with(\.audioOutputDeviceId, id)
                 default: settings
                 }
             }.start()

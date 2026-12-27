@@ -94,7 +94,6 @@ final class ApplicationServices {
     }
 
     func observeSharedAccounts(_ sharedContext: SharedAccountContext, rootPath: String) {
-        observePushToTalk(sharedContext)
         #if DEBUG
         subscriptions.add(sharedContext.activeAccounts.start(next: { _ in LaunchTimeline.mark("sharedContext.activeAccounts") }))
         #endif
@@ -116,20 +115,6 @@ final class ApplicationServices {
             })
         }
         subscriptions.add(ActionDisposable { observation.cancel() })
-    }
-
-    private func observePushToTalk(_ sharedContext: SharedAccountContext) {
-        let signal = combineLatest(queue: .mainQueue(), voiceCallSettings(sharedContext.accountManager), sharedContext.groupCallContext)
-        subscriptions.add(signal.start(next: { [weak self] settings, activeCall in
-            guard let window = self?.app?.window else { return }
-            guard let pushToTalk = settings.pushToTalk, activeCall != nil else {
-                window.isPushToTalkEquaivalent = nil
-                return
-            }
-            window.isPushToTalkEquaivalent = { event in
-                pushToTalk.keyCodes.contains(event.keyCode) && pushToTalk.modifierFlags.contains { $0.flag == event.modifierFlags.rawValue }
-            }
-        }))
     }
 
     func stopUpdater() { networkSettings.set(nil) }

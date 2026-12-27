@@ -92,8 +92,8 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
         case let .setGroupComments(enabled): call.updateMessagesEnabled(isEnabled: enabled)
         case let .recordGroup(on, title, portrait): call.setShouldBeRecording(on, title: on ? title : nil, videoOrientation: on ? portrait : nil)
         case let .muteNewMembers(muted): call.updateDefaultParticipantsAreMuted(isMuted: muted)
-        case let .setInputMode(mode): save { $0.withUpdatedMode(mode == "always" ? .always : mode == "pushToTalk" ? .pushToTalk : .none) }
-        case let .setNoiseSuppression(enabled): save { $0.withUpdatedNoiseSuppression(enabled) }
+        case let .setInputMode(mode): save { $0.with(\.mode, mode == "always" ? .always : mode == "pushToTalk" ? .pushToTalk : .none) }
+        case let .setNoiseSuppression(enabled): save { $0.with(\.noiseSuppression, enabled) }
         case let .setGroupCaptions(enabled): captions?.setEnabled(enabled, remember: true)
         case .resetGroupLink: call.resetListenerLink()
         default: return false
@@ -132,7 +132,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
             guard var saved = recorded, args.count == 2, let text = args[1].asString else { return }
             recorded = nil
             saved.string = text
-            _ = updateVoiceCallSettingsSettingsInteractively(accountManager: call.sharedContext.accountManager) { $0.withUpdatedPushToTalk(saved) }.start()
+            _ = updateVoiceCallSettingsSettingsInteractively(accountManager: call.sharedContext.accountManager) { $0.with(\.pushToTalk, saved) }.start()
         default: break
         }
     }

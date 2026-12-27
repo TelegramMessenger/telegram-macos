@@ -87,7 +87,7 @@ final class SettingsUpdateTests: XCTestCase {
         kept.append(check(stored, AppKeys.dockSettings, .defaultSettings, { $0.with(\.iconSelected, "blue") }, { $0.with(\.iconSelected, ($0.iconSelected ?? "") + "2") }) { updateDockSettings(accountManager: accounts, $0) })
         kept.append(check(stored, AppKeys.inAppNotificationSettings, .defaultSettings, { $0.with(\.muteUntil, 5) }, { $0.with(\.displayPreviews, false) }) { updateInAppNotificationSettingsInteractively(accountManager: accounts, $0) })
         kept.append(check(stored, AppKeys.passcodeSettings, .defaultValue, { $0.with(\.timeout, 60) }, { $0.with(\.timeout, $0.timeout.map { $0 * 2 }) }) { updatePasscodeSettings(accounts, $0) })
-        kept.append(check(stored, AppKeys.voiceCallSettings, .defaultSettings, { $0.withUpdatedNoiseSuppression(false) }, { $0.withUpdatedAudioInputDeviceId("microphone") }) { updateVoiceCallSettingsSettingsInteractively(accountManager: accounts, $0) })
+        kept.append(check(stored, AppKeys.voiceCallSettings, .defaultSettings, { $0.with(\.noiseSuppression, false) }, { $0.with(\.audioInputDeviceId, "microphone") }) { updateVoiceCallSettingsSettingsInteractively(accountManager: accounts, $0) })
         kept.forEach { $0() }
     }
 }

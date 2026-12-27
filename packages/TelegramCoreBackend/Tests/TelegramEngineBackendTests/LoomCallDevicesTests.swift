@@ -40,7 +40,7 @@ final class LoomCallDevicesTests: XCTestCase {
     }
 
     private func choose(_ id: String?) {
-        _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedAudioInputDeviceId(id) }.start()
+        _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.with(\.audioInputDeviceId, id) }.start()
     }
 
     func testThePageListsDevicesAndFollowsChangesAndTheChoice() {
