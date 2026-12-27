@@ -2,7 +2,6 @@ use crate::parts::share;
 use crate::{BYTE_TO_F32, Ink, rgba_to_ink, thread_count, valid_rgba_layout};
 
 const BLOCK: usize = 32;
-const COLUMNS: usize = 8;
 
 type Block = [f32; BLOCK];
 
@@ -125,6 +124,11 @@ impl Gaussian {
         if src_width == 0 || src_height == 0 || source.len() != src_width.checked_mul(src_height)? {
             return None;
         }
+        if self.step == 1 && (self.width, self.height) == (src_width, src_height) {
+            let mut output = source.to_vec();
+            self.smooth_inks(&mut output);
+            return Some(output);
+        }
         let (right, bottom) = (src_width as isize - 1, src_height as isize - 1);
         Some(self.apply(|x, y| source[y.clamp(0, bottom) as usize * src_width + x.clamp(0, right) as usize]))
     }
@@ -139,9 +143,9 @@ impl Gaussian {
             self.smooth_inks(&mut grid);
             self.enlarge(&grid, pixels, width, height, row_bytes);
         } else if pixels.chunks_exact(row_bytes).all(|line| is_opaque(&line[..width * 4])) {
-            self.smooth_bytes::<3>(pixels, row_bytes, read_opaque, write_opaque);
+            self.smooth::<3, u8>(pixels, row_bytes, read_opaque, write_opaque);
         } else {
-            self.smooth_bytes::<4>(pixels, row_bytes, read, write);
+            self.smooth::<4, u8>(pixels, row_bytes, read, write);
         }
         true
     }
@@ -159,56 +163,26 @@ impl Gaussian {
     }
 
     fn smooth_inks(&self, inks: &mut [Ink]) {
-        let (radius, height, stride) = (self.weights.len() - 1, self.height, self.width * 4);
-        let threads = thread_count(self.width * height, height);
-        share(inks.chunks_mut(height.div_ceil(threads) * self.width), |band| {
-            let mut line = self.line::<4>();
-            let mut output = vec![0.0; stride.next_multiple_of(BLOCK)];
-            for inks in band.chunks_exact_mut(self.width) {
-                self.along::<4>(&mut line, &mut output, |middle| middle.copy_from_slice(inks.as_flattened()));
-                inks.as_flattened_mut().copy_from_slice(&output[..stride]);
-            }
-        });
-        let floats = inks.as_flattened_mut();
-        let starts: Vec<usize> = (0..stride).step_by(BLOCK).collect();
-        let mut finished = vec![[0.0; BLOCK]; (COLUMNS * threads).min(starts.len()) * height];
-        for starts in starts.chunks(COLUMNS * threads) {
-            let source = &*floats;
-            let parts = finished[..starts.len() * height].chunks_mut(COLUMNS * height);
-            share(parts.enumerate(), |(index, output)| {
-                let mut column = vec![[0.0; BLOCK]; height + 2 * radius];
-                for (start, output) in starts[index * COLUMNS..].iter().zip(output.chunks_exact_mut(height)) {
-                    for (y, block) in (-(radius as isize)..).zip(&mut column) {
-                        let row = y.clamp(0, height as isize - 1) as usize * stride;
-                        let line = &source[row + start..row + stride];
-                        let count = line.len().min(BLOCK);
-                        block[..count].copy_from_slice(&line[..count]);
-                    }
-                    self.down(&column, output);
-                }
-            });
-            for (start, column) in starts.iter().zip(finished.chunks_exact(height)) {
-                for (line, block) in floats.chunks_exact_mut(stride).zip(column) {
-                    let line = &mut line[*start..];
-                    let count = line.len().min(BLOCK);
-                    line[..count].copy_from_slice(&block[..count]);
-                }
-            }
-        }
+        self.smooth::<4, f32>(
+            inks.as_flattened_mut(),
+            self.width * 4,
+            |source, middle| middle.copy_from_slice(source),
+            |line, dest| dest.copy_from_slice(line),
+        );
     }
 
-    fn smooth_bytes<const CHANNELS: usize>(
+    fn smooth<const CHANNELS: usize, T: Send + Sync + Copy>(
         &self,
-        pixels: &mut [u8],
+        pixels: &mut [T],
         stride: usize,
-        read: fn(&[u8], &mut [f32]),
-        write: fn(&[f32], &mut [u8]),
+        read: fn(&[T], &mut [f32]),
+        write: fn(&[f32], &mut [T]),
     ) {
         let (radius, height) = (self.weights.len() - 1, self.height);
         let length = (self.width * CHANNELS).next_multiple_of(BLOCK);
         let rows = height.div_ceil(thread_count(self.width * height, height));
         let strip = (radius / 2).clamp(16, 48).min(rows);
-        let halos: Vec<[Vec<u8>; 2]> = (0..height)
+        let halos: Vec<[Vec<T>; 2]> = (0..height)
             .step_by(rows)
             .map(|first| {
                 let last = (first + rows).min(height);
@@ -219,10 +193,10 @@ impl Gaussian {
         share(pixels.chunks_mut(rows * stride).enumerate(), |(index, band)| {
             let ([above, below], first, count) = (&halos[index], index * rows, band.len() / stride);
             let before = above.len() / stride;
-            let kept = strip + 2 * radius;
+            let kept = (strip + 2 * radius).min(height);
             let mut line = self.line::<CHANNELS>();
             let mut lines = vec![0.0; kept * length];
-            let mut column = vec![[0.0; BLOCK]; kept];
+            let mut column = vec![[0.0; BLOCK]; strip + 2 * radius];
             let mut output = vec![[0.0; BLOCK]; strip];
             let mut finished = vec![0.0; strip * length];
             let mut next = first - before;

@@ -153,6 +153,19 @@ fn gaussian_matches_the_plain_loop_bit_for_bit() {
 }
 
 #[test]
+fn float_strips_match_the_plain_loop_at_band_edges() {
+    for (width, height, sigma) in [(513, 257, 3.0), (173, 5, 16.0)] {
+        let source = make_pixels(width, height, 17);
+        let blur = Gaussian::new(width, height, sigma, 1, |_, _| true).unwrap();
+        let expected = plain_gaussian(&blur, |x, y| source[y as usize * width + x as usize]);
+        let actual = blur.apply_slice(&source, width, height).unwrap();
+        for (got, want) in actual.iter().zip(expected) {
+            assert_eq!(got.map(f32::to_bits), want.map(f32::to_bits));
+        }
+    }
+}
+
+#[test]
 fn blurred_bytes_match_the_plain_loop() {
     let sizes = [(1, 1), (5, 3), (9, 140), (64, 48), (131, 67)];
     for (width, height) in sizes {
