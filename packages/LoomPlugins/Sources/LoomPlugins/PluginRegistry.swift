@@ -50,6 +50,7 @@ public struct LoomPluginRecord: Codable, Equatable {
     public var origin: LoomPluginOrigin? = nil
     public var showsWhenNoChat: Bool? = nil
     public var autoUpdate: Bool? = nil
+    public var storeAutosave: Bool? = nil
     public var availableUpdate: LoomPluginAvailableUpdate? = nil
 
     public static var allowsAppTrust: Bool { LoomPluginPackage.allowsAppTrust }
@@ -330,7 +331,7 @@ public final class LoomPluginRegistry {
         let record = installedRecord(package, grants: grants, previous: checked.previous, enabled: checked.previous?.enabled ?? true,
                                      notice: checked.previous?.notice, developmentFolder: plan.developmentFolder,
                                      appTrust: appTrust ? true : nil, origin: plan.developmentFolder == nil ? nil : checked.previous?.origin,
-                                     autoUpdate: checked.previous?.autoUpdate)
+                                     autoUpdate: checked.previous?.autoUpdate, storeAutosave: checked.previous?.storeAutosave)
         let url = packageURL(record)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try archive.write(to: url, options: .atomic)
@@ -407,6 +408,10 @@ public final class LoomPluginRegistry {
 
     public func setAutoUpdate(_ on: Bool, plugin id: String) throws {
         try change(id, invalidate: false) { $0.autoUpdate = on ? nil : false }
+    }
+
+    public func setStoreAutosave(_ on: Bool, plugin id: String) throws {
+        try change(id, invalidate: false) { $0.storeAutosave = on ? true : nil }
     }
 
     public func updateSource(_ id: String) -> LoomPluginUpdateSource? {
@@ -911,7 +916,8 @@ extension LoomPluginRegistry {
                                       author: current.manifest.author, grants: current.grants,
                                       requested: current.manifest.requestedGrants, update: nil)
         let copy = installedRecord(package, grants: grants, previous: current, enabled: current.enabled,
-                                   developmentFolder: folder.standardizedFileURL, origin: origin, autoUpdate: current.autoUpdate)
+                                   developmentFolder: folder.standardizedFileURL, origin: origin, autoUpdate: current.autoUpdate,
+                                   storeAutosave: current.storeAutosave)
         guard Self.validOrigin(origin, of: copy) else { throw LoomPluginError.invalid("The plugin's publisher identity can't be recorded") }
         return copy
     }
@@ -969,7 +975,8 @@ extension LoomPluginRegistry {
                 }
                 let grants = granted.intersection(package.manifest.requestedGrants)
                 let complete = package.manifest.requiredGrants.isSubset(of: grants)
-                let restored = self.installedRecord(package, grants: grants, previous: current, enabled: current.enabled && complete, autoUpdate: current.autoUpdate)
+                let restored = self.installedRecord(package, grants: grants, previous: current, enabled: current.enabled && complete,
+                                                     autoUpdate: current.autoUpdate, storeAutosave: current.storeAutosave)
                 try self.replace(id, with: restored, written: nil)
                 try? FileManager.default.removeItem(at: self.packageURL(copy))
                 for digest in Set([origin.digest, origin.update?.digest].compactMap { $0 }) where digest != package.digest {
@@ -1005,13 +1012,13 @@ extension LoomPluginRegistry {
 
     private func installedRecord(_ package: LoomPluginPackage, grants: Set<String>, previous: LoomPluginRecord?, enabled: Bool,
                                  notice: String? = nil, developmentFolder: URL? = nil, appTrust: Bool? = nil,
-                                 origin: LoomPluginOrigin? = nil, autoUpdate: Bool? = nil) -> LoomPluginRecord {
+                                 origin: LoomPluginOrigin? = nil, autoUpdate: Bool? = nil, storeAutosave: Bool? = nil) -> LoomPluginRecord {
         LoomPluginRecord(manifest: package.manifest, digest: package.digest, signer: package.signer, grants: grants,
                          enabled: enabled, notice: notice, developmentFolder: developmentFolder, badges: previous?.badges,
                          scheduledNotifications: grants.contains("notifications") ? previous?.scheduledNotifications : nil,
                          scheduledMutePolicy: grants.contains("chats.mute.scheduled") ? previous?.scheduledMutePolicy : nil,
                          appTrust: appTrust, origin: origin, showsWhenNoChat: emptyChatChoice(package.manifest, previous: previous),
-                         autoUpdate: autoUpdate)
+                         autoUpdate: autoUpdate, storeAutosave: storeAutosave)
     }
 
     private func replace(_ id: String, with record: LoomPluginRecord, written: URL?) throws {
