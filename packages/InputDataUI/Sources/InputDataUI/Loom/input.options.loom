@@ -50,14 +50,8 @@ FormPage(sections: [
             Card {
                 for option, index in options key index {
                     if index > 0 { RowSeparator() }
-                    Row(id: "option-" + index, enabled: option.editable) {
-                        Label(text: option.title, role: .row, tone: option.editable ? "primary" : "secondary").lineLimit(1).padding(bottom: 1)
-                        Spacer()
-                        HStack(spacing: 0) {
-                            Spacer()
-                            Icon("check").opacity(selection[index] ? (option.editable ? 1 : 0.7) : 0)
-                        }.frame(width: 40)
-                    }.onTap { emit("choose", index) }.accessibility(role: "radioButton", value: selection[index])
+                    ChoiceRow(id: "option-" + index, title: option.title, on: selection[index], enabled: option.editable, multiple: !selectOne, mark: "check")
+                        .onTap { emit("choose", index) }.accessibility(role: selectOne ? "radioButton" : "checkBox", value: selection[index])
                 }
             }
         }
