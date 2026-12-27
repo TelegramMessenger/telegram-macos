@@ -2047,6 +2047,7 @@ component IconButtonFrame(image, enabled = true, selected = false) {
 }
 component ListSectionGap() { Spacer().frame(height: sectionGap) }
 component ListSectionBreak(gap = sectionGap, first = false) { Spacer().frame(height: gap) }
+component ListSectionBand(part) { content }
 component ListCard(trailing = 1) {
     VStack(spacing: 0) {
         VStack(spacing: 0) { content; Spacer().frame(height: trailing) }.background(.card).cornerRadius(cardCornerRadius).clip().fillWidth()
