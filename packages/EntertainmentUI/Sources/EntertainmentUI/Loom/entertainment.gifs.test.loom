@@ -229,6 +229,31 @@ test "a page that let its GIFs go asks for them again when its panel comes back"
     expectCall("gifs.search", args: ["loaded", "search", "cat", "", 2, 0.2])
 }
 
+test "a next page that arrives after the panel closed doesn't become the whole tab" {
+    set(visible: true, tab: "trending", done: ["trending": [""]], feeds: ["trending": ["items": [["id": "1_1"]], "next": "page2"]])
+    handle("scrollEnd")
+    expectCall("gifs.search", args: ["loaded", "trending", "", "page2", 1, 0])
+    handle("selectTab", args: ["recent"])
+    handle("disappear")
+    handle("loaded", args: ["trending", "", "page2", 1, [["id": "1_2"]], ""])
+    expect(feeds["trending"] == nil)
+    handle("selectTab", args: ["trending"])
+    expectCall("gifs.search", args: ["loaded", "trending", "", "", 2, 0])
+}
+
+test "a tab opened again while its next page is on the way starts from its first page" {
+    set(visible: true, tab: "trending", done: ["trending": [""]], feeds: ["trending": ["items": [["id": "1_1"]], "next": "page2"]])
+    handle("scrollEnd")
+    handle("selectTab", args: ["recent"])
+    handle("disappear")
+    handle("selectTab", args: ["trending"])
+    expectCall("gifs.search", args: ["loaded", "trending", "", "", 2, 0])
+    handle("loaded", args: ["trending", "", "page2", 1, [["id": "1_2"]], ""])
+    expect(feeds["trending"] == nil)
+    handle("loaded", args: ["trending", "", "", 2, [["id": "1_1"]], "page2"])
+    expect(first(items()).id == "1_1" && feeds["trending"].next == "page2")
+}
+
 test "an emoji tab loads its own GIFs again when its emoji is back after a release" {
     set(tab: "emoji.12")
     handle("released", args: [true])
