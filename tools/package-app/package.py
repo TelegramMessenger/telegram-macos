@@ -256,13 +256,21 @@ def library_folders(path):
 
 
 def set_library_folders(path, folders):
-    data = bytearray(path.read_bytes())
-    for at, start in search_paths(data):
-        if len(folders) > data.index(0, start) - start:
-            sys.exit(f"{path.name} has no room for the library path {folders}")
-        data[start:start + len(folders) + 1] = folders.encode() + b"\0"
-        struct.pack_into("<q", data, at, DT_RPATH)
-    path.write_bytes(data)
+    replacement = folders.encode() + b"\0"
+    with path.open("r+b") as file:
+        if file.read(4) != b"\x7fELF":
+            return
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            paths = search_paths(data)
+            # Check every slot before writing anything to the package.
+            for _, start in paths:
+                if len(replacement) - 1 > len(terminated(data, start)):
+                    sys.exit(f"{path.name} has no room for the library path {folders}")
+        for at, start in paths:
+            file.seek(start)
+            file.write(replacement)
+            file.seek(at)
+            file.write(struct.pack("<q", DT_RPATH))
 
 
 def relocate(output, programs):
