@@ -65,6 +65,7 @@ mod quote_slices;
 mod selection_copy;
 mod video_trim;
 mod duck_wire;
+mod png_pixels;
 mod png_writer;
 mod subject_cutout;
 mod news_avatars;

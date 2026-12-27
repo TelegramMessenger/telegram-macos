@@ -371,6 +371,8 @@ TELEGRAM_RUST_FILL(telegram_duck_wire_encode);
 TELEGRAM_RUST_FILL(telegram_duck_wire_decode);
 TELEGRAM_RUST_FILL(telegram_duck_wire_framer_feed);
 
+TELEGRAM_RUST_FILL(telegram_png_dimensions);
+TELEGRAM_RUST_ANSWER(telegram_png_pixels);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_open);
