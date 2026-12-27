@@ -26,6 +26,17 @@ final class LoomFocusStateTests: XCTestCase {
         return screen
     }
 
+    func testAClosedPanelGivesTheKeyboardBackToTheFieldThatHadIt() throws {
+        let window = UITestBootstrap.window(300, 200, titled: true)
+        defer { LoomPopovers.closeAll(in: window); window.close() }
+        let loom = try XCTUnwrap(screen(fields, in: window).loomView), panel = try screen(fields)
+        XCTAssertTrue(loom.focusField(id: "second"))
+        let field = window.focusTarget, popover = try XCTUnwrap(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))
+        XCTAssertTrue(try XCTUnwrap(panel.loomView).focusField(id: "first"))
+        popover.close(animated: false)
+        XCTAssertTrue(window.focusTarget === field)
+    }
+
     func testFocusStateFollowsTheFocusedFieldWhileTheScreenIsVisible() throws {
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }

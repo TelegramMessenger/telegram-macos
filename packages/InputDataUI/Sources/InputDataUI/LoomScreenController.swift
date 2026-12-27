@@ -1395,9 +1395,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         let language = appAppearance.language, timeZone = appAppearance.timeZone
         let refreshesContext = appliedLanguage !== language || appliedTimeZone != timeZone
         if appliedTheme === theme, !refreshesContext, loomView != nil { return }
-        appliedTheme = theme
-        appliedLanguage = language
-        appliedTimeZone = timeZone
+        (appliedTheme, appliedLanguage, appliedTimeZone) = (theme, language, timeZone)
         super.applyAppearance(theme)
         if hasClearBackground { self.backgroundColor = .clear }
         if refreshesContext {
