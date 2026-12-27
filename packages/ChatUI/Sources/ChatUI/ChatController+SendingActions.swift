@@ -554,11 +554,6 @@ extension ChatController {
             }
         }
 
-        chatInteraction.sendAIEditorResult = { [weak self] in
-            self?.cancelAlwaysUseAIRequest()
-            sendMessage(true, nil, nil, nil, 0, nil)
-        }
-
         chatInteraction.sendMessageWithAnalytics = { [weak self] silent, atDate, messageEffect, submission, part in
             guard let self else { submission?.discard(); return }
             let interaction = self.chatInteraction

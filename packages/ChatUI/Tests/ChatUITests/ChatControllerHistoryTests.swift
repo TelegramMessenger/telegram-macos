@@ -28,6 +28,7 @@ private let cloud = Namespaces.Message.Cloud
 private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
 private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), firstName: "Boris")
 
+private let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "", staticIcon: nil, effectSticker: .init(localTestFile(9, mime: "image/webp", attributes: [])), effectAnimation: nil)
 private let offer = ChatInterfaceState.ChannelSuggestPost(amount: .init(amount: .init(value: 10, nanos: 0), currency: .stars), date: 1_900_000_000, mode: .new)
 
 private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil, banned: TelegramChatBannedRightsFlags? = nil) -> TelegramChannel {
@@ -1180,8 +1181,15 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.sent.map(\.text), ["abc"])
     }
 
+    func testTheAIEditorSendsWithSoundAndTheChosenEffect() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedMessageEffect(.init(effect: effect, fromRect: nil)) } }
+        chat.chat.alwaysUseAISettings = ChatAIEditorSettings(kind: .fix)
+        interaction.applyAIEditorDraft(ChatTextInputState(inputText: "abc").excludingAnalytics.excludingAnalytics, send: true)
+        XCTAssertTrue(chat.reach { chat.sent.map { message in !message.muted && message.attributes.contains { $0 is EffectMessageAttribute } } == [true] })
+    }
+
     func testAMessageSentRightAfterAnotherOneGoesOutToo() throws {
-        let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "", staticIcon: nil, effectSticker: .init(localTestFile(9, mime: "image/webp", attributes: [])), effectAnimation: nil)
         for isPressedTwice in [false, true] {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
             chat.type("abc", replyingTo: MessageId(peerId: anna.id, namespace: cloud, id: 5), in: anna)
