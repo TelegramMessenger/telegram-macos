@@ -4,13 +4,14 @@ use std::{borrow::Cow, collections::HashSet};
 mod delimiter;
 mod wire;
 use telegram_characters::{canonical, cluster_end, is_number, is_same};
-pub use wire::encode;
+pub use wire::{encode, encode_feed};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     InvalidUtf8,
     InvalidMarkup,
     InvalidEntity,
+    OutputTooLarge,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -23,34 +24,69 @@ pub struct Item<'a> {
 pub type Enclosure<'a> = Vec<(&'a str, Cow<'a, str>)>;
 
 pub fn parse(input: &[u8]) -> Result<Vec<Item<'_>>, Error> {
-    let feed = std::str::from_utf8(input).map_err(|_| Error::InvalidUtf8)?;
-    Reader::new(feed.strip_prefix('\u{feff}').unwrap_or(feed)).read()
+    let mut output = Raw::default();
+    read(input, &mut output)?;
+    Ok(output.items)
 }
 
-struct Reader<'a> {
+trait Output<'a> {
+    fn want(_: &str) -> bool {
+        true
+    }
+
+    fn enclosure(&mut self, enclosure: Enclosure<'a>) -> Result<(), Error>;
+
+    fn item(&mut self, notes: &mut String, minimum_system: &mut String) -> Result<(), Error>;
+}
+
+#[derive(Default)]
+struct Raw<'a> {
+    enclosures: Vec<Enclosure<'a>>,
+    items: Vec<Item<'a>>,
+}
+
+impl<'a> Output<'a> for Raw<'a> {
+    fn enclosure(&mut self, enclosure: Enclosure<'a>) -> Result<(), Error> {
+        self.enclosures.push(enclosure);
+        Ok(())
+    }
+
+    fn item(&mut self, notes: &mut String, minimum_system: &mut String) -> Result<(), Error> {
+        if !self.enclosures.is_empty() {
+            self.items.push(Item {
+                enclosures: std::mem::take(&mut self.enclosures),
+                notes: std::mem::take(notes),
+                minimum_system: std::mem::take(minimum_system),
+            });
+        }
+        Ok(())
+    }
+}
+
+fn read<'a, O: Output<'a>>(input: &'a [u8], output: &mut O) -> Result<(), Error> {
+    let feed = std::str::from_utf8(input).map_err(|_| Error::InvalidUtf8)?;
+    Reader {
+        rest: feed.strip_prefix('\u{feff}').unwrap_or(feed),
+        path: Vec::new(),
+        text: String::new(),
+        notes: String::new(),
+        minimum_system: String::new(),
+        output,
+    }
+    .read()
+}
+
+struct Reader<'a, 'o, O> {
     rest: &'a str,
     path: Vec<&'a str>,
     text: String,
     notes: String,
     minimum_system: String,
-    enclosures: Vec<Enclosure<'a>>,
-    items: Vec<Item<'a>>,
+    output: &'o mut O,
 }
 
-impl<'a> Reader<'a> {
-    fn new(rest: &'a str) -> Self {
-        Self {
-            rest,
-            path: Vec::new(),
-            text: String::new(),
-            notes: String::new(),
-            minimum_system: String::new(),
-            enclosures: Vec::new(),
-            items: Vec::new(),
-        }
-    }
-
-    fn read(mut self) -> Result<Vec<Item<'a>>, Error> {
+impl<'a, O: Output<'a>> Reader<'a, '_, O> {
+    fn read(mut self) -> Result<(), Error> {
         while let Some(start) = delimiter::character(self.rest, '<') {
             let content = plain(&self.rest[..start])?;
             if self.collecting_text() {
@@ -62,7 +98,7 @@ impl<'a> Reader<'a> {
         if !self.path.is_empty() || !drop_whitespace(self.rest).is_empty() {
             return Err(Error::InvalidMarkup);
         }
-        Ok(self.items)
+        Ok(())
     }
 
     fn collecting_text(&self) -> bool {
@@ -110,7 +146,7 @@ impl<'a> Reader<'a> {
             if !self.path.last().is_some_and(|open| is_same(open, name)) {
                 return Err(Error::InvalidMarkup);
             }
-            self.close();
+            self.close()?;
         } else {
             self.read_element()?;
         }
@@ -125,12 +161,12 @@ impl<'a> Reader<'a> {
         loop {
             self.rest = drop_whitespace(self.rest);
             if self.skip(">") {
-                self.open(name, keep.then_some(attributes));
+                self.open(name, keep.then_some(attributes))?;
                 return Ok(());
             }
             if self.skip("/>") {
-                self.open(name, keep.then_some(attributes));
-                self.close();
+                self.open(name, keep.then_some(attributes))?;
+                self.close()?;
                 return Ok(());
             }
             let key = self.read_name()?;
@@ -148,7 +184,7 @@ impl<'a> Reader<'a> {
             if !keys.insert(canonical(key)) {
                 return Err(Error::InvalidMarkup);
             }
-            if keep {
+            if keep && O::want(key) {
                 attributes.push((key, value));
             }
         }
@@ -174,34 +210,33 @@ impl<'a> Reader<'a> {
         Ok(name)
     }
 
-    fn open(&mut self, name: &'a str, enclosure: Option<Enclosure<'a>>) {
+    fn open(&mut self, name: &'a str, enclosure: Option<Enclosure<'a>>) -> Result<(), Error> {
         self.path.push(name);
         self.text.clear();
         if self.path == ["rss", "channel", "item"] {
             self.notes.clear();
             self.minimum_system.clear();
-            self.enclosures.clear();
         }
         if let Some(enclosure) = enclosure {
-            self.enclosures.push(enclosure);
+            self.output.enclosure(enclosure)?;
         }
+        Ok(())
     }
 
-    fn close(&mut self) {
+    fn close(&mut self) -> Result<(), Error> {
         match self.path.as_slice() {
             ["rss", "channel", "item", "description"] => self.notes.clone_from(&self.text),
             ["rss", "channel", "item", "sparkle:minimumSystemVersion"] => {
                 self.minimum_system.clear();
                 self.minimum_system.push_str(trim(&self.text));
             }
-            ["rss", "channel", "item"] if !self.enclosures.is_empty() => self.items.push(Item {
-                enclosures: std::mem::take(&mut self.enclosures),
-                notes: std::mem::take(&mut self.notes),
-                minimum_system: std::mem::take(&mut self.minimum_system),
-            }),
+            ["rss", "channel", "item"] => self
+                .output
+                .item(&mut self.notes, &mut self.minimum_system)?,
             _ => {}
         }
         self.path.pop();
+        Ok(())
     }
 }
 
