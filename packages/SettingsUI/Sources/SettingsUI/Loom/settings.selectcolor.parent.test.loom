@@ -88,7 +88,6 @@ test "leaving during a gift load lets a new offer open without the old error" {
     advance(25)
     handle("willDisappear")
     expect(!bar.loading && !saving)
-    handle("willAppear")
     handle("done")
     advance(400)
     expectCall("selectColor.prepareBuy", count: 2)
@@ -131,7 +130,6 @@ test "leaving before Apply replies cannot report an old error after a new save" 
     handle("done")
     advance(25)
     handle("willDisappear")
-    handle("willAppear")
     handle("done")
     advance(350)
     expectCall("selectColor.apply", count: 2)
@@ -139,14 +137,46 @@ test "leaving before Apply replies cannot report an old error after a new save" 
     expectCall("ui.toast", count: 0)
 }
 
-test "leaving during a confirmed payment keeps it in flight without a late toast" {
+test "leaving during a payment that fails still shows the failure" {
     scenario("latePayment")
     handle("done")
     advance(25)
     handle("willDisappear")
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", count: 0)
     expect(saving && bar.loading)
     advance(350)
     expectCall("selectColor.pay", count: 1)
-    expectCall("ui.toast", count: 0)
+    expectCall("ui.toast", args: ["Payment failed. Your card has not been billed."], count: 1)
     expect(!saving && !bar.loading)
+}
+
+test "leaving during a payment that succeeds still shows the receipt" {
+    scenario("latePaid")
+    handle("done")
+    advance(25)
+    handle("willDisappear")
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", count: 0)
+    expect(saving && bar.loading)
+    advance(350)
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe** for **500 Stars**"], count: 1)
+    expect(!saving && !bar.loading)
+}
+
+test "Back and Close wait for the submitted payment" {
+    scenario("latePaid")
+    handle("done")
+    advance(25)
+    expectCall("selectColor.pay", count: 1)
+    expect(!canClose)
+    handle("back")
+    handle("close")
+    expectCall("navigate.back", count: 0)
+    expectCall("ui.done", count: 0)
+    advance(350)
+    expect(canClose)
+    handle("back")
+    expectCall("navigate.back", count: 1)
 }

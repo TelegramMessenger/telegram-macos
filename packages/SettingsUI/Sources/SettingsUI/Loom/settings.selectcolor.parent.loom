@@ -1,8 +1,10 @@
 meta sections = "tabs"
 meta done = "Modal.Apply"
 meta doneState = "bar"
+meta closable = "canClose"
 requires account
 
+import navigate
 import selectColor
 import time
 import ui
@@ -10,8 +12,7 @@ import purchase from "./settings.selectcolor.purchase.shared.loom"
 
 state tabs = ["titles": ["SelectColor.Tab.Profile", "SelectColor.Tab.Name"], "selected": 0, "label": "VoiceOver.Segment.ApplyColorTo"]
 state saving = false
-state paying = false
-state visible = true
+state canClose = true
 state bar = ["title": "Modal.Apply", "enabled": true, "loading": false]
 state offer = nil
 state buyCurrency = "stars"
@@ -24,10 +25,10 @@ func finishApply() {
     bar = applyBar()
 }
 
-on willAppear() { visible = true }
+on back() { if canClose { navigate.back() } }
+on close() { if canClose { ui.done() } }
 on willDisappear() {
-    visible = false
-    if !paying {
+    if canClose {
         time.cancelAwaits()
         finishApply()
     }
@@ -77,16 +78,16 @@ on purchaseHeader(name, args) {
 
 async func payConfirmed() {
     if !saving {
-        paying = true
+        canClose = false
         saving = true
         bar = applyBar()
         try {
             let notice = purchase.notice(await selectColor.pay())
-            if visible && notice != nil { ui.toast(notice) }
+            if notice != nil { ui.toast(notice) }
         } catch err {
-            if visible && err != "cancelled" { ui.toast(purchase.failure(err)) }
+            if err != "cancelled" { ui.toast(purchase.failure(err)) }
         }
-        paying = false
+        canClose = true
         finishApply()
     }
 }
