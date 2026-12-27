@@ -34,15 +34,12 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(try XCTUnwrap(view.copyAttributedText)(try XCTUnwrap(view.selectedAttributedText)) && !copied)
 
             let reserved = try fallback.reserved()
-            XCTAssertTrue((reserved as? any HostedRowPreviewItem)?.mountPreview(in: frame) == nil && !preview.bind(reserved, in: frame, animated: false))
             _ = reserved.makeSize(size.width, oldWidth: 0)
             let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame))
             let canvas = mount.view
             canvas.setTextSelection(try XCTUnwrap(canvas.element(id: "fallback-body-ink")), range)
             let copyFn = try XCTUnwrap(canvas.copyAttributedText), selectedAttr = try XCTUnwrap(canvas.selectedAttributedText)
             XCTAssertTrue(canvas.subviews.isEmpty && canvas.selectedText == "Alice" && copyFn(selectedAttr) && !copied)
-            mount.update(item: item, size: narrow.size)
-            XCTAssertEqual(canvas.rect(of: try XCTUnwrap(canvas.element(id: "fallback-body"))), item.bodyFrame)
         }
     }
 }

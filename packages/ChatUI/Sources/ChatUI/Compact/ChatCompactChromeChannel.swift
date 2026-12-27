@@ -42,7 +42,7 @@ extension ChatCompactChrome {
         attribute is ViewCountMessageAttribute || attribute is AuthorSignatureMessageAttribute || attribute is ForwardCountMessageAttribute
     }
 
-    static func channel(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, overlay: Bool = false, interactiveMedia: Bool = false, isList: Bool = false, profiles: Bool = false) -> Channel? {
+    static func channel(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, overlay: Bool = false, interactiveMedia: Bool = false, isList: Bool = false, profiles: Bool = false, showsAuthor: Bool = false) -> Channel? {
         guard let viewCount = message.attributes.compactMap({ $0 as? ViewCountMessageAttribute }).first?.count else { return nil }
         let signed = message.attributes.compactMap { $0 as? AuthorSignatureMessageAttribute }.first?.signature
         let name = signed.flatMap { $0.trimmingCharacters(in: nonprintingSignatureCharacters).isEmpty ? nil : $0 }
@@ -59,7 +59,7 @@ extension ChatCompactChrome {
             }
             return (name, layout)
         }
-        let signature = profiles ? nil : author?.layout
+        let signature = showsAuthor ? nil : author?.layout
         let share = !profiles && isIncoming && !message.isScheduledMessage && !interaction.assistantLayout && !interaction.isLogInteraction
             && !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
         return Channel(views: views, viewsIcon: icon, signature: signature, share: share, signatureName: author?.name,
