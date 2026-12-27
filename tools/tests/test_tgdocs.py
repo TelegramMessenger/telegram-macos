@@ -57,7 +57,7 @@ EVALS = [
     ("where", "Your Account is Frozen", ["FreezeAccount.Title", "passkeys.frozenaccount.loom"]),
     ("where", "settings.general", ["packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom"]),
     ("where", "aiTools.setEnabled", ["TelegramLibraries.json", "LoomUIInstall.swift"]),
-    ("where", "BoostHooks", ["packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostHooks.swift"]),
+    ("where", "PasscodeCredentialHooks", ["packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeCredentialHooks.swift"]),
     ("where", "chatsurface:", ["ChatSurfaceRow.swift"]),
     ("module", "ChatUI", ["packages/ChatUI/Tests/run-tests.sh"]),
     ("module", "WalletEngine", ["packages/WalletEngine"]),
@@ -1144,7 +1144,7 @@ class TgdocsCommandTests(unittest.TestCase):
         card = self.run_json("module", "TelegramMedia")
         self.assertIn("videoTrim", [library["name"] for library in card["libraries"]])
         card = self.run_json("module", "FeatureScreensUI")
-        self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
+        self.assertTrue(any(hook["name"] == "PasscodeCredentialHooks" and hook["installed_at"] for hook in card["hooks"]))
 
     def test_named_hook_installers_are_indexed(self):
         with tempfile.TemporaryDirectory() as root:
