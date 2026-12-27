@@ -102,7 +102,12 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
             if index.is_multiple_of(POLL_ROWS) && (self.is_stopped)() {
                 return Vec::new();
             }
-            filled += self.read(&mut rows[filled..filled + size]);
+            if filled > 0 && self.repeat_row() {
+                rows.copy_within(filled - size..filled, filled);
+                filled += size;
+            } else {
+                filled += self.read_row(&mut rows[filled..filled + size]);
+            }
             if self.is_finished {
                 break;
             }
@@ -124,7 +129,41 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
         self.source.len().min(self.position.div_ceil(8))
     }
 
+    fn repeat_row(&mut self) -> bool {
+        let count = self.edges.len();
+        if self.layout.scheme != Scheme::Compared
+            || self.layout.alignment > 1
+            || self.is_finished
+            || count < 9
+            || self.edges.last() != Some(&self.width)
+        {
+            return false;
+        }
+        let end = self.position + count;
+        let Some(bytes) = self.source.get(self.position / 8..end.div_ceil(8)) else {
+            return false;
+        };
+        let last = bytes.len() - 1;
+        if bytes[0].trailing_ones() < 8 - (self.position % 8) as u32
+            || bytes[last].leading_ones() < ((end - 1) % 8 + 1) as u32
+            || bytes[1..last].iter().any(|&byte| byte != 255)
+            || !self.edges.is_sorted_by(|a, b| a < b)
+        {
+            return false;
+        }
+        self.position = end;
+        true
+    }
+
     pub fn read(&mut self, row: &mut [u8]) -> usize {
+        if self.repeat_row() {
+            self.draw(row, true);
+            return row.len();
+        }
+        self.read_row(row)
+    }
+
+    fn read_row(&mut self, row: &mut [u8]) -> usize {
         if self.is_finished {
             return 0;
         }
@@ -298,6 +337,21 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
                     }
                 }
                 Mode::Vertical(offset) => {
+                    if offset == 0 && index < self.above.len() {
+                        let same = 1 + ((self.peek(24) as u32) << 8).leading_ones() as usize;
+                        let edges = &self.above[index..self.above.len().min(index + same)];
+                        if edges.len() > 1
+                            && edges.is_sorted_by(|a, b| a < b)
+                            && self.edges.len() + edges.len() <= most_edges
+                        {
+                            self.edges.extend_from_slice(edges);
+                            self.position += edges.len() - 1;
+                            index += edges.len() - 1;
+                            place = self.above[index];
+                            is_black ^= edges.len() % 2 == 1;
+                            continue;
+                        }
+                    }
                     let edge = self.above.get(index).copied().unwrap_or(self.width);
                     let Some(edge) = edge.checked_add_signed(offset).filter(|edge| *edge >= place) else {
                         return false;
