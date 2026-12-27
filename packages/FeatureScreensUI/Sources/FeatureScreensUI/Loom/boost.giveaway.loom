@@ -40,7 +40,7 @@ state showWinners = false
 state additionalPrizes = false
 state prize = ""
 state buying = false
-state canSubmit = true
+state canSubmit = false
 state closable = true
 state button = ["loading": false]
 
@@ -94,6 +94,7 @@ on change(slot) {
         }
         if starWinner() == nil { selectedWinners = defaultWinner(starOption()).users ?? 0 }
     }
+    canSubmit = !buying && (mode == "prepaid" || count(mode == "stars" ? stars : premium.options) > 0)
 }
 
 on open(id) {
