@@ -1,22 +1,13 @@
-import AppWiring
 import PlatformServices
 import LoomCore
-import InstantPageRendering
-import LoomUI
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatUI
-import FeatureScreensUI
 import WalletContext
 import WalletUI
-import ChatListUI
-import EntertainmentUI
-import StatisticsUI
 import TelegramCoreBackend
 import TelegramUtils
-import TelegramTheme
-import TelegramMedia
 import ChatHistoryModel
 import InputDataUI
 
@@ -31,11 +22,8 @@ private func makeChatHistoryWalletHooks() -> Any? {
             LoomScreens.present("wallet.transaction", context: context, state: ["fromChat": true, "decrypt": .bool(decryptComment)],
                                 native: ["wallet": walletContext, "subject": WalletTransactionSubject.transaction(transaction)], source: source)
         }
-        hooks.resolveTonAddress = { context, walletContext, address in
-            return walletTonAddressActions(context: context, walletContext: walletContext as! WalletContext, address: address)
-            |> map { actions in
-                actions.map { ChatWalletTonAddress(owner: $0.owner, send: $0.send, openExplorer: $0.openExplorer) }
-            }
+        hooks.resolveTonAddress = { context, address in
+            context.concrete.walletContext.map { walletTonAddressActions(context: context, walletContext: $0, address: address) } ?? .single((nil, nil))
         }
         hooks.normalizeTransferAddress = { WalletContext.transferAddress(from: $0, preserveBounce: true) }
         return hooks

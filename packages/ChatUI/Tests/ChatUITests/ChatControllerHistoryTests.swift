@@ -9,6 +9,7 @@ import LoomCompiler
 import LoomCore
 import LoomSignalBridge
 import PlatformServices
+import LoomTelegram
 import LoomTelegramAPI
 @_spi(LoomBench) import LoomUI
 import NetworkPrimitives
@@ -202,6 +203,50 @@ final class OpenChat {
 }
 
 extension ChatHistoryMediaModeTests {
+    #if !os(macOS)
+    func testAnAddressIsCopiedAndLookedUpWithoutAWallet() throws {
+        let chat = try openAnna(1), input = ChatPreviewParagraphActionTests.PointerHost(), board = MemoryPasteboard()
+        let address = "EQ" + String(repeating: "a/", count: 23)
+        let platform = Platform.current, open = LinkHooks.openExternalLink, wallet = ChatHistoryUIHooks.wallet
+        var menu: (items: [LoomMenuItem], pick: (Value) -> Void)?
+        defer {
+            menu = nil
+            ChatHistoryUIHooks.wallet = wallet
+            LinkHooks.openExternalLink = open
+            Platform.install(platform)
+        }
+        var context = chat.context.loomUI.context
+        context.libraries = LoomLibraries([LoomTelegramLibraries.ui])
+        context.libraries.implementAction("ui.menu") { args, call in
+            menu = (LoomMenuItem.parse(args[1]), { call.send(args[0].text, [$0]) })
+        }
+        chat.context.loomUI = LoomUIEnvironment { context }
+        chat.window.mouseLocationOutsideOfEventStream = chat.window.root.bounds.origin
+        input.currentEvent = chat.window.mouseEvent(.mouseUp, at: chat.window.pointerLocation) as? DesktopInputEvent
+        Platform.install(Platform.headless(pasteboard: board, input: DesktopInput(host: input)))
+        var links: [String] = [], sent = 0, hooks = ChatHistoryWalletHooks()
+        LinkHooks.openExternalLink = { link, _ in links.append(link) }
+        func pick(_ row: Int, delivered: () -> Bool) throws {
+            menu = nil
+            chat.chat.chatInteraction.openTonAddressContextMenu(address)
+            let shown = try XCTUnwrap(menu)
+            shown.pick(try XCTUnwrap(shown.items.dropFirst(row).first).reply)
+            XCTAssertTrue(chat.reach(delivered))
+        }
+        ChatHistoryUIHooks.wallet = nil
+        chat.context.appConfiguration.data = .dictionary(["wallet_available": .bool(true)])
+        try pick(0) { board.string(forType: .string) == address }
+        try pick(1) { links.count == 1 }
+        hooks.resolveTonAddress = { _, _ in .single((nil, { sent += 1 })) }
+        ChatHistoryUIHooks.wallet = hooks
+        try pick(0) { sent == 1 }
+        chat.context.appConfiguration.data = .dictionary(["ton_blockchain_explorer_url": .string("https://tonviewer.com/")])
+        try pick(1) { links.count == 2 }
+        XCTAssertEqual(links, ["https://tonscan.org/", "https://tonviewer.com/"].map { $0 + address.replacingOccurrences(of: "/", with: "%2F") })
+        XCTAssertEqual(sent, 1)
+    }
+    #endif
+
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
