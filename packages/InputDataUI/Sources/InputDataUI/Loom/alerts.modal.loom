@@ -42,6 +42,7 @@ func textAlignment(cocoaAlignment) {
 func glassAppearance() = data.usesFullHeaderInset ? (data.dark ? "dark" : "light") : nil
 func richFooterField() = data.footerKey != "" ? data.richField : nil
 func visibleField() = data.plainField ?? richFooterField()
+func fieldOverLimit() = data.plainField == nil && richFooterField() != nil && data.richField.limit > 5 && utf16(fieldText) > data.richField.limit
 func fieldPlaceholder(field) = field.placeholderKey == nil ? field.placeholder : l10n(field.placeholderKey)
 func fontWeight(w) =
     w >= 0.61 ? "black" :
@@ -162,6 +163,8 @@ on primary() {
     if data.ready && !finished {
         if data.plainField != nil && fieldText == "" {
             ui.shake("footerField")
+        } else if fieldOverLimit() {
+            ui.shake("footer1Field")
         } else if actionEnabled() {
             finished = true
             if visibleField() != nil {
