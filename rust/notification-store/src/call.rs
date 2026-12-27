@@ -48,6 +48,10 @@ pub enum Action {
 }
 
 impl Action {
+    pub fn named(name: &str) -> Option<Self> {
+        [Self::Open, Self::Dismiss, Self::Reply].into_iter().find(|action| action.name() == name)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Open => "default",

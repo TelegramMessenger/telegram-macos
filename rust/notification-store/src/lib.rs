@@ -6,26 +6,28 @@ mod signals;
 
 pub use call::{Action, Call, Capabilities, Hint, Reply, Request};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use telegram_characters::canonical;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Key {
-    pub account: Option<i64>,
-    pub identifier: u64,
+    account: Option<i64>,
+    identifier: Arc<str>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Refusal {
-    TicketOverflow,
-    ConflictingBanner,
+impl Key {
+    pub fn new(account: Option<i64>, identifier: &str) -> Self {
+        Self { account, identifier: canonical(identifier).into() }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
-    Notify { ticket: u64, replaces: u32, call: Call },
+    Notify { ticket: u64, replaces: u32 },
     Close(u32),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Response {
     Opened,
     Dismissed,
@@ -79,13 +81,14 @@ impl Record {
     }
 }
 
+#[derive(Clone)]
 struct EarlyResponse {
     id: u32,
     through: u64,
     response: Response,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Store {
     pending: BTreeMap<Key, Record>,
     delivered: BTreeMap<Key, Record>,
@@ -114,21 +117,35 @@ impl Store {
     }
 
     fn key(&self, id: u32) -> Option<Key> {
-        self.delivered.iter().find_map(|(&k, r)| (r.id == id).then_some(k))
+        self.delivered.iter().find_map(|(k, r)| (r.id == id).then(|| k.clone()))
     }
 
-    pub fn post(&mut self, key: Key, call: Call) -> Result<Update, Refusal> {
-        let ticket = self.last_ticket.checked_add(1).ok_or(Refusal::TicketOverflow)?;
+    pub fn held(&self) -> Vec<(u64, bool)> {
+        let single = self.pending.values().chain(self.delivered.values()).chain(self.edits.values());
+        let mut held: Vec<_> = single.map(|r| (r.ticket, true)).collect();
+        for records in self.earlier.values() {
+            held.extend(records.iter().enumerate().map(|(i, r)| {
+                let closed =
+                    i == 0 && r.id != 0 && self.closed_early.get(&r.id).is_some_and(|&through| through >= r.ticket);
+                (r.ticket, !closed)
+            }));
+        }
+        held.sort_unstable();
+        held
+    }
+
+    pub fn post(&mut self, key: Key, offered: &[Action]) -> Option<Update> {
+        let ticket = self.last_ticket.checked_add(1)?;
         let mut actions = [false; 3];
-        for (action, _) in &call.actions {
+        for action in offered {
             actions[*action as usize] = true;
         }
         let delivered = self.delivered.get(&key).map(|r| r.id);
         let replaces = delivered.or_else(|| self.pending.get(&key).map(Record::live_replacement)).unwrap_or_default();
         let record = Record { ticket, id: replaces, replacement_closed: false, actions };
-        if let Some(previous) = self.pending.insert(key, record) {
+        if let Some(previous) = self.pending.insert(key.clone(), record) {
             if previous.id == 0 {
-                self.earlier.entry(key).or_default().push(previous);
+                self.earlier.entry(key.clone()).or_default().push(previous);
             } else if Some(previous.live_replacement()) == delivered {
                 self.edits.insert(previous.ticket, previous);
             }
@@ -136,19 +153,19 @@ impl Store {
         self.last_ticket = ticket;
         self.tickets.insert(ticket, key);
         self.discard_obsolete_signals();
-        Ok(Update { commands: vec![Command::Notify { ticket, replaces, call }], ..Update::default() })
+        Some(Update { commands: vec![Command::Notify { ticket, replaces }], ..Update::default() })
     }
 
-    pub fn cancel_pending(&mut self, identifiers: &[u64]) -> Cancelled {
-        let ids: BTreeSet<_> = identifiers.iter().copied().collect();
+    pub fn cancel_pending(&mut self, identifiers: &[&str]) -> Cancelled {
+        let ids: BTreeSet<_> = identifiers.iter().map(|id| canonical(id)).collect();
         let tickets: Vec<_> =
-            self.tickets.iter().filter_map(|(&t, k)| ids.contains(&k.identifier).then_some(t)).collect();
+            self.tickets.iter().filter_map(|(&t, k)| ids.contains(&*k.identifier).then_some(t)).collect();
         for t in &tickets {
             self.edits.remove(t);
         }
         let mut banners = BTreeMap::new();
         self.pending.retain(|key, pending| {
-            if !ids.contains(&key.identifier) {
+            if !ids.contains(&*key.identifier) {
                 return true;
             }
             if let Some(id) = self.earlier.remove(key).and_then(|v| v.first().map(|r| r.id)).filter(|&id| id != 0) {
@@ -165,17 +182,17 @@ impl Store {
         Cancelled { tickets, banners }
     }
 
-    pub fn remove_pending(&mut self, identifiers: &[u64]) -> Vec<u64> {
+    pub fn remove_pending(&mut self, identifiers: &[&str]) -> Vec<u64> {
         let cancelled = self.cancel_pending(identifiers);
         self.deferred.extend(cancelled.banners);
         cancelled.tickets
     }
 
-    pub fn remove_delivered(&mut self, identifiers: &[u64]) -> Update {
-        let ids: BTreeSet<_> = identifiers.iter().copied().collect();
+    pub fn remove_delivered(&mut self, identifiers: &[&str]) -> Update {
+        let ids: BTreeSet<_> = identifiers.iter().map(|id| canonical(id)).collect();
         let mut removed = Vec::new();
         self.delivered.retain(|k, r| {
-            if !ids.contains(&k.identifier) {
+            if !ids.contains(&*k.identifier) {
                 return true;
             }
             if self.pending.get(k).is_none_or(|p| p.id != r.id) {
@@ -197,9 +214,8 @@ impl Store {
 #[test]
 fn ticket_exhaustion_preserves_the_store() {
     let mut store = Store { last_ticket: u64::MAX - 1, ..Store::default() };
-    let key = Key { account: None, identifier: 0 };
-    let call = || Call::new(Request::default(), Capabilities::default());
-    store.post(key, call()).unwrap();
-    assert_eq!(store.post(key, call()), Err(Refusal::TicketOverflow));
+    let key = Key::new(None, "a");
+    store.post(key.clone(), &[]).unwrap();
+    assert_eq!(store.post(key, &[]), None);
     assert_eq!(store.pending(), [u64::MAX]);
 }

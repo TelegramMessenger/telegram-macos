@@ -5,6 +5,9 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
+#if os(Linux)
+import PlatformTestSupport
+#endif
 import XCTest
 
 final class CopyToDownloadsTests: XCTestCase {
@@ -17,20 +20,9 @@ final class CopyToDownloadsTests: XCTestCase {
 
     #if os(Linux)
     func testDownloadReachesAFolderOutsideTheTemporaryVolume() throws {
-        try checkDownloads(in: otherVolumes())
-    }
-
-    private func otherVolumes() throws -> [URL] {
-        let name = UUID().uuidString, probe = manager.temporaryDirectory.appendingPathComponent(name)
-        try Data().write(to: probe)
-        defer { try? manager.removeItem(at: probe) }
-        let others = ["/dev/shm", "/var/tmp", manager.currentDirectoryPath].map { URL(fileURLWithPath: $0) }.filter { folder in
-            let moved = folder.appendingPathComponent(name)
-            guard rename(probe.path, moved.path) != 0 else { return rename(moved.path, probe.path) != 0 }
-            return errno == EXDEV
-        }
-        guard !others.isEmpty else { throw XCTSkip("needs a second volume") }
-        return others
+        let volumes = try otherVolumes()
+        try XCTSkipIf(volumes.isEmpty, "needs a second volume")
+        try checkDownloads(in: volumes)
     }
     #endif
 
@@ -222,13 +214,5 @@ final class CopyToDownloadsTests: XCTestCase {
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), (names + others.map(\.lastPathComponent)).sorted(), parent.path)
             for other in others { XCTAssertEqual(try? String(contentsOf: other.appendingPathComponent(names[0]), encoding: .utf8), "other program", other.path) }
         }
-    }
-
-    private func read<T>(_ signal: Signal<T, NoError>) throws -> T {
-        var value: T?
-        let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { request.dispose() }
-        XCTAssertTrue(waitUntil { value != nil })
-        return try XCTUnwrap(value)
     }
 }

@@ -27,14 +27,8 @@ final class GalleryPictureInPictureTests: XCTestCase {
     }
 
     #if os(macOS)
-    private final class FilmContext: TestAccountContext, LoomUIContextProviding {
-        let chats = try! PrivateChats(), loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        override var account: Account { chats.engine.account }
-        override var engine: TelegramEngine { chats.engine }
-    }
-
     func testTheSmallWindowStartsWhereTheFilmWasAndTakesTheCorner() throws {
-        let context = FilmContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
+        let context = ViewerContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
         defer { closeGalleryViewer(false); chats.close() }
         openGallery(context: context, .photos(context.peerId, stableId: 1), from: nil, nil)
         let gallery = try XCTUnwrap(viewer), panel = try XCTUnwrap(Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: ""))
@@ -59,7 +53,7 @@ final class GalleryPictureInPictureTests: XCTestCase {
     }
 
     private func returnFilm(from another: Bool, active: Bool = false) throws {
-        let context = FilmContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
+        let context = ViewerContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
         addTeardownBlock {
             closeGalleryViewer(false)
             chats.close()

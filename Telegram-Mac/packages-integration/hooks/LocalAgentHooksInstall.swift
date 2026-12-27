@@ -1935,9 +1935,9 @@ func installAIAssistantHooks() {
         guard let context = context as? AccountContext else { return }
         TelegramLoomPlugins.installBubble(files, context: context)
     }
-    AIAssistantChats.markdownPage = { context, text, documentURL in
+    AIAssistantChats.markdownPage = { _, text, documentURL in
         guard #available(macOS 12.0, *) else { return .single(nil) }
-        return markdownInstantPage(context: context, text: text, documentURL: documentURL, link: AIAssistantMarkdown.pageLink)
+        return markdownInstantPage(text: text, documentURL: documentURL, link: AIAssistantMarkdown.pageLink)
     }
     AIAssistantChats.updateSidebar = { _, animated in
         appDelegate?.enumerateApplicationContexts { $0.panes.updateTrailing(animated: animated) }

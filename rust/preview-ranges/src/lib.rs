@@ -33,19 +33,29 @@ fn position(ranges: &[Range<i64>], is_before: impl Fn(&Range<i64>) -> bool) -> u
 }
 
 pub fn pieces(range: Range<i64>, cuts: &[Range<i64>]) -> Vec<Range<i64>> {
+    map_pieces(range, cuts, |_, piece| piece)
+}
+
+fn map_pieces(
+    range: Range<i64>,
+    cuts: &[Range<i64>],
+    map: impl Fn(usize, Range<i64>) -> Range<i64>,
+) -> Vec<Range<i64>> {
     let mut pieces = Vec::new();
     let mut lower = range.start;
-    for cut in &cuts[position(cuts, |cut| cut.end <= lower)..] {
+    let mut next = position(cuts, |cut| cut.end <= lower);
+    for cut in &cuts[next..] {
         if cut.start >= range.end {
             break;
         }
         if lower < cut.start {
-            pieces.push(lower..cut.start);
+            pieces.push(map(next, lower..cut.start));
         }
         lower = cut.end;
+        next += 1;
     }
     if lower < range.end {
-        pieces.push(lower..range.end);
+        pieces.push(map(next, lower..range.end));
     }
     pieces
 }
@@ -123,10 +133,11 @@ impl PreviewEdits {
     }
 
     pub fn remaining(&self, range: Range<i64>) -> Vec<Range<i64>> {
-        pieces(clamped(&range, 0..self.source.len() as i64), &self.ranges)
-            .into_iter()
-            .map(|piece| self.offset(piece.start)..self.offset(piece.end))
-            .collect()
+        let mark = clamped(&range, 0..self.source.len() as i64);
+        map_pieces(mark, &self.ranges, |next, piece| {
+            let shift = if next == 0 { 0 } else { self.ends[next - 1] - self.ranges[next - 1].end };
+            piece.start + shift..piece.end + shift
+        })
     }
 
     fn offset(&self, index: i64) -> i64 {

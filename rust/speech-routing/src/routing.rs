@@ -1,5 +1,6 @@
 use crate::codes::language_code;
 use crate::verdict::by_probability;
+use std::cmp::Reverse;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Route {
@@ -9,8 +10,10 @@ pub struct Route {
     pub variants: Vec<(String, String)>,
 }
 
+type Group = (String, Vec<String>);
+
 pub struct Routing {
-    groups: Vec<(String, Vec<String>)>,
+    groups: Vec<Group>,
     installed: Vec<String>,
     variants: Vec<(String, String)>,
 }
@@ -41,15 +44,16 @@ impl Routing {
         self.installed.iter().any(|name| name == key)
     }
 
-    fn ranked<'a>(&self, keys: impl Iterator<Item = &'a str>, candidates: &[String]) -> Vec<&'a str> {
-        let mut keys: Vec<_> = keys
-            .map(|key| {
-                let matches = candidates.iter().filter(|language| self.holds(key, language)).count();
-                (!self.is_installed(key), std::cmp::Reverse(matches), key)
-            })
-            .collect();
-        keys.sort_unstable();
-        keys.into_iter().map(|(_, _, key)| key).collect()
+    fn rank<'a>(&self, (key, supported): &'a Group, candidates: &[String]) -> (bool, Reverse<usize>, &'a str) {
+        let matches = candidates.iter().filter(|language| supported.contains(language)).count();
+        (!self.is_installed(key), Reverse(matches), key)
+    }
+
+    fn preferred(&self, language: Option<&str>, candidates: &[String]) -> Option<&Group> {
+        self.groups
+            .iter()
+            .filter(|(_, supported)| language.is_none_or(|name| supported.iter().any(|entry| entry == name)))
+            .min_by_key(|group| self.rank(group, candidates))
     }
 
     fn names(&self) -> impl Iterator<Item = &str> {
@@ -71,18 +75,18 @@ impl Routing {
                 known.push(code);
             }
         }
-        let first = known.iter().find(|language| self.names().any(|key| self.holds(key, language)));
+        let first = known.iter().find(|language| self.groups.iter().any(|(_, supported)| supported.contains(language)));
         let (key, languages) = match first {
             None => {
                 if !fallback {
                     return None;
                 }
-                let key = *self.ranked(self.names(), &[]).first()?;
-                (key, vec![self.group(key)?.first()?.clone()])
+                let (key, supported) = self.preferred(None, &[])?;
+                (key, vec![supported.first()?.clone()])
             }
             Some(first) => {
-                let key = *self.ranked(self.names().filter(|key| self.holds(key, first)), &known).first()?;
-                (key, known.iter().filter(|language| self.holds(key, language)).cloned().collect())
+                let (key, supported) = self.preferred(Some(first), &known)?;
+                (key, known.iter().filter(|language| supported.contains(language)).cloned().collect())
             }
         };
         Some(Route { key: key.into(), candidates: known, languages, variants: variants.to_vec() })
@@ -112,8 +116,7 @@ impl Routing {
         if self.holds(&current.key, language) {
             return Some(self.found(&current.key, current.candidates.clone(), vec![language.into()]));
         }
-        let keys = self.names().filter(|key| self.holds(key, language));
-        let key = *self.ranked(keys, &current.candidates).first()?;
+        let (key, _) = self.preferred(Some(language), &current.candidates)?;
         let wanted = current.candidates.iter().any(|name| name == language);
         (self.is_installed(key) || sure || wanted)
             .then(|| self.found(key, current.candidates.clone(), vec![language.into()]))
@@ -127,25 +130,28 @@ impl Routing {
         let heard = by_probability(probabilities.iter().copied().filter(|&(language, probability)| {
             language != "other" && language != "nospeech" && probability >= 0.10 && (!live || in_play(language))
         }));
-        let score = |key: &str| {
-            heard.iter().filter(|(language, _)| self.holds(key, language)).fold(0.0f32, |sum, (_, value)| sum + value)
-        };
-        let scored = self.names().filter(|key| score(key) > 0.0);
-        let mut best: Option<(&str, f32)> = None;
-        for key in self.ranked(scored, &current.candidates) {
-            let value = score(key);
-            if best.is_none_or(|(_, most)| most < value) {
-                best = Some((key, value));
-            }
-        }
-        let (key, _) = best?;
+        let ((key, supported), _) = self
+            .groups
+            .iter()
+            .filter_map(|group @ (_, supported)| {
+                let score = heard
+                    .iter()
+                    .filter(|(language, _)| supported.iter().any(|name| name == language))
+                    .fold(0.0f32, |sum, (_, value)| sum + value);
+                (score > 0.0).then_some((group, score))
+            })
+            .min_by(|(a, left), (b, right)| {
+                right
+                    .total_cmp(left)
+                    .then_with(|| self.rank(a, &current.candidates).cmp(&self.rank(b, &current.candidates)))
+            })?;
         let mut selected: Vec<String> = heard
             .iter()
-            .filter(|(language, _)| self.holds(key, language))
+            .filter(|(language, _)| supported.iter().any(|name| name == language))
             .map(|&(language, _)| language.into())
             .collect();
         if let Some(active) = current.languages.first()
-            && self.holds(key, active)
+            && supported.contains(active)
             && !selected.contains(active)
         {
             selected.push(active.clone());

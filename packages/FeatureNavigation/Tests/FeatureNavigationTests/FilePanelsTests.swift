@@ -1,39 +1,19 @@
+import AccountTestSupport
 import FeatureNavigation
 import Foundation
 import InputDataUI
 import PlatformServices
 import XCTest
 
-private final class ScriptedPanels: PlatformFilePanels {
-    final class Panel: PlatformPanel { func cancel() {} }
-    var answer: URL?
-    var silent = false, fails = false, types: [String: String] = [:]
-    private(set) var opened: PlatformOpenPanelRequest?, suggestedName: String?
-
-    func open(_ request: PlatformOpenPanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        opened = request
-        guard !silent else { return Panel() }
-        completion(answer.map { .chosen([$0, $0.deletingPathExtension().appendingPathExtension("exe")]) } ?? (fails ? .failed : .cancelled))
-        return Panel()
-    }
-
-    func mimeType(forExtension ext: String) -> String? { types[ext] }
-
-    func save(_ request: PlatformSavePanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        suggestedName = request.nameFieldStringValue
-        completion(answer.map { .chosen($0) } ?? .cancelled)
-        return Panel()
-    }
-}
-
 final class FilePanelsTests: XCTestCase {
-    private let panels = ScriptedPanels(), previous = Platform.current
+    private let panels = StandInPanels(), previous = Platform.current
     private let presentToast = LoomToast.presentProvider
     private var notices: [ObjectIdentifier] = []
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func setUpWithError() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        panels.others = [folder.appendingPathComponent("other.exe")]
         Platform.install(Platform.headless(filePanels: panels))
         LoomToast.presentProvider = { [unowned self] in
             notices.append(ObjectIdentifier($1))
@@ -59,7 +39,7 @@ final class FilePanelsTests: XCTestCase {
         let window = HeadlessWindow()
         panels.answer = folder.appendingPathComponent("photo.PNG")
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: ["png"], allowMultiple: false, for: window, appearance: .light, completion: $0) }, [[folder.appendingPathComponent("photo.PNG").path]])
-        XCTAssertEqual(panels.opened?.allowsMultipleSelection, false)
+        XCTAssertEqual(panels.opened.last?.allowsMultipleSelection, false)
         panels.answer = nil
         var cancelled = 0
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: window, appearance: .light, cancelled: { cancelled += 1 }, completion: $0) }, [nil])
@@ -75,7 +55,7 @@ final class FilePanelsTests: XCTestCase {
             XCTAssertEqual(FeatureFilePanelsHooks.mediaExts, known + types.keys + films)
             for exts in [FeatureFilePanelsHooks.photoExts, FeatureFilePanelsHooks.mediaExts] {
                 XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: exts, for: window, appearance: .light, completion: $0) }, [chosen])
-                XCTAssertEqual(panels.opened?.allowedFileExtensions, exts)
+                XCTAssertEqual(panels.opened.last?.allowedFileExtensions, exts)
             }
         }
     }
@@ -88,10 +68,10 @@ final class FilePanelsTests: XCTestCase {
         panels.answer = chosen
         XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: folder.path + "/missing", ext: "txt", for: window, completion: $0) }, [nil])
         XCTAssertEqual(try Data(contentsOf: chosen), Data("old".utf8))
-        XCTAssertEqual(panels.suggestedName?.hasSuffix(".txt"), true)
+        XCTAssertEqual(panels.saved.last?.hasSuffix(".txt"), true)
         XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: source.path, named: "report.txt", for: window, completion: $0) }, [chosen.path])
         XCTAssertEqual(try Data(contentsOf: chosen), Data("new".utf8))
-        XCTAssertEqual(panels.suggestedName, "report.txt")
+        XCTAssertEqual(panels.saved.last, "report.txt")
     }
 
     private func settle(_ seconds: TimeInterval = 0.2) {
@@ -104,7 +84,7 @@ final class FilePanelsTests: XCTestCase {
         panels.answer = album
         for (types, folders, offersFiles) in [(["png"], true, true), ([], true, false), (["png"], false, true), ([], false, true)] {
             XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: types, canChooseDirectories: folders, for: window, appearance: .light, completion: $0) }, [folders ? [album.path] : []])
-            XCTAssertEqual(panels.opened?.canChooseFiles, offersFiles)
+            XCTAssertEqual(panels.opened.last?.canChooseFiles, offersFiles)
         }
     }
 
@@ -115,8 +95,8 @@ final class FilePanelsTests: XCTestCase {
         FeatureFilePanelsHooks.selectFolder(for: window) { picked.append($0) }
         settle()
         XCTAssertEqual(picked, [folder.path])
-        XCTAssertEqual(panels.opened?.canChooseFiles, false)
-        XCTAssertEqual(panels.opened?.canChooseDirectories, true)
+        XCTAssertEqual(panels.opened.last?.canChooseFiles, false)
+        XCTAssertEqual(panels.opened.last?.canChooseDirectories, true)
         panels.answer = nil
         FeatureFilePanelsHooks.selectFolder(for: window) { picked.append($0) }
         settle()
@@ -179,13 +159,13 @@ final class FilePanelsTests: XCTestCase {
         settle(0.6)
         XCTAssertEqual(announced, [])
         XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: source.path, ext: "jpg", for: window, defaultName: "holiday.jpg", completion: $0) }, [chosen.path])
-        XCTAssertEqual(panels.suggestedName, "holiday.jpg")
+        XCTAssertEqual(panels.saved.last, "holiday.jpg")
         settle(0.6)
         XCTAssertEqual(announced, [chosen.path])
     }
 
     func testAPanelDroppedWithoutAnAnswerStillAnswers() {
-        panels.silent = true
+        panels.isSilent = true
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: HeadlessWindow(), appearance: .light, completion: $0) }, [nil])
     }
 }

@@ -36,6 +36,14 @@ impl<'a> Reader<'a> {
         str::from_utf8(self.take(count)?).ok()
     }
 
+    fn languages(&mut self) -> Option<Vec<&'a str>> {
+        let count = self.len()?;
+        if count > self.rest.len() / 8 {
+            return None;
+        }
+        (0..count).map(|_| self.str()).collect()
+    }
+
     fn marks(&mut self) -> Option<Vec<Mark>> {
         let count = self.len()?;
         if count > self.rest.len() / 25 {
@@ -158,19 +166,60 @@ pub fn fence(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let mut reader = Reader { rest: input };
         let text = reader.str()?;
-        let lang_count = reader.len()?;
-        if lang_count > reader.rest.len() / 8 {
-            return None;
-        }
-        let mut languages = Vec::with_capacity(lang_count);
-        for _ in 0..lang_count {
-            languages.push(reader.str()?);
-        }
+        let languages = reader.languages()?;
         let marks = reader.marks()?;
         if !reader.rest.is_empty() {
             return None;
         }
         Some(encode_draft(fence_blocks(text, &marks, &languages)))
+    })
+}
+
+pub fn message_parts(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let mut reader = Reader { rest: input };
+        let text = reader.str()?;
+        let languages = reader.languages()?;
+        let marks = reader.marks()?;
+        if !reader.rest.is_empty() {
+            return None;
+        }
+        if marks.iter().any(|m| match m.kind {
+            Kind::Pre => m.payload >= languages.len(),
+            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => {
+                marks.get(m.payload).is_none_or(|source| source.kind != m.kind)
+            }
+            _ => false,
+        }) {
+            return None;
+        }
+        let messages = telegram_message_parts::split(text, &marks, &languages, limit.try_into().ok()?);
+        let capacity = 8 + messages.parts.len() * 24 + messages.text.len() + messages.marks.len() * 25;
+        let mut out = Vec::with_capacity(capacity);
+        push_u64(&mut out, messages.parts.len() as u64);
+        let ascii = text.is_ascii();
+        for part in messages.parts {
+            push_u64(&mut out, part.source_end as u64);
+            let units = &messages.text[part.text];
+            if ascii {
+                push_u64(&mut out, units.len() as u64);
+                out.extend(units.iter().map(|&u| u as u8));
+            } else {
+                push_bytes(&mut out, String::from_utf16(units).ok()?.as_bytes());
+            }
+            push_u64(&mut out, part.marks.len() as u64);
+            for mark in &messages.marks[part.marks] {
+                out.push(kind_code(mark.kind));
+                push_u64(&mut out, mark.start as u64);
+                push_u64(&mut out, mark.end as u64);
+                if mark.kind == Kind::Pre {
+                    push_bytes(&mut out, messages.languages.get(mark.payload)?.as_bytes());
+                } else {
+                    push_u64(&mut out, mark.payload as u64);
+                }
+            }
+        }
+        Some(out)
     })
 }
 

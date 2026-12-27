@@ -48,4 +48,15 @@ final class LoomScreenResizeTests: XCTestCase {
             XCTAssertEqual(root.view.frame.size, before.size)
         }
     }
+
+    func testDismissingAllLeavesABoxThatAnswersAClickOutsideItself() throws {
+        let window = UITestBootstrap.window(900, 800)
+        defer { LoomModals.closeAll(in: window); window.close() }
+        let written = LoomScreenModal(try screen("title \"\"\non backdropClick() {}\nSpacer().frame(width: 340, height: 100)"))
+        let empty = LoomScreenModal(try screen("title \"\"\nSpacer().frame(width: 340, height: 100)"))
+        for modal in [written, empty] { XCTAssertTrue(LoomScreens.present(modal, for: window, style: .overlay.animated(false), replacesSameClass: false)) }
+
+        LoomModals.dismissAll(in: window)
+        XCTAssertEqual(LoomModals.controllers(in: window).map { $0 === written }, [true])
+    }
 }

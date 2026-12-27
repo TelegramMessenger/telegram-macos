@@ -24,8 +24,13 @@ final class StartNotifications {
                                     requestsAttention: { requestsAttention.with { $0 } }, open: { [weak window, unowned shared] userInfo in
             showWindow()
             guard let (id, action) = NotificationOpening.launch(userInfo), accounts.state?.accounts.contains(where: { $0.0 == id }) == true else { return }
-            LoomModals.closeAll(in: window)
-            if let context = StartContext.current, context.account.id == id { NotificationNavigation.perform(action, in: context) } else { shared.switchToAccount(id: id, action: action) }
+            if let window, let context = StartContext.current, context.account.id == id {
+                LoomModals.dismissAll(in: window)
+                NotificationNavigation.perform(action, in: context)
+            } else {
+                LoomModals.closeAll(in: window)
+                shared.switchToAccount(id: id, action: action)
+            }
         })
         host.isLocked = { [lock = shared.lock] in lock.refusesChanges }
         host.whenUnlocked = { [lock = shared.lock] in lock.deferUntilUnlock($0) ? showWindow() : $0() }

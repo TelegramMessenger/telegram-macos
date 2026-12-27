@@ -171,22 +171,21 @@ final class SelectManager {
         }
         let plan = ChatSelectionCopyLoom.request("selectedRanges", [.list(records), .int(positions.count)])
         guard plan.count == fragments.count else { return nil }
-        var result = ""
-        var copied = ""
+        var result = "", copied = "", length = 0
         var copiedAttributes: [ChatTextInputAttribute] = []
+        func add(_ string: String) { copied += string; length += string.utf16.count }
         for step in plan {
             guard case let .record(item) = step, let index = item["input"]?.asInt, fragments.indices.contains(index) else { return nil }
             let before = item["before"]?.asString ?? ""
             let after = (item["after"]?.asString ?? "") + (item["newline"]?.isTruthy == true ? "\n" : "")
             result += before + (fragments[index] ?? "") + after
             guard copying else { continue }
-            copied += before
+            add(before)
             if fragments[index] != nil, let copy = copies[index] {
-                let offset = copied.utf16.count
-                copiedAttributes += copy.attributes.map { $0.updateRange($0.range.lowerBound + offset ..< $0.range.upperBound + offset) }
-                copied += copy.text
+                copiedAttributes += copy.attributes.map { $0.updateRange($0.range.lowerBound + length ..< $0.range.upperBound + length) }
+                add(copy.text)
             }
-            copied += after
+            add(after)
         }
         return (result, copying ? ChatTextCopy(text: copied, attributes: copiedAttributes) : nil)
     }

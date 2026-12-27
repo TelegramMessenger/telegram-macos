@@ -49,13 +49,17 @@ public final class PortalAppearance: DesktopAppearance<PortalRGB> {
     }
 
     init(bus: PortalAppearanceBus, themeFiles: LinuxThemeFiles?,
-         schedule: (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 10, $0) },
+         timer: @escaping PushOrPoll.Timer = PushOrPoll.live,
+         watch: ((@escaping () -> Void) -> PlatformObservation?)? = nil,
          deliver: @escaping (@escaping () -> Void) -> Void) {
         self.bus = bus
         self.themeFiles = themeFiles
         super.init(deliver: deliver)
         observation = bus.observe { [weak self] _ in self?.refresh() }
-        if themeFiles != nil { themeFilesObservation = schedule { [weak self] in self?.update() } }
+        if let themeFiles {
+            let files = themeFiles.watchedFiles
+            themeFilesObservation = PushOrPoll(silentEvery: 10, timer: timer, source: watch ?? { LinuxFileWatch(files, changed: $0) }) { [weak self] in self?.update() }
+        }
         refresh()
     }
 

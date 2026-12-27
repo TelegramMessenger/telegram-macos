@@ -47,7 +47,7 @@ fn completed_items_keep_their_order_across_a_partial_paragraph() {
         Sample { time: 1., count: 40 },
     ];
     let pieces = [Piece::Text(3), Piece::Text(2), Piece::Unmapped, Piece::Element(1), Piece::Group(0)];
-    let result = plan(&items, (10., 80.), Streams::Main(&samples), &pieces).unwrap();
+    let Decision::Show(result) = plan(&items, (10., 80.), Streams::Main(&samples), &pieces).unwrap() else { panic!() };
     assert_eq!(result.kept, [1, 2, 3, 4]);
     assert_eq!(result.delay, Some(0.5));
     assert_eq!(
@@ -79,15 +79,28 @@ fn a_fixed_group_waits_for_the_previous_stream() {
     let samples = [Sample { time: 0., count: 0 }, Sample { time: 0.5, count: 10 }, Sample { time: 1., count: 10 }];
     let tracks =
         [Segment { end: 1, no_animate: false, samples: &samples }, Segment { end: 2, no_animate: true, samples: &[] }];
-    let result = plan(&items, (10., 10.), Streams::Draft(&tracks), &[Piece::Group(1)]).unwrap();
+    let Decision::Show(result) = plan(&items, (10., 10.), Streams::Draft(&tracks), &[Piece::Group(1)]).unwrap() else {
+        panic!()
+    };
     assert!(result.kept.is_empty());
     assert_eq!(result.delay, Some(0.5));
 }
 
 #[test]
-fn refuses_an_excessive_timeline_before_allocating_histories() {
+fn a_timeline_exceeding_the_old_visit_budget_still_refreshes() {
     let frame = Rect { x: 0., y: 0., width: 1., height: 1. };
     let items: Vec<_> = (0..4097).map(|start| Item { start, end: start + 1, frame, kind: Kind::Other }).collect();
     let samples: Vec<_> = (0..4096).map(|n| Sample { time: n as f64, count: n }).collect();
-    assert_eq!(plan(&items, (1., 1.), Streams::Main(&samples), &[]), Err(Refusal::TooLarge));
+    let Decision::Show(p) = plan(&items, (1., 1.), Streams::Main(&samples), &[]).unwrap() else { panic!() };
+    assert_eq!(p.delay, Some(1.));
+}
+
+#[test]
+fn refresh_without_frames_keeps_the_size_change_time() {
+    let item = Item { start: 0, end: 10, frame: Rect { x: 0., y: 0., width: 10., height: 10. }, kind: Kind::Code };
+    let samples = [Sample { time: 0., count: 2 }, Sample { time: 1., count: 10 }];
+    assert_eq!(
+        plan(&[item], (10., 10.), Streams::Main(&samples), &[Piece::Group(0)]),
+        Ok(Decision::Refresh { delay: Some(1.) })
+    );
 }

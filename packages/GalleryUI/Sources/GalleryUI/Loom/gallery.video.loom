@@ -47,6 +47,7 @@ state data = [
 ]
 state menuOptions = ["rate": 1, "quality": nil]
 state menuAd = nil
+state lastVolume = 0.8
 
 state controlsHidden = true
 state idleTimer = nil
@@ -370,6 +371,11 @@ func adMenuItems() = ((data.ad.sponsorInfo ?? "") != "" ? [
     ["id": "remove", "title": l10n("Search.Ad.RemoveAd"), "icon": "menu_clear_history"]
 ] : [])
 
+func toggleVolume() {
+    if data.volume > 0 { lastVolume = data.volume }
+    ui.publish(["setVolume", data.volume == 0 ? lastVolume : 0])
+}
+
 on sliderChange(id, value) {
     if id == "volumeSlider" || id == "pipVolumeSlider" {
         ui.publish(["setVolume", value])
@@ -527,7 +533,7 @@ ZStack(alignment: .topLeading) {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1.03, animated: false)
-                        .onTap { ui.publish(["setVolume", data.volume == 0 ? 0.8 : 0]) }
+                        .onTap { toggleVolume() }
                         .accessibility(l10n(data.volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
                         .id("volumeToggle")
                     SeekBar(id: "volumeSlider", position: data.volume, kind: "volume")
@@ -668,7 +674,7 @@ ZStack(alignment: .topLeading) {
                 Spacer()
                 HStack(spacing: 5, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.galleryPipMuted" : "icon.galleryPipUnmuted", animated: false)
-                        .onTap { ui.publish(["setVolume", data.volume == 0 ? 0.8 : 0]) }
+                        .onTap { toggleVolume() }
                         .accessibility(l10n(data.volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
                         .id("pipVolumeToggle")
                     SeekBar(id: "pipVolumeSlider", position: data.volume, kind: "compactVolume")
