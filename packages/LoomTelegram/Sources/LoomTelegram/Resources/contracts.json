@@ -5080,10 +5080,10 @@
     },
     "BrowserFrame": {
       "family": "webapp", "version": 1, "protected": false,
-      "summary": "The in-app browser window: its shadowed rounded panel and the clipped area that holds the tab bar, the find bar and the page.",
-      "parameters": [],
+      "summary": "The in-app browser window: its shadowed rounded panel and the clipped area that holds the tab bar, the find bar and the page. In a window that the system frames, the area fills the window.",
+      "parameters": ["framed = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
+      "sample": "framed: false"
     },
     "BrowserTabIcon": {
       "family": "webapp", "version": 1, "protected": false,
