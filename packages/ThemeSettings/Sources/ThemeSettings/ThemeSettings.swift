@@ -15,6 +15,16 @@ private func encodeObjectOrNil<T: Encodable>(_ value: T?, in container: inout Ke
     }
 }
 
+private extension Array {
+    mutating func replaceFirst(where match: (Element) -> Bool, with value: Element) {
+        if let index = firstIndex(where: match) {
+            self[index] = value
+        } else {
+            append(value)
+        }
+    }
+}
+
 private func parseColor(_ decoder: KeyedDecodingContainer<StringCodingKey>, _ key: String) throws -> PlatformColor? {
     if let value = try decoder.decodeIfPresent(Int32.self, forKey: .init(key)) {
         return PlatformColor(argb: UInt32(bitPattern: value))
@@ -102,8 +112,8 @@ public enum Wallpaper : ValueEquatable, Codable {
             }
         case let .file(slug, file, settings, isPattern, gift):
             if case .file(slug, let otherFile, let otherSettings, let otherPattern, let otherGift) = other {
-                return semantic || (file.fileId == otherFile.fileId && settings == otherSettings
-                    && gift?.slug == otherGift?.slug && isPattern == otherPattern)
+                return semantic || (file.fileId == otherFile.fileId && file.resource.id == otherFile.resource.id
+                    && settings == otherSettings && gift?.slug == otherGift?.slug && isPattern == otherPattern)
             }
         }
         return false
@@ -203,73 +213,41 @@ public enum Wallpaper : ValueEquatable, Codable {
     
     public func withUpdatedBlurrred(_ blurred: Bool) -> Wallpaper {
         switch self {
-        case .builtin:
-            return self
-        case .color:
-            return self
-        case .gradient:
-            return self
-        case let .image(representations, settings):
-            return .image(representations, settings: WallpaperSettings(blur: blurred, motion: settings.motion, colors: settings.colors, intensity: settings.intensity, rotation: settings.rotation))
-        case let .file(slug, file, settings, isPattern, gift):
-            return .file(slug: slug, file: file, settings: WallpaperSettings(blur: blurred, motion: settings.motion, colors: settings.colors, intensity: settings.intensity, rotation: settings.rotation), isPattern: isPattern, gift: gift)
+        case let .image(_, settings), let .file(_, _, settings, _, _):
+            return withUpdatedSettings(WallpaperSettings(blur: blurred, motion: settings.motion, colors: settings.colors,
+                                                         intensity: settings.intensity, rotation: settings.rotation))
         case let .custom(path, _):
             return .custom(path, blurred: blurred)
-        case .none:
-            return self
-        case .emoticon:
+        case .builtin, .color, .gradient, .none, .emoticon:
             return self
         }
     }
     
     public func withUpdatedSettings(_ settings: WallpaperSettings) -> Wallpaper {
         switch self {
-        case .builtin:
-            return self
-        case .color:
-            return self
-        case .gradient:
-            return self
         case let .image(representations, _):
             return .image(representations, settings: settings)
         case let .file(slug, file, _, isPattern, gift):
             return .file(slug: slug, file: file, settings: settings, isPattern: isPattern, gift: gift)
-        case .custom:
+        case .builtin, .color, .gradient, .custom, .none, .emoticon:
             return self
-        case .none:
-            return self
-        case .emoticon:
-            return self
-
         }
     }
     
     public var isBlurred: Bool {
         switch self {
-        case .builtin:
-            return false
-        case .color:
-            return false
-        case .gradient:
-            return false
-        case let .image(_, settings):
-            return settings.blur
-        case let .file(_, _, settings, _, _):
+        case let .image(_, settings), let .file(_, _, settings, _, _):
             return settings.blur
         case let .custom(_, blurred):
             return blurred
-        case .none:
-            return false
-        case .emoticon:
+        case .builtin, .color, .gradient, .none, .emoticon:
             return false
         }
     }
     
     public var settings: WallpaperSettings {
         switch self {
-        case let .image(_, settings):
-            return settings
-        case let .file(_, _, settings, _, _):
+        case let .image(_, settings), let .file(_, _, settings, _, _):
             return settings
         case let .color(t):
             return WallpaperSettings(colors: [t])
@@ -327,20 +305,7 @@ public struct AssociatedWallpaper : Codable, ValueEquatable {
     public let wallpaper: Wallpaper
    
     public func isValueEqual(to rhs: AssociatedWallpaper) -> Bool {
-        let lhs = self
-        if let lhsCloud = lhs.cloud, let rhsCloud = rhs.cloud {
-            switch lhsCloud {
-            case let .file(file):
-                if case .file(file) = rhsCloud {
-                    return true
-                } else {
-                    return lhsCloud == rhsCloud && lhs.wallpaper == rhs.wallpaper
-                }
-            default:
-                return lhsCloud == rhsCloud && lhs.wallpaper == rhs.wallpaper
-            }
-        }
-        return lhs.cloud == rhs.cloud && lhs.wallpaper == rhs.wallpaper
+        cloud == rhs.cloud && wallpaper == rhs.wallpaper
     }
     
     public init() {
@@ -472,11 +437,7 @@ final class PaletteAccentColorNativeCodable : Codable {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         
         try container.encode(Int32(bitPattern: self.value.accent.argb), forKey: "c")
-        if let messages = self.value.messages {
-            try container.encode(messages.map { Int32(bitPattern: $0.argb) }, forKey: "bc")
-        } else {
-            try container.encodeNil(forKey: "bc")
-        }
+        try encodeObjectOrNil(self.value.messages?.map { Int32(bitPattern: $0.argb) }, in: &container, forKey: "bc")
     }
     
 }
@@ -712,33 +673,20 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
     }
     public private(set) var skin: Skin?
 
-    public init(palette: ColorPalette,
-         bubbled: Bool,
-         fontSize: CGFloat,
-         wallpaper: ThemeWallpaper,
-         defaultDark: DefaultTheme,
-         defaultDay: DefaultTheme,
-         defaultIsDark: Bool,
-         wallpapers: [LocalWallapper],
-         accents: [LocalAccentColor],
-         cloudTheme: TelegramTheme?,
-         associated: [DefaultTheme],
-         contentFilter: ContentFilter = .none,
-         fontFamily: ThemeFontFamily = .system) {
-        
-        self.palette = palette
-        self.bubbled = bubbled
-        self.fontSize = fontSize
-        self.wallpaper = wallpaper
-        self.defaultDark = defaultDark
-        self.defaultDay = defaultDay
-        self.cloudTheme = cloudTheme
-        self.wallpapers = wallpapers
-        self.accents = accents
-        self.defaultIsDark = defaultIsDark
-        self.associated = associated.filter({$0.cloud?.cloud.settings != nil})
-        self.contentFilter = contentFilter
-        self.fontFamily = fontFamily
+    private init() {
+        self.palette = dayClassicPalette
+        self.bubbled = false
+        self.fontSize = 13
+        self.wallpaper = ThemeWallpaper()
+        self.defaultDark = DefaultTheme(local: .nightAccent, cloud: nil)
+        self.defaultDay = DefaultTheme(local: .dayClassic, cloud: nil)
+        self.defaultIsDark = false
+        self.wallpapers = [LocalWallapper(name: .dayClassic, accentColor: dayClassicPalette.accent.argb, wallpaper: AssociatedWallpaper(cloud: nil, wallpaper: .builtin), associated: nil, cloud: nil)]
+        self.accents = []
+        self.cloudTheme = nil
+        self.associated = []
+        self.contentFilter = .none
+        self.fontFamily = .system
     }
     
     public init(from decoder: Decoder) throws {
@@ -840,49 +788,24 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
     public func withUpdatedFontSize(_ size: CGFloat) -> Self { updating { $0.fontSize = size } }
     public func updateWallpaper(_ f: (ThemeWallpaper) -> ThemeWallpaper) -> Self { updating { $0.wallpaper = f(wallpaper) } }
 
-    public func saveDefaultWallpaper() -> ThemePaletteSettings {
-        var wallpapers = self.wallpapers
-        let local = LocalWallapper(name: self.palette.parent, accentColor: self.palette.accent.argb, wallpaper: AssociatedWallpaper(cloud: self.wallpaper.associated?.cloud, wallpaper: self.wallpaper.wallpaper), associated: self.wallpaper.associated, cloud: self.cloudTheme)
-        
-        if let cloud = cloudTheme {
-            if let index = wallpapers.firstIndex(where: { $0.cloud?.id == cloud.id }) {
-                wallpapers[index] = local
-            } else {
-                wallpapers.append(local)
-            }
-        } else {
-            if let index = wallpapers.firstIndex(where: { $0.isEqual(to: self.palette) }) {
-                wallpapers[index] = local
-            } else {
-                wallpapers.append(local)
-            }
-        }
-        return updating { $0.wallpapers = wallpapers }
+    private func matchesCurrentWallpaper(_ item: LocalWallapper) -> Bool {
+        cloudTheme.map { item.cloud?.id == $0.id } ?? item.isEqual(to: palette)
     }
-    
+
+    public func saveDefaultWallpaper() -> ThemePaletteSettings {
+        let local = LocalWallapper(name: palette.parent, accentColor: palette.accent.argb, wallpaper: AssociatedWallpaper(cloud: wallpaper.associated?.cloud, wallpaper: wallpaper.wallpaper), associated: wallpaper.associated, cloud: cloudTheme)
+        return updating { $0.wallpapers.replaceFirst(where: matchesCurrentWallpaper, with: local) }
+    }
+
     public func installDefaultWallpaper() -> ThemePaletteSettings {
-        
-        let wallpaper:ThemeWallpaper
-        if let cloud = self.cloudTheme {
-            let first = self.wallpapers.first(where: { $0.cloud?.id == cloud.id })
-            wallpaper = ThemeWallpaper(wallpaper: first?.wallpaper.wallpaper ?? self.palette.wallpaper.wallpaper, associated: first?.associated)
-        } else {
-            let first = self.wallpapers.first(where: { $0.isEqual(to: self.palette) })
-            wallpaper = ThemeWallpaper(wallpaper: first?.wallpaper.wallpaper ?? self.palette.wallpaper.wallpaper, associated: nil)
-        }
-        
+        let first = wallpapers.first(where: matchesCurrentWallpaper)
+        let wallpaper = ThemeWallpaper(wallpaper: first?.wallpaper.wallpaper ?? palette.wallpaper.wallpaper, associated: cloudTheme == nil ? nil : first?.associated)
         return updating { $0.wallpaper = wallpaper }
     }
-    
+
     public func saveDefaultAccent(color: PaletteAccentColor) -> ThemePaletteSettings {
-        var accents = self.accents
-        let local = LocalAccentColor(name: self.palette.parent, color: color, cloud: self.cloudTheme)
-        if let index = accents.firstIndex(where: { $0.name == palette.parent && $0.cloud?.id == self.cloudTheme?.id }) {
-            accents[index] = local
-        } else {
-            accents.append(local)
-        }
-        return updating { $0.accents = accents }
+        let local = LocalAccentColor(name: palette.parent, color: color, cloud: cloudTheme)
+        return updating { $0.accents.replaceFirst(where: { $0.name == palette.parent && $0.cloud?.id == cloudTheme?.id }, with: local) }
     }
     
     
@@ -892,11 +815,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
         let preserveWallpaper = self.wallpaper.wallpaper != self.palette.wallpaper.wallpaper && (self.cloudTheme == nil || self.wallpaper.wallpaper != self.wallpaper.associated?.wallpaper)
         var settings = self.withUpdatedPalette(palette).withUpdatedCloudTheme(nil)
         let defaultTheme = DefaultTheme(local: palette.parent, cloud: nil)
-        if palette.isDark {
-            settings = settings.withUpdatedDefaultDark(defaultTheme)
-        } else {
-            settings = settings.withUpdatedDefaultDay(defaultTheme)
-        }
+        settings = settings.updatingDefaultTheme(defaultTheme, isDark: palette.isDark)
         settings = settings.saveDefaultAccent(color: color).installDefaultWallpaper()
         if preserveWallpaper {
             settings = settings.updateWallpaper { _ in
@@ -940,13 +859,10 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
         if let cloudTheme, cloudTheme.effectiveSettings(for: palette) == nil { return self }
         let cloud = cloudTheme.map { DefaultCloudTheme(cloud: $0, palette: palette, wallpaper: AssociatedWallpaper(cloud: wallpaper.associated?.cloud, wallpaper: wallpaper.wallpaper)) }
         let value = DefaultTheme(local: palette.parent, cloud: cloud)
-        var associated = self.associated
-        if let index = associated.firstIndex(where: { $0.local == palette.parent }) {
-            associated[index] = value
-        } else {
-            associated.append(value)
+        return updating {
+            $0.associated.replaceFirst(where: { $0.local == palette.parent }, with: value)
+            $0.associated.removeAll { $0.cloud?.cloud.settings == nil }
         }
-        return updating { $0.associated = associated.filter { $0.cloud?.cloud.settings != nil } }
     }
     
     
@@ -962,9 +878,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
     }
 
     public static var defaultTheme: ThemePaletteSettings {
-        let defDark = DefaultTheme(local: .nightAccent, cloud: nil)
-        let defDay = DefaultTheme(local: .dayClassic, cloud: nil)
-        return ThemePaletteSettings(palette: dayClassicPalette, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), defaultDark: defDark, defaultDay: defDay, defaultIsDark: false, wallpapers: [LocalWallapper(name: .dayClassic, accentColor: dayClassicPalette.accent.argb, wallpaper: AssociatedWallpaper(cloud: nil, wallpaper: .builtin), associated: nil, cloud: nil)], accents: [], cloudTheme: nil, associated: [])
+        ThemePaletteSettings()
     }
 }
 
@@ -973,7 +887,28 @@ extension ThemePaletteSettings {
         palette == rhs.palette && skin == rhs.skin && contentFilter == rhs.contentFilter && fontFamily == rhs.fontFamily &&
         fontSize == rhs.fontSize && bubbled == rhs.bubbled && wallpaper == rhs.wallpaper && defaultDay == rhs.defaultDay &&
         defaultDark == rhs.defaultDark && cloudTheme == rhs.cloudTheme && wallpapers == rhs.wallpapers &&
-        defaultIsDark == rhs.defaultIsDark && associated == rhs.associated
+        defaultIsDark == rhs.defaultIsDark && associated == rhs.associated && accents == rhs.accents
+    }
+
+    private func matchesForStorage(_ other: Self) -> Bool {
+        func wallpaperFile(_ wallpaper: Wallpaper) -> TelegramMediaFile? {
+            if case let .file(_, file, _, _, _) = wallpaper { return file }
+            return nil
+        }
+        return self == other && cloudTheme?.file == other.cloudTheme?.file &&
+            defaultDay.cloud?.cloud.file == other.defaultDay.cloud?.cloud.file &&
+            defaultDark.cloud?.cloud.file == other.defaultDark.cloud?.cloud.file &&
+            wallpaperFile(wallpaper.wallpaper) == wallpaperFile(other.wallpaper.wallpaper)
+    }
+
+    static func updatedEntry(_ entry: PreferencesEntry?, nightTheme: inout DefaultTheme?, _ transform: (Self) -> Self) -> PreferencesEntry? {
+        let current = entry?.get(Self.self) ?? .defaultTheme
+        let updated = transform(current)
+        guard !current.matchesForStorage(updated) else { return entry }
+        if current.defaultDark.isMonochrome != updated.defaultDark.isMonochrome {
+            nightTheme = DefaultTheme(local: updated.defaultDark.isMonochrome ? .monochromeDark : .nightAccent, cloud: nil)
+        }
+        return PreferencesEntry(updated)
     }
 }
 
@@ -985,14 +920,9 @@ public func themeSettingsView(accountManager: AccountManager<TelegramAccountMana
 public func updateThemeInteractivetly(accountManager: AccountManager<TelegramAccountManagerTypes>, f:@escaping (ThemePaletteSettings)->ThemePaletteSettings)-> Signal<Void, NoError> {
     return accountManager.transaction { transaction -> Void in
         var nightTheme: DefaultTheme?
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings, { entry in
-            let current = entry?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme
-            let updated = f(current)
-            if current.defaultDark.isMonochrome != updated.defaultDark.isMonochrome {
-                nightTheme = DefaultTheme(local: updated.defaultDark.isMonochrome ? .monochromeDark : .nightAccent, cloud: nil)
-            }
-            return PreferencesEntry(updated)
-        })
+        transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings) { entry in
+            ThemePaletteSettings.updatedEntry(entry, nightTheme: &nightTheme, f)
+        }
         if let nightTheme = nightTheme {
             transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
                 let settings = entry?.get(AutoNightThemePreferences.self) ?? AutoNightThemePreferences.defaultSettings

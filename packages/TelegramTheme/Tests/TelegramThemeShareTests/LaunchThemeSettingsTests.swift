@@ -51,23 +51,11 @@ final class LaunchThemeSettingsTests: XCTestCase {
         var readers = 0
         var subscriptions = 0
         var timers = 0
-        let preferences = Signal<AutoNightThemePreferences, NoError> { subscriber in
+        let preferences = settings.get() |> beforeStarted {
             readers += 1
             subscriptions += 1
-            let token = settings.get().start(next: subscriber.putNext)
-            return ActionDisposable {
-                token.dispose()
-                readers -= 1
-            }
-        }
-        let ticks = Signal<Void, NoError> { subscriber in
-            timers += 1
-            let token = clock.signal().start(next: subscriber.putNext)
-            return ActionDisposable {
-                token.dispose()
-                timers -= 1
-            }
-        }
+        } |> afterDisposed { readers -= 1 }
+        let ticks = clock.signal() |> beforeStarted { timers += 1 } |> afterDisposed { timers -= 1 }
         var updates: [AutoNightThemePreferences] = []
         let signal = automaticThemeUpdates(preferences: preferences, appearanceChanges: appearance.get(), ticks: ticks)
         let token = signal.start(next: { preference in
@@ -79,12 +67,17 @@ final class LaunchThemeSettingsTests: XCTestCase {
         XCTAssertTrue(updates.isEmpty)
         XCTAssertEqual(timers, 0)
         settings.set(system)
+        XCTAssertEqual(timers, 0)
+        for _ in 0 ..< 3 { clock.putNext(()) }
+        XCTAssertEqual(updates, [system])
         appearance.set(true)
-        clock.putNext(())
-        XCTAssertEqual(timers, 1)
+        XCTAssertEqual(updates, [system, system])
+        updates.removeAll()
         settings.set(scheduled)
         XCTAssertEqual(timers, 1)
-        clock.putNext(())
+        for _ in 0 ..< 3 { clock.putNext(()) }
+        XCTAssertEqual(updates, Array(repeating: scheduled, count: 4))
+        updates.removeAll()
         settings.set(manual)
         XCTAssertEqual(timers, 0)
         clock.putNext(())
@@ -96,7 +89,7 @@ final class LaunchThemeSettingsTests: XCTestCase {
         XCTAssertEqual(readers, 0)
         XCTAssertEqual(timers, 0)
         clock.putNext(())
-        XCTAssertEqual(updates, [system, system, system, scheduled, scheduled, scheduled])
+        XCTAssertEqual(updates, [scheduled])
     }
 
     func testWaitingForSolarLocationKeepsTheCurrentThemeAndStopsTicks() {
@@ -109,14 +102,7 @@ final class LaunchThemeSettingsTests: XCTestCase {
         let appearance = ValuePromise(false)
         let clock = ValuePipe<Void>()
         var activeTimers = 0
-        let ticks = Signal<Void, NoError> { subscriber in
-            activeTimers += 1
-            let token = clock.signal().start(next: subscriber.putNext)
-            return ActionDisposable {
-                token.dispose()
-                activeTimers -= 1
-            }
-        }
+        let ticks = clock.signal() |> beforeStarted { activeTimers += 1 } |> afterDisposed { activeTimers -= 1 }
         var updates: [AutoNightThemePreferences] = []
         let disposable = automaticThemeUpdates(preferences: preferences.get(), appearanceChanges: appearance.get(), ticks: ticks).start(next: { updates.append($0) })
         XCTAssertEqual(activeTimers, 1)
@@ -143,15 +129,10 @@ final class LaunchThemeSettingsTests: XCTestCase {
         let colors = ValuePromise(whitePalette)
         var starts = 0
         var stops = 0
-        let snapshots = Signal<ColorPalette, NoError> { subscriber in
+        let snapshots = colors.get() |> beforeStarted {
             XCTAssertTrue(Thread.isMainThread)
             starts += 1
-            let token = colors.get().start(next: subscriber.putNext)
-            return ActionDisposable {
-                stops += 1
-                token.dispose()
-            }
-        }
+        } |> afterDisposed { stops += 1 }
         var values: [(ThemePaletteSettings, CGFloat)] = []
         let signal = resolvedThemeInputs(settings: settings.get(), backingScale: scale.get(), systemColors: snapshots)
         let disposable = signal.start(next: { settings, scale in
