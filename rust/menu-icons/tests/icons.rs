@@ -86,3 +86,31 @@ fn two_tints_share_an_alpha_plane() {
         &[0, 0, 255, 255, 0, 0, 128, 128]
     );
 }
+
+#[test]
+fn black_masks_use_plane_alpha_and_leave_odd_padding_clear() {
+    let layout = Layout::new(16, 16, 69).unwrap();
+    let plane: Vec<u8> = (0..=255).collect();
+    for fourth in [0, 127, 255] {
+        let mask = Pixels::Mask([0, 0, 0, fourth]);
+        assert!(layout.bytes(&mask, &plane[..255]).is_none());
+        let bytes = layout.bytes(&mask, &plane).unwrap();
+        assert_eq!(bytes.len(), 16 * 69);
+        for (row, alphas) in bytes.chunks_exact(69).zip(plane.chunks_exact(16)) {
+            for (pixel, &a) in row.chunks_exact(4).zip(alphas) {
+                assert_eq!(pixel, [0, 0, 0, a]);
+            }
+            assert_eq!(row[64..], [0; 5]);
+        }
+    }
+}
+
+#[test]
+fn a_single_nonzero_color_channel_still_tints_the_mask() {
+    let layout = Layout::new(1, 1, 4).unwrap();
+    for mut color in [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]] {
+        let mask = Pixels::Mask(color);
+        color[3] = 255;
+        assert_eq!(&*layout.bytes(&mask, &[255]).unwrap(), &color);
+    }
+}
