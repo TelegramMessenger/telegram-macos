@@ -176,7 +176,7 @@ SUITES = [
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "rust_bridge": True, "submodules": []},
     {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
-    {"package": "LoomTelegramAPI", "suite": "TextDetectionTests", "submodules": ["packages/Loom"]},
+    {"package": "LoomTelegramAPI", "suite": "TextDetectionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "LoomTelegram", "suite": "LoomTelegramTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomTelegram", "suite": "LoomTelegramUITests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "Loom", "suite": "LoomToolsPortableTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
