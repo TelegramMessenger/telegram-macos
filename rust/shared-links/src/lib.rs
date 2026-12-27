@@ -22,16 +22,64 @@ pub struct Link {
     pub is_email: bool,
 }
 
+fn split_at_utf16(text: &str, mut units: usize) -> Option<(&str, &str)> {
+    let mut rest = text;
+    while units >= 64 {
+        let mut bytes = units;
+        if bytes > rest.len() {
+            return None;
+        }
+        while !rest.is_char_boundary(bytes) {
+            bytes -= 1;
+        }
+        let prefix = &rest[..bytes];
+        let surrogate_pairs = prefix.as_bytes().iter().filter(|&&byte| byte >= 0xf0).count();
+        units -= prefix.chars().count() + surrogate_pairs;
+        rest = &rest[bytes..];
+    }
+    if rest.as_bytes().get(..units)?.is_ascii() {
+        return Some(text.split_at(text.len() - rest.len() + units));
+    }
+    let mut chars = rest.chars();
+    while units != 0 {
+        units = units.checked_sub(chars.next()?.len_utf16())?;
+    }
+    Some(text.split_at(text.len() - chars.as_str().len()))
+}
+
 pub fn links(text: &str, marks: &[Mark]) -> Vec<Link> {
-    let units: Vec<u16> = text.encode_utf16().collect();
+    if let [first, .., last] = marks
+        && first.start > last.start
+    {
+        let mut links = collect(text, marks.iter().rev());
+        links.reverse();
+        return links;
+    }
+    collect(text, marks.iter())
+}
+
+fn collect<'a>(text: &str, marks: impl Iterator<Item = &'a Mark<'a>>) -> Vec<Link> {
+    let (mut position, mut remaining) = (0, text);
+    let mut units = None;
     marks
-        .iter()
         .filter_map(|mark| {
-            let label = || {
+            let mut label = || {
                 let start = usize::try_from(mark.start).ok()?;
                 let end = usize::try_from(mark.end).ok()?;
-                let part = units.get(start..end).filter(|part| !part.is_empty())?;
-                Some(String::from_utf16_lossy(part))
+                if start >= end || end > text.len() {
+                    return None;
+                }
+                if units.is_none()
+                    && start >= position
+                    && let Some((_, tail)) = split_at_utf16(remaining, start - position)
+                    && let Some((part, rest)) = split_at_utf16(tail, end - start)
+                {
+                    remaining = rest;
+                    position = end;
+                    return Some(part.to_owned());
+                }
+                let units = units.get_or_insert_with(|| text.encode_utf16().collect::<Vec<_>>());
+                Some(String::from_utf16_lossy(units.get(start..end)?))
             };
             let link = |url: String, label: String, is_email| Link { url, label, is_email };
             match mark.kind {
