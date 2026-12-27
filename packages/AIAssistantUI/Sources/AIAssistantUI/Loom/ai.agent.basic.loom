@@ -22,10 +22,15 @@ state callNotes = nil
 state showsCallNotes = nil
 state otherCallAgent = false
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func isCallAgent() = agentId != nil && agentId == callAgentId
 func callNotesEnabled() = callNotes ?? isCallAgent()
 func showsCallNotesSwitch() = showsCallNotes ?? (callNotesSupported && isCallAgent())
+
+func fields() = [name, instructions, callNotesEnabled()]
+func hasDraft() = !saving && opened != nil && fields() != opened
 
 func submitAgent() {
     if trim(name) == "" {
@@ -38,6 +43,7 @@ func submitAgent() {
     }
 }
 
+on appear() { if opened == nil { opened = fields() } }
 on primary() { submitAgent() }
 on open(id) { if id == "create" { submitAgent() } }
 
