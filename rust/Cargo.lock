@@ -702,6 +702,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-news-motion"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-news-rail"
 version = "0.1.0"
 
