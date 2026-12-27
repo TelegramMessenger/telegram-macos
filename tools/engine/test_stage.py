@@ -335,7 +335,8 @@ class SaveTests(FolderTests):
     def test_recorded_sections_stay_byte_for_byte(self):
         self.put("base/Sources/one.swift", b"zero\n" + NUMBERS)
         self.put("tree/Sources/one.swift", b"zero\n" + CHANGED)
-        self.assertEqual(self.save(self.ONE), self.ONE)
+        with patch.object(Path, "replace", side_effect=AssertionError("unchanged patch was replaced")):
+            self.assertEqual(self.save(self.ONE), self.ONE)
         self.assertEqual(self.save(self.ONE.replace(b"\n", b"\r\n")), self.ONE)
 
     def test_new_edits_are_recorded_and_undone_ones_dropped(self):
