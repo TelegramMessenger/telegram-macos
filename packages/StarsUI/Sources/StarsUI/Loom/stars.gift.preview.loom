@@ -51,6 +51,7 @@ state payWithStars = false
 state count = 1
 state messageText = ""
 state messageEntities = []
+state unsaved = false from ui.unsaved(hasDraft())
 state auctionClosed = false
 state previewing = false
 state sweepTick = 0 from time.tick(100, 1, previewing, previewing)
@@ -92,6 +93,7 @@ func isLimited(s) = s.availability != nil && !s.isAuction
 func canMultiBuy(s) = isLimited(s) && !s.requiresPremium
 func canUpgrade(s) = s.upgradeStars != nil && !isSelf(s) && !s.disallowsUnique
 func canComment(s) = s.kind == "premium" || fee == nil
+func hasDraft() = trim(messageText) != "" && !sending && !buyingPremium
 func messageLimit(s) = commentLimit ?? (s.kind == "premium" ? 256 : 200)
 func countingDown(s) = s.auction.phase == "ongoing" && s.auction.totalRounds > s.auction.currentRound
 func makeCountButton(s, qty) = ["title": str(qty) + "x", "hidden": !canMultiBuy(s)]
