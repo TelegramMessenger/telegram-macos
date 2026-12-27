@@ -78,6 +78,20 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         XCTAssertEqual(CachedBlurredWallpaperRepresentation.uniqueId, "blurred-wallpaper")
     }
 
+    func testPackFileReferencePrefersTheStickerPack() {
+        let pack = StickerPackReference.id(id: 1, accessHash: 2)
+        func sticker(_ pack: StickerPackReference?) -> TelegramMediaFileAttribute { .Sticker(displayText: "", packReference: pack, maskData: nil) }
+        func emoji(_ pack: StickerPackReference?) -> TelegramMediaFileAttribute { .CustomEmoji(isPremium: false, isSingleColor: false, alt: "", packReference: pack) }
+        for (attributes, expected) in [
+            ([sticker(pack)], pack), ([emoji(pack)], pack), ([], nil), ([sticker(nil)], nil), ([emoji(nil)], nil),
+            ([sticker(nil), emoji(pack)], pack), ([emoji(pack), sticker(nil)], pack), ([emoji(nil), sticker(pack)], pack),
+            ([sticker(pack), emoji(.iconStatusEmoji)], pack), ([emoji(.iconStatusEmoji), sticker(pack)], pack),
+        ] as [([TelegramMediaFileAttribute], StickerPackReference?)] {
+            let file = makeFile(12, mime: "application/x-tgsticker", attrs: attributes)
+            XCTAssertEqual(file.packFileReference.abstract, expected.map { .stickerPack(stickerPack: $0, media: file) } ?? .standalone(media: file))
+        }
+    }
+
     func testCoreExtensionsModelsAndAccessors() {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(42))
         XCTAssertEqual(CachedChannelData.LinkedDiscussionPeerId.known(peerId).peerId, peerId)

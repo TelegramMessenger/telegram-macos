@@ -31,12 +31,10 @@ extension Peer {
     }
 
     public var storyArchived: Bool {
-        switch self {
-        case let user as TelegramUser: return user.storiesHidden ?? false
-        case let channel as TelegramChannel: return channel.storiesHidden ?? false
-        default: return false
-        }
+        (self as? TelegramUser)?.storiesHidden ?? (self as? TelegramChannel)?.storiesHidden ?? false
     }
+
+    public var clearsHistoryForEveryone: Bool { isChannel && canManageDestructTimer }
 
     public var canClearHistory: Bool {
         if isGroup || isUser || (isSupergroup && addressName == nil) {

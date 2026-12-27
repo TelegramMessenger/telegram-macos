@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use telegram_models::{Limits, NoResources, Resources, Texture, read, usd};
 
@@ -75,12 +76,9 @@ fn answers_recorded_from_swift() {
             Ok(payload) => fingerprint(&payload.encode()),
             Err(error) => format!("!{}", error.name()),
         };
-        let recorded_on_linux = !fields[4].starts_with('!');
-        if recorded_on_linux && cfg!(target_vendor = "apple") {
-            assert!(!answer.starts_with('!'), "{} limit {} {}", fields[0], fields[1], fields[2]);
-            continue;
-        }
-        assert_eq!(answer, fields[4], "{} limit {} {}", fields[0], fields[1], fields[2]);
+        let recorded_for =
+            if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 } else { 4 };
+        assert_eq!(answer, fields[recorded_for], "{} limit {} {}", fields[0], fields[1], fields[2]);
     }
 }
 
@@ -134,4 +132,106 @@ fn the_deepest_composition_fits_a_small_stack() {
     let thread = std::thread::Builder::new().stack_size(512 * 1024);
     let handle = thread.spawn(move || read(text.as_bytes(), "usda", Limits::STANDARD, &NoResources).map(|_| ()));
     assert_eq!(handle.expect("thread").join().expect("no overflow"), Ok(()));
+}
+
+#[test]
+fn an_animation_with_different_key_times_is_mixed_for_each_joint() {
+    let text = br#"#usda 1.0
+( defaultPrim = "W"
+  timeCodesPerSecond = 1 )
+def SkelRoot "W" {
+ def Skeleton "S" {
+  uniform token[] joints = ["a", "a/b"]
+  uniform matrix4d[] bindTransforms = [((1,0,0,0),(0,1,0,0),(0,0,1,0),(0,0,0,1)), ((1,0,0,0),(0,1,0,0),(0,0,1,0),(0,0,0,1))]
+ }
+ def SkelAnimation "A" {
+  uniform token[] joints = ["a/b", "a"]
+  float3[] translations.timeSamples = { 0: [(0,0,0), (8,0,0)], 4: [(4,8,0), (0,0,0)] }
+  quatf[] rotations.timeSamples = { 1: [(1,0,0,0), (1,0,0,0)], 2: [(-1,0,0,0), (0,1,0,0)] }
+  half3[] scales = [(1,2,1), (3,1,1)]
+ }
+ def Mesh "M" {
+  int[] faceVertexCounts = [3]
+  int[] faceVertexIndices = [0, 1, 2]
+  point3f[] points = [(0,0,0), (1,0,0), (0,1,0)]
+  int[] primvars:skel:jointIndices = [0, 0, 0] ( elementSize = 1 interpolation = "vertex" )
+  float[] primvars:skel:jointWeights = [1, 1, 1] ( elementSize = 1 interpolation = "vertex" )
+  rel skel:skeleton = </W/S>
+ }
+}
+"#;
+    let payload = read(text, "usda", Limits::STANDARD, &NoResources).expect("model");
+    let [parent, child] = payload.animations[0].tracks.as_slice() else { panic!("tracks") };
+    assert_eq!(child.times, [0., 1., 2., 4.]);
+    assert_eq!(child.translations, [0., 0., 0., 1., 2., 0., 2., 4., 0., 4., 8., 0.]);
+    assert_eq!(parent.translations, [8., 0., 0., 6., 0., 0., 4., 0., 0., 0., 0., 0.]);
+    assert_eq!(child.scales, [1., 2., 1.].repeat(4));
+    assert_eq!(parent.rotations[..8], [0., 0., 0., 1.].repeat(2));
+    assert_eq!(parent.rotations[8..], [1., 0., 0., 0.].repeat(2));
+}
+
+fn package(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let (mut bytes, mut directory) = (Vec::new(), Vec::new());
+    for (name, data) in files {
+        let size = (data.len() as u32).to_le_bytes();
+        let sizes = [[0; 4], size, size, (name.len() as u32).to_le_bytes()].concat();
+        directory.extend([b"PK\x01\x02".as_slice(), &[0; 12], &sizes, &[0; 10]].concat());
+        directory.extend((bytes.len() as u32).to_le_bytes());
+        directory.extend(name.bytes());
+        bytes.extend([b"PK\x03\x04".as_slice(), &[0; 10], &sizes, name.as_bytes(), data].concat());
+    }
+    let count = (files.len() as u16).to_le_bytes();
+    let place = [directory.len() as u32, bytes.len() as u32].map(u32::to_le_bytes).concat();
+    bytes.extend([directory.as_slice(), b"PK\x05\x06", &[0; 4], &count, &count, &place, &[0; 2]].concat());
+    bytes
+}
+
+struct Seen(Vec<u8>, RefCell<Vec<(usize, Vec<u8>)>>);
+
+impl Resources for Seen {
+    fn file(&self, path: &str, _: usize) -> Option<Vec<u8>> {
+        (path == "outer.usdz").then(|| self.0.clone())
+    }
+
+    fn texture(&self, data: &[u8], _: usize) -> Option<Texture> {
+        self.1.borrow_mut().push((data.as_ptr() as usize, data.to_vec()));
+        None
+    }
+}
+
+#[test]
+fn pictures_of_a_package_are_read_where_they_are() {
+    let model = br#"#usda 1.0
+( defaultPrim = "M" )
+def Mesh "M" {
+ int[] faceVertexCounts = [3]
+ int[] faceVertexIndices = [0, 1, 2]
+ point3f[] points = [(0,0,0), (1,0,0), (0,1,0)]
+ rel material:binding = </M/L>
+ def Material "L" {
+  token outputs:surface.connect = </M/L/P.outputs:surface>
+  def Shader "P" {
+   uniform token info:id = "UsdPreviewSurface"
+   color3f inputs:diffuseColor.connect = </M/L/T.outputs:rgb>
+   token outputs:surface
+  }
+  def Shader "T" {
+   uniform token info:id = "UsdUVTexture"
+   asset inputs:file = @pictures/one.png@
+   float3 outputs:rgb
+  }
+ }
+}
+"#;
+    let inner = package(&[("model.usda", model), ("pictures/one.png", b"the picture")]);
+    let outer = package(&[("inner.usdz", &inner), ("other", b"rest")]);
+    let named = b"#usda 1.0\n( defaultPrim = \"R\" )\ndef \"R\" ( references = @outer.usdz@ ) {}\n";
+    for (data, format) in [(&inner, "usdz"), (&outer, "usdz"), (&named.to_vec(), "usda")] {
+        let seen = Seen(outer.clone(), RefCell::default());
+        assert_eq!(read(data, format, Limits::STANDARD, &seen).expect("model").meshes.len(), 1);
+        let seen = seen.1.into_inner();
+        let [(place, picture)] = seen.as_slice() else { panic!("{} pictures", seen.len()) };
+        assert_eq!(picture, b"the picture");
+        assert_eq!(format == "usdz", data.as_ptr_range().contains(&(*place as *const u8)));
+    }
 }

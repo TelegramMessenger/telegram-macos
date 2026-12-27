@@ -33,8 +33,7 @@ extension DocumentEditor {
 
     private func forEachSelectedParagraph(_ visit: (BlockBox) -> Void) {
         let first = root.lastNodeIndex(startingAtOrBefore: selFrom) ?? 0
-        for index in first..<boxes.count {
-            let box = boxes[index]
+        for box in boxes[first...] {
             if box.nodeStart > selTo { break }
             if let paragraph = box as? BlockBox,
                selectionTouchesRange(lo: paragraph.textStart, hi: paragraph.textStart + paragraph.textLength) {
@@ -45,20 +44,13 @@ extension DocumentEditor {
 
     public func currentParagraphFormatState() -> ParagraphFormatState {
         var state = ParagraphFormatState()
-        var first = true
-        forEachSelectedParagraph { paragraph in
-            let list = paragraph.listMembership.map { ParagraphListSelection.marker($0.marker) } ?? .none
-            if first {
-                state.style = paragraph.style
-                state.list = list
-                state.alignment = paragraph.paragraphAttributes.alignment
-                first = false
-            } else {
-                if state.style != paragraph.style { state.style = nil }
-                if state.list != list { state.list = .mixed }
-                if state.alignment != paragraph.paragraphAttributes.alignment { state.alignment = nil }
-            }
-        }
+        var paragraphs: [BlockBox] = []
+        forEachSelectedParagraph { paragraphs.append($0) }
+        func shared<T: Equatable>(_ values: [T]) -> T? { values.allSatisfy { $0 == values[0] } ? values.first : nil }
+        let lists = paragraphs.map { paragraph in paragraph.listMembership.map { ParagraphListSelection.marker($0.marker) } ?? ParagraphListSelection.none }
+        state.style = shared(paragraphs.map { $0.style })
+        state.list = lists.isEmpty ? ParagraphListSelection.none : shared(lists) ?? .mixed
+        state.alignment = shared(paragraphs.map { $0.paragraphAttributes.alignment }) ?? nil
         state.blockQuoteDepth = blockQuoteDepth(at: head)
         state.isPullQuote = resolveBox(at: selFrom)?.box is PullQuoteBox
         return state
@@ -72,8 +64,7 @@ extension DocumentEditor {
                 var para = p.currentParagraph()
                 para.runs = para.runs.map { run in
                     var a = run.attributes
-                    a.fontSize = nil
-                    a.fontFamily = nil
+                    a.fontSize = nil; a.fontFamily = nil
                     return TextRun(text: run.text, attributes: a)
                 }
                 p.layout.attributedString = mapper.attributedString(for: para)
@@ -83,40 +74,39 @@ extension DocumentEditor {
     }
 
     private func selectedBoxRange(in boxes: [CanvasBlock]) -> ClosedRange<Int>? {
-        var first: Int?
-        var last: Int?
-        for (index, box) in boxes.enumerated() where selectionTouchesRange(lo: box.textStart, hi: box.textStart + box.textLength) {
-            first = first ?? index
-            last = index
-        }
-        guard let first, let last else { return nil }
-        return first...last
+        let touched = boxes.indices.filter { selectionTouchesRange(lo: boxes[$0].textStart, hi: boxes[$0].textStart + boxes[$0].textLength) }
+        return touched.first.map { $0...touched[touched.count - 1] }
     }
 
-    private func replaceTopLevelBoxes(_ range: ClosedRange<Int>, with replacement: [CanvasBlock], caretAtEnd: Bool = false) {
-        boxes.replaceSubrange(range, with: replacement)
+    private func replaceBoxes(_ range: ClosedRange<Int>, in stack: BlockStack, with replacement: [CanvasBlock]) {
+        func textPositions() -> [Int] {
+            stack.boxes[range.lowerBound...].flatMap { $0.leafRegions() }.flatMap { region -> [Int] in
+                if case .codeLanguage = region.ref { return [] }
+                return Array(region.globalStart...region.globalStart + region.length)
+            }
+        }
+        let old = textPositions(), offsets = [anchor, head].map { position in old.firstIndex { $0 >= position } ?? 0 }
+        stack.boxes.replaceSubrange(range, with: replacement)
         recomputeSpans()
-        let box = boxes[range.lowerBound]
-        let caret = box.textStart + (caretAtEnd ? box.textLength : 0)
-        anchor = caret; head = caret
+        let new = textPositions()
+        guard !new.isEmpty else { return setCaret(global: snapToRenderable(head, forward: false)) }
+        anchor = new[min(offsets[0], new.count - 1)]; head = new[min(offsets[1], new.count - 1)]
     }
 
     public func makeCodeBlock() {
         guard let range = selectedBoxRange(in: boxes) else { return }
-        let single = range.count == 1
         guard boxes[range].allSatisfy({ $0 is BlockBox || $0 is CodeBlockBox }) else { return }
         editing {
-            if single, let code = boxes[range.lowerBound] as? CodeBlockBox {
+            if range.count == 1, let code = boxes[range.lowerBound] as? CodeBlockBox {
                 let paragraphs = code.currentCode().text.components(separatedBy: "\n").map { makeBodyParagraph(text: $0) }
-                replaceTopLevelBoxes(range, with: paragraphs)
-                return
+                return replaceBoxes(range, in: root, with: paragraphs)
             }
             let text = boxes[range].compactMap { box -> String? in
                 if let paragraph = box as? BlockBox { return paragraph.currentParagraph().text }
                 return (box as? CodeBlockBox)?.currentCode().text
             }.joined(separator: "\n")
             let code = CodeBlock(id: BlockID.generate(), language: nil, runs: [TextRun(text: text)])
-            replaceTopLevelBoxes(range, with: [CodeBlockBox(code: code, mapper: mapper, width: effectiveWidth)], caretAtEnd: true)
+            replaceBoxes(range, in: root, with: [CodeBlockBox(code: code, mapper: mapper, width: effectiveWidth)])
         }
     }
 
@@ -164,12 +154,7 @@ extension DocumentEditor {
         guard let range = selectedBoxRange(in: stack.boxes) else { return }
         let model = BlockQuote(id: .generate(), children: stack.boxes[range].map { $0.currentBlock() }, collapsed: false)
         let quote = BlockQuoteBox(blockQuote: model, mapper: mapper, width: effectiveWidth)
-        editing {
-            stack.boxes.replaceSubrange(range, with: [quote])
-            recomputeSpans()
-            let caret = quote.children.boxes.first?.leafRegions().first?.globalStart ?? (quote.nodeStart + 1)
-            anchor = caret; head = caret
-        }
+        editing { replaceBoxes(range, in: stack, with: [quote]) }
     }
 
     func enclosingBlockQuote(at pos: Int) -> (box: BlockQuoteBox, parentStack: BlockStack, index: Int)? {
@@ -197,17 +182,9 @@ extension DocumentEditor {
     }
 
     func unwrapBlockQuoteLevel() {
-        guard let (bqBox, parentStack, index) = enclosingBlockQuote(at: min(anchor, head)) else { return }
-        guard case .blockQuote(let model) = bqBox.currentBlock() else { return }
-        let childBoxes = model.children.compactMap {
-            makeBox(for: $0, mapper: mapper, width: effectiveWidth)
-        }
-        editing {
-            parentStack.boxes.replaceSubrange(index...index, with: childBoxes)
-            recomputeSpans()
-            let caret = childBoxes.first?.leafRegions().first?.globalStart ?? bqBox.nodeStart
-            anchor = caret; head = caret
-        }
+        guard let (bqBox, parentStack, index) = enclosingBlockQuote(at: min(anchor, head)), case .blockQuote(let model) = bqBox.currentBlock() else { return }
+        let childBoxes = model.children.compactMap { makeBox(for: $0, mapper: mapper, width: effectiveWidth) }
+        editing { replaceBoxes(index...index, in: parentStack, with: childBoxes) }
     }
 
     func blockQuoteDepth(at pos: Int) -> Int {
@@ -229,8 +206,7 @@ extension DocumentEditor {
                 let paragraphs = lines.isEmpty ? [makeBodyParagraph()] : lines.map { runs in
                     BlockBox(paragraph: ParagraphBlock(id: BlockID.generate(), runs: runs), mapper: mapper, width: effectiveWidth)
                 }
-                replaceTopLevelBoxes(range, with: paragraphs)
-                return
+                return replaceBoxes(range, in: root, with: paragraphs)
             }
             var runs: [TextRun] = []
             for (index, box) in boxes[range].enumerated() {
@@ -242,7 +218,7 @@ extension DocumentEditor {
                 }
             }
             let quote = PullQuote(id: BlockID.generate(), runs: runs)
-            replaceTopLevelBoxes(range, with: [PullQuoteBox(pullQuote: quote, mapper: mapper, width: effectiveWidth)], caretAtEnd: true)
+            replaceBoxes(range, in: root, with: [PullQuoteBox(pullQuote: quote, mapper: mapper, width: effectiveWidth)])
         }
     }
 

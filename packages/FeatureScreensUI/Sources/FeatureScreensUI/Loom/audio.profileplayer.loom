@@ -110,6 +110,7 @@ on change(name) {
         facts = playlist.steadyPlayback(facts, playbackData, true)
         let current = playlist.playback(facts)
         let last = playback.trackId
+        if current == nil && playback != nil { ui.done() }
         if current != playback {
             playback = current
             if !chatQueue { profilePlayback = current }

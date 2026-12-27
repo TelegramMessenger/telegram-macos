@@ -534,6 +534,11 @@ struct Worker<'a> {
     blank: Vec<u8>,
 }
 
+fn all_zero(bytes: &[u8]) -> bool {
+    let (blocks, tail) = bytes.as_chunks::<128>();
+    blocks.iter().all(|block| *block == [0; 128]) && tail.iter().all(|byte| *byte == 0)
+}
+
 fn codes(bytes: &[u8]) -> Codes {
     if matches!(bytes, [0, second, ..] if second & 1 == 1) { Codes::Reversed } else { Codes::Early }
 }
@@ -650,10 +655,21 @@ impl<'a> Worker<'a> {
             None => painter.paint(row, lifted, output),
         };
         self.line.resize(picture.row_bytes(), 0);
-        if is_direct && picture.predictor == 1 {
+        let preview = if !picture.is_planar && count == picture.width && picture.predictor == 1 {
+            match (&painter.colors, picture.bits, picture.samples, picture.blend) {
+                (Colors::Gray { .. }, 8, 1, _) | (Colors::Rgb, 8, 3, _) | (Colors::Rgb, 8, 4, Blend::Unassociated) => {
+                    part.preview(y, picture.samples)
+                }
+                (Colors::Rgb, 16, 3, _) if matches!(picture.kind, Kind::Words { .. }) => part.preview(y, 3),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if (is_direct && picture.predictor == 1) || preview.is_some() {
             let row = self.cells[0].read(&mut self.line);
             let filled = row.len();
-            if filled == 0 {
+            if filled == 0 && preview.is_none() {
                 return self.paint_blank(part, places, y);
             }
             if filled < picture.row_bytes() {
@@ -662,6 +678,9 @@ impl<'a> Worker<'a> {
                 self.scratch.resize(picture.row_bytes(), 0);
             }
             let row = if filled < picture.row_bytes() { &self.scratch } else { row };
+            if let Some(preview) = preview {
+                return painter.preview(preview, row, picture.kind);
+            }
             return part.paint(places, y, |output| paint(row, output));
         }
         let mut is_blank = true;
@@ -669,6 +688,9 @@ impl<'a> Worker<'a> {
         for (plane, cell) in self.cells.iter_mut().enumerate() {
             let filled = cell.fill(&mut self.line);
             is_blank &= filled == 0;
+            if picture.blend != Blend::Opaque && all_zero(&self.line[..filled]) {
+                return self.paint_blank(part, places, y);
+            }
             self.line[filled..].fill(0);
             match picture.predictor {
                 2 => undo_integers(&mut self.line, picture.bits, step, picture.file.is_little_endian),
@@ -713,6 +735,9 @@ impl<'a> Worker<'a> {
             } else {
                 self.painter.paint(&vec![0u16; size], &mut Vec::new(), &mut self.blank);
             }
+        }
+        if self.blank[..4] == [0; 4] && part.can_skip_clear_row(y) {
+            return;
         }
         part.paint(places, y, |output| output.copy_from_slice(&self.blank[..count]));
     }

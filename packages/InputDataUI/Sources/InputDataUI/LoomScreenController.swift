@@ -711,12 +711,16 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var hasUnsavedInput = false
+    public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
+    public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private var isAskingToDiscard = false, isDiscarding = false
-    func asksBeforeLeaving(then leave: @escaping () -> Void) -> Bool {
-        guard hasUnsavedInput, !isFinishing, !isDiscarding, let window else { return false }
+    public var asksWhenReplaced: Bool { !isFinishing && (leavingQuestion?(true) != nil || hasUnsavedInput) }
+    public func asksBeforeLeaving(isReplaced: Bool = true, then leave: @escaping () -> Void) -> Bool {
+        guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window,
+              let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, reply: $0) } : nil) else { return false }
         guard !isAskingToDiscard else { return true }
         isAskingToDiscard = true
-        LoomAppUI.askToDiscard(for: window) { [weak self] discards in
+        ask { [weak self] discards in
             guard let self else { return }
             isAskingToDiscard = false
             guard discards else { return }
@@ -817,6 +821,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         traceStep("images")
         super.init()
+        ableToNextController = { [weak self] next, push in
+            let proceed = { push(next, true) }
+            if self?.asksBeforeLeaving(isReplaced: false, then: proceed) != true, !Self.replacesPages(next) || self?.navigationController?.asksBeforeReplacing(then: proceed) != true { proceed() }
+        }
         meta = openedMeta()
         doneTitleKey = meta["done"]?.asString
         titleText = meta["title"]?.asString

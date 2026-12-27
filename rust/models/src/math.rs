@@ -1,3 +1,5 @@
+use crate::apple;
+
 pub type Vec3 = [f32; 3];
 pub type Vec4 = [f32; 4];
 pub type Mat3 = [f32; 9];
@@ -10,39 +12,6 @@ const APPLE: bool = cfg!(all(target_vendor = "apple", target_arch = "aarch64"));
 #[inline(always)]
 fn add_product(a: f32, b: f32, c: f32) -> f32 {
     if APPLE { a.mul_add(b, c) } else { a * b + c }
-}
-
-pub fn reciprocal_first(x: f32) -> f32 {
-    if APPLE && x.is_normal() {
-        let bits = x.abs().to_bits();
-        let bucket = 256 + ((bits >> 15) & 255);
-        let significand = (262_144 + bucket) / (2 * bucket + 1);
-        let estimate = significand as f32 * 2f32.powi(-8 - ((bits >> 23) as i32 - 126));
-        if x < 0.0 { -estimate } else { estimate }
-    } else {
-        x.recip()
-    }
-}
-
-pub fn reciprocal(x: f32) -> f32 {
-    if APPLE && x.is_normal() {
-        let magnitude = x.abs();
-        let bits = magnitude.to_bits();
-        let bucket = 256 + ((bits >> 15) & 255);
-        let significand = (262_144 + bucket) / (2 * bucket + 1);
-        let exponent = (bits >> 23) as i32 - 126;
-        let estimate = significand as f32 * 2f32.powi(-8 - exponent);
-        let mut value = if x < 0.0 { -estimate } else { estimate };
-        if !value.is_normal() {
-            return x.recip();
-        }
-        for _ in 0..2 {
-            value *= (-x).mul_add(value, 2.0);
-        }
-        value
-    } else {
-        x.recip()
-    }
 }
 
 #[inline(always)]
@@ -70,11 +39,11 @@ pub fn is_finite(v: Vec3) -> bool {
     v[0].is_finite() && v[1].is_finite() && v[2].is_finite()
 }
 
-fn column3(m: &Mat3, index: usize) -> Vec3 {
+pub fn column3(m: &Mat3, index: usize) -> Vec3 {
     [m[index * 3], m[index * 3 + 1], m[index * 3 + 2]]
 }
 
-fn column4(m: &Mat4, index: usize) -> Vec4 {
+pub fn column4(m: &Mat4, index: usize) -> Vec4 {
     [m[index * 4], m[index * 4 + 1], m[index * 4 + 2], m[index * 4 + 3]]
 }
 
@@ -83,6 +52,9 @@ pub fn linear(m: &Mat4) -> Mat3 {
 }
 
 pub fn determinant3(m: &Mat3) -> f32 {
+    if APPLE {
+        return apple::determinant3(m);
+    }
     dot(column3(m, 0), cross(column3(m, 1), column3(m, 2)))
 }
 
@@ -91,6 +63,9 @@ pub fn transpose3(m: &Mat3) -> Mat3 {
 }
 
 pub fn inverse3(m: &Mat3) -> Mat3 {
+    if APPLE {
+        return apple::inverse3(m);
+    }
     let (a, b, c) = (column3(m, 0), column3(m, 1), column3(m, 2));
     let scale = 1.0 / determinant3(m);
     let scaled = |v: Vec3| [v[0] * scale, v[1] * scale, v[2] * scale];
@@ -197,6 +172,9 @@ fn determinant4_fused(m: &Mat4) -> f32 {
 }
 
 pub fn inverse4(m: &Mat4) -> Mat4 {
+    if APPLE {
+        return apple::inverse4(m);
+    }
     let (a, b, c, d) = (column4(m, 0), column4(m, 1), column4(m, 2), column4(m, 3));
     let minors = Minors::new(m);
     let (l, u) = (&minors.lower, &minors.upper);
@@ -331,7 +309,7 @@ pub fn quaternion_from_axis_angle(angle: f32, axis: Vec3) -> Vec4 {
 pub fn quaternion_from_matrix(m: &Mat3) -> Vec4 {
     let (a, b, c) = (column3(m, 0), column3(m, 1), column3(m, 2));
     let trace = a[0] + b[1] + c[2];
-    let ratio = |value: f32, r: f32| if APPLE { value * reciprocal(r) } else { value / r };
+    let ratio = |value: f32, r: f32| if APPLE { value * apple::reciprocal(r) } else { value / r };
     if trace >= 0.0 {
         let r = 2.0 * (1.0 + trace).sqrt();
         [ratio(b[2] - c[1], r), ratio(c[0] - a[2], r), ratio(a[1] - b[0], r), r * 0.25]
@@ -391,18 +369,8 @@ pub fn rotation_normalize(value: Vec4) -> Vec4 {
     if square == 0.0 {
         return [0.0, 0.0, 0.0, 1.0];
     }
-    if !(0.25..4.0).contains(&square) {
-        return quaternion(value);
-    }
-    let base = if square >= 1.0 { 0.5 } else { 1.0 };
-    let m = f64::from(square * base * base);
-    let steps = if m < 0.5 { 512.0 } else { 256.0 };
-    let midpoint = ((m * steps).floor() + 0.5) / steps;
-    let mut estimate = (256.0 / midpoint.sqrt()).round() as f32 / 256.0 * base;
-    for _ in 0..2 {
-        estimate *= (-square).mul_add(estimate * estimate, 3.0) * 0.5;
-    }
-    value.map(|part| part * estimate)
+    let scale = apple::reciprocal_root(square);
+    value.map(|part| part * scale)
 }
 
 pub fn slerp(start: Vec4, end: Vec4, t: f32) -> Vec4 {
@@ -412,7 +380,7 @@ pub fn slerp(start: Vec4, end: Vec4, t: f32) -> Vec4 {
     let sum: Vec4 = std::array::from_fn(|index| start[index] + to[index]);
     let angle = 2.0 * length4(difference).atan2(length4(sum));
     let whole = sinc(angle);
-    let scale = if APPLE { reciprocal(whole) } else { 1.0 / whole };
+    let scale = if APPLE { apple::reciprocal(whole) } else { 1.0 / whole };
     let before = (1.0 - t) * angle;
     let first = if before.to_bits() == angle.to_bits() { whole } else { sinc(before) };
     let from_weight = first * scale * (1.0 - t);

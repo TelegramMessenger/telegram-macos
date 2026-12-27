@@ -26,6 +26,14 @@ final class GalleryEntryTests: XCTestCase {
         return GalleryInstantMedia(index: index, media: image(1), webpage: page)
     }
 
+    func testAttachedStickerSetsOpenTogetherInServerOrder() {
+        let first = StickerPackReference.id(id: 7, accessHash: 1)
+        let second = StickerPackReference.id(id: 3, accessHash: 2)
+        XCTAssertNil(galleryStickerPacks([]))
+        XCTAssertEqual(galleryStickerPacks([first]), [.stickers(first)])
+        XCTAssertEqual(galleryStickerPacks([first, second]), [.stickers(first), .stickers(second)])
+    }
+
     func testEntryComparisonKeepsTheExistingIdentityAndOrderingRules() {
         let first = message(1)
         let second = message(2)

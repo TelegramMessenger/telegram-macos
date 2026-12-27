@@ -275,7 +275,10 @@ public final class AppearanceAssets: LoomBoundLibrary {
     }
 
     func resetTheme() {
-        _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.resettingToDefaults() }).start()
+        let systemIsDark = Platform.current.application.effectiveAppearance == .dark
+        _ = (autoNightSettings(accountManager: accountManager) |> take(1) |> mapToSignal { [accountManager] night in
+            updateThemeInteractivetly(accountManager: accountManager) { $0.resettingToDefaults().following(night, systemIsDark: systemIsDark) }
+        }).start()
     }
 
     private static func defaultSource(_ settings: ThemePaletteSettings, dark: Bool) -> InstallThemeSource {

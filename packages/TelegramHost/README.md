@@ -113,7 +113,7 @@ Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust fro
 ```sh
 git clone --branch loom https://github.com/TelegramMessenger/telegram-macos.git
 cd telegram-macos
-git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init -- packages/Loom third-party/widget-sandbox submodules/tlottie submodules/tg_owt submodules/tgcalls
+git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init -- packages/Loom third-party/widget-sandbox submodules/tlottie submodules/tinyasr submodules/libprisma submodules/tg_owt submodules/tgcalls
 git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
 git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/td/td
 python3 -B tools/engine/stage.py ../telegram-engine
@@ -175,4 +175,4 @@ packages/TelegramHost/pages.py --output pages.md
 
 A page gets the chat, the group or the channel of the made-up account when it has a slot for one. A page that needs something the account hasn't, such as a gift or an order, is in the table with what it needs. "Empty" means that no text and no picture is visible: a page that waits for Telegram's server stays empty or shows only a spinner here, and the table names the functions that gave it nothing. On Windows run the script with `python`. If the `.build/debug` link is missing, it looks for a single Windows Debug program for the machine's architecture. If it cannot find one unambiguously, or the program was built in another folder, give it the program that `build.py` printed with `--program`. `--only <page> …` opens only these pages, `--limit` is the time after which a page counts as hanging, and `--jobs` says how many programs run at once.
 
-`packages/TelegramHost/pages.py --click --output clicks.tsv` presses the controls and first-level menu items it finds separately by day and by night. The table shows matching answers once. If a control appears in only one theme or the answers differ, the page name includes `(day)` or `(night)`. In this mode `--jobs` limits the total number of programs across both themes.
+`packages/TelegramHost/pages.py --click --output clicks.tsv` presses the controls and first-level menu items it finds separately by day and by night. A row with `-` in the Control column reports a failure while finding the controls or a page with no controls. The survey still presses any controls it found. The table shows matching answers once. If a control appears in only one theme or the answers differ, the page name includes `(day)` or `(night)`. In this mode `--jobs` limits the total number of programs across both themes.

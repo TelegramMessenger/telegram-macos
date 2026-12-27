@@ -8,3 +8,9 @@ test "topics and menus without a row key cannot start selection" {
     expect(count(where(rowMenu(["kind": "topic", "peer": true, "selectionKey": "row"]), "title", "Select chats")) == 0)
     expect(count(where(rowMenu(["kind": "chat", "peer": false, "selectionKey": "row", "folders": []]), "title", "Select chats")) == 0)
 }
+
+test "a channel offers to clear its history only to who may delete its messages" {
+    expect(destructItems("broadcast", true)[0].id[0] == "clearHistory" && destructItems("broadcast", true)[1].id[0] == "delete")
+    expect(count(destructItems("broadcast", false)) == 1 && destructItems("broadcast", false)[0].id[0] == "delete")
+    expect(count(destructItems("publicGroup", true)) == 1)
+}

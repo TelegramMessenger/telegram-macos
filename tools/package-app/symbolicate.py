@@ -15,6 +15,7 @@ IMAGE_LIMIT, THREAD_LIMIT, FRAME_LIMIT = 4096, 1024, 1024
 OFFSET_LIMIT = 1 << 48
 PT_NOTE, NT_GNU_BUILD_ID = 4, 3
 CODEVIEW = 2
+ZERO_UUID = str(uuid.UUID(int=0))
 
 
 def elf_identity(data):
@@ -34,7 +35,7 @@ def elf_identity(data):
     return None
 
 
-def windows_identity(data):
+def windows_identity(data, name):
     if data[:2] != b"MZ":
         return None
     header, = struct.unpack_from("<I", data, 0x3C)
@@ -42,7 +43,10 @@ def windows_identity(data):
         return None
     count, size = struct.unpack_from("<H12xH", data, header + 6)
     optional = header + 24
-    directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
+    magic, = struct.unpack_from("<H", data, optional)
+    if magic not in (0x10B, 0x20B) or size < (112 if magic == 0x20B else 96) + 8 * 7:
+        return None
+    directories = optional + (112 if magic == 0x20B else 96)
     address, length = struct.unpack_from("<II", data, directories + 8 * 6)
     for index in range(count):
         virtual, start, stored, raw = struct.unpack_from("<IIII", data, optional + size + 40 * index + 8)
@@ -52,7 +56,44 @@ def windows_identity(data):
                 if kind == CODEVIEW and data[place:place + 4] == b"RSDS":
                     age, = struct.unpack_from("<I", data, place + 20)
                     return f"{uuid.UUID(bytes_le=bytes(data[place + 4:place + 20]))} {age}"
-    return None
+    # The PE image identity (name, timestamp, image size) is also used by SymStore.
+    # Only index a non-RSDS executable carrying DWARF, not its stripped package copy.
+    timestamp, symbols, symbols_count = struct.unpack_from("<III", data, header + 8)
+    image_size, = struct.unpack_from("<I", data, optional + 56)
+    alignment, = struct.unpack_from("<I", data, optional + 32)
+    if not timestamp or not image_size or not symbols or not alignment:
+        return None
+    strings = symbols + 18 * symbols_count
+    strings_size, = struct.unpack_from("<I", data, strings)
+    if strings + strings_size > len(data):
+        return None
+    has_dwarf, first_debug, last_image = False, image_size, 0
+    for index in range(count):
+        section = optional + size + 40 * index
+        section_name = data[section:section + 8].rstrip(b"\0")
+        if section_name.startswith(b"/") and section_name[1:].isdigit():
+            offset = int(section_name[1:])
+            start = strings + offset
+            end = data.find(b"\0", start, min(start + 64, strings + strings_size))
+            if 4 <= offset < strings_size and end != -1:
+                section_name = data[start:end]
+        virtual, address, stored, raw = struct.unpack_from("<IIII", data, section + 8)
+        if section_name.startswith((b".debug_", b".zdebug_")):
+            first_debug = min(first_debug, address)
+            if section_name in (b".debug_info", b".zdebug_info") and stored and raw and raw + stored <= len(data):
+                has_dwarf = True
+        else:
+            last_image = max(last_image, address + max(virtual, stored))
+    if not has_dwarf:
+        return None
+    sizes = {image_size}
+    # llvm-strip --strip-debug removes trailing DWARF sections in the package.
+    # The retained sections stay at their original RVAs; only accept that size
+    # when it agrees exactly with the start of the removed sections.
+    retained = (last_image + alignment - 1) // alignment * alignment
+    if 0 < retained == first_debug < image_size:
+        sizes.add(retained)
+    return name.casefold(), timestamp, tuple(sorted(sizes))
 
 
 def identity(path):
@@ -62,18 +103,22 @@ def identity(path):
             if magic != b"\x7fELF" and magic[:2] != b"MZ":
                 return None
             with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
-                return elf_identity(data) or windows_identity(data)
+                return elf_identity(data) or windows_identity(data, path.name)
     except (OSError, ValueError, struct.error):
         return None
 
 
 def index_symbols(folders):
-    found = {}
+    found, ambiguous = {}, set()
     for folder in folders:
         for path in sorted(Path(folder).rglob("*")):
             if path.is_file() and (key := identity(path)):
-                found.setdefault(key, path)
-    return found
+                keys = [(key[0], key[1], size) for size in key[2]] if isinstance(key, tuple) else [key]
+                for one in keys:
+                    if isinstance(one, tuple) and one in found and found[one].resolve() != path.resolve():
+                        ambiguous.add(one)
+                    found.setdefault(one, path)
+    return {key: path for key, path in found.items() if key not in ambiguous}
 
 
 def printable(value):
@@ -98,7 +143,12 @@ def image_key(image):
         return build
     identifier, age = image.get("uuid"), image.get("age")
     if isinstance(identifier, str) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier) and type(age) is int:
-        return f"{identifier} {age}"
+        if identifier != ZERO_UUID:
+            return f"{identifier} {age}"
+        name, timestamp, size = image.get("name"), image.get("timestamp"), image.get("size")
+        if age == 0 and isinstance(name, str) and name and not any(c in name for c in "/\\\0"):
+            if all(type(value) is int and 0 < value < 1 << 32 for value in (timestamp, size)):
+                return name.casefold(), timestamp, size
     return None
 
 
@@ -157,7 +207,7 @@ def symbolicate(report, folders):
         if path := symbols.get(key):
             tool = tool or symbolizer()
             ordered = sorted(offsets)
-            found.update(zip(((index, offset) for offset in ordered), places(tool, path, ordered, " " in key)))
+            found.update(zip(((index, offset) for offset in ordered), places(tool, path, ordered, isinstance(key, tuple) or " " in key)))
     names = demangled(sorted({name for inlined in found.values() for name, _ in inlined}))
     lines = []
     for number_of_thread, (triggered, frames) in enumerate(threads):

@@ -145,4 +145,5 @@ elif [ "$relink_status" -ne 0 ]; then
     exit "$relink_status"
 fi
 sh scripts/time-step.sh sharedcore-check bash buildbox/sharedcore-check.sh "$app" "$list_dir" "$archive/dSYMs" "$expected_archs"
+bash buildbox/rust-library-check.sh "$app"
 cp "${log}.archive" "$log"

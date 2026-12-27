@@ -45,3 +45,8 @@ class XcodeProjectTests(unittest.TestCase):
     def test_rejects_truncated_input(self):
         with self.assertRaises(ValueError):
             loads("{a = (1, 2)")
+
+    def test_decodes_utf16_surrogate_pairs_and_rejects_unpaired_surrogates(self):
+        self.assertEqual(loads(r'{"\UD83D\UDE80" = a; }')["🚀"], "a")
+        with self.assertRaises(ValueError):
+            loads(r'{a = "\UD83D"; }')

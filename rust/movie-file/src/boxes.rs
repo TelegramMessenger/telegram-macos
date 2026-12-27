@@ -1,5 +1,6 @@
 use crate::format::Media;
 use crate::track::Track;
+use std::borrow::Borrow;
 
 const IDENTITY_MATRIX: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
 
@@ -34,6 +35,10 @@ pub fn free_space(size: i64) -> Vec<u8> {
     writer.bytes
 }
 
+fn pair(first: u32, second: u32) -> [u8; 8] {
+    (u64::from(first) << 32 | u64::from(second)).to_be_bytes()
+}
+
 fn stts_count(track: &Track) -> usize {
     let runs = track.stts_runs();
     let last_dur = track.last_sample_duration();
@@ -56,9 +61,9 @@ fn stsc_count(track: &Track) -> usize {
     count
 }
 
-fn exact_movie_size(tracks: &[Track]) -> usize {
+fn exact_movie_size(tracks: &[impl Borrow<Track>]) -> usize {
     let mut total = 8 + 108;
-    for track in tracks {
+    for track in tracks.iter().map(Borrow::borrow) {
         if track.is_empty() {
             continue;
         }
@@ -96,13 +101,13 @@ fn exact_movie_size(tracks: &[Track]) -> usize {
     total
 }
 
-pub fn movie(tracks: &[Track]) -> Vec<u8> {
+pub fn movie(tracks: &[impl Borrow<Track>]) -> Vec<u8> {
     let mut out = Vec::with_capacity(exact_movie_size(tracks));
     movie_into(tracks, &mut out);
     out
 }
 
-pub fn movie_into(tracks: &[Track], out: &mut Vec<u8>) {
+pub fn movie_into(tracks: &[impl Borrow<Track>], out: &mut Vec<u8>) {
     out.clear();
     let needed = exact_movie_size(tracks);
     if out.capacity() < needed {
@@ -110,8 +115,8 @@ pub fn movie_into(tracks: &[Track], out: &mut Vec<u8>) {
     }
     let mut writer = Writer { bytes: std::mem::take(out) };
     writer.box_with(b"moov", |w| {
-        let duration = tracks.iter().map(Track::end_milliseconds).max().unwrap_or(0);
-        let next_id = tracks.iter().rposition(|t| !t.is_empty()).unwrap_or(0) + 2;
+        let duration = tracks.iter().map(|track| track.borrow().end_milliseconds()).max().unwrap_or(0);
+        let next_id = tracks.iter().rposition(|t| !t.borrow().is_empty()).unwrap_or(0) + 2;
         w.full_box(b"mvhd", 0, 0, |w| {
             w.zeros(8);
             w.u32(1000);
@@ -123,7 +128,7 @@ pub fn movie_into(tracks: &[Track], out: &mut Vec<u8>) {
             w.zeros(24);
             w.u32(next_id as u32);
         });
-        for (index, track) in tracks.iter().enumerate() {
+        for (index, track) in tracks.iter().map(Borrow::borrow).enumerate() {
             if !track.is_empty() {
                 w.track(track, (index + 1) as i64);
             }
@@ -229,18 +234,12 @@ impl Writer {
                 w.u32(total_runs as u32);
                 if merged {
                     let split = runs.len() - 1;
-                    for &(count, delta) in &runs[..split] {
-                        w.u32(count);
-                        w.i64_4(delta);
-                    }
+                    w.table(runs[..split].iter().map(|&(count, delta)| pair(count, delta as u32)));
                     let (last_count, last_delta) = runs[split];
                     w.u32(last_count.wrapping_add(1));
                     w.i64_4(last_delta);
                 } else {
-                    for &(count, delta) in runs {
-                        w.u32(count);
-                        w.i64_4(delta);
-                    }
+                    w.table(runs.iter().map(|&(count, delta)| pair(count, delta as u32)));
                     w.u32(1);
                     w.i64_4(last_dur);
                 }
@@ -248,18 +247,13 @@ impl Writer {
             if let Some(keyframes) = track.sync_samples() {
                 w.full_box(b"stss", 0, 0, |w| {
                     w.u32(keyframes.len() as u32);
-                    for &sample_index in keyframes {
-                        w.u32(sample_index);
-                    }
+                    w.table(keyframes.iter().map(|index| index.to_be_bytes()));
                 });
             }
             if let Some(ctts) = track.ctts_runs() {
                 w.full_box(b"ctts", 0, 0, |w| {
                     w.u32(ctts.len() as u32);
-                    for &(count, delay) in ctts {
-                        w.u32(count);
-                        w.u32(delay as u32);
-                    }
+                    w.table(ctts.iter().map(|&(count, delay)| pair(count, delay as u32)));
                 });
             }
             w.full_box(b"stsc", 0, 0, |w| {
@@ -285,22 +279,16 @@ impl Writer {
                 } else {
                     w.u32(0);
                     w.u32(track.sample_count() as u32);
-                    for &size in track.sample_sizes() {
-                        w.u32(size as u32);
-                    }
+                    w.table(track.sample_sizes().iter().map(|&size| size.to_be_bytes()));
                 }
             });
             let is_far = chunks.last().is_some_and(|chunk| chunk.position > i64::from(u32::MAX));
             w.full_box(if is_far { b"co64" } else { b"stco" }, 0, 0, |w| {
                 w.u32(chunks.len() as u32);
                 if is_far {
-                    for chunk in chunks {
-                        w.u64(chunk.position as u64);
-                    }
+                    w.table(chunks.iter().map(|chunk| chunk.position.to_be_bytes()));
                 } else {
-                    for chunk in chunks {
-                        w.u32(chunk.position as u32);
-                    }
+                    w.table(chunks.iter().map(|chunk| (chunk.position as u32).to_be_bytes()));
                 }
             });
             if !track.format().is_video() {
@@ -409,6 +397,14 @@ impl Writer {
         self.bytes[start + 1] = ((size >> 14) as u8 & 0x7f) | 0x80;
         self.bytes[start + 2] = ((size >> 7) as u8 & 0x7f) | 0x80;
         self.bytes[start + 3] = (size as u8) & 0x7f;
+    }
+
+    fn table<const N: usize>(&mut self, entries: impl ExactSizeIterator<Item = [u8; N]>) {
+        let start = self.bytes.len();
+        self.zeros(entries.len() * N);
+        for (place, entry) in self.bytes[start..].as_chunks_mut().0.iter_mut().zip(entries) {
+            *place = entry;
+        }
     }
 
     fn patch_u32(&mut self, start: usize, value: u32) {

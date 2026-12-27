@@ -47,9 +47,21 @@ pub fn codes(definition: &[u8]) -> [u32; 256] {
 pub struct Writer {
     bits: u64,
     count: u32,
+    unstuffed: bool,
 }
 
 impl Writer {
+    pub fn unstuffed() -> Self {
+        Self { unstuffed: true, ..Self::default() }
+    }
+
+    pub fn join(&mut self, file: &mut Vec<u8>, bytes: &[u8], rest: &Self) {
+        for &word in bytes.as_chunks::<4>().0 {
+            self.put(file, 0, u32::from_be_bytes(word), 32);
+        }
+        self.put(file, 0, (rest.bits & ((1 << rest.count) - 1)) as u32, rest.count);
+    }
+
     #[inline]
     pub fn put(&mut self, file: &mut Vec<u8>, code: u32, value: u32, len: u32) {
         let size = (code & 255) + len;
@@ -58,7 +70,7 @@ impl Writer {
         if self.count >= 32 {
             self.count -= 32;
             let word = (self.bits >> self.count) as u32;
-            if (!word).wrapping_sub(0x0101_0101) & word & 0x8080_8080 == 0 {
+            if self.unstuffed || (!word).wrapping_sub(0x0101_0101) & word & 0x8080_8080 == 0 {
                 file.extend_from_slice(&word.to_be_bytes());
             } else {
                 for byte in word.to_be_bytes() {

@@ -160,9 +160,7 @@ public enum LoomSkinHost {
         guard case let .record(pushes)? = presentations[pushPresentationKey], boxKinds.contains(pushes["kind"]?.asString ?? ""),
               let screen = controller as? LoomScreenController, let id = screen.screenId,
               screen.meta["column"]?.isTruthy != true, styles(screen: id) else { return nil }
-        let own: LoomRecord? = if case let .record(fields)? = presentations[id] { fields } else { nil }
-        guard own?["kind"]?.asString != "default" else { return nil }
-        return (id, own ?? pushes)
+        return presentations[id] == nil ? (id, pushes) : ownPresentation(for: id)
     }
     private static func dismissBoxes(in window: HandlerWindow) {
         for case let box as LoomNavigationHost in LoomModals.controllers(in: window) where box.chromePlacement != nil { box.modal?.dismiss() }
@@ -218,6 +216,7 @@ public enum LoomSkinHost {
         if let root { pages.insert(root, at: 0) }
         if let target { _ = present(target.spec, stack: pages, screen: target.id, in: window, animated: false) }
     }
+    static func modalWidth(_ id: String?) -> Double { (official ? id.flatMap(ownPresentation)?.spec["width"]?.asDouble : nil) ?? 340 }
     private static func ownPresentation(for id: String) -> (id: String, spec: LoomRecord)? {
         guard case let .record(spec)? = presentations[id], boxKinds.contains(spec["kind"]?.asString ?? ""), styles(screen: id) else { return nil }
         return (id, spec)

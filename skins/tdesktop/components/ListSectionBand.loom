@@ -1,0 +1,17 @@
+component ListSectionBand(part) {
+    if part == "first" {
+        content
+    } else if part != "afterFooter" {
+        ZStack(alignment: .top) {
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 0) { content }.padding(bottom: part == "footer" ? 6 : part == "flatFooter" ? 8 : 0).fillWidth()
+                Rect().frame(height: 1).fillWidth().background("#00000003").hitThrough()
+            }
+            VStack(spacing: 0) {
+                Rect().frame(height: 1).fillWidth().background("#0000000F")
+                Rect().frame(height: 1).fillWidth().background("#00000008")
+                Rect().frame(height: 1).fillWidth().background("#00000003")
+            }.hitThrough()
+        }.fillWidth().background(.highlight).margin(top: part == "flatFooter" ? 6 : 0)
+    }
+}

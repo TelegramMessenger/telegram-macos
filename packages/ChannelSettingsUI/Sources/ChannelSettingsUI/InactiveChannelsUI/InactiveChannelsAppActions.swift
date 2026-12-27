@@ -21,7 +21,7 @@ public func showInactiveChannels(context: any AccountContextProtocol, source: In
 
 public enum InactiveChannelsAppActions {
     public static func install() {
-        AppActions.register(.chatWelcomeContents) { WelcomeMessageSetupChatContents(context: $0, peerId: $1) }
+        AppActions.register(.chatWelcomeContents) { WelcomeMessageEditor.chat(context: $0, peerId: $1) }
         AppActions.register(.featureShowInactiveChannels) { context, input in
             let source: InactiveSource
             switch input.0 {

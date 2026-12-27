@@ -23,6 +23,35 @@ fn put(out: &mut Vec<u8>, text: &str) {
 }
 
 #[test]
+fn labels_at_every_utf16_boundary_of_a_long_message() {
+    let text = "aé→😀".repeat(32);
+    let units: Vec<_> = text.encode_utf16().collect();
+    for start in 0..units.len() {
+        for end in start + 1..=units.len() {
+            let mark = Mark { start: start as i64, end: end as i64, kind: Kind::Url };
+            let found = links(&text, &[mark]);
+            assert_eq!(found[0].label, String::from_utf16_lossy(&units[start..end]), "{start}..{end}");
+        }
+    }
+}
+
+#[test]
+fn reversed_and_overlapping_marks_keep_their_order() {
+    let marks = [
+        Mark { start: 5, end: 8, kind: Kind::Email },
+        Mark { start: 2, end: 4, kind: Kind::TextUrl("target") },
+        Mark { start: 0, end: 3, kind: Kind::Url },
+    ];
+    let found = links("a😀bcdef", &marks);
+    assert_eq!(found.len(), 3);
+    assert_eq!(found[0].label, "def");
+    assert!(found[0].is_email);
+    assert_eq!(found[1].url, "target");
+    assert_eq!(found[1].label, "�b");
+    assert_eq!(found[2].label, "a😀");
+}
+
+#[test]
 fn every_recorded_answer_of_swift() {
     let mut count = 0;
     for line in include_str!("recorded.txt").lines() {

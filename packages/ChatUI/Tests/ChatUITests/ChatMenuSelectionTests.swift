@@ -19,7 +19,7 @@ import XCTest
 @testable import ChatUI
 
 private final class NoForward: ChatHistoryForwardMessagesObject {
-    func chatHistoryPerform(to peerIds: [PeerId], threadId: Int64?) -> Signal<Never, String> { .complete() }
+    func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> { .complete() }
     func possibilityPerformTo(_ peer: Peer) -> Bool { false }
 }
 extension ChatHistoryMediaModeTests {

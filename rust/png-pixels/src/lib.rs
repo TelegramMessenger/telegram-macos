@@ -2,7 +2,6 @@
 
 mod filter;
 
-use std::borrow::Cow;
 use telegram_zip_archive::crc32;
 
 pub struct Pixels {
@@ -20,7 +19,7 @@ struct Png<'a> {
     interlaced: bool,
     palette: &'a [u8],
     transparency: &'a [u8],
-    compressed: Cow<'a, [u8]>,
+    compressed: &'a [u8],
 }
 
 fn word(bytes: &[u8]) -> u32 {
@@ -69,9 +68,12 @@ impl<'a> Png<'a> {
         };
         let mut palette = &[][..];
         let mut transparency = &[][..];
-        let mut compressed: Option<Cow<'a, [u8]>> = None;
+        let mut compressed = None;
+        let mut length = 0;
+        let mut has_data = false;
         let mut ended = false;
         loop {
+            let before = input;
             let (kind, data) = chunk(&mut input)?;
             match kind {
                 b"PLTE" => {
@@ -108,14 +110,13 @@ impl<'a> Png<'a> {
                     if ended || (color == 3 && palette.is_empty()) {
                         return None;
                     }
-                    match &mut compressed {
-                        Some(buffer) => buffer.to_mut().extend_from_slice(data),
-                        None => compressed = Some(Cow::Borrowed(data)),
-                    }
+                    let start = compressed.get_or_insert(before);
+                    length = start.len() - input.len();
+                    has_data |= !data.is_empty();
                 }
                 b"IEND" => {
-                    let compressed = compressed?;
-                    if !data.is_empty() || compressed.is_empty() {
+                    let compressed = &compressed?[..length];
+                    if !data.is_empty() || !has_data {
                         return None;
                     }
                     return Some(Self {
@@ -151,68 +152,90 @@ impl<'a> Png<'a> {
         })
     }
 
-    fn row(&self, bytes: &[u8], output: &mut [[u8; 4]], step: usize) -> Option<()> {
-        let depth = self.depth;
-        if (self.color, depth) == (2, 8) && self.transparency.is_empty() {
-            for (pixel, &[r, g, b]) in output.iter_mut().step_by(step).zip(bytes.as_chunks::<3>().0) {
-                *pixel = [r, g, b, 255];
-            }
-            return Some(());
+    fn levels(&self) -> Vec<[u8; 4]> {
+        if self.depth > 8 {
+            return Vec::new();
         }
-        if (self.color, depth) == (6, 8) {
-            for (pixel, &[r, g, b, a]) in output.iter_mut().step_by(step).zip(bytes.as_chunks::<4>().0) {
-                *pixel = rgba(r, g, b, a);
-            }
-            return Some(());
+        if self.color == 3 {
+            let colors = self.palette.as_chunks::<3>().0.iter();
+            let alphas = self.transparency.iter().copied().chain(std::iter::repeat(255));
+            return colors.zip(alphas).map(|(&[r, g, b], a)| rgba(r, g, b, a)).collect();
         }
-        let max = (1 << depth) - 1;
-        let byte = |v: usize| ((v * 255 + max / 2) / max) as u8;
-        let key = |n: usize| word16(&self.transparency[2 * n..]);
-        for (x, pixel) in output.iter_mut().step_by(step).enumerate() {
-            let sample = |n: usize| {
-                let i = x * self.channels + n;
-                match depth {
-                    16 => word16(&bytes[2 * i..]),
-                    8 => usize::from(bytes[i]),
-                    _ => (usize::from(bytes[i * depth / 8]) >> (8 - depth - i * depth % 8)) & max,
-                }
-            };
-            let first = sample(0);
-            *pixel = match self.color {
-                3 => {
-                    let &[r, g, b] = self.palette.as_chunks::<3>().0.get(first)?;
-                    rgba(r, g, b, self.transparency.get(first).copied().unwrap_or(255))
-                }
-                0 | 4 => {
-                    let gray = byte(first);
-                    let alpha = if self.color == 4 {
-                        byte(sample(1))
-                    } else if !self.transparency.is_empty() && key(0) == first {
-                        0
-                    } else {
-                        255
-                    };
-                    rgba(gray, gray, gray, alpha)
-                }
-                _ => {
-                    let (g, b) = (sample(1), sample(2));
-                    let alpha = if self.color == 6 {
-                        byte(sample(3))
-                    } else if !self.transparency.is_empty() && [first, g, b] == [key(0), key(1), key(2)] {
-                        0
-                    } else {
-                        255
-                    };
-                    rgba(byte(first), byte(g), byte(b), alpha)
-                }
-            };
+        let max = (1 << self.depth) - 1;
+        let clear = self.transparency.first_chunk().map(|&key| usize::from(u16::from_be_bytes(key)));
+        let level = |v: usize| if clear == Some(v) { [0; 4] } else { gray(((v * 255 + max / 2) / max) as u8) };
+        (0..=max).map(level).collect()
+    }
+
+    fn row(&self, bytes: &[u8], levels: &[[u8; 4]], output: &mut [[u8; 4]], step: usize) -> Option<()> {
+        let key = self.transparency;
+        match (self.color, self.depth) {
+            (0 | 3, 8) => unpack::<1>(bytes, levels, output, step)?,
+            (0 | 3, 4) => unpack::<2>(bytes, levels, output, step)?,
+            (0 | 3, 2) => unpack::<4>(bytes, levels, output, step)?,
+            (0 | 3, 1) => unpack::<8>(bytes, levels, output, step)?,
+            (0, _) => paint(bytes, output, step, |v: [u8; 2]| if v == *key { [0; 4] } else { gray(high(v)) }),
+            (2, 8) => {
+                let clear = if let &[_, r, _, g, _, b] = key { Some([r, g, b]) } else { None };
+                paint(bytes, output, step, |rgb: [u8; 3]| {
+                    let [r, g, b] = rgb;
+                    if clear == Some(rgb) { [0; 4] } else { [r, g, b, 255] }
+                });
+            }
+            (2, _) => paint(bytes, output, step, |v: [u8; 6]| {
+                let [a, b, c, d, e, f] = v;
+                if v == *key { [0; 4] } else { [high([a, b]), high([c, d]), high([e, f]), 255] }
+            }),
+            (4, 8) => paint(bytes, output, step, |[v, a]: [u8; 2]| rgba(v, v, v, a)),
+            (4, _) => paint(bytes, output, step, |[a, b, c, d]: [u8; 4]| {
+                let v = high([a, b]);
+                rgba(v, v, v, high([c, d]))
+            }),
+            (_, 8) => paint(bytes, output, step, |[r, g, b, a]: [u8; 4]| rgba(r, g, b, a)),
+            _ => paint(bytes, output, step, |[a, b, c, d, e, f, g, h]: [u8; 8]| {
+                rgba(high([a, b]), high([c, d]), high([e, f]), high([g, h]))
+            }),
         }
         Some(())
     }
 }
 
-fn word16(bytes: &[u8]) -> usize {
-    usize::from(u16::from_be_bytes([bytes[0], bytes[1]]))
+fn unpack<const N: usize>(bytes: &[u8], levels: &[[u8; 4]], output: &mut [[u8; 4]], step: usize) -> Option<()> {
+    let depth = 8 / N;
+    let level = |byte: u8, i: usize| levels.get(usize::from(byte) >> (8 - depth - i * depth) & ((1 << depth) - 1));
+    let (whole, rest) = if step == 1 { output.as_chunks_mut::<N>() } else { (&mut [][..], output) };
+    for (pixels, &byte) in whole.iter_mut().zip(bytes) {
+        for (i, pixel) in pixels.iter_mut().enumerate() {
+            *pixel = *level(byte, i)?;
+        }
+    }
+    let bytes = &bytes[whole.len()..];
+    for (x, pixel) in rest.iter_mut().step_by(step).enumerate() {
+        *pixel = *level(bytes[x / N], x % N)?;
+    }
+    Some(())
+}
+
+fn paint<const N: usize>(bytes: &[u8], output: &mut [[u8; 4]], step: usize, color: impl Fn([u8; N]) -> [u8; 4]) {
+    let samples = bytes.as_chunks::<N>().0;
+    if step == 1 {
+        for (pixel, sample) in output.iter_mut().zip(samples) {
+            *pixel = color(*sample);
+        }
+    } else {
+        for (pixel, sample) in output.iter_mut().step_by(step).zip(samples) {
+            *pixel = color(*sample);
+        }
+    }
+}
+
+fn high(sample: [u8; 2]) -> u8 {
+    let v = u16::from_be_bytes(sample);
+    ((v - (((v >> 1) + 64) >> 7) + 128) >> 8) as u8
+}
+
+fn gray(v: u8) -> [u8; 4] {
+    [v, v, v, 255]
 }
 
 fn rgba(r: u8, g: u8, b: u8, a: u8) -> [u8; 4] {
@@ -236,19 +259,73 @@ pub fn decode(
     allows: impl FnOnce(usize) -> bool,
     inflate_zlib: impl FnOnce(&[u8], usize) -> Option<Vec<u8>>,
 ) -> Option<Pixels> {
+    decode_chunks(bytes, pixel_limit, frame, allows, |chunks, expected| {
+        let first = chunks.next()?;
+        let Some(second) = chunks.next() else {
+            return inflate_zlib(first, expected);
+        };
+        let mut compressed = Vec::with_capacity(first.len() + second.len());
+        compressed.extend_from_slice(first);
+        compressed.extend_from_slice(second);
+        for chunk in chunks {
+            compressed.extend_from_slice(chunk);
+        }
+        inflate_zlib(&compressed, expected)
+    })
+}
+
+pub fn decode_chunks<'a>(
+    bytes: &'a [u8],
+    pixel_limit: usize,
+    frame: Option<(usize, usize)>,
+    allows: impl FnOnce(usize) -> bool,
+    inflate_zlib: impl FnOnce(&mut dyn Iterator<Item = &'a [u8]>, usize) -> Option<Vec<u8>>,
+) -> Option<Pixels> {
     let png = Png::read(bytes, pixel_limit, frame)?;
     let (width, height) = (png.width, png.height);
     if !allows(width * height) {
         return None;
     }
     let expected = png.passes().map(|p| p.rows * p.stride).sum();
-    let mut raw = inflate_zlib(&png.compressed, expected)?;
+    let mut input = png.compressed;
+    let mut chunks = std::iter::from_fn(|| {
+        if input.is_empty() {
+            return None;
+        }
+        let length = word(input) as usize;
+        let data = &input[8..8 + length];
+        input = &input[12 + length..];
+        Some(data)
+    });
+    let mut raw = inflate_zlib(&mut chunks, expected)?;
     if raw.len() != expected {
         return None;
+    }
+    if !png.interlaced && (png.color, png.depth) == (6, 8) {
+        let stride = width * 4 + 1;
+        let premultiply = |row: &mut [u8]| {
+            for pixel in row.as_chunks_mut::<4>().0 {
+                let [r, g, b, a] = *pixel;
+                *pixel = rgba(r, g, b, a);
+            }
+        };
+        let mut previous = &mut [][..];
+        for row in raw.chunks_exact_mut(stride) {
+            let (kind, bytes) = row.split_first_mut()?;
+            filter::undo(*kind, bytes, previous, 4)?;
+            premultiply(std::mem::replace(&mut previous, bytes));
+        }
+        premultiply(previous);
+        for y in 0..height {
+            raw.copy_within(y * stride + 1..(y + 1) * stride, y * width * 4);
+        }
+        raw.truncate(width * height * 4);
+        return Some(Pixels { width, height, rgba: raw });
     }
     let mut rgba = vec![0; width * height * 4];
     let pixels = rgba.as_chunks_mut::<4>().0;
     let distance = (png.channels * png.depth).div_ceil(8);
+    let levels = png.levels();
     let mut remaining = raw.as_mut_slice();
     for pass in png.passes() {
         let (rows, rest) = remaining.split_at_mut(pass.rows * pass.stride);
@@ -258,7 +335,7 @@ pub fn decode(
             let (kind, bytes) = row.split_first_mut()?;
             filter::undo(*kind, bytes, previous, distance)?;
             let start = (pass.y + i * pass.dy) * width;
-            png.row(bytes, &mut pixels[start + pass.x..start + width], pass.dx)?;
+            png.row(bytes, &levels, &mut pixels[start + pass.x..start + width], pass.dx)?;
             previous = bytes;
         }
     }

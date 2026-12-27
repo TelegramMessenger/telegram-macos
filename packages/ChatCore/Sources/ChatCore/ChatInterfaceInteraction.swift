@@ -42,7 +42,7 @@ struct SavedDraft: Equatable {
 
 extension SavedDraft {
     init(_ state: ChatInterfaceState) {
-        self.init(input: state.inputState, reply: state.replyMessageId, post: state.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
+        self.init(input: state.inputState, reply: state.replyMessageId, post: state.draftOffer)
     }
 }
 
@@ -1284,17 +1284,15 @@ public final class ChatInteraction {
             clearInitialAction()
         case let .inputText(text, behavior):
             guard !includeAuto || behavior == .automatic else { return }
-            update { $0.withUpdatedEffectiveInputState(text) }
+            update { $0.updatedInterfaceState { $0.withUpdatedDraft(text) } }
             clearInitialAction()
         case let .files(list, behavior):
             guard !includeAuto || behavior == .automatic else { return }
             showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil)
             clearInitialAction()
-        case let .forward(messageIds, inputState, _):
+        case let .forward(messageIds, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState {
-                    $0.withUpdatedForwardMessageIds(messageIds).withUpdatedInputState(inputState ?? $0.inputState)
-                }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds).withUpdatedDraft(comment) }.withoutInitialAction()
             }
         case let .reply(subject, _):
             update(animated: animated) {
@@ -1596,7 +1594,7 @@ public final class ChatInteraction {
             guard let self, self.storesDraft, self.chatLocation.threadId == threadId, isFree(), !self.isPreparingForwardSend else { return }
             let state = self.presentation.interfaceState, field = SavedDraft(state), input = stored?.synchronizeableInputState
             if input == nil, !self.drafts.isTaken, !self.savedInterfaceState.inputState.inputText.isEmpty { return self.saveState(scrollState: scrollState) }
-            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
+            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil || state.synchronizeableInputState != nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
             let taken = state.withUpdatedSynchronizeableInputState(input)
             let own = stored?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }
             guard SavedDraft(taken) != field else { return }

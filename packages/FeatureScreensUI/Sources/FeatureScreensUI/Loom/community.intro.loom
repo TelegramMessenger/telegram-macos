@@ -1,4 +1,5 @@
 meta analytics = "community.intro"
+meta host = "FeatureScreensUI.CommunityHost"
 meta priority = "medium"
 requires account, peerId
 

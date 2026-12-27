@@ -45,6 +45,30 @@ fn chart(y: &str, names: &str) -> String {
 }
 
 #[test]
+fn numeric_columns_keep_mixed_values_and_their_order() {
+    let text = r#"{"columns":[["y0", -7, true, "2.5", 1e2, 9007199254740993], ["x", 0, 1, 2, 3, 24000]],
+        "names":{"y0":"Visits"},"colors":{"y0":"red"},"types":{"y0":"line","x":"x"}}"#;
+    for apple in [false, true] {
+        let chart = read_as(text, apple).unwrap();
+        assert_eq!(chart.x, [0.0, 1.0, 2.0, 3.0, 24.0]);
+        assert_eq!(chart.series[0].values, [-7.0, 1.0, 2.5, 100.0, 9007199254740992.0]);
+    }
+}
+
+#[test]
+fn an_unusable_column_only_invalidates_the_selected_value() {
+    let names = r#"{"y0":"a"}"#;
+    for bad in ["null", "[]", "{}", "01", "1 2", "1,2"] {
+        for apple in [false, true] {
+            assert!(read_as(&chart(bad, names), apple).is_none(), "{bad}");
+        }
+    }
+    let duplicate = chart("1", r#"{"y0":"a"},"columns":[["x",1],["y0",{}]]"#);
+    assert!(read_as(&duplicate, true).is_some());
+    assert!(read_as(&duplicate, false).is_none());
+}
+
+#[test]
 fn a_repeated_key_is_the_first_one_on_apple_and_the_last_one_elsewhere() {
     let text = chart("1", r#"{"y0":"a","y0":"b"}"#);
     let name = |apple| read_as(&text, apple).unwrap().series[0].name.to_string();
@@ -74,4 +98,19 @@ fn apple_counts_the_digits_of_a_long_number_and_the_others_its_length() {
     let bits = |apple| read_as(&text, apple).unwrap().series[0].values[0].to_bits();
     assert_eq!(bits(true), (-4.016085139410451e-84f64).to_bits());
     assert_eq!(bits(false), bits(true) + 5);
+}
+
+#[test]
+fn a_zero_byte_ends_a_number_only_on_apple_systems() {
+    let text = chart(r#""1\u0000""#, r#"{"y0":"a"}"#);
+    assert!(read_as(&text, false).is_none());
+    assert!(read_as(&text, true).is_some());
+}
+
+#[test]
+fn a_capital_x_is_not_a_number() {
+    let text = chart(r#""0X1.8p1""#, r#"{"y0":"a"}"#);
+    for apple in [false, true] {
+        assert!(read_as(&text, apple).is_none());
+    }
 }

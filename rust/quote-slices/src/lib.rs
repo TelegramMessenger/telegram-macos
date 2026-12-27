@@ -106,12 +106,17 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
             }
         },
     );
-    visit(
-        message.runs,
-        &mut frames,
-        |run| run_route(run, &emoji_destinations),
-        |frame, _, _, _, _| frame.counts[RUN] += 1,
-    );
+    let ordered = message.emojis.is_empty() && ordered_runs(message.runs);
+    if ordered {
+        project_ordered_runs(message.runs, &mut frames, None);
+    } else {
+        visit(
+            message.runs,
+            &mut frames,
+            |run| run_route(run, &emoji_destinations),
+            |frame, _, _, _, _| frame.counts[RUN] += 1,
+        );
+    }
     visit(
         message.links,
         &mut frames,
@@ -141,18 +146,22 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
             );
         }
     }
-    visit(
-        message.runs,
-        &mut frames,
-        |run| run_route(run, &emoji_destinations),
-        |frame, _, source, clip, local_emoji| {
-            frame.write(
-                &mut words,
-                RUN,
-                [source as u32, clip.start, clip.length, local_emoji],
-            );
-        },
-    );
+    if ordered {
+        project_ordered_runs(message.runs, &mut frames, Some(&mut words));
+    } else {
+        visit(
+            message.runs,
+            &mut frames,
+            |run| run_route(run, &emoji_destinations),
+            |frame, _, source, clip, local_emoji| {
+                frame.write(
+                    &mut words,
+                    RUN,
+                    [source as u32, clip.start, clip.length, local_emoji],
+                );
+            },
+        );
+    }
     visit(
         message.links,
         &mut frames,
@@ -170,6 +179,47 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
         },
     );
     Ok(words)
+}
+
+fn ordered_runs(runs: &[[u32; 3]]) -> bool {
+    let mut end = 0;
+    for &[start, length, emoji] in runs {
+        if start < end || length == 0 || emoji != 0 {
+            return false;
+        }
+        end = start.saturating_add(length);
+    }
+    true
+}
+
+fn project_ordered_runs(runs: &[[u32; 3]], frames: &mut [Frame], mut words: Option<&mut [u32]>) {
+    let mut first = 0;
+    for frame in frames {
+        while first < runs.len()
+            && runs[first][0].saturating_add(runs[first][1]) <= frame.range.start
+        {
+            first += 1;
+        }
+        let mut next = first;
+        if let Some(out) = words.as_deref_mut() {
+            let count = frame.counts[RUN] as usize;
+            next += count;
+            let begin = frame.next[RUN];
+            let (slots, _) = out[begin..begin + count * 4].as_chunks_mut::<4>();
+            for (slot, source) in slots.iter_mut().zip(first..next) {
+                let [start, length, _] = runs[source];
+                let left = start.max(frame.range.start);
+                let right = start.saturating_add(length).min(frame.range.end);
+                *slot = [source as u32, left - frame.range.start, right - left, 0];
+            }
+        } else {
+            while next < runs.len() && runs[next][0] < frame.range.end {
+                next += 1;
+            }
+            frame.counts[RUN] = (next - first) as u32;
+        }
+        first = next.saturating_sub(1);
+    }
 }
 
 struct Frame {
@@ -477,6 +527,35 @@ mod tests {
         assert_eq!(slices[1].marks, [[0, 0, 3], [1, 0, 3]]);
         assert_eq!(slices[2].runs, [[1, 0, 1, 0]]);
         assert_eq!(slices[2].links, [[0, 0, 1], [2, 0, 1]]);
+    }
+
+    #[test]
+    fn ordered_runs_cross_blocks_and_skip_trimmed_line_feeds() {
+        let result = project(Message {
+            utf16_length: 18,
+            starts_with_line_feed: true,
+            runs: &[
+                [0, 1, 0],
+                [1, 8, 0],
+                [9, 1, 0],
+                [11, 1, 0],
+                [14, 1, 0],
+                [15, u32::MAX, 0],
+            ],
+            marks: &[[3, 3, 2], [8, 1, 2], [12, 2, 1]],
+            links: &[],
+            emojis: &[],
+        })
+        .unwrap();
+        let slices = unpack(&result);
+        assert_eq!(slices.len(), 7);
+        assert_eq!(slices[0].runs, [[1, 0, 2, 0]]);
+        assert_eq!(slices[1].runs, [[1, 0, 3, 0]]);
+        assert_eq!(slices[2].runs, [[1, 0, 1, 0]]);
+        assert_eq!(slices[3].runs, [[1, 0, 1, 0]]);
+        assert_eq!(slices[4].runs, [[3, 1, 1, 0]]);
+        assert!(slices[5].runs.is_empty());
+        assert_eq!(slices[6].runs, [[4, 0, 1, 0], [5, 1, 3, 0]]);
     }
 
     #[test]

@@ -34,8 +34,8 @@ class Code:
         return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
 
 
-def shown(name, count=2, silent=(), missing=(), text="A"):
-    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+def shown(name, count=2, silent=(), missing=(), text="A", answered=()):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": list(answered), "missing": list(missing)})
 
 
 class PagesTests(unittest.TestCase):
@@ -182,6 +182,23 @@ OtherHooks.run = run"""}
                     text = pages.clicks("Telegram", [{"id": "sample"}], 1, 30)
                 root = "" if end == "opened" else f"sample\t-\t{end}\n"
                 self.assertEqual(text, f"Page\tControl\tAnswer\n{root}sample\tCopy\tchanged\n")
+
+    def test_clicks_report_setup_failures_on_the_page_and_still_press_its_controls(self):
+        def start(program, requests):
+            problem = "page-action settings.load" if program.theme == "day" else "read failed"
+            events = ["page-opens sample", problem]
+            if requests[0]["click"]:
+                events += ["page-press", 'page-shown {"answer":"changed"}']
+            else:
+                events += ['page-shown {"answer":"no controls","controls":["Copy"]}']
+            return program.follow(None, Pipe(*events, "page-closed sample", "page-end"), requests)
+
+        with patch.object(pages.Program, "start", start):
+            text = pages.clicks("Telegram", [{"id": "sample"}], 2, 30)
+        self.assertEqual(text, "Page\tControl\tAnswer\n"
+                               "sample (day)\t-\tunanswered settings.load\n"
+                               "sample (night)\t-\terror read failed\n"
+                               "sample\tCopy\tchanged\n")
 
     def test_a_program_presses_only_as_much_as_its_time_allows(self):
         started = []
@@ -442,6 +459,29 @@ final class Host {
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
                 pages.main()
             return output.read_text(encoding="utf-8")
+
+    def test_retry_checks_what_the_page_shows_even_when_counts_match(self):
+        batches = {"day": [], "night": []}
+
+        def start(program, batch):
+            visits = batches[program.theme]
+            visits.append([page["id"] for page in batch])
+            day = program.theme == "day"
+            events = {
+                "a": shown("a", 1, text="Loading…" if day and len(visits) == 1 else "Ready"),
+                "b": shown("b", 0, answered=[] if day else ["app.rows"]),
+                "c": shown("c", 2, text=program.theme),
+                "d": shown("d", 0, answered=["theme.current"] if day else []),
+            }
+            lines = [line for name in visits[-1] for line in ("page-opens " + name, events[name], "page-closed " + name)]
+            return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+        report = self.page_report("abcd", start)
+        for visits in batches.values():
+            self.assertEqual(visits, [["a", "b", "c", "d"], ["a", "b"], ["b"]])
+        self.assertIn("| `a` | yes | one text: “Ready” |", report)
+        self.assertIn("| `b` (day) | yes | empty without its caller |", report)
+        self.assertIn("| `b` (night) | yes | **empty**, though `app.rows` answered |", report)
 
     def test_retry_keeps_findings_by_theme_but_compares_only_the_latest_attempt(self):
         attempts = {"day": 0, "night": 0}
@@ -855,10 +895,37 @@ class ProgramLookupTests(unittest.TestCase):
         program = self.executable(".build/aarch64-unknown-windows-msvc/debug")
         self.survey(program, machine="ARM64")
 
+    def test_windows_default_finds_swiftbuild_x64_debug_without_an_alias(self):
+        program = self.executable(".build/out/Products/Debug-windows-x86_64")
+        self.executable(".build/out/Products/Release-windows-x86_64")
+        self.executable(".build/out/Products/Debug-linux-aarch64", "Telegram")
+        self.survey(program)
+
+    def test_windows_default_finds_swiftbuild_arm64_debug_without_an_alias(self):
+        program = self.executable(".build/out/Products/Debug-windows-aarch64")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_default_accepts_swiftbuild_arm64_spelling(self):
+        program = self.executable(".build/out/Products/Debug-windows-arm64")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_does_not_guess_between_native_and_swiftbuild(self):
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.executable(".build/out/Products/Debug-windows-x86_64")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey()
+
+    def test_windows_swiftbuild_rejects_wrong_architecture_and_release(self):
+        self.executable(".build/out/Products/Debug-windows-x86_64")
+        self.executable(".build/out/Products/Release-windows-aarch64")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey(machine="ARM64")
+
     def test_windows_existing_debug_alias_takes_precedence(self):
         program = self.executable(".build/debug")
         self.executable(".build/x86_64-unknown-windows-msvc/debug")
         self.executable(".build/aarch64-unknown-windows-msvc/debug")
+        self.executable(".build/out/Products/Debug-windows-x86_64")
         self.survey(program)
 
     def test_explicit_program_takes_precedence(self):

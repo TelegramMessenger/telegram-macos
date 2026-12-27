@@ -10,6 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMediaImages
+import TelegramUtils
 
 final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     private static var lastUsage: [PeerId: (storage: Int64?, network: Int64?)] = [:]
@@ -80,7 +81,7 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func refreshUsage() {
-        usage.set(combineLatest(queue: .mainQueue(), context.engine.resources.collectStorageUsageStats(), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
+        usage.set(combineLatest(queue: .mainQueue(), context.engine.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
             let wifi = [network.generic.wifi, network.image.wifi, network.video.wifi, network.audio.wifi, network.file.wifi]
             let usage = (storage: storage.totalStats.categories.values.reduce(0) { $0 + $1.size }, network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
             Self.lastUsage[id] = usage
@@ -152,17 +153,17 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
             let exceptions = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions
             return data.get(EngineDataMap(exceptions.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.key) })) |> map { peers in exceptions.compactMap { item in peers[item.key].flatMap { $0 }.map { ($0, item.value) } } }
         }
-        return combineLatest(peers, visibility) |> map { peers, visibility in
+        return combineLatest(peers, visibility) |> map { [own = context.peerId] peers, visibility in
             let shown = peers.filter { visibility.isVisible($0.0.id) }
             return LoomAppDataUpdate(["ready": true, "items": .list(shown.map { peer, timeout in
-                var item = LoomPeerRecord.name(peer)
+                var item = peer.id == own ? ["title": .string(peer._asPeer().chatTitle(for: own))] : LoomPeerRecord.name(peer)
                 let kind = switch peer {
                 case .user: "user"
                 case .legacyGroup: "group"
                 case let .channel(channel): if case .group = channel.info { "group" } else { "channel" }
                 default: ""
                 }
-                (item["id"], item["avatar"], item["kind"], item["timeout"]) = (.string(String(peer.id.toInt64())), .string(LoomPeerAvatars.name(peer.id)), .string(kind), .int(Int(timeout)))
+                (item["id"], item["avatar"], item["kind"], item["timeout"]) = (.string(String(peer.id.toInt64())), .string(LoomPeerAvatars.savedLookName(peer.id, accountPeerId: own)), .string(kind), .int(Int(timeout)))
                 return .record(item)
             })], native: shown.map { $0.0._asPeer() })
         }

@@ -27,11 +27,13 @@ on appear() {
 
 state page = -1
 state dir = "pushFromRight"
+state leaving = -1
 state effect = nil
 state stickerCount = 0
 state position = 0.0
 state carouselAxis = 0
 state carouselSwipe = 0.0
+state turnedAt = 0.0
 state accepting = false
 state helloShown = []
 state helloPhrases = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
@@ -77,6 +79,7 @@ let slides = [
 
 func total() = count(slides)
 func current() = page >= 0 ? page : max(0, findIndex(slides, s => s.id == data.initial))
+func isList(i) = i < 0 || slides[i].kind == "extra" || slides[i].kind == "double"
 func wrapUnit(p) = p - floor(p)
 on demoPlayback(timestamp) {
     effect = timestamp > 8 ? "reset" : timestamp > 0.85 ? "start" : nil
@@ -209,19 +212,19 @@ func helloStart() {
     }
 }
 
-on next(id, p) {
-    dir = "pushFromRight"
-    page = (p + 1) % total()
+func turn(to, way) {
+    leaving = current()
+    dir = way
+    page = to
 }
+
+on next(id, p) { turn((p + 1) % total(), "pushFromRight") }
 
 on prev(id, p) {
-    if p > 0 {
-        dir = "pushFromLeft"
-        page = p - 1
-    }
+    if p > 0 { turn(p - 1, "pushFromLeft") }
 }
 
-on carouselScroll(dx, dy, phase, momentum, precise) {
+func swipe(dx, dy, phase, momentum) {
     if phase == "began" || (phase == "" && !momentum) {
         carouselAxis = 0
         carouselSwipe = 0.0
@@ -239,8 +242,19 @@ on carouselScroll(dx, dy, phase, momentum, precise) {
                 emit("next", "slides", current())
             }
         }
-    } else if carouselAxis == 1 {
-        position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005)
+    }
+}
+
+on carouselScroll(dx, dy, phase, momentum, precise) {
+    swipe(dx, dy, phase, momentum)
+    if carouselAxis == 1 { position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005) }
+}
+
+on pageScroll(dx, dy, phase, momentum, precise, t) {
+    swipe(dx, dy, phase, momentum)
+    if !precise && dy != 0 && t - turnedAt > 0.35 {
+        turnedAt = t
+        if dy < 0 { emit("next", "slides", current()) } else { emit("prev", "slides", current()) }
     }
 }
 
@@ -265,17 +279,14 @@ on acceptTap() {
 }
 
 on page(id, i) {
-    dir = i > current() ? "pushFromRight" : "pushFromLeft"
-    page = i
+    turn(i, i > current() ? "pushFromRight" : "pushFromLeft")
 }
 
 on key(name) {
     if name == "right" {
-        dir = current() + 1 < total() ? "pushFromRight" : "pushFromLeft"
-        page = (current() + 1) % total()
+        turn((current() + 1) % total(), current() + 1 < total() ? "pushFromRight" : "pushFromLeft")
     } else if name == "left" {
-        dir = current() > 0 ? "pushFromLeft" : "pushFromRight"
-        page = current() > 0 ? current() - 1 : total() - 1
+        turn(current() > 0 ? current() - 1 : total() - 1, current() > 0 ? "pushFromLeft" : "pushFromRight")
     } else {
         ui.pass()
     }
@@ -397,14 +408,22 @@ component FeatureSlide(s, width, height, text) {
 ZStack(alignment: .topLeading) {
     let active = current()
     let activeSlide = slides[active]
-    let isListSlide = activeSlide.kind == "extra" || activeSlide.kind == "double"
     VStack(spacing: 0) {
-        PremiumFeaturesBackdrop(data: data)
+        if isList(active) && isList(leaving) {
+            ColorFill(color: "background") {}.frame(width: data.width, height: data.height - 174)
+        } else {
+            PremiumFeaturesBackdrop(data: data).id("backdrop")
+        }
         ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }
-    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides", tapTop: isListSlide ? data.height - 174 : 0) {
+    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides") {
         for s in [activeSlide] key s.id {
-            FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
+            if s.kind == "video" {
+                FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
+                    .onScroll { emit("pageScroll", dx, dy, phase, momentum, precise, t) }
+            } else {
+                FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
+            }
         }
     }
     SheetIconButton(image: "icon.navigationBack", hardImage: true).flipsForRightToLeft().aboveNatives().onTap { emit("goBack") }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 7).id("back")

@@ -1,4 +1,4 @@
-use crate::json::{Object, Value};
+use crate::json::{Object, Value, string_mark};
 use std::cmp::Ordering;
 use std::fmt::Write;
 use telegram_characters::{canonical, cluster_end, combining_class};
@@ -73,7 +73,9 @@ fn sorted_keys(a: &str, b: &str) -> Ordering {
 fn quote(s: &str, out: &mut String, packed: bool) {
     out.push('"');
     let mut start = 0;
-    for (i, b) in s.bytes().enumerate() {
+    while let Some(offset) = string_mark(&s.as_bytes()[start..], packed) {
+        let i = start + offset;
+        let b = s.as_bytes()[i];
         let escape = match b {
             b'"' => "\\\"",
             b'\\' => "\\\\",
@@ -84,7 +86,7 @@ fn quote(s: &str, out: &mut String, packed: bool) {
             8 => "\\b",
             12 => "\\f",
             0..=31 => "",
-            _ => continue,
+            _ => unreachable!(),
         };
         out.push_str(&s[start..i]);
         if escape.is_empty() {

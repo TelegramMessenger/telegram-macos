@@ -18,8 +18,10 @@ state agentRevision = 0
 state addedAgents = []
 state agentList = nil from ai.groupAgents(agentRevision)
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 func nameLimit() = 60
+func hasDraft() = !saving && (name != "" || count(members) > 0)
 
 on change(slot) {
     if slot == "agentList" && agentList.revision == agentRevision {

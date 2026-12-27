@@ -12,7 +12,7 @@ component CalendarDayCell(number, label, value, enabled = true, selected = false
                     Rect().background("black@0.25")
                 }.frame(width: 34, height: 34).cornerRadius(17).clip()
             }
-            Text(number).font(size: 14, weight: preview != "" ? "semibold" : "regular").color(color)
+            Text(number).font(size: 13, weight: preview != "" ? "semibold" : "regular").color(color)
         }.pixelCenter().frame(width: 38, height: 38)
     }.justify(.center).pixelCenter().frame(width: 38, height: 38)
         .cornerRadius(19)

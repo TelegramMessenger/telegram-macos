@@ -67,3 +67,43 @@ fn every_spelling_is_in_its_bucket() {
         }
     }
 }
+
+#[test]
+fn sentences_words_and_groups_match_swift() {
+    use super::{Sample, Script, prepare, sentences};
+
+    fn label(script: Script) -> String {
+        match script {
+            Script::Single(code) => code.to_owned(),
+            _ => format!("{script:?}").to_ascii_lowercase(),
+        }
+    }
+
+    assert!(sentences(" \r\n\t").is_empty());
+    assert!(prepare(Sample::Simple("")).words.is_empty());
+    for row in include_str!("../tests/prepare.tsv").lines() {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [text, simple, input, cuts, words, groups] = fields[..] else { panic!("{row}") };
+        let parts = sentences(text);
+        let lengths = parts.iter().map(|r| r.len().to_string()).collect::<Vec<_>>();
+        assert_eq!(lengths.join(","), cuts, "{text}");
+        if !parts.is_empty() {
+            assert_eq!(parts.into_iter().map(|r| &text[r]).collect::<String>(), text);
+        }
+        let sample = if simple == "1" { Sample::Simple(input) } else { Sample::NormalizedLowercase(input) };
+        let result = prepare(sample);
+        let actual = result
+            .words
+            .iter()
+            .map(|w| format!("{}:{}:{}", label(w.script), w.length, &result.text[w.range.clone()]))
+            .collect::<Vec<_>>();
+        assert_eq!(actual.join(","), words, "{text}");
+        let mut grouped = result
+            .groups()
+            .into_iter()
+            .map(|(script, weight, list)| format!("{}:{weight}:{}", label(script), list.join(",")))
+            .collect::<Vec<_>>();
+        grouped.sort();
+        assert_eq!(grouped.join(";"), groups, "{text}");
+    }
+}

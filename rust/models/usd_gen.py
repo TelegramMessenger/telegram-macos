@@ -954,6 +954,8 @@ def random_skeleton_scene(rng):
         for name, kind, width in (("translations", "float3[]", 3), ("rotations", "quatf[]", 4), ("scales", "half3[]", 3)):
             if rng.random() < 0.3:
                 continue
+            if rng.random() < 0.5:
+                times = sorted({float(rng.randrange(0, 40)) / rng.choice([1, 2, 4]) for _ in range(rng.randrange(0, 6))})
             amount = len(used) if rng.random() < 0.95 else len(used) + 1
 
             def values():

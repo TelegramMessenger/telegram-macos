@@ -51,6 +51,7 @@ pub enum Item {
 pub struct Line<'a> {
     pub width: f64,
     pub blank: bool,
+    pub rejected: bool,
     pub items: &'a [Item],
 }
 
@@ -105,6 +106,8 @@ impl Text {
         for line in lines {
             let previous = extra > 0.;
             extra = 0.;
+            let origin = y;
+            let mut pictured = false;
             let mut ascent = h;
             let mut descent = below;
             let mut applied = 0.;
@@ -113,7 +116,7 @@ impl Text {
             for &item in line.items {
                 let (x, top, width, height) = match item {
                     Item::Image { x, width, height } => {
-                        images = true;
+                        pictured = true;
                         (
                             x,
                             y + if h == 0. {
@@ -236,6 +239,12 @@ impl Text {
             if !boxed && line.blank && attached {
                 extra += 6_f64.max(spacing / 2.);
             }
+            if line.rejected {
+                y = origin;
+                items.truncate(start);
+                continue;
+            }
+            images |= pictured;
             if previous && extra > 0. {
                 y += spacing;
             }

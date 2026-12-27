@@ -1,0 +1,15 @@
+[package]
+name = "telegram-compile-messages"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+publish = false
+
+[dependencies]
+telegram-image-wire = { path = "../image-wire" }
+loom-compiler = { path = "../../packages/Loom/rust/compiler" }
+loom-tools = { path = "../../packages/Loom/rust/tools" }
+telegram-characters = { path = "../characters" }
+
+[dev-dependencies]
+loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }

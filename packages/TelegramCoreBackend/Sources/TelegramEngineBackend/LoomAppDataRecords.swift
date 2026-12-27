@@ -104,31 +104,6 @@ public struct LoomAppDataRecords {
         }
         return .record(fields)
     }
-    private static let communityFlags: [String: TelegramChatAdminRightsFlags] = Dictionary(uniqueKeysWithValues: [AdminRight.changeInfo, .manageLinkedPeers, .banUsers, .addAdmins].map { ($0.name, $0.flag) })
-    static func communityRights(_ value: Value) -> TelegramChatAdminRights? {
-        guard case let .record(fields) = value else { return nil }
-        var flags = TelegramChatAdminRightsFlags()
-        for (key, flag) in communityFlags where fields[key] == true { flags.insert(flag) }
-        return TelegramChatAdminRights(rights: flags)
-    }
-    func admins(_ peer: EnginePeer?, page: LoomAppDataAccountHooks.MemberPage, limit: Int, visible: (PeerId) -> Bool) -> Value {
-        let canAdd: Bool = if case let .community(community)? = peer { community.hasPermission(.changeInfo) } else { false }
-        var roles: [String: Value] = [:], ids: [Value] = []
-        for item in page.participants.prefix(limit) where visible(item.peer.id) {
-            let id = String(item.peer.id.toInt64()), owner: Bool, info: ChannelParticipantAdminInfo?
-            switch item.participant {
-            case .creator: (owner, info) = (true, nil)
-            case let .member(_, _, admin, _, _, _): (owner, info) = (false, admin)
-            }
-            let promoter = info.flatMap { visible($0.promotedBy) ? item.peers[$0.promotedBy] : nil }
-            ids.append(.string(id))
-            roles[id] = .record(["creator": .bool(owner), "promoter": promoter.map { self.peer($0, presence: nil) } ?? .null,
-                "rights": info.map { admin in .record(Self.communityFlags.mapValues { .bool(admin.rights.rights.contains($0)) }) } ?? .null])
-        }
-        return [ "canAdd": .bool(canAdd), "loaded": .bool(!page.loading || !page.participants.isEmpty),
-            "loading": .bool(page.loading), "more": .bool(limit < LoomAppData.maxPeerList && (page.more || page.participants.count > limit)),
-            "ids": .list(ids), "roles": .record(roles)]
-    }
     func banned(_ page: LoomAppDataAccountHooks.MemberPage, limit: Int, visible: (PeerId) -> Bool) -> Value {
         .record(["loading": .bool(page.loading), "more": .bool(limit < LoomAppData.maxPeerList && (page.more || page.participants.count > limit)),
             "members": .list(page.participants.prefix(limit).compactMap { item in
@@ -167,28 +142,6 @@ public struct LoomAppDataRecords {
         }
         return [ "defaults": defaults.map { .integer($0.flags.rawValue) } ?? .null,
             "isForum": .bool(isForum), "isGroup": .bool(isGroup), "isChannel": .bool(isChannel), "canBan": .bool(canBan)]
-    }
-    static func moderation(_ peer: Peer?, cachedData: CachedPeerData?, maxMembers: Int, maxStars: Int, commissionPermille: Int) -> Value {
-        let channel = peer as? TelegramChannel, defaults: TelegramChatBannedRights?
-        if let channel, cachedData is CachedChannelData { defaults = channel.defaultBannedRights } else if let group = peer as? TelegramGroup, cachedData is CachedGroupData {
-            defaults = group.defaultBannedRights
-        } else { defaults = nil }
-        guard let peer, let defaults else { return .null }
-        var fields: [String: Value] = ["kind": .string(channel != nil ? "channel" : "group"), "isForum": .bool(channel?.flags.contains(.isForum) == true),
-            "isPublic": .bool(peer.addressName != nil), "defaultFlags": .integer(defaults.flags.rawValue),
-            "maxStars": .int(maxStars), "commissionPermille": .int(commissionPermille)]
-        if let channel, let cached = cachedData as? CachedChannelData {
-            fields["gigagroup"] = .bool(channel.flags.contains(.isGigagroup))
-            fields["isCreator"] = .bool(channel.flags.contains(.isCreator))
-            fields["memberCount"] = .optionalInt(cached.participantsSummary.memberCount)
-            fields["maxSupergroupMembers"] = .int(maxMembers)
-            fields["paidMessagesAvailable"] = .bool(cached.flags.contains(.paidMessagesAvailable))
-            fields["price"] = channel.sendPaidMessageStars.map { .integer($0.value) } ?? .null
-            fields["slowMode"] = .int(Int(cached.slowModeTimeout ?? 0))
-            fields["boosters"] = .optionalInt(cached.boostsToUnrestrict)
-            fields["kickedCount"] = .optionalInt(cached.participantsSummary.kickedCount)
-        }
-        return .record(fields)
     }
     static func usernameItems(_ names: [TelegramPeerUsername]) -> Value {
         .list(names.map { item in

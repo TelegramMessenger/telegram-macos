@@ -1,10 +1,8 @@
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
-import TelegramCore
 import XCTest
 @testable import CallsUI
 
@@ -25,12 +23,21 @@ private final class TestPreview: PlatformSharePreview {
     func setRunning(_ running: Bool) {}
 }
 
-private final class TestSharing: PlatformScreenSharing {
-    let shown = TestPreview()
-    var asked: [String: PlatformSharePreviewSettings] = [:]
+private final class TestSharing: PlatformScreenSharing, PlatformScreens {
+    let shown = TestPreview(), ticks = ValuePipe<Void>()
+    var asked: [String: PlatformSharePreviewSettings] = [:], queries: [String] = []
+    let main: PlatformScreen? = nil, all: [PlatformScreen] = []
+    func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func requestCaptureAccess() -> Bool { true }
+    var captureAvailable: Bool {
+        queries.append("access")
+        return true
+    }
+    func advance(_ seconds: Int) { for _ in 0 ..< seconds { ticks.putNext(()) } }
 
     func sources() -> [PlatformShareSource] {
-        [("window-7", .window, "Notes"), ("screen-0", .screen, "Screen 1"), ("window-9", .window, "Music")].map { id, kind, title in
+        queries.append("list")
+        return [("window-7", .window, "Notes"), ("screen-0", .screen, "Screen 1"), ("window-9", .window, "Music")].map { id, kind, title in
             PlatformShareSource(id: id, kind: kind, title: title, pixelWidth: 640, pixelHeight: 480)
         }
     }
@@ -55,6 +62,13 @@ final class DesktopCapturerSessionTests: XCTestCase {
         let preview = try XCTUnwrap(lists.windows[0].preview(size: CGSize(width: 270, height: 180), framesPerSecond: 0.5, showsCursor: false))
         XCTAssertTrue(preview === sharing.shown)
         XCTAssertEqual(sharing.asked["window-7"], PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false))
+        let size = CGSize(width: 108, height: 72)
+        let tile = try XCTUnwrap(DesktopCapturerNativePreview(source: lists.windows[0], size: size, tile: true, visibility: .never()))
+        XCTAssertTrue(tile.clipsToScrollViewport && !tile.followsAncestorOpacity)
+        XCTAssertEqual(sharing.asked["window-7"], PlatformSharePreviewSettings(maximumWidth: 108, maximumHeight: 72, framesPerSecond: 0.5, showsCursor: false))
+        let full = try XCTUnwrap(DesktopCapturerNativePreview(source: lists.windows[0], size: size, tile: false, visibility: .never()))
+        XCTAssertTrue(full.followsAncestorOpacity && !full.clipsToScrollViewport)
+        XCTAssertEqual(sharing.asked["window-7"], PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 24, showsCursor: true))
         XCTAssertNil(lists.windows[1].preview(size: CGSize(width: 270, height: 180), framesPerSecond: 24, showsCursor: true))
     }
 
@@ -94,19 +108,7 @@ final class DesktopCapturerSessionTests: XCTestCase {
     }
 
     func testTheCallCameraWaitsUntilThePickerPreviewHasStopped() {
-        let folder = NSTemporaryDirectory() + UUID().uuidString
-        defer { try? FileManager.default.removeItem(atPath: folder) }
-        let accounts = AccountManager<TelegramAccountManagerTypes>(
-            basePath: folder, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-            accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {})
-        )
-        let opened = expectation(description: "temporary databases opened")
-        opened.expectedFulfillmentCount = 2
-        for box in [accounts.mediaBox.storageBox, accounts.mediaBox.cacheStorageBox] {
-            _ = (box.totalSize() |> take(1)).start(completed: { opened.fulfill() })
-        }
-        wait(for: [opened], timeout: 20)
-        let session = DesktopCaptureSession(devices: DevicesContext(accounts), mode: .video)
+        let session = DesktopCaptureSession(mode: .video)
         session.cameras = [CameraCaptureDevice(TestCamera())]
 
         var previewStopped = false
@@ -127,5 +129,34 @@ final class DesktopCapturerSessionTests: XCTestCase {
         wait(for: [delivered], timeout: 5)
         XCTAssertEqual(selection?.camera, "test-camera")
         XCTAssertEqual(selection?.previewStopped, true)
+    }
+
+    func testPickerPollsOnlyWhileExposed() {
+        let usual = Platform.current, sharing = TestSharing(), visible = ValuePromise(false)
+        Platform.install(Platform.headless(screens: sharing, screenSharing: sharing))
+        defer { Platform.install(usual) }
+        weak var released: DesktopCaptureSession?
+        withExtendedLifetime(DesktopCaptureSession(mode: .screencast)) { session in
+            released = session
+            var ready: Value?
+            session.start(devices: .never(), exposure: visible.get(), wait: { sharing.ticks.signal() |> take(Int($0)) |> ignoreValues }) {
+                if case let .record(data) = $0 { ready = data["ready"] }
+            }
+            XCTAssertEqual(ready, false)
+            XCTAssertTrue(sharing.queries.isEmpty)
+            for _ in 0 ..< 20 {
+                visible.set(true)
+                XCTAssertEqual(ready, true)
+                XCTAssertEqual(sharing.queries, ["list", "access"])
+                sharing.advance(5)
+                XCTAssertEqual(sharing.queries, ["list", "access", "list", "list", "access"])
+                visible.set(false)
+                sharing.queries.removeAll()
+                sharing.advance(60)
+                XCTAssertTrue(sharing.queries.isEmpty)
+            }
+        }
+        sharing.advance(60)
+        XCTAssertTrue(released == nil && sharing.queries.isEmpty)
     }
 }

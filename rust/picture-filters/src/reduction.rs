@@ -1,4 +1,3 @@
-use crate::parts::share;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -11,13 +10,19 @@ pub struct TileKey {
     pub row: i64,
 }
 
-#[derive(Default)]
 pub struct Tiles {
     tiles: HashMap<TileKey, Arc<[Ink]>>,
     order: Vec<TileKey>,
     next: usize,
     owners: usize,
+    limit: usize,
     pub failed: bool,
+}
+
+impl Default for Tiles {
+    fn default() -> Self {
+        Self::limited(Self::LIMIT)
+    }
 }
 
 impl Tiles {
@@ -25,6 +30,10 @@ impl Tiles {
 
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn limited(limit: usize) -> Self {
+        Self { tiles: HashMap::new(), order: Vec::new(), next: 0, owners: 0, limit: limit.max(1), failed: false }
     }
 
     pub fn owner(&mut self) -> usize {
@@ -46,17 +55,21 @@ impl Tiles {
             self.failed = true;
             return None;
         };
-        let tile: Arc<[Ink]> = Arc::from(tile_vec);
-        if self.order.len() < Self::LIMIT {
+        Some(self.insert(key, tile_vec))
+    }
+
+    fn insert(&mut self, key: TileKey, tile: Vec<Ink>) -> Arc<[Ink]> {
+        let tile: Arc<[Ink]> = Arc::from(tile);
+        if self.order.len() < self.limit {
             self.order.push(key);
         } else {
             let evicted = self.order[self.next];
             self.tiles.remove(&evicted);
             self.order[self.next] = key;
-            self.next = (self.next + 1) % Self::LIMIT;
+            self.next = (self.next + 1) % self.limit;
         }
         self.tiles.insert(key, Arc::clone(&tile));
-        Some(tile)
+        tile
     }
 }
 
@@ -162,6 +175,16 @@ struct Group {
     taps: Vec<[f32; 4]>,
 }
 
+pub struct TilePlan {
+    pub work: usize,
+    pub first: i64,
+    pub end: i64,
+    pub bottom: i64,
+    pub top: i64,
+    pub centers: Vec<f64>,
+    pub ys: Vec<f64>,
+}
+
 pub struct Reduction {
     pub x: ReductionAxis,
     pub y: ReductionAxis,
@@ -241,19 +264,7 @@ impl Reduction {
                 let made = self.build(column, row, &mut failed, reserve, source, use_read_row);
                 tiles.failed = failed;
                 match made {
-                    Some(vec) => {
-                        let arc: Arc<[Ink]> = Arc::from(vec);
-                        if tiles.order.len() < Tiles::LIMIT {
-                            tiles.order.push(key);
-                        } else {
-                            let evicted = tiles.order[tiles.next];
-                            tiles.tiles.remove(&evicted);
-                            tiles.order[tiles.next] = key;
-                            tiles.next = (tiles.next + 1) % Tiles::LIMIT;
-                        }
-                        tiles.tiles.insert(key, Arc::clone(&arc));
-                        Some(arc)
-                    }
+                    Some(tile) => Some(tiles.insert(key, tile)),
                     None => {
                         tiles.failed = true;
                         None
@@ -383,6 +394,109 @@ impl Reduction {
             *pixel = self.bounded(scaled);
         }
         Some(output)
+    }
+
+    pub fn plan_tile(&mut self, column: i64, row: i64, need_places: bool) -> Option<TilePlan> {
+        let part = |axis: ReductionAxis, start: i64| -> Option<(i64, i64)> {
+            let lo = axis.cells_low.max(start);
+            let hi = axis.cells_high.min(start + Self::SIDE);
+            if lo <= hi { Some((lo, hi)) } else { None }
+        };
+        let (across_lo, across_hi) = part(self.x, column.checked_mul(Self::SIDE)?)?;
+        let (down_lo, down_hi) = part(self.y, row.checked_mul(Self::SIDE)?)?;
+        let (wide_samples, wide_taps) = self.x.span(across_lo, across_hi);
+        let (high_samples, high_taps) = self.y.span(down_lo, down_hi);
+        let across_count = (across_hi - across_lo + 1) as f64;
+        let work = wide_samples * high_samples * self.cost as f64
+            + (wide_taps * high_samples + high_taps * across_count) / 8.0;
+        let longest =
+            swift_max_f64(swift_max_f64(wide_samples, high_samples), swift_max_f64(wide_taps / 64.0, high_taps / 64.0));
+        if longest > ReductionAxis::LONGEST || !(work < 1e12) || work < 0.0 {
+            return None;
+        }
+        let columns = Self::get_weights(self.x, across_lo, across_hi, &mut self.column_weights);
+        let rows = Self::get_weights(self.y, down_lo, down_hi, &mut self.row_weights);
+        let first = columns.iter().map(|w| w.0).min()?;
+        let end = columns.iter().map(|w| w.0 + w.1.len() as i64).max()?;
+        let bottom = rows.iter().map(|w| w.0).min()?;
+        let top = rows.iter().map(|w| w.0 + w.1.len() as i64).max()?;
+        let centers = if need_places { (first..end).map(|idx| self.x.place(idx)).collect() } else { Vec::new() };
+        let ys = if need_places { (bottom..top).map(|idx| self.y.place(idx)).collect() } else { Vec::new() };
+        Some(TilePlan { work: work as usize, first, end, bottom, top, centers, ys })
+    }
+
+    pub fn build_tile(&mut self, column: i64, row: i64, source: &[Ink], scaled: bool, output: &mut [Ink]) -> bool {
+        if output.len() != Self::STRIDE * (Self::SIDE as usize + 1) {
+            return false;
+        }
+        let part = |axis: ReductionAxis, start: i64| -> Option<(i64, i64)> {
+            let lo = axis.cells_low.max(start);
+            let hi = axis.cells_high.min(start + Self::SIDE);
+            if lo <= hi { Some((lo, hi)) } else { None }
+        };
+        let Some((across_lo, across_hi)) = column.checked_mul(Self::SIDE).and_then(|s| part(self.x, s)) else {
+            return false;
+        };
+        let Some((down_lo, down_hi)) = row.checked_mul(Self::SIDE).and_then(|s| part(self.y, s)) else {
+            return false;
+        };
+        let columns = Self::get_weights(self.x, across_lo, across_hi, &mut self.column_weights);
+        let rows = Self::get_weights(self.y, down_lo, down_hi, &mut self.row_weights);
+        let Some(first) = columns.iter().map(|w| w.0).min() else { return false };
+        let Some(end) = columns.iter().map(|w| w.0 + w.1.len() as i64).max() else { return false };
+        let Some(bottom) = rows.iter().map(|w| w.0).min() else { return false };
+        let Some(top) = rows.iter().map(|w| w.0 + w.1.len() as i64).max() else { return false };
+        let line_len = (end - first) as usize;
+        let rows_len = (top - bottom) as usize;
+        if source.len() != rows_len.saturating_mul(line_len) {
+            return false;
+        }
+        let left = (across_lo - column * Self::SIDE) as usize;
+        let under = (down_lo - row * Self::SIDE) as usize;
+        let groups: Vec<Group> = columns.chunks(4).map(|chunk| Self::make_group(chunk, first, line_len)).collect();
+        let width = groups.len() * 4;
+        self.scratch_line.resize(line_len, [0.0; 4]);
+        self.scratch_reduced.resize(width * Self::BATCH, [0.0; 4]);
+        output.fill([0.0; 4]);
+        for index in bottom..top {
+            let row_offset = (index - bottom) as usize * line_len;
+            self.scratch_line.copy_from_slice(&source[row_offset..row_offset + line_len]);
+            if !scaled {
+                if self.linear {
+                    for slot in self.scratch_line.iter_mut() {
+                        *slot = limited(*slot, -65_504.0, 65_504.0);
+                    }
+                }
+                for slot in self.scratch_line.iter_mut() {
+                    for c in slot.iter_mut() {
+                        *c *= Self::SCALE;
+                    }
+                }
+            }
+            let slot = (index - bottom) as usize % Self::BATCH;
+            let start = index - slot as i64;
+            Self::reduce_line(&self.scratch_line, &groups, &mut self.scratch_reduced[slot * width..(slot + 1) * width]);
+            if slot != Self::BATCH - 1 && index != top - 1 {
+                continue;
+            }
+            for (j, r) in rows.iter().enumerate() {
+                let from = r.0.max(start);
+                let to = (r.0 + r.1.len() as i64).min(index + 1);
+                if from >= to {
+                    continue;
+                }
+                let w_slice = &r.1[(from - r.0) as usize..(to - r.0) as usize];
+                let r_start = (from - start) as usize * width;
+                let dst_at = (under + j) * Self::STRIDE + left;
+                Self::combine(&self.scratch_reduced[r_start..], width, w_slice, &mut output[dst_at..dst_at + width]);
+            }
+        }
+        for pixel in output.iter_mut() {
+            let scaled_px =
+                [pixel[0] / Self::SCALE, pixel[1] / Self::SCALE, pixel[2] / Self::SCALE, pixel[3] / Self::SCALE];
+            *pixel = self.bounded(scaled_px);
+        }
+        true
     }
 
     fn make_group(columns: &[Weights], first: i64, width: usize) -> Group {
@@ -588,9 +702,12 @@ impl Reduction {
             run(0, out_rows);
         } else {
             let chunk_rows = dst_height.div_ceil(threads);
-            share(out_rows.chunks_mut(chunk_rows * dst_row_bytes).enumerate(), |(idx, chunk)| {
-                let rows_in_chunk = chunk.len() / dst_row_bytes;
-                run(dst_height - (idx * chunk_rows + rows_in_chunk), chunk)
+            std::thread::scope(|scope| {
+                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * dst_row_bytes).enumerate() {
+                    let rows_in_chunk = chunk.len() / dst_row_bytes;
+                    let bottom_row = dst_height - (idx * chunk_rows + rows_in_chunk);
+                    scope.spawn(move || run(bottom_row, chunk));
+                }
             });
         }
         true

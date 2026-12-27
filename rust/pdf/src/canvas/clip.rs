@@ -1,7 +1,7 @@
 use super::{Area, Canvas, Covers, bounds};
 use crate::budget::{Budget, Hold};
 use path_raster::{Contours, Point};
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Default)]
 pub(crate) struct Clip {
@@ -9,7 +9,7 @@ pub(crate) struct Clip {
     pub top: usize,
     pub right: usize,
     pub bottom: usize,
-    mask: Option<Rc<Mask>>,
+    mask: Option<Arc<Mask>>,
 }
 
 struct Mask {
@@ -108,7 +108,7 @@ impl Clip {
     }
 
     fn with_mask(mut self, bytes: Vec<u8>, hold: Hold) -> Self {
-        self.mask = Some(Rc::new(Mask { data: Data::pack(bytes, self.width()), _hold: hold }));
+        self.mask = Some(Arc::new(Mask { data: Data::pack(bytes, self.width()), _hold: hold }));
         self
     }
 

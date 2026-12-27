@@ -1,13 +1,28 @@
+use crate::parts::{share, threads_for};
 use crate::stream::{Writer, codes, frame, header, ordered, quantization, segment};
 use crate::tables::{AC_C, AC_Y, DC_C, DC_Y, ZIGZAG, ZIGZAG_INDEX};
 use std::array;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 const PART: usize = 65533 - 14;
+const THREAD_PIXELS: usize = 1 << 19;
+const THREAD_PARTS: usize = 4;
 const DC_AC: [&[u8]; 4] = [&DC_Y, &AC_Y, &DC_C, &AC_C];
 static CODES: LazyLock<[[u32; 256]; 4]> = LazyLock::new(|| DC_AC.map(codes));
 
 pub fn encode(width: i64, height: i64, rgba: &[u8], quality: f64, profile: Option<&[u8]>) -> Option<Vec<u8>> {
+    encode_on(width, height, rgba, quality, profile, 0)
+}
+
+pub fn encode_on(
+    width: i64,
+    height: i64,
+    rgba: &[u8],
+    quality: f64,
+    profile: Option<&[u8]>,
+    threads: usize,
+) -> Option<Vec<u8>> {
     if !(1..=65500).contains(&width)
         || !(1..=65500).contains(&height)
         || width * height > 16 << 20
@@ -44,10 +59,43 @@ pub fn encode(width: i64, height: i64, rgba: &[u8], quality: f64, profile: Optio
     segment(&mut file, 0xda, &[3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]);
     let scales = tables.map(scales);
     let mut writer = Writer::default();
-    let mut previous = [0; 3];
     let pixels = rgba.as_chunks::<4>().0;
+    let threads = threads_for(w * h / THREAD_PIXELS, threads);
+    if threads > 1 {
+        let lines = h.div_ceil(8 * threads * THREAD_PARTS) * 8;
+        let mut parts: Vec<_> = (0..h.div_ceil(lines)).map(|_| None).collect();
+        share(threads, parts.iter_mut().enumerate(), |(i, part)| {
+            let (mut writer, mut bytes) = (Writer::unstuffed(), Vec::new());
+            strips(pixels, w, h, i * lines..h.min((i + 1) * lines), &scales, &mut writer, &mut bytes);
+            *part = Some((writer, bytes));
+        });
+        let size: usize = parts.iter().flatten().map(|(_, bytes)| bytes.len()).sum();
+        file.reserve(size + size / 64);
+        for part in parts {
+            let (rest, bytes) = part?;
+            writer.join(&mut file, &bytes, &rest);
+        }
+    } else {
+        strips(pixels, w, h, 0..h, &scales, &mut writer, &mut file);
+    }
+    writer.finish(&mut file);
+    file.extend_from_slice(&[255, 217]);
+    Some(file)
+}
+
+fn strips(
+    pixels: &[[u8; 4]],
+    w: usize,
+    h: usize,
+    lines: Range<usize>,
+    scales: &[[f32; 64]; 2],
+    writer: &mut Writer,
+    file: &mut Vec<u8>,
+) {
+    let mut previous = [0; 3];
     let mut strip = array::from_fn::<_, 3, _>(|_| vec![0f32; w * 8]);
-    for top in (0..h).step_by(8) {
+    for top in (lines.start.saturating_sub(8)..lines.end).step_by(8) {
+        let above = top < lines.start;
         for y in 0..8 {
             let start = (top + y).min(h - 1) * w;
             let [yr, cb, cr] = strip.each_mut().map(|row| &mut row[y * w..(y + 1) * w]);
@@ -62,7 +110,8 @@ pub fn encode(width: i64, height: i64, rgba: &[u8], quality: f64, profile: Optio
                 cr[i] = (r - luma) / 1.402;
             }
         }
-        for left in (0..w).step_by(8) {
+        let first = if above { (w - 1) / 8 * 8 } else { 0 };
+        for left in (first..w).step_by(8) {
             let flat = left + 8 <= w
                 && (0..8).all(|y| {
                     let pos = (top + y).min(h - 1) * w + left;
@@ -105,8 +154,12 @@ pub fn encode(width: i64, height: i64, rgba: &[u8], quality: f64, profile: Optio
                         pending &= pending - 1;
                     }
                 }
-                put(&mut writer, &mut file, &CODES[2 * kind], 0, levels[0] - previous[channel]);
+                let difference = levels[0] - previous[channel];
                 previous[channel] = levels[0];
+                if above {
+                    continue;
+                }
+                put(writer, file, &CODES[2 * kind], 0, difference);
                 let codes = &CODES[2 * kind + 1];
                 let mut last = 0;
                 while mask != 0 {
@@ -114,21 +167,18 @@ pub fn encode(width: i64, height: i64, rgba: &[u8], quality: f64, profile: Optio
                     mask &= mask - 1;
                     let mut zeros = i - last - 1;
                     while zeros >= 16 {
-                        writer.put(&mut file, codes[0xf0], 0, 0);
+                        writer.put(file, codes[0xf0], 0, 0);
                         zeros -= 16
                     }
-                    put(&mut writer, &mut file, codes, zeros, levels[ZIGZAG[i]]);
+                    put(writer, file, codes, zeros, levels[ZIGZAG[i]]);
                     last = i;
                 }
                 if last < 63 {
-                    writer.put(&mut file, codes[0], 0, 0)
+                    writer.put(file, codes[0], 0, 0)
                 }
             }
         }
     }
-    writer.finish(&mut file);
-    file.extend_from_slice(&[255, 217]);
-    Some(file)
 }
 
 #[inline(always)]

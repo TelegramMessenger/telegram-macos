@@ -28,6 +28,7 @@ fn over(ink: Color, pixel: [u8; 4]) -> [u8; 4] {
     result
 }
 
+#[inline(never)]
 pub fn cover(pixels: &mut [[u8; 4]], colors: &[Color], covers: Covers<'_>, veil: Option<&[u8]>) {
     match (covers, veil) {
         (Covers::Even(cover), None) => cover_by(pixels, colors, std::iter::repeat(cover)),

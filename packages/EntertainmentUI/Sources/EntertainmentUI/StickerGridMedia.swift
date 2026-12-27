@@ -121,6 +121,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     var chatUpdate: (() -> Void)?
     private let loaded = LoomMediaCache<ObjectIdentifier, Loaded>(capacity: 6)
     private var installedPacks: [String: Pack] = [:]
+    private typealias PackItems = (hash: Int32, first: MediaId?, count: Int, items: [StickerPackItem]); private var packItems: [ItemCollectionId: PackItems] = [:]
     private var files: [Int64: TelegramMediaFile] = [:], searchFiles: [Int64: TelegramMediaFile] = [:]
     private var references: [String: StickerPackReference] = [:], searchReferences: [String: StickerPackReference] = [:]
     private let searchRequest = MetaDisposable(), prefetch = DisposableSet()
@@ -526,26 +527,25 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     private func installed() -> Signal<[Pack], NoError> {
         let namespace = Namespaces.ItemCollection.CloudStickerPacks, store = context.account.postbox
         let key: PostboxViewKey = .itemCollectionInfos(namespaces: [namespace])
-        var cache: [ItemCollectionId: Pack] = [:]
         return store.combinedView(keys: [key]) |> mapToSignal { view in
             let entries = (view.views[key] as? ItemCollectionInfosView)?.entriesByNamespace[namespace] ?? []
             return store.transaction { transaction -> [Pack] in
-                var packs: [Pack] = []
+                var packs: [Pack] = [], fresh: [ItemCollectionId: PackItems] = [:]
                 for (i, entry) in entries.enumerated() {
                     guard let info = entry.info as? StickerPackCollectionInfo else { continue }
-                    if let pack = cache[entry.id], pack.entry === entry { packs.append(pack); continue }
-                    let files = transaction.getItemCollectionItems(collectionId: entry.id).compactMap { $0 as? StickerPackItem }
+                    let first = (entry.firstItem as? StickerPackItem)?.file.fileId
+                    let files: [StickerPackItem]
+                    if let hit = self.packItems[entry.id], hit.hash == info.hash, hit.first == first, hit.count == Int(entry.count) { files = hit.items } else { files = transaction.getItemCollectionItems(collectionId: entry.id).compactMap { $0 as? StickerPackItem }; fresh[entry.id] = (info.hash, first, Int(entry.count), files) }
                     let cover: Value = ["resource": .bool(info.thumbnail != nil), "fileId": .bool(info.thumbnailFileId != nil), "firstItem": .bool(entry.firstItem is StickerPackItem)]
                     let value: Value = ["packId": .string(Self.key(info.id)), "title": .string(info.title), "shortName": .string(info.shortName),
                                         "cover": cover, "items": .list(files.map { .record(Self.facts($0.file, false)) })]
-                    var positions: [Int64: Int] = [:]
-                    for (index, item) in files.enumerated() where positions[item.file.fileId.id] == nil { positions[item.file.fileId.id] = index }
+                    let positions = Dictionary(files.enumerated().map { ($0.element.file.fileId.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
                     let pages = stride(from: 0, to: files.count, by: Page.capacity).map { start in
                         Page(i, entry.id, files[start..<min(start + Page.capacity, files.count)], warm: packs.isEmpty && start == 0)
                     }
                     packs.append(Pack(entry: entry, info: info, value: value, positions: positions, pages: pages))
                 }
-                cache = Dictionary(packs.map { ($0.entry.id, $0) }, uniquingKeysWith: { _, last in last })
+                self.packItems = fresh
                 return packs
             }
         }

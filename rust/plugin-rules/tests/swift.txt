@@ -1,0 +1,400 @@
+invoice|-9223372036854775808|XTR|-9223372036854775808|0|0|-9223372036854775808	noInvoice
+slug|tg://invoice?x=order_1#x	-
+target|screen:a-b	true
+source|https://github.com/a_b/b|a/b|https://github.com/a/c/releases/download/a_b/a.loomplugin	false false
+load|0|-inf|NaN|0|0	-
+text|א|1024	256 2048
+ops|129|0|0	false
+budget|8|1025|8192|0|64|256	-
+invoice|-7|USD|6894094821630475673|1|1|0	unknownBot
+slug|https://a@t.me/$order_9?	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/a.loomplugin	false false
+load|-0.0|0.34392090840636513|NaN|NaN|1	-
+text|a|1025	256 1024
+ops|0|1|0	true
+budget|9|1024|4096|1024|33|513	513 state slots (limit 512)
+invoice|-7|XTR|1|0|1|7	otherBot
+slug|tg://invoice?slug=	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/👩‍💻/a.loomplugin	false false
+load|61|12|NaN|-0.0|0	-
+text|a|1025	256 1024
+ops|0|0|1	true
+budget|7|1024|12264|513|65|257	12264 expressions (limit 4096)
+invoice|-9223372036854775808|XTŔ|-1|1|1|-9223372036854775808	noInvoice
+slug|telegram.dog/invoice/order_25&x=y	-
+target|screen:a.git	true
+source|https://github.com/א/b|a/a/a/a/a/a/a/a/b|https://github.com/a/c/releases/download/א/a.loomplugin	false false
+load|inf|inf|0.9260617061084598|inf|1	-
+text|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|0	0 0
+ops|129|1|1	false
+budget|8|1024|0|512|92|256	92 sources (limit 64)
+invoice|7|XTR|7323572443943774198|0|1|7	ok
+slug|t.me/$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+target|chat	true
+source|https://github.com/é/b|é|https://github.com/A/B/releases/download/order_35/a.loomplugin	false false
+load|NaN|8.53074785556042|5|0|0	-
+text|~|1024	256 2048
+ops|512|0|0	false
+budget|9|0|4097|513|65|257	65 sources (limit 64)
+invoice|0|XTR|0|1|0|nil	noInvoice
+slug|telegram.dog/invoice/order_41?	-
+target|screen:order_42	true
+source|https://github.com/a/a_b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/order_43/a.loomplugin	false false
+load|NaN|13|5|13|1	-
+text|x~y|1025	256 1365
+ops|512|1|0	false
+budget|8|0|0|513|0|0	-
+invoice|0|XTR|9223372036854775807|0|1|0	unknownBot
+slug|tg://invoice?x=order_49#x	-
+target|screen:order_50	true
+source|https://github.com/a/a.git|a.git|https://github.com/a/c/releases/download/order_51/a.loomplugin	false false
+load|0|-inf|3.5771682089391|13|0	-
+text|é|0	0 0
+ops|127|0|1	true
+budget|9|269|0|1024|26|512	-
+invoice|9223372036854775807|USD|-1|1|1|nil	noInvoice
+slug|tg://invoice?x=order_57#x	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/a/|a/a/a/a/a/a/a/a/b|https://github.com/A/B/releases/download/order_59/a.loomplugin	false false
+load|61|12|4|0|1	-
+text|é|0	0 0
+ops|129|1|1	false
+budget|7|1025|8192|1025|0|512	1025 nodes (limit 1024)
+invoice|7|XTŔ|-1|0|1|nil	noInvoice
+slug|order_65&x=y	-
+target|window	true
+source|https://github.com/a/b|a/a/a/a/a/a/a/a/b|https://github.com/a/c/releases/download/order_67/a.loomplugin	false false
+load|0|13|4|13|0	-
+text|א|1025	256 2048
+ops|512|0|0	false
+budget|9|2049|8193|513|32|0	2049 nodes (limit 2048)
+invoice|-9223372036854775808|USD|2657540613905243115|1|1|0	unknownBot
+slug|HTTPS://T.ME/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:order_74	true
+source|https://github.com/a/b|👩‍💻|https://github.com/A/B/releases/download/👩‍💻/a.loomplugin	false false
+load|27.2791275224333|-0.0|NaN|-0.0|1	-
+text|~|0	0 0
+ops|1|1|0	true
+budget|7|2048|8192|1025|0|257	2048 nodes (limit 1024)
+invoice|-7|XTR|-9223372036854775808|0|0|0	noInvoice
+slug|HTTPS://T.ME/invoice/	-
+target|window	true
+source|https://github.com/a/b|é|https://github.com/A/B/releases/download/order_83/a.loomplugin	false true
+load|-0.0|NaN|4|4.06035504826712|0	-
+text|~|1025	256 2048
+ops|127|0|1	true
+budget|7|2048|4097|512|64|513	2048 nodes (limit 1024)
+invoice|7|USD|9223372036854775807|1|1|7	notStars
+slug|tg://invoice?slug=	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a.git/b|a.git|https://github.com/A/B/releases/download/a.git/a.loomplugin	false false
+load|61|inf|inf|inf|1	-
+text|a|255	255 255
+ops|127|1|1	false
+budget|8|799|4096|1025|33|175	1025 actions (limit 1024)
+invoice|7|XTR|1|0|1|7	ok
+slug|tg://invoice?x=	-
+target|chat	true
+source|https://github.com/a/b|a/b|https://github.com/a/b/releases/download/👩‍💻/a.loomplugin	true false
+load|0.15487710543280142|0|5|0.9892852170050717|0	-
+text|👩‍💻|255	253 2805
+ops|512|0|0	false
+budget|8|0|0|1022|64|257	-
+invoice|9223372036854775807|XTR|9223372036854775807|1|1|7	otherBot
+slug|HTTPS://T.ME/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:order_106	true
+source|https://github.com/a//b|a/b|https://github.com/a/c/releases/download/order_107/a.loomplugin	false false
+load|61|12|4|0|1	-
+text|א|1024	256 2048
+ops|0|1|0	true
+budget|7|2049|4096|387|33|361	2049 nodes (limit 1024)
+invoice|9223372036854775807|XTR|-1|0|1|9223372036854775807	noInvoice
+slug|tg://invoice?x=	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/א|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/order_115/a.loomplugin	false false
+load|61|NaN|0|-10.215237458541662|0	-
+text|א|1024	256 2048
+ops|129|0|1	false
+budget|9|2049|4097|1025|65|257	2049 nodes (limit 2048)
+invoice|-7|USD|1|1|0|-7	noInvoice
+slug|tg://invoice?x=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/a.git|a.git|https://github.com/a/b/releases/download/a.git/a.loomplugin	false false
+load|NaN|-inf|-0.0|-inf|1	-
+text|א|255	256 510
+ops|128|1|1	false
+budget|7|1758|8192|662|23|257	1758 nodes (limit 1024)
+invoice|9223372036854775807|XTŔ|0|0|1|9223372036854775807	noInvoice
+slug|HTTPS://T.ME/invoice/order_129?	-
+target|chat	true
+source|https://github.com/a/|a/b|https://github.com/A/B/releases/download/order_131/a.loomplugin	false false
+load|-0.0|13|2.6043839797138046|0.23210533086440355|0	-
+text|é|1024	256 3072
+ops|127|0|0	true
+budget|9|2049|5987|513|64|513	2049 nodes (limit 2048)
+invoice|0|XTR|-1|1|1|nil	noInvoice
+slug|https://a@t.me/$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/b|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|https://github.com/a/b/releases/download/order_139/a.loomplugin	false false
+load|-inf|0.8397565200524283|4|1.1941317416688229|1	-
+text|a|1024	256 1024
+ops|0|1|0	true
+budget|8|2049|4097|1474|0|256	2049 nodes (limit 2048)
+invoice|7|XTR|-1|0|1|7	noInvoice
+slug|HTTPS://T.ME/invoice/order_145?	-
+target|window	true
+source|https://github.com/a/b|a/|https://github.com/A/B/releases/download/a//a.loomplugin	false false
+load|0.43356127846995973|NaN|0.800063593057751|-11.53726157820605|0	-
+text|א|1025	256 2048
+ops|1|0|1	true
+budget|8|2355|8192|513|0|512	2355 nodes (limit 2048)
+invoice|-7|XTŔ|-1|1|1|7	noInvoice
+slug|telegram.dog/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a_b/b|a_b|https://github.com/a/b/releases/download/a_b/a.loomplugin	false false
+load|-inf|0|-inf|13|1	-
+text|a/|257	256 514
+ops|127|1|1	false
+budget|8|1602|8192|0|64|513	513 state slots (limit 512)
+invoice|-7|XTR|1|0|0|-7	noInvoice
+slug|t.me/$order_161#x	-
+target|screen:order_162	true
+source|https://github.com/a/b|a/b|https://github.com/A/B/releases/download/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/a.loomplugin	true true
+load|-inf|13|5|-inf|0	-
+text|x~y|1024	256 1365
+ops|129|0|0	false
+budget|9|2049|4097|722|95|513	2049 nodes (limit 2048)
+invoice|-9223372036854775808|XTR|6213086311095852060|1|1|nil	unknownBot
+slug|t.me/$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+target|screen:a-b	true
+source|https://github.com/a/b|a/b|https://github.com/A/B/releases/download/a-b/a.loomplugin	true true
+load|60|-9.636193586933048|0|0|1	4608083138725491507
+text|👩‍💻|1025	253 11264
+ops|128|1|0	true
+budget|9|2049|0|254|65|356	2049 nodes (limit 2048)
+invoice|9223372036854775807|XTR|0|0|1|0	noInvoice
+slug|HTTPS://T.ME/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|window	true
+source|https://github.com/a/b|a/|https://github.com/a/b/releases/download/order_179/a.loomplugin	false true
+load|inf|2.25576610649774|5|0.8951097841543991|0	-
+text|א|0	0 0
+ops|127|0|1	true
+budget|7|1025|749|0|24|257	1025 nodes (limit 1024)
+invoice|9223372036854775807|USD|1|1|1|nil	unknownBot
+slug|tg://invoice?x=order_185?	-
+target|screen:.	false
+source|https://github.com/a/👩‍💻|👩‍💻|https://github.com/A/B/releases/download/👩‍💻/a.loomplugin	false false
+load|20.69867036609388|0|0.5758236553605741|-inf|1	-
+text|a|0	0 0
+ops|127|1|1	false
+budget|7|2048|0|1024|64|513	2048 nodes (limit 1024)
+invoice|0|XTR|-1|0|1|nil	noInvoice
+slug|tg://invoice?x=order_193&x=y	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	false
+source|https://github.com/a/b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/order_195/a.loomplugin	false true
+load|0.14207677033233568|inf|0|-0.0|0	-
+text|~|257	256 514
+ops|1|0|0	true
+budget|7|2019|8192|512|0|0	2019 nodes (limit 1024)
+invoice|0|XTR|-1|1|0|nil	noInvoice
+slug|tg://invoice?x=order_201&x=y	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/./b|.|https://github.com/a/b/releases/download/order_203/a.loomplugin	false false
+load|61|0|0.007311725819955539|-0.35654887333076957|1	-
+text|א|255	256 510
+ops|127|1|0	true
+budget|9|2048|9420|512|0|513	9420 expressions (limit 8192)
+invoice|9223372036854775807|XTR|-1|0|1|nil	noInvoice
+slug|t.me/$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/👩‍💻/b|👩‍💻|https://github.com/a/b/releases/download/👩‍💻/a.loomplugin	false false
+load|NaN|inf|2.4920160986348323|13|0	-
+text|a|255	255 255
+ops|127|0|1	true
+budget|8|1025|12008|0|33|0	12008 expressions (limit 8192)
+invoice|7|USD|1491388806094134050|1|1|0	unknownBot
+slug|https://a@t.me/$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|window	true
+source|https://github.com/a/b|a/b|https://github.com/a/c/releases/download/a-b/a.loomplugin	true false
+load|inf|0|0.6344518828787254|-0.0|1	-
+text|👩‍💻|1024	253 11264
+ops|127|1|1	false
+budget|8|2049|11034|513|64|257	2049 nodes (limit 2048)
+invoice|0|XTR|2256463328572449014|0|1|0	unknownBot
+slug|HTTPS://T.ME/invoice/order_225&x=y	-
+target|screen:order_226	true
+source|https://github.com/a/é|é|https://github.com/A/B/releases/download/é/a.loomplugin	false false
+load|61|inf|-inf|13|0	-
+text|א|257	256 514
+ops|1|0|0	true
+budget|9|2049|0|513|33|513	2049 nodes (limit 2048)
+invoice|-7|USD|-9223372036854775808|1|1|7	noInvoice
+slug|t.me/$order_233	order_233
+target|window	true
+source|https://github.com/a/.|a/b|https://github.com/A/B/releases/download/./a.loomplugin	false false
+load|-0.0|NaN|4|0.19485500924286236|1	-
+text|א|257	256 514
+ops|1|1|0	true
+budget|7|2049|4096|1025|33|256	2049 nodes (limit 1024)
+invoice|-7|XTR|1|0|0|-7	noInvoice
+slug|HTTPS://T.ME/invoice/	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/👩‍💻/b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/👩‍💻/a.loomplugin	false false
+load|inf|10.288690758415914|0.6833096194431674|12|0	-
+text|👩‍💻|256	253 2816
+ops|1|0|1	true
+budget|7|1024|4096|682|64|257	682 actions (limit 512)
+invoice|9223372036854775807|XTR|-1|1|1|9223372036854775807	noInvoice
+slug|order_249	-
+target|screen:order_250	true
+source|https://github.com/א/b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/א/a.loomplugin	false false
+load|0|9.746840531566502|-0.0|12|1	0
+text|é|256	256 768
+ops|127|1|1	false
+budget|9|1024|0|1024|0|513	513 state slots (limit 512)
+invoice|0|USD|-1|0|1|0	noInvoice
+slug|telegram.dog/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+target|window	true
+source|https://github.com/a/a/|a/|https://github.com/A/B/releases/download/order_259/a.loomplugin	false false
+load|0|NaN|NaN|-1.5129041079283638|0	-
+text|x~y|255	256 1020
+ops|512|0|0	false
+budget|9|2048|8193|1024|65|0	8193 expressions (limit 8192)
+invoice|7|USD|-9223372036854775808|1|1|7	noInvoice
+slug|tg://invoice?slug=order_265	order_265
+target|screen:order_266	true
+source|https://github.com/a/b|a/a/a/a/a/a/a/a/b|https://github.com/A/B/releases/download/./a.loomplugin	false false
+load|0|0|-2.4406436365876445|inf|1	-
+text|a|0	0 0
+ops|0|1|0	true
+budget|8|1024|0|512|0|513	513 state slots (limit 512)
+invoice|9223372036854775807|USD|0|0|1|nil	noInvoice
+slug|telegram.dog/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+target|window	true
+source|https://github.com/a/a_b|a/b|https://github.com/A/B/releases/download/order_275/a.loomplugin	true false
+load|NaN|0.14181366280354635|5|-0.0|0	-
+text|👩‍💻|257	253 2827
+ops|127|0|1	true
+budget|7|0|4097|589|70|120	4097 expressions (limit 4096)
+invoice|9223372036854775807|USD|5564379368169617585|1|0|9223372036854775807	noInvoice
+slug|HTTPS://T.ME/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|chat	true
+source|https://github.com/a/a-b|a/a/a/a/a/a/a/a/b|https://github.com/A/B/releases/download/a-b/a.loomplugin	false false
+load|0|0|4|12|1	0
+text|a.git|256	256 1024
+ops|128|1|1	false
+budget|9|1749|4097|512|0|513	513 state slots (limit 512)
+invoice|-9223372036854775808|XTR|-9223372036854775808|0|1|nil	noInvoice
+slug|tg://invoice?x=order_289?	-
+target|screen:👩‍💻	false
+source|https://github.com/a/b|a-b|https://github.com/a/c/releases/download/a-b/a.loomplugin	true false
+load|-inf|inf|NaN|NaN|0	-
+text|é|256	256 768
+ops|0|0|0	true
+budget|7|1025|8193|512|64|257	1025 nodes (limit 1024)
+invoice|0|XTR|9223372036854775807|1|1|7	otherBot
+slug|telegram.dog/invoice/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:order_298	true
+source|https://github.com/a/b|a/b|https://github.com/a/c/releases/download/order_299/a.loomplugin	true false
+load|61|-0.0|-inf|13|1	-
+text|a_b|257	256 771
+ops|127|1|0	true
+budget|7|1024|4096|1024|65|257	1024 actions (limit 512)
+invoice|-9223372036854775808|XTR|4760822909745575711|0|1|0	unknownBot
+slug|telegram.dog/invoice/order_305#x	-
+target|screen:order_306	true
+source|https://github.com/a/b|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|https://github.com/a/c/releases/download/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/a.loomplugin	false false
+load|0.7697713056679781|0.13330027229733543|0|0|0	4592058302604091978
+text|~|256	256 512
+ops|127|0|1	true
+budget|9|2048|4096|1347|33|257	1347 actions (limit 1024)
+invoice|9223372036854775807|XTR|4561821448833198465|1|1|7	otherBot
+slug|order_313	-
+target|chat	true
+source|https://github.com/a/b|👩‍💻|https://github.com/a/b/releases/download/👩‍💻/a.loomplugin	false false
+load|inf|0|-inf|0|1	-
+text|a|255	255 255
+ops|127|1|1	false
+budget|8|2049|1908|1025|32|513	2049 nodes (limit 2048)
+invoice|0|XTŔ|-9223372036854775808|0|0|0	noInvoice
+slug|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|window	true
+source|https://github.com/a/a_b|a/b|https://github.com/a/c/releases/download/order_323/a.loomplugin	true false
+load|0|-0.0|5|inf|0	-
+text|👩‍💻|1025	253 11264
+ops|127|0|0	true
+budget|9|0|8192|513|0|512	-
+invoice|-7|XTR|9223372036854775807|1|1|-7	recurring
+slug|t.me/$order_329#x	-
+target|screen:order_330	true
+source|https://github.com/../b|a/a/a/a/a/a/a/a/b|https://github.com/A/B/releases/download/../a.loomplugin	false false
+load|60|13|0|inf|1	-
+text|é|1024	256 3072
+ops|129|1|0	false
+budget|7|1025|4097|212|33|513	1025 nodes (limit 1024)
+invoice|-7|XTR|1491285679417243614|0|1|0	unknownBot
+slug|t.me/$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/é/a.loomplugin	false false
+load|0|-inf|0|0.8155914750498588|0	-
+text|א|256	256 512
+ops|129|0|1	false
+budget|8|2049|4527|1024|65|256	2049 nodes (limit 2048)
+invoice|7|XTŔ|1|1|1|7	notStars
+slug|order_345#x	-
+target|screen:א	false
+source|https://github.com/a/b|.|https://github.com/a/b/releases/download/order_347/a.loomplugin	false true
+load|-inf|-0.0|0.9651027427640819|13|1	-
+text|א|255	256 510
+ops|128|1|1	false
+budget|7|2049|8193|1025|5|256	2049 nodes (limit 1024)
+invoice|0|XTR|-1|0|1|0	noInvoice
+slug|tg://invoice?slug=order_353#x	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/a/b|a/a/a/a/a/a/a/a/b|https://github.com/a/b/releases/download/order_355/a.loomplugin	false true
+load|-inf|NaN|-inf|-2.3954494012081113|0	-
+text|א|257	256 514
+ops|0|0|0	true
+budget|9|2049|7|512|0|487	2049 nodes (limit 2048)
+invoice|9223372036854775807|XTR|-1|1|0|9223372036854775807	noInvoice
+slug|tg://invoice?slug=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	true
+source|https://github.com/./b|a/a/a/a/a/a/a/a/b|https://github.com/a/c/releases/download/./a.loomplugin	false false
+load|-inf|11.927187407287498|4|12|1	-
+text|é|1024	256 3072
+ops|512|1|0	false
+budget|7|2048|4096|512|64|513	2048 nodes (limit 1024)
+invoice|9223372036854775807|XTR|-9223372036854775808|0|1|nil	noInvoice
+slug|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+target|screen:order_370	true
+source|https://github.com/א/b|a/b|https://github.com/a/c/releases/download/order_371/a.loomplugin	false false
+load|60|0.27162749896735705|inf|12|0	-
+text|a|257	256 257
+ops|129|0|1	false
+budget|8|2049|8193|513|0|257	2049 nodes (limit 2048)
+invoice|-7|XTR|1|1|1|nil	unknownBot
+slug|t.me/$order_377	order_377
+target|screen:	false
+source|https://github.com/a/a_b|a/b|https://github.com/A/B/releases/download/order_379/a.loomplugin	true false
+load|-inf|-0.0|5|0.4338002167903544|1	-
+text|👩‍💻|255	253 2805
+ops|1|1|1	false
+budget|7|2048|8192|513|65|371	2048 nodes (limit 1024)
+invoice|-7|XTR|-9223372036854775808|0|1|-7	noInvoice
+slug|t.me/$order_385?	-
+target|screen:a.git	true
+source|https://github.com/a/b|a/b|https://github.com/a/c/releases/download/order_387/a.loomplugin	true false
+load|0|0.6730669459059216|NaN|NaN|0	-
+text|👩‍💻|256	253 2816
+ops|512|0|0	false
+budget|8|2049|4096|512|33|0	2049 nodes (limit 2048)
+invoice|-9223372036854775808|XTR|4980287216520773417|1|1|7	otherBot
+slug|tg://invoice?x=order_393	-
+target|chat	true
+source|https://github.com//b|a/a/a/a/a/a/a/a/b|https://github.com/a/c/releases/download/order_395/a.loomplugin	false false
+load|-0.0|-0.0|0.9805501075681784|-0.0|1	0
+text|א|257	256 514
+ops|0|1|0	true
+budget|9|1025|4096|512|64|0	-

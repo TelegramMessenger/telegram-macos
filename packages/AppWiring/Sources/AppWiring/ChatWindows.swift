@@ -1,3 +1,4 @@
+import ChatHistoryModel
 import ChatListUI
 import ChatUI
 import EntertainmentUI
@@ -77,7 +78,17 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     public var contexts: [Context] { windows.values.map(\.context) }
     public func context(peerId: PeerId, accountId: AccountRecordId) -> Context? { windows[Key(peerId: peerId, accountId: accountId)]?.context }
     public func isOpen(_ context: any AccountContextProtocol) -> Bool { windows.values.contains { $0.context === context } }
-    public func close(peerIds: Set<PeerId>, accountId: AccountRecordId) { peerIds.forEach { close(Key(peerId: $0, accountId: accountId)) } }
+    public func close(peerIds: Set<PeerId>, accountId: AccountRecordId) {
+        for (key, chat) in windows where key.accountId == accountId {
+            if peerIds.contains(key.peerId) {
+                close(key)
+            } else if chat.navigation.controller !== chat.navigation.empty {
+                LoomPopovers.closeAll(in: chat.context.window)
+                LoomModals.closeAll(in: chat.context.window)
+                chat.navigation.gotoEmpty(false)
+            }
+        }
+    }
 
     public func open(_ peerId: PeerId, from parent: Context) {
         let key = Key(peerId: peerId, accountId: parent.account.id)
@@ -119,6 +130,10 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             return .invoked
         }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
+        chat.subscriptions.add((PendingChatRemovals.get(context).hiddenPeerIds |> deliverOnMainQueue).start(next: { [weak self, weak chat] removed in
+            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId) else { return }
+            if (chat.navigation.controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: { self?.close(key) }) != true { self?.close(key) }
+        }))
         let root = parent.bindings.rootNavigation()
         if windows[key] === chat, let top = root.stack.last, ChatController<Context>.binding(top)?.chatLocation.peerId == key.peerId { root.removeImmediately(top) }
     }

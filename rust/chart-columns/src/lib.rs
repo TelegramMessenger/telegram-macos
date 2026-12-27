@@ -31,42 +31,32 @@ pub fn read(text: &str) -> Option<Chart> {
 
 #[doc(hidden)]
 pub fn read_as(text: &str, apple: bool) -> Option<Chart> {
-    let root = json::parse(text.as_bytes(), apple)?;
-    let Json::Array(columns) = root.get("columns")? else {
+    let mut root = json::parse(text.as_bytes(), apple)?;
+    let Json::Array(columns) = root.take("columns")? else {
         return None;
     };
-    let columns = columns
-        .iter()
-        .map(|column| match column {
-            Json::Array(items) => Some(items.as_slice()),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let count = columns.first()?.len();
-    let types = strings(root.get("types")?, |kind| canonical(kind).into_owned())?;
-    let names = strings(root.get("names")?, |name| Rc::<str>::from(name))?;
-    let colors = strings(root.get("colors")?, |literal| color::color(literal).map(Rc::<str>::from))?;
-    if count <= 1 {
-        return None;
-    }
+    let Json::Column(_, first) = columns.first()? else { return None };
+    let count = first.len();
+    let types = strings(&root.take("types")?, |kind| canonical(kind).into_owned())?;
+    let names = strings(&root.take("names")?, |name| Rc::<str>::from(name))?;
+    let colors = strings(&root.take("colors")?, |literal| color::color(literal).map(Rc::<str>::from))?;
     let mut chart = Chart { x: Vec::new(), series: Vec::new() };
     for column in columns {
-        if column.len() != count {
+        let Json::Column(id, mut values) = column else { return None };
+        if values.is_empty() || values.len() != count {
             return None;
         }
-        let Some(Json::String(id)) = column.first() else {
-            return None;
-        };
-        let id = canonical(id);
-        let values = column.iter().skip(1);
+        let id = canonical(&id);
         match types.get(id.as_ref())?.as_str() {
             "x" => {
-                chart.x = values.map(|value| number(value).map(seconds)).collect::<Option<_>>()?;
+                for value in &mut values {
+                    *value = seconds(*value);
+                }
+                chart.x = values;
             }
             "line" | "bar" | "area" | "step" => {
                 let name = Rc::clone(names.get(id.as_ref())?);
                 let color = Rc::clone(colors.get(id.as_ref())?.as_ref()?);
-                let values = values.map(number).collect::<Option<_>>()?;
                 chart.series.push(Series { name, color, values });
             }
             _ => return None,
@@ -88,11 +78,11 @@ fn strings<T>(value: &Json, read: impl Fn(&str) -> T) -> Option<HashMap<String, 
         .collect()
 }
 
-fn number(value: &Json) -> Option<f64> {
+fn number(value: &Json, apple: bool) -> Option<f64> {
     match value {
         Json::Number(number) => number.cast(),
         Json::Bool(flag) => Some(f64::from(u8::from(*flag))),
-        Json::String(text) => text::double(text).filter(|value| value.is_finite()),
+        Json::String(text) => text::double(text, apple).filter(|value| value.is_finite()),
         _ => None,
     }
 }

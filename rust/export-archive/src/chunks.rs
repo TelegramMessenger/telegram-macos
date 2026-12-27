@@ -1,4 +1,5 @@
 use crate::error::Error;
+use crate::export::SyncFile;
 use crate::queue::Queue;
 use crate::seal::{EXPORT_ID, FILE_ID, HEADER, Keys, NONCE, TAG, hexadecimal};
 use crate::sha256::{self, BLOCK, LANES, State};
@@ -35,7 +36,7 @@ pub struct Chunk {
 pub struct Shared<'a> {
     pub keys: &'a Keys,
     pub export_id: [u8; EXPORT_ID],
-    pub sync: fn(&File) -> io::Result<()>,
+    pub sync: SyncFile,
     pub chunks: Queue<Chunk>,
     pub is_stopped: AtomicBool,
 }
@@ -73,12 +74,12 @@ struct Lane {
     text: Vec<u8>,
 }
 
-pub fn write_chunks(shared: &Shared, results: Sender<Written>) {
+pub fn write_chunks(shared: &Shared, results: Sender<Written>, most_lanes: usize) {
     let _stopping = Stopping(shared);
     let mut lanes: [Lane; LANES] = from_fn(|_| Lane::new());
     let mut states = [shared.keys.mac.start(); LANES];
     loop {
-        for index in 0..LANES {
+        for index in 0..most_lanes {
             while lanes[index].work.is_none() {
                 let is_idle = lanes.iter().all(|lane| lane.work.is_none());
                 let next = if is_idle { shared.chunks.take() } else { shared.chunks.take_what_nobody_waits_for() };

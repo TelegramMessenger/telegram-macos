@@ -45,7 +45,11 @@ class _Parser:
             c = self.text[self.i]
             self.i += 1
             if c == '"':
-                return "".join(out)
+                value = "".join(out)
+                try:
+                    return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+                except UnicodeError:
+                    self.error("invalid Unicode escape")
             if c != "\\":
                 out.append(c)
                 continue

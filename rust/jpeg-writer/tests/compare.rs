@@ -1,7 +1,7 @@
 mod cases;
 use cases::{Case, Mode};
 use telegram_jpeg_writer::{
-    encode,
+    encode, encode_on,
     photo::{self, Layout},
 };
 
@@ -32,6 +32,27 @@ fn swift_files() {
             _ => continue,
         };
         assert_eq!(bytes, sample);
+    }
+}
+
+#[test]
+fn threads_write_the_same_export() {
+    let mut cases = vec![Case::new(2100, 1003, 0.9, Mode::P3, 9)];
+    for (width, height) in [(1, 65), (8, 64), (7, 129), (16, 17), (333, 161), (1201, 90), (65, 1300)] {
+        for pattern in 0..17 {
+            let mode = if pattern % 2 == 0 { Mode::Srgb } else { Mode::Baseline };
+            cases.push(Case::new(width, height, f64::from(pattern % 6) * 0.2, mode, pattern));
+        }
+    }
+    for case in cases {
+        let (pixels, profile) = (case.pixels(), case.profile());
+        let profile = (!profile.is_empty()).then_some(&profile[..]);
+        let write = |threads| encode_on(case.width, case.height, &pixels, case.quality, profile, threads);
+        let expected = write(1);
+        assert!(expected.is_some());
+        for threads in [0, 2, 3, 7] {
+            assert!(write(threads) == expected, "{threads} threads: {case:?}");
+        }
     }
 }
 

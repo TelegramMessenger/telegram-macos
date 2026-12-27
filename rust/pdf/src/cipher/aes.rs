@@ -25,8 +25,34 @@ const fn tables() -> ([u8; 256], [u8; 256]) {
     (forward, backward)
 }
 
+const fn columns(inverse: bool) -> [[u32; 256]; 4] {
+    let mut columns = [[0; 256]; 4];
+    let mut i = 0;
+    while i < 256 {
+        let x = if inverse { SBOX.1[i] } else { SBOX.0[i] };
+        let two = double(x);
+        let four = double(two);
+        let eight = double(four);
+        let column = if inverse {
+            [eight ^ four ^ two, eight ^ x, eight ^ four ^ x, eight ^ two ^ x]
+        } else {
+            [two, x, x, two ^ x]
+        };
+        let mut row = 0;
+        while row < 4 {
+            columns[row][i] = u32::from_le_bytes(column).rotate_left(8 * row as u32);
+            row += 1;
+        }
+        i += 1;
+    }
+    columns
+}
+
 const SBOX: ([u8; 256], [u8; 256]) = tables();
+static MIXED: [[u32; 256]; 4] = columns(false);
+static UNMIXED: [[u32; 256]; 4] = columns(true);
 type Block = [u8; 16];
+type Words = [u32; 4];
 
 pub(super) struct Blocks {
     keys: [Block; 15],
@@ -59,70 +85,129 @@ impl Blocks {
         Self { keys, rounds }
     }
 
-    pub(super) fn encrypt(&self, data: &mut [u8], mut previous: Block) {
+    pub(super) fn encrypt(&self, data: &mut [u8], previous: Block) {
+        let keys = self.keys.map(words);
+        let (middle, last) = (&keys[1..self.rounds], keys[self.rounds]);
+        let mut state = words(previous);
         for block in data.as_chunks_mut::<16>().0 {
-            let mut state = previous;
-            for i in 0..16 {
-                state[i] ^= block[i] ^ self.keys[0][i]
+            state = xor(xor(state, words(*block)), keys[0]);
+            for &key in middle {
+                state = xor(round::<1>(&MIXED, state), key);
             }
-            for round in 1..=self.rounds {
-                let input = state;
-                for (i, x) in state.iter_mut().enumerate() {
-                    *x = SBOX.0[input[(i + i % 4 * 4) % 16] as usize]
-                }
-                if round != self.rounds {
-                    mix(&mut state, false)
-                }
-                for (x, k) in state.iter_mut().zip(self.keys[round]) {
-                    *x ^= k
-                }
-            }
-            previous = state;
-            block.copy_from_slice(&state);
+            state = xor(replaced::<1>(&SBOX.0, state), last);
+            *block = bytes(state);
         }
     }
 
-    pub(super) fn decrypt(&self, data: &mut [u8], mut previous: Block) {
+    pub(super) fn decrypt(&self, data: &mut [u8], previous: Block) {
+        let mut keys = self.keys.map(words);
+        for key in &mut keys[1..self.rounds] {
+            *key = round::<0>(&UNMIXED, replaced::<0>(&SBOX.0, *key));
+        }
+        let (middle, last) = (&keys[1..self.rounds], keys[self.rounds]);
+        let mut previous = words(previous);
         for block in data.as_chunks_mut::<16>().0 {
-            let mut state = self.keys[self.rounds];
-            for i in 0..16 {
-                state[i] ^= block[i]
+            let encrypted = words(*block);
+            let mut state = xor(encrypted, last);
+            for &key in middle.iter().rev() {
+                state = xor(round::<3>(&UNMIXED, state), key);
             }
-            for round in (0..self.rounds).rev() {
-                for (i, x) in state.into_iter().enumerate() {
-                    state[(i + i % 4 * 4) % 16] = SBOX.1[x as usize]
-                }
-                for (x, k) in state.iter_mut().zip(self.keys[round]) {
-                    *x ^= k
-                }
-                if round != 0 {
-                    mix(&mut state, true)
-                }
-            }
-            for i in 0..16 {
-                let encrypted = block[i];
-                block[i] = state[i] ^ previous[i];
-                previous[i] = encrypted;
-            }
+            state = xor(replaced::<3>(&SBOX.1, state), keys[0]);
+            *block = bytes(xor(state, previous));
+            previous = encrypted;
         }
     }
 }
 
-fn mix(state: &mut Block, inverse: bool) {
-    for column in state.as_chunks_mut::<4>().0 {
-        if inverse {
-            let even = double(double(column[0] ^ column[2]));
-            let odd = double(double(column[1] ^ column[3]));
-            column[0] ^= even;
-            column[2] ^= even;
-            column[1] ^= odd;
-            column[3] ^= odd;
+fn words(block: Block) -> Words {
+    std::array::from_fn(|i| u32::from_le_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]))
+}
+
+fn bytes(state: Words) -> Block {
+    let mut block = [0; 16];
+    block.copy_from_slice(state.map(u32::to_le_bytes).as_flattened());
+    block
+}
+
+fn xor(a: Words, b: Words) -> Words {
+    std::array::from_fn(|i| a[i] ^ b[i])
+}
+
+fn byte<const STEP: usize>(state: Words, column: usize, row: usize) -> usize {
+    usize::from((state[(column + row * STEP) % 4] >> (8 * row)) as u8)
+}
+
+fn round<const STEP: usize>(table: &[[u32; 256]; 4], state: Words) -> Words {
+    let part = |i, row: usize| table[row][byte::<STEP>(state, i, row)];
+    std::array::from_fn(|i| part(i, 0) ^ part(i, 1) ^ part(i, 2) ^ part(i, 3))
+}
+
+fn replaced<const STEP: usize>(table: &[u8; 256], state: Words) -> Words {
+    std::array::from_fn(|i| u32::from_le_bytes(std::array::from_fn(|row| table[byte::<STEP>(state, i, row)])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn product(a: u8, b: u8) -> u8 {
+        (0..8).filter(|bit| b >> bit & 1 != 0).fold(0, |sum, bit| sum ^ (0..bit).fold(a, |x, _| double(x)))
+    }
+
+    fn plain(keys: &[Block], mut state: Block) -> Block {
+        for (round, key) in keys.iter().enumerate() {
+            if round > 0 {
+                let moved: Block = std::array::from_fn(|i| SBOX.0[usize::from(state[(i + i % 4 * 4) % 16])]);
+                let part = |i: usize, turn: usize| moved[i / 4 * 4 + (i + turn) % 4];
+                let mixed = |i| product(part(i, 0), 2) ^ product(part(i, 1), 3) ^ part(i, 2) ^ part(i, 3);
+                state = if round + 1 < keys.len() { std::array::from_fn(mixed) } else { moved };
+            }
+            state = std::array::from_fn(|i| state[i] ^ key[i]);
         }
-        let first = column[0];
-        let all = first ^ column[1] ^ column[2] ^ column[3];
-        for i in 0..3 {
-            column[i] ^= all ^ double(column[i] ^ column[i + 1])
+        state
+    }
+
+    #[test]
+    fn blocks_of_the_standard() {
+        let clear: Block = std::array::from_fn(|i| i as u8 * 17);
+        let encrypted: [(usize, u128); 3] = [
+            (16, 0x69c4e0d86a7b0430d8cdb78070b4c55a),
+            (24, 0xdda97ca4864cdfe06eaf70a0ec0d7191),
+            (32, 0x8ea2b7ca516745bfeafc49904b496089),
+        ];
+        for (size, answer) in encrypted {
+            let blocks = Blocks::new(&Vec::from_iter(0..size as u8));
+            let mut data = clear;
+            blocks.encrypt(&mut data, [0; 16]);
+            assert_eq!(u128::from_be_bytes(data), answer);
+            blocks.decrypt(&mut data, [0; 16]);
+            assert_eq!(data, clear);
         }
-        column[3] ^= all ^ double(column[3] ^ first);
+    }
+
+    #[test]
+    fn quick_rounds_are_the_plain_ones() {
+        let mut seed = 1u32;
+        let mut random = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        for number in 0..600 {
+            let mut bytes = |count: usize| (0..count).map(|_| random()).collect::<Vec<_>>();
+            let blocks = Blocks::new(&bytes(16 + number % 3 * 8));
+            let clear = bytes(number % 100);
+            let vector = bytes(16).try_into().unwrap();
+            let mut data = clear.clone();
+            blocks.encrypt(&mut data, vector);
+            let mut previous = vector;
+            let mut expected = clear.clone();
+            for block in expected.as_chunks_mut::<16>().0 {
+                previous = plain(&blocks.keys[..=blocks.rounds], std::array::from_fn(|i| block[i] ^ previous[i]));
+                *block = previous;
+            }
+            assert_eq!(data, expected);
+            blocks.decrypt(&mut data, vector);
+            assert_eq!(data, clear);
+        }
     }
 }

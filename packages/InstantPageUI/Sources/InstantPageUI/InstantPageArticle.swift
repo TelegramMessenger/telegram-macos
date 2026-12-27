@@ -19,7 +19,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
-import InstantPageDocument; import InstantPageRendering; import InstantPageState
+import InstantPageDocument; import InstantPageRendering
 
 public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -61,6 +61,7 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
         case "toggleMediaFetch":
             if let key = args.first?.asString { session.mediaWatcher.toggle(key) }
         case "progress": onProgress?(args.first ?? .null)
+        case "leave": if case let .record(details)? = args.first { session.leave(details) }
         default: break
         }
     }
@@ -140,9 +141,9 @@ final class InstantPageSession {
         }
     }
     private(set) var instantPage: InstantPage?
-    private var appearance: InstantViewAppearance = .defaultSettings
+    private var appearance: InstantViewAppearance?
     private var currentTheme: TelegramPresentationTheme = theme
-    private var reading = InstantPageReading()
+    private var stored: InstantPageStoredState?
     private var codeHighlightRefreshPending = false
 
     let coverImages: LoomMediaImages
@@ -213,7 +214,7 @@ final class InstantPageSession {
     }
 
     func currentPageTheme() -> InstantPageTheme {
-        instantPageThemeForType(currentTheme.insantPageThemeType, settings: appearance)
+        instantPageThemeForType(currentTheme.insantPageThemeType, settings: appearance ?? .defaultSettings)
     }
 
     func subscribeDocument(_ update: @escaping (Value) -> Void) -> () -> Void {
@@ -240,18 +241,18 @@ final class InstantPageSession {
             self.currentTheme = app.presentation
             self.publishDocument()
         }))
-        subscriptions.add((ivAppearance(postbox: account.postbox) |> deliverOnMainQueue).start(next: { [weak self] appearance in
+        subscriptions.add((combineLatest(context.engine.storedArticleState(webPage.webpageId.id), ivAppearance(postbox: account.postbox)) |> deliverOnMainQueue).start(next: { [weak self] stored, appearance in
             guard let self else { return }
-            self.reading.open(at: self.webPage.id.flatMap { appearance.state[$0] }.map { (Int($0.blockId), Double($0.blockOffset)) })
-            self.appearance = appearance
-            self.publishDocument()
-        }))
-        subscriptions.add((context.engine.storedArticleState(webPage.webpageId.id) |> deliverOnMainQueue).start(next: { [weak self] state in
-            guard let self else { return }
-            self.reading.restore(state?.details.map { (Int(clamping: $0.index), $0.expanded) } ?? [])
+            (self.stored, self.appearance) = (stored, appearance)
             self.publishDocument()
         }))
         subscriptions.add((actualizedWebpage(account: account, webpage: webPage) |> deliverOnMainQueue).start(next: { [weak self] in self?.updateWebPage($0) }))
+    }
+
+    func leave(_ details: LoomRecord) {
+        guard let top = screen?.loomView?.scrollPosition(), let block = Int32(top.key.text.dropFirst("block_".count)) else { return }
+        let details = details.compactMap { key, expanded in Int32(key).map { InstantPageStoredState.Details(index: $0, expanded: expanded.isTruthy, details: []) } }
+        context.engine.storeArticleState(InstantPageStoredState(block: block, offset: Double(-top.offset), details: details), webPage.webpageId.id)
     }
 
     private func stopSubscriptions() {
@@ -330,12 +331,12 @@ final class InstantPageSession {
     }
 
     private func publishDocument() {
-        guard let source else { return }
+        guard let source, appearance != nil else { return }
         documentPromise.set(.record(LoomRecord(source.document(theme: currentPageTheme(), ring: currentTheme.colors.blackTransparent).merging([
             "ready": true,
-            "storedDetails": .record(LoomRecord(Dictionary(uniqueKeysWithValues: reading.details.map { ("\($0)", .bool($1)) }))),
+            "storedDetails": .record(LoomRecord(Dictionary(stored?.details.map { ("\($0.index)", .bool($0.expanded)) } ?? []) { $1 })),
             "anchor": .string(anchor ?? ""),
-            "read": reading.position.map { .record(["block": .int($0.block), "offset": .double($0.offset)]) } ?? .null,
+            "read": stored?.position ?? .null,
         ]) { $1 })))
         publishTables()
     }
@@ -343,10 +344,10 @@ final class InstantPageSession {
 
 private extension TelegramEngine {
     func storedArticleState(_ id: Int64) -> Signal<InstantPageStoredState?, NoError> {
-        account.postbox.transaction { transaction in
-            let key = ValueBoxKey(length: 8)
-            key.setInt64(0, value: id)
-            return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, key: key))?.get(InstantPageStoredState.self)
-        }
+        data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: ItemCacheEntryId.key(id))) |> map { $0?.get(InstantPageStoredState.self) }
+    }
+
+    func storeArticleState(_ state: InstantPageStoredState, _ id: Int64) {
+        _ = itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: ItemCacheEntryId.key(id), item: state).start()
     }
 }

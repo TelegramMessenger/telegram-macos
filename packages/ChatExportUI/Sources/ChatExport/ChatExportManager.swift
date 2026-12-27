@@ -865,7 +865,7 @@ package final class ChatExportRun {
         guard let result = blockingFirst(signal, timeout: 30.0), let peer = result.0 else {
             return (nil, nil)
         }
-        return (downloadPeerAvatar(peer, fileName: "avatar.jpg"), chatHeaderSubtitle(peer: peer, cachedData: result.1))
+        return (peerId == context.peerId ? nil : downloadPeerAvatar(peer, fileName: "avatar.jpg"), chatHeaderSubtitle(peer: peer, cachedData: result.1))
     }
 
     private func downloadPeerAvatar(_ peer: Peer, fileName: String) -> String? {

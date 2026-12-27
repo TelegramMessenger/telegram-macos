@@ -20,7 +20,7 @@ final class StartShare {
         guard PlatformShareMessage.isAbsolutePath(path) else { return "\(path) is not an absolute path" }
         guard files.fileExists(atPath: path) else { return "\(path) does not exist" }
         guard files.isReadableFile(atPath: path) else { return "\(path) can't be read" }
-        let type = (try? files.attributesOfItem(atPath: URL(fileURLWithPath: path).resolvingSymlinksInPath().path))?[.type] as? FileAttributeType
+        let type = (try? files.attributesOfItem(atPath: URL(fileURLWithPath: path).followingLinks.path))?[.type] as? FileAttributeType
         guard type == .typeRegular || type == .typeDirectory else { return "\(path) is neither a file nor a folder" }
         return nil
     }
@@ -89,8 +89,6 @@ extension TelegramStart {
         if files.first == "--" { files.removeFirst() }
         return files
     }
-
-    public static func handOver(files: [String], to folder: URL) throws -> Bool { try StartLinks.handOver(files: files, to: folder) }
 
     public static func sharedFiles(_ arguments: [String], in folder: String = FileManager.default.currentDirectoryPath) throws -> (paths: [String], problems: [String]) {
         var paths: [String] = [], problems: [String] = []

@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct SpeechLanguageVerdict: Sendable {
     public let probabilities: [String: Float]
@@ -32,26 +33,13 @@ public struct SpeechLanguageVerdict: Sendable {
     }
 
     public static func speechOnly(_ pcm: [Float]) -> [Float] {
-        let frameSize = 480
-        let padding = 7
         guard !pcm.isEmpty else { return [] }
-        let energies = stride(from: 0, to: pcm.count, by: frameSize).map { start -> Float in
-            let frame = pcm[start..<min(start + frameSize, pcm.count)]
-            let energy = frame.reduce(Float.zero) { $0 + $1 * $1 } / Float(frame.count)
-            return 10 * log10(energy + 1e-12)
-        }
-        let threshold = max(-55, energies.sorted()[energies.count / 10] + 12)
-        var result: [Float] = []
-        var appendedThrough = 0
-        for (frame, energy) in energies.enumerated() where energy > threshold {
-            let lower = max(appendedThrough, max(0, frame - padding) * frameSize)
-            let upper = min(pcm.count, (frame + padding + 1) * frameSize)
-            if lower < upper {
-                result.append(contentsOf: pcm[lower..<upper])
-                appendedThrough = upper
-            }
-        }
-        return result
+        var output = [Float](repeating: 0, count: pcm.count + 2)
+        guard telegram_speech_vad_only(0, pcm, pcm.count * 4, &output, output.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+        let base = output.count - 2
+        let written = Int(UInt64(output[base].bitPattern) | UInt64(output[base + 1].bitPattern) << 32)
+        output.removeLast(output.count - min(written, pcm.count))
+        return output
     }
 }
 

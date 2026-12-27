@@ -2,9 +2,11 @@
 
 pub mod blocks;
 pub mod caption;
+pub mod entities;
 pub mod links;
 pub mod replacements;
 pub mod segments;
+pub use telegram_shared_links as shared_links;
 
 use std::collections::BinaryHeap;
 

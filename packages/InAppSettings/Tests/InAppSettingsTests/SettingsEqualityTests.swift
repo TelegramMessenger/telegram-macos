@@ -65,10 +65,8 @@ final class SettingsEqualityTests: XCTestCase {
     }
 
     func testInstantViewAppearance() {
-        let id = MediaId(namespace: 0, id: 1)
-        let appearance = InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 2)])
-        XCTAssertEqual(appearance, InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 2)]))
+        let appearance = InstantViewAppearance(fontSerif: false)
+        XCTAssertEqual(appearance, .defaultSettings)
         XCTAssertNotEqual(appearance, appearance.with(\.fontSerif, true))
-        XCTAssertNotEqual(appearance, InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 3)]))
     }
 }

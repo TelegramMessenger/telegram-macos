@@ -54,12 +54,11 @@ final class SettingsUpdateTests: XCTestCase {
     func testASettingOfAnAccountStartsWithItsDefaultAndKeepsEveryOther() throws {
         let postbox = try account()
         let stored: (ValueBoxKey) -> PreferencesEntry? = { [self] key in answers(of: postbox.transaction { $0.getPreferencesEntry(key: key) }).first ?? nil }
-        let page = [MediaId(namespace: 0, id: 1): IVReadState(blockId: 2, blockOffset: 3)]
         var kept: [() -> Void] = []
         kept.append(check(stored, AccountKeys.automaticMediaDownloadSettings, .defaultSettings, { $0.with(\.automaticDownload, false) }, { $0.with(\.downloadFolder, "/Files") }) { updateMediaDownloadSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.autoplayMedia, .defaultSettings, { $0.with(\.gifs, false) }, { $0.with(\.videos, false) }) { updateAutoplayMediaSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }) { updateChatListFolderSettings(postbox, $0) })
-        kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { InstantViewAppearance(fontSerif: $0.fontSerif, state: page) }, { $0.with(\.fontSerif, !$0.fontSerif) }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
+        kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { $0.with(\.fontSerif, true) }, { $0 }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.someSettings, .defaultSettings, { var settings = $0; settings.appVersion = "12"; return settings }, { var settings = $0; settings.focusIntentStatusEnabled = true; return settings }) { updateSomeSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.stickerSettings, .defaultSettings, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }) { updateStickerSettingsInteractively(postbox: postbox, $0) })
         kept.forEach { $0() }

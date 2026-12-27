@@ -7,6 +7,7 @@ use crate::projection::{Line, Projection};
 use crate::version::QrVersion;
 use crate::{QrPoint, swift_max_f64, swift_min_f64};
 
+const PARALLEL_MODULES: usize = 1 << 14;
 const PIXELS_PER_MODULE: f64 = 4.0;
 const MINIMUM_TIMING: f64 = 0.55;
 const MINIMUM_ALIGNMENT_EDGES: usize = 13;
@@ -196,7 +197,7 @@ impl<'a> Grid<'a> {
 
     pub(crate) fn corner(&self, x: f64, y: f64) -> QrPoint {
         let module = QrPoint::new(x, y).mul_scalar(self.version.size() as f64);
-        self.places.apply(module.add(self.shift(module)))
+        self.places.apply(module.add(self.shift(self.span(module.x), self.span(module.y))))
     }
 
     pub(crate) fn contains(&self, place: QrPoint) -> bool {
@@ -333,26 +334,22 @@ impl<'a> Grid<'a> {
         None
     }
 
-    fn shift(&self, module: QrPoint) -> QrPoint {
+    fn span(&self, place: f64) -> (usize, f64) {
         let centers = self.version.centers();
-        let count = centers.len();
+        if centers.is_empty() {
+            return (0, 0.0);
+        }
+        let next = (1..centers.len() - 1).find(|&i| centers[i] as f64 > place).unwrap_or(centers.len() - 1);
+        let prev = centers[next - 1] as f64;
+        let frac = ((place - 0.5) - prev) / (centers[next] - centers[next - 1]) as f64;
+        (next, frac)
+    }
+
+    fn shift(&self, (column, across): (usize, f64), (row, down): (usize, f64)) -> QrPoint {
+        let count = self.version.centers().len();
         if count == 0 {
             return QrPoint::ZERO;
         }
-        let span = |place: f64| -> (usize, f64) {
-            let mut next = count - 1;
-            for i in 1..count - 1 {
-                if (centers[i] as f64) > place {
-                    next = i;
-                    break;
-                }
-            }
-            let prev = centers[next - 1] as f64;
-            let frac = ((place - 0.5) - prev) / (centers[next] - centers[next - 1]) as f64;
-            (next, frac)
-        };
-        let (column, across) = span(module.x);
-        let (row, down) = span(module.y);
         let u0 = self.shifts[(row - 1) * count + column - 1];
         let u1 = self.shifts[(row - 1) * count + column];
         let l0 = self.shifts[row * count + column - 1];
@@ -374,36 +371,57 @@ impl<'a> Grid<'a> {
     fn decode_samples(&self, values: &[u8]) -> Option<(QrMessage, bool)> {
         let size = self.version.size();
         let thresholds = QrPicture::thresholds(values, size, None);
-        let columns = (size + 3) >> 2;
+        let columns = size.div_ceil(4);
         let total = size * size;
         let mut is_dark = vec![false; total];
-        for i in 0..total {
-            let t = thresholds[((i / size) >> 2) * columns + ((i % size) >> 2)];
-            is_dark[i] = (values[i] < t) != self.is_light;
+        for (y, (row, dark)) in values.chunks_exact(size).zip(is_dark.chunks_exact_mut(size)).enumerate() {
+            let limits = &thresholds[(y >> 2) * columns..][..columns];
+            for ((block, dest), &limit) in row.chunks(4).zip(dark.chunks_mut(4)).zip(limits) {
+                for (&value, bit) in block.iter().zip(dest) {
+                    *bit = (value < limit) != self.is_light;
+                }
+            }
         }
         if let Some(message) = self.version.message(&is_dark) {
             return Some((message, false));
         }
         let mut transposed = vec![false; total];
-        for i in 0..total {
-            transposed[i] = is_dark[(i % size) * size + (i / size)];
+        for (y, row) in transposed.chunks_exact_mut(size).enumerate() {
+            for (bit, source) in row.iter_mut().zip(is_dark.chunks_exact(size)) {
+                *bit = source[y];
+            }
         }
         self.version.message(&transposed).map(|m| (m, true))
     }
 
     fn samples(&self) -> Vec<u8> {
         let size = self.version.size();
-        let mut out = Vec::with_capacity(size * size);
-        for y in 0..size {
-            for x in 0..size {
+        let mut out = vec![0; size * size];
+        let spans: Vec<_> = (0..size).map(|i| self.span(i as f64 + 0.5)).collect();
+        let sample = |(y, row): (usize, &mut [u8])| {
+            let vertical = spans[y];
+            for (x, (value, &horizontal)) in row.iter_mut().zip(&spans).enumerate() {
                 let corner = QrPoint::new(x as f64, y as f64);
-                let module = corner.add(self.shift(corner.add_scalar(0.5)));
+                let module = corner.add(self.shift(horizontal, vertical));
                 let mut sum = 0.0f64;
                 for &offset in &SAMPLE_OFFSETS {
                     sum += self.picture.value(self.places.apply(module.add(offset)));
                 }
-                out.push((sum / 5.0) as u8);
+                *value = (sum / 5.0) as u8;
             }
+        };
+        let workers = if out.len() >= PARALLEL_MODULES {
+            std::thread::available_parallelism().map_or(1, usize::from).min(4)
+        } else {
+            1
+        };
+        if workers == 1 {
+            out.chunks_exact_mut(size).enumerate().for_each(sample);
+        } else {
+            let rows = size.div_ceil(workers);
+            crate::parts::share(out.chunks_mut(rows * size).enumerate(), |(part, band)| {
+                (part * rows..).zip(band.chunks_exact_mut(size)).for_each(sample);
+            });
         }
         out
     }

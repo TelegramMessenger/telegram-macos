@@ -16,6 +16,10 @@ final class LoomScreenReadinessTests: XCTestCase {
     }
 
     func testModalPresentsInTheTurnAfterReadinessUnlessClosed() throws {
+        UITestBootstrap.install()
+        let previous = Platform.current
+        if Platform.isHeadless { Platform.install(Platform.headless(input: DesktopInput(host: HeadlessInputHost()))) }
+        defer { Platform.install(previous) }
         let window = UITestBootstrap.window(800, 600)
         func takes(_ point: CGPoint) -> Bool { UITestBootstrap.event(.mouseDown, in: window, at: point).loomEvent.map { window.router.pointer($0, blocksSwipe: { false }) } == true }
         defer { window.close() }

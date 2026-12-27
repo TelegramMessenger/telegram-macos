@@ -1,21 +1,24 @@
 mod huffman;
 mod matches;
 
+use crate::share::both;
 use crate::tables::NEARBY_DISTANCES;
 use huffman::Writer;
 
-pub fn encode(alpha: &[u8], width: usize) -> Vec<u8> {
+pub fn encode(alpha: &[u8], width: usize, workers: usize) -> Vec<u8> {
     let colors = palette(alpha);
     let filter = if colors.len() > 16 { best_filter(alpha, width) } else { 0 };
-    let mut best = encode_plane(alpha, width, 0, &colors);
-    if filter != 0 {
-        let values = filtered(alpha, width, filter);
-        let other = encode_plane(&values, width, filter, &palette(&values));
-        if other.len() < best.len() {
-            best = other
-        }
+    let plain = || encode_plane(alpha, width, 0, &colors);
+    if filter == 0 {
+        return plain();
     }
-    best
+    let predicted = || {
+        let values = filtered(alpha, width, filter);
+        encode_plane(&values, width, filter, &palette(&values))
+    };
+    let workers = if alpha.len() < 1 << 15 { 1 } else { workers };
+    let (plain, predicted) = both(plain, predicted, workers);
+    if predicted.len() < plain.len() { predicted } else { plain }
 }
 
 fn palette(values: &[u8]) -> Vec<u8> {

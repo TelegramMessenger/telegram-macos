@@ -4,7 +4,7 @@ component CalendarPickerDay(number, side, title, value, enabled = true, selected
     Button {
         ZStack {
             if filled { Circle().background("listSelection").frame(width: side - 4, height: side - 4) }
-            Text(number).font(size: 14).color(tone)
+            Text(number).font(size: 13).color(tone)
         }.pixelCenter().frame(width: side, height: side)
     }.justify(.center).pixelCenter().frame(width: side, height: side)
         .cornerRadius(side / 2)

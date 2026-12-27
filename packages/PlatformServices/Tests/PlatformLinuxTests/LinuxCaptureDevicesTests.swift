@@ -212,13 +212,13 @@ final class LinuxCaptureDevicesTests: XCTestCase {
         XCTAssertEqual(devices.microphones.map(\.uniqueID), ["hw:CARD=PCH,DEV=0", "hw:CARD=C920,DEV=0"])
         XCTAssertEqual(devices.microphones.map(\.localizedName), ["HDA Intel PCH", "HD Pro Webcam C920"])
         XCTAssertFalse(devices.microphones.contains { $0.capturesVideo })
-        XCTAssertEqual(devices.defaultMicrophone?.uniqueID, "hw:CARD=PCH,DEV=0")
+        XCTAssertNil(devices.defaultMicrophone)
         XCTAssertEqual(devices.audioOutputs, [
             PlatformAudioOutput(id: 0, uniqueID: "hw:CARD=PCH,DEV=0", localizedName: "HDA Intel PCH, ALC269VC Analog"),
             PlatformAudioOutput(id: 3, uniqueID: "hw:CARD=PCH,DEV=3", localizedName: "HDA Intel PCH, LG Monitor"),
             PlatformAudioOutput(id: 7, uniqueID: "hw:CARD=PCH,DEV=7", localizedName: "HDA Intel PCH, HDMI 1"),
         ])
-        XCTAssertEqual(devices.defaultAudioOutputID, "hw:CARD=PCH,DEV=0")
+        XCTAssertEqual(devices.defaultAudioOutputID, "")
     }
 
     func testSoundNodesWithoutProcListings() throws {
@@ -233,8 +233,8 @@ final class LinuxCaptureDevicesTests: XCTestCase {
             PlatformAudioOutput(id: 519, uniqueID: "hw:CARD=PCH,DEV=7", localizedName: "PCH, PCM 7"),
         ])
         try addLaptopAndWebcam()
-        XCTAssertEqual(devices.defaultAudioOutputID, "hw:CARD=PCH,DEV=0")
-        XCTAssertEqual(devices.defaultMicrophone?.localizedName, "HDA Intel PCH")
+        XCTAssertEqual(devices.audioOutputs.first?.localizedName, "HDA Intel PCH, ALC269VC Analog")
+        XCTAssertEqual(devices.microphones.first?.localizedName, "HDA Intel PCH")
     }
 
     func testSoundDevicesAreSortedAndNumbered() throws {
@@ -299,7 +299,7 @@ final class LinuxCaptureDevicesTests: XCTestCase {
     func testTheRealSystemCanBeRead() {
         let devices = LinuxCaptureDevices()
         XCTAssertEqual(Set(devices.cameras(includingMuxed: true).map(\.uniqueID)).count, devices.cameras(includingMuxed: true).count)
-        XCTAssertEqual(devices.audioOutputs.first?.uniqueID ?? "", devices.defaultAudioOutputID)
+        XCTAssertEqual(Set(devices.audioOutputs.map(\.uniqueID)).count, devices.audioOutputs.count)
     }
 }
 #endif

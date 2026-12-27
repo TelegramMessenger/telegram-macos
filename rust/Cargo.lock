@@ -7,11 +7,298 @@ name = "code-highlight"
 version = "0.1.0"
 
 [[package]]
+name = "loom-animation-clock"
+version = "0.1.0"
+
+[[package]]
+name = "loom-ascii-3d"
+version = "0.1.0"
+
+[[package]]
+name = "loom-aseprite-import"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-asset-values"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-audio-mixer"
+version = "0.1.0"
+
+[[package]]
+name = "loom-bridge"
+version = "0.1.0"
+dependencies = [
+ "loom-animation-clock",
+ "loom-ascii-3d",
+ "loom-aseprite-import",
+ "loom-asset-values",
+ "loom-audio-mixer",
+ "loom-charts",
+ "loom-game",
+ "loom-glass",
+ "loom-gltf",
+ "loom-model-payload",
+ "loom-model-poses",
+ "loom-motion",
+ "loom-physics-2d",
+ "loom-physics-ffi",
+ "loom-pixels",
+ "loom-raster-3d",
+ "loom-regex",
+ "loom-render",
+ "loom-runtime",
+ "loom-shader-program",
+ "loom-signatures",
+ "loom-spelling",
+ "loom-svg",
+ "loom-terrain-particles",
+ "loom-text-tools",
+ "loom-tiled-import",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-charts"
+version = "0.1.0"
+
+[[package]]
+name = "loom-compiler"
+version = "0.1.0"
+dependencies = [
+ "loom-aseprite-import",
+ "loom-game",
+ "loom-numbers",
+ "loom-regex",
+ "loom-shader-program",
+ "loom-sorting",
+ "loom-strings",
+ "loom-svg",
+ "loom-tiled-import",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-game"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-glass"
+version = "0.1.0"
+
+[[package]]
+name = "loom-gltf"
+version = "0.1.0"
+dependencies = [
+ "loom-model-payload",
+ "loom-wire-bytes",
+]
+
+[[package]]
 name = "loom-mini-app-rules"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "loom-model-payload"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-model-poses"
+version = "0.1.0"
+dependencies = [
+ "loom-model-payload",
+ "loom-scene-3d",
+ "loom-terrain-particles",
+]
+
+[[package]]
+name = "loom-motion"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-numbers"
+version = "0.1.0"
+
+[[package]]
+name = "loom-physics"
+version = "0.1.0"
+
+[[package]]
+name = "loom-physics-2d"
+version = "0.1.0"
+
+[[package]]
+name = "loom-physics-ffi"
+version = "0.1.0"
+dependencies = [
+ "loom-physics",
+]
+
+[[package]]
+name = "loom-pixels"
+version = "0.1.0"
+
+[[package]]
+name = "loom-raster-3d"
+version = "0.1.0"
+
+[[package]]
+name = "loom-regex"
+version = "0.1.0"
+
+[[package]]
+name = "loom-render"
+version = "0.1.0"
+dependencies = [
+ "loom-ascii-3d",
+ "loom-glass",
+ "loom-motion",
+ "loom-pixels",
+ "loom-raster-3d",
+ "loom-runtime",
+ "loom-scene-3d",
+ "loom-vectors",
+]
+
+[[package]]
+name = "loom-runtime"
+version = "0.1.0"
+dependencies = [
+ "loom-animation-clock",
+ "loom-charts",
+ "loom-game",
+ "loom-glass",
+ "loom-motion",
+ "loom-numbers",
+ "loom-physics",
+ "loom-physics-2d",
+ "loom-regex",
+ "loom-scene-2d",
+ "loom-sorting",
+ "loom-strings",
+ "loom-terrain-particles",
+ "loom-text-tools",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-scene-2d"
+version = "0.1.0"
+dependencies = [
+ "loom-game",
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-scene-3d"
+version = "0.1.0"
+dependencies = [
+ "loom-ascii-3d",
+ "loom-game",
+ "loom-model-payload",
+ "loom-motion",
+ "loom-physics",
+ "loom-raster-3d",
+ "loom-runtime",
+ "loom-shader-program",
+ "loom-terrain-particles",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-shader-program"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-signatures"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-sorting"
+version = "0.1.0"
+
+[[package]]
+name = "loom-spelling"
+version = "0.1.0"
+
+[[package]]
+name = "loom-strings"
+version = "0.1.0"
+
+[[package]]
+name = "loom-svg"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-terrain-particles"
+version = "0.1.0"
+
+[[package]]
+name = "loom-text-tools"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-tiled-import"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-tools"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-runtime",
+ "loom-strings",
+ "loom-svg",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-vectors"
+version = "0.1.0"
+
+[[package]]
+name = "loom-wire-bytes"
+version = "0.1.0"
 
 [[package]]
 name = "movie-file"
@@ -33,7 +320,55 @@ name = "telegram-agent-markup"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-album-grid"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-animation-catalog"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-screen-updates",
+]
+
+[[package]]
+name = "telegram-animation-upload"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-app-manifest"
+version = "0.1.0"
+dependencies = [
+ "loom-asset-values",
+ "loom-mini-app-rules",
+ "loom-motion",
+ "loom-strings",
+]
+
+[[package]]
+name = "telegram-assistant-chats"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-assistant-motion"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-assistant-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-avatar-video"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-broadcast-timeline"
 version = "0.1.0"
 
 [[package]]
@@ -41,8 +376,23 @@ name = "telegram-call-pixels"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-call-state"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-canvas-editing"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-canvas-strokes"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-caption-wire"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-characters"
@@ -64,7 +414,48 @@ name = "telegram-chat-position"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-chunk-playback"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-clipboard-format"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-clipboard-pictures"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-compact-rows"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-compile-messages"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-tools",
+ "loom-wire-bytes",
+ "telegram-characters",
+ "telegram-image-wire",
+]
+
+[[package]]
+name = "telegram-currency-format"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-design-review"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-display-layout"
 version = "0.1.0"
 
 [[package]]
@@ -108,16 +499,34 @@ name = "telegram-draft-marks"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-drop-target"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-duck-wire"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-editor-geometry"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-emoji-glyphs"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-encodings"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-event-streams"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-export-archive"
@@ -125,6 +534,13 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-export-text"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-file-rules"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
@@ -145,10 +561,24 @@ dependencies = [
 [[package]]
 name = "telegram-frame-pixels"
 version = "0.1.0"
+dependencies = [
+ "telegram-picture-filters",
+]
+
+[[package]]
+name = "telegram-frost-mask"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-gift-background"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-headless-pictures"
+version = "0.1.0"
+dependencies = [
+ "telegram-picture-filters",
+]
 
 [[package]]
 name = "telegram-host-names"
@@ -165,8 +595,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-html-widgets"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-image-wire"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-images"
@@ -174,6 +615,39 @@ version = "0.1.0"
 dependencies = [
  "telegram-tiff-pictures",
 ]
+
+[[package]]
+name = "telegram-input-context"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-installed-fonts"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-instant-page-source"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-instant-page-theme"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-isolated-frame"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-isolated-payload"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-jpeg-writer"
@@ -187,12 +661,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-linux-mime"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-localized-format"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-lottie-request"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-map-camera"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-markdown-article"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-document-records",
+]
+
+[[package]]
 name = "telegram-media-checks"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-media-mix"
 version = "0.1.0"
+dependencies = [
+ "telegram-frame-pixels",
+]
+
+[[package]]
+name = "telegram-media-wire"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-mention-order"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-menu-icons"
@@ -211,6 +729,13 @@ name = "telegram-message-preview"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-message-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-message-search"
 version = "0.1.0"
 dependencies = [
@@ -226,7 +751,19 @@ name = "telegram-models"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-morph-plan"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-music-beats"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-neural-motion"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-news-anchors"
 version = "0.1.0"
 
 [[package]]
@@ -236,20 +773,53 @@ version = "0.1.0"
 [[package]]
 name = "telegram-news-changes"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-news-motion"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-news-rail"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-notification-store"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-page-tables"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-palette-file"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-particles"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-passcode-strength"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-pdf"
 version = "0.1.0"
 dependencies = [
  "path-raster",
+ "telegram-characters",
  "telegram-picture-compression",
 ]
 
@@ -277,6 +847,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-plugin-composer"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-plugin-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-png-pixels"
 version = "0.1.0"
 dependencies = [
@@ -291,6 +875,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-poll-rules"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-preview-ranges"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-proxy-rules"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-qr-placement"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
 
@@ -303,8 +903,91 @@ name = "telegram-quote-slices"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-reveal-plan"
+version = "0.1.0"
+dependencies = [
+ "telegram-text-reveal",
+]
+
+[[package]]
+name = "telegram-rich-reveal"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-rich-rows"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-rich-text-copy"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-rust"
+version = "0.1.0"
+dependencies = [
+ "code-highlight",
+ "loom-bridge",
+ "loom-mini-app-rules",
+ "movie-file",
+ "open-type",
+ "telegram-agent-markup",
+ "telegram-assistant-motion",
+ "telegram-call-pixels",
+ "telegram-canvas-strokes",
+ "telegram-chat-changes",
+ "telegram-chat-position",
+ "telegram-clipboard-pictures",
+ "telegram-document-records",
+ "telegram-document-text",
+ "telegram-draft-blocks",
+ "telegram-draft-edits",
+ "telegram-duck-wire",
+ "telegram-emoji-glyphs",
+ "telegram-encodings",
+ "telegram-export-archive",
+ "telegram-frame-pixels",
+ "telegram-host-names",
+ "telegram-html-preview",
+ "telegram-image-blur",
+ "telegram-images",
+ "telegram-jpeg-writer",
+ "telegram-media-checks",
+ "telegram-media-mix",
+ "telegram-menu-icons",
+ "telegram-message-search",
+ "telegram-model-wireframe",
+ "telegram-models",
+ "telegram-neural-motion",
+ "telegram-news-avatars",
+ "telegram-news-changes",
+ "telegram-particles",
+ "telegram-pdf",
+ "telegram-photo-editing",
+ "telegram-picture-compression",
+ "telegram-picture-filters",
+ "telegram-pixel-buffer",
+ "telegram-plain-pictures",
+ "telegram-png-writer",
+ "telegram-qr-reader",
+ "telegram-qr-writer",
+ "telegram-quote-slices",
+ "telegram-rich-text-copy",
+ "telegram-selection-copy",
+ "telegram-sound",
+ "telegram-sound-speed",
+ "telegram-source-diff",
+ "telegram-speech-features",
+ "telegram-sticker-colors",
+ "telegram-sticker-frames",
+ "telegram-subject-cutout",
+ "telegram-svg",
+ "telegram-text-paste",
+ "telegram-text-runs",
+ "telegram-theme-filter",
+ "telegram-video-trim",
+ "telegram-webp-writer",
+ "telegram-zip-archive",
+]
 
 [[package]]
 name = "telegram-screen-examples"
@@ -316,6 +999,17 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
  "telegram-zip-archive",
+]
+
+[[package]]
+name = "telegram-script-arguments"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-security-key-cbor"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
 ]
 
 [[package]]
@@ -357,11 +1051,35 @@ name = "telegram-speech-features"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-speech-routing"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-sticker-colors"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-sticker-frames"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-sticker-outline"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-storage-usage"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-story-reveal"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-studio-lookup"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-studio-snapshot"
 version = "0.1.0"
 
 [[package]]
@@ -374,6 +1092,14 @@ version = "0.1.0"
 dependencies = [
  "path-raster",
 ]
+
+[[package]]
+name = "telegram-table-editing"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-text-dates"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-text-paste"
@@ -389,6 +1115,16 @@ version = "0.1.0"
 [[package]]
 name = "telegram-text-runs"
 version = "0.1.0"
+dependencies = [
+ "telegram-shared-links",
+]
+
+[[package]]
+name = "telegram-theme-design"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-theme-filter"
@@ -402,6 +1138,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-video-message"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-video-thumbnail"
 version = "0.1.0"
 
@@ -410,8 +1153,54 @@ name = "telegram-video-trim"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-voice-pcm"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-wallet-rules"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-widget-engine-messages"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-isolated-payload",
+]
+
+[[package]]
+name = "telegram-widget-render-wire"
+version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
+
+[[package]]
+name = "telegram-widget-wire"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-windows-capture-devices"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-windows-clipboard"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-export-text",
+]
 
 [[package]]
 name = "telegram-zip-archive"
@@ -427,3 +1216,7 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "xkb-rules"
+version = "0.1.0"

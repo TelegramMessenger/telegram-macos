@@ -119,28 +119,6 @@ public extension LoomAppDataAccountHooks {
             return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
         }
-        downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
-        moderation = binding("messages.moderation", \GroupMessageSelection.binding)
-        composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
-        starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
-        premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
-        paidReaction = binding("paidReaction", \PaidReactionTarget.binding)
-        crafting = binding("giftCraft", \GiftCraftMedia.binding)
-        giftCatalog = binding("giftCatalog", \GiftCatalogAssets.binding)
-        giftSale = binding("giftSale", \GiftSaleRequest.listing)
-        bid = binding("giftBid") { [weak context] (request: GiftBidRequest) in
-            (request.auction, request.gift, request.invoice, request.purchase, request.failure, { [weak context] in context?.starsContext.load(force: true) }, appearanceSignal |> map { [weak context] _ in context?.myPeer })
-        }
-        shipping = binding("shipping", \CheckoutShippingRequest.binding)
-        tokenize = { card, call in
-            guard let provider: CheckoutCardProvider = call.ownerScreen?.hostObject("cardProvider") else { return call.fail("failed") }
-            let analytics = call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()
-            call.complete(analytics.preservingPresentation(provider.tokenize(card)), value: { $0 }, error: CheckoutCardProvider.failure)
-        }
-        giftCard = { [weak context] call in context.flatMap { GiftCardsLoom.profileCard(images: call.ownerScreen?.images, context: $0) } }
-        selectAuction = { auction, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?)?.select(auction) }
-        prepareUpgrade = { id, attributes, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?).map { $0.id == id && $0.prepare(attributes) } ?? false }
         presentImages = { images, call in
             guard let screen = call.ownerScreen else { return }
             let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })

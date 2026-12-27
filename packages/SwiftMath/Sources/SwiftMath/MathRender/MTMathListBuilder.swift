@@ -231,8 +231,6 @@ struct MTMathListBuilder {
         }
 
         // Note: For inline mode, we insert \textstyle to match LaTeX behavior.
-        // However, fractionStyle() has been modified to keep fractions at the
-        // same font size in both display and text modes (not one level smaller).
         // Large operators show limits above/below in text style due to the updated
         // condition in makeLargeOp() that checks both .display and .text styles.
         if mode == .inline && list != nil && !list!.atoms.isEmpty {
@@ -492,20 +490,13 @@ struct MTMathListBuilder {
             let frac = MTFraction()
             frac.isContinuedFraction = true
 
-            // Parse optional alignment parameter [l], [r], [c]
-            skipSpaces()
+            skipWhitespace()
             if hasCharacters && string[currentCharIndex] == "[" {
-                _ = getNextCharacter() // consume '['
-                if hasCharacters {
-                    let alignmentChar = getNextCharacter()
-                    if alignmentChar == "l" || alignmentChar == "r" || alignmentChar == "c" {
-                        frac.alignment = String(alignmentChar)
-                    }
+                guard let alignment = readOption("[lcr]") else {
+                    setError(.invalidCommand, message: "Invalid continued fraction alignment")
+                    return nil
                 }
-                // Consume closing ']'
-                if hasCharacters && string[currentCharIndex] == "]" {
-                    _ = getNextCharacter()
-                }
+                frac.alignment = alignment
             }
 
             return buildFraction(frac)
@@ -577,12 +568,7 @@ struct MTMathListBuilder {
         } else if command == "sqrt" {
             // A sqrt command with one argument
             let rad = MTRadical()
-            self.skipWhitespace()
-            if self.hasCharacters && string[currentCharIndex] == "[" {
-                // special handling for sqrt[degree]{radicand}
-                _ = self.getNextCharacter()
-                rad.degree = self.buildInternal(false, stopChar:"]")
-            }
+            rad.degree = optionalMathList()
             rad.radicand = self.buildInternal(true)
             return rad;
         } else if command == "left" {
@@ -625,6 +611,7 @@ struct MTMathListBuilder {
                 return nil
             }
             if env == "array" { return self.buildArray() }
+            if env.hasSuffix("matrix*") { skipWhitespace() }
             let column = env.hasSuffix("matrix*") ? readOption("[lcr]")?.first : nil
             return buildTable(env: env, alignment: column.flatMap(MTColumnAlignment.init(rawValue:)))
         } else if command == "overset" || command == "stackrel" || command == "underset" {
@@ -636,10 +623,7 @@ struct MTMathListBuilder {
         } else if command == "xrightarrow" || command == "xleftarrow" {
             let arrow = MTMathAtomFactory.atom(forLatexSymbol: command == "xrightarrow" ? "longrightarrow" : "longleftarrow")!
             let op = MTLargeOperator(base: MTMathList(atoms: [arrow]), spacing: MTMathAtomType.relation.operatorSpacingMu)
-            if self.hasCharacters && string[currentCharIndex] == "[" {
-                _ = self.getNextCharacter()
-                op.subScript = self.buildInternal(false, stopChar: "]")
-            }
+            op.subScript = optionalMathList()
             op.superScript = self.buildInternal(true)
             return op
         } else if command == "bmod" {
@@ -675,11 +659,9 @@ struct MTMathListBuilder {
             inner.innerList = innerList
             return inner
         } else if command == "not" {
-            self.skipSpaces()
-            var relation = self.hasCharacters ? String(self.getNextCharacter()) : ""
-            if relation == "\\" {
-                relation = self.readCommand()
-            }
+            skipWhitespace()
+            let token = hasCharacters ? String(getNextCharacter()) : ""
+            let relation = token == "\\" ? readCommand() : token
             if let negatedUnicode = Self.notCombinations[relation] {
                 return MTMathAtom(type: .relation, value: negatedUnicode)
             }
@@ -756,6 +738,13 @@ struct MTMathListBuilder {
         }
     }
 
+    private mutating func optionalMathList() -> MTMathList? {
+        skipWhitespace()
+        guard hasCharacters, string[currentCharIndex] == "[" else { return nil }
+        _ = getNextCharacter()
+        return buildInternal(false, stopChar: "]")
+    }
+
     mutating func readOption(_ pattern: String) -> String? {
         guard string[currentCharIndex...].hasPrefix("["),
               let range = string.range(of: "\\[ *" + pattern + " *\\]", options: [.regularExpression, .anchored],
@@ -775,17 +764,12 @@ struct MTMathListBuilder {
     
     mutating func stopCommand(_ command: String, list:MTMathList, stopChar:Character?) -> MTMathList? {
         if command == "right" {
-            if currentInnerAtom == nil {
-                let errorMessage = "Missing \\left";
-                self.setError(.missingLeft, message:errorMessage)
-                return nil;
+            guard stopChar == nil, let inner = currentInnerAtom else {
+                self.setError(.missingLeft, message: "Missing matching \\left")
+                return nil
             }
-            currentInnerAtom!.rightBoundary = self.getBoundaryAtom("right")
-            if currentInnerAtom!.rightBoundary == nil {
-                return nil;
-            }
-            // return the list read so far.
-            return list
+            inner.rightBoundary = self.getBoundaryAtom("right")
+            return inner.rightBoundary == nil ? nil : list
         } else if let delims = Self.fractionCommands[command] {
             var frac:MTFraction! = nil;
             if command == "over" {
@@ -860,8 +844,7 @@ struct MTMathListBuilder {
     }
     
     mutating func readEnvironment() -> String? {
-        if !self.expectCharacter("{") {
-            // We didn't find an opening brace, so no env found.
+        guard self.expectCharacter("{") else {
             self.setError(.characterNotFound, message: "Missing {")
             return nil
         }
@@ -869,10 +852,9 @@ struct MTMathListBuilder {
         self.skipSpaces()
         let env = self.readString() + (self.readStar() ? "*" : "")
 
-        if !self.expectCharacter("}") {
-            // We didn"t find an closing brace, so invalid format.
+        guard self.expectCharacter("}") else {
             self.setError(.characterNotFound, message: "Missing }")
-            return nil;
+            return nil
         }
         return env
     }
@@ -931,6 +913,10 @@ struct MTMathListBuilder {
 
         guard let table = readTableCells(firstList: firstList) else { return nil }
         guard let env else {
+            guard currentEnv?.ended == true || firstList != nil else {
+                setError(.mismatchBraces, message: "Missing closing brace")
+                return nil
+            }
             table.interRowAdditionalSpacing = 1
             table.alignments = Array(repeating: .left, count: table.numColumns)
             return table

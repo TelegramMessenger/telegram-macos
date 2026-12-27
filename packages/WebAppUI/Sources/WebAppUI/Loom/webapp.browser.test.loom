@@ -11,6 +11,13 @@ test "a tab's menu shows its page items and Close, and picks route to the tab" {
     expectCall("ui.publish", args: [["closeTab", "t1"]], count: 0)
 }
 
+test "the page fills a window that the system frames, and leaves room for a shadow in a bare one" {
+    set(data: ["tabs": [["id": "t1", "selected": true, "origin": ["kind": "bot"]]]])
+    expect(element("header").frame.x == 10 && element("header").frame.y == 10)
+    set(data: ["framed": true, "tabs": [["id": "t1", "selected": true, "origin": ["kind": "bot"]]]])
+    expect(element("header").frame.x == 0 && element("header").frame.y == 0)
+}
+
 test "a fullscreen tab without page items shows no menu" {
     handle("tabMenu", args: [["id": "t2", "page": [], "fullscreen": true]])
     expectCall("ui.menu", count: 0)

@@ -47,8 +47,10 @@ impl Text {
     }
 }
 
-pub struct LzwReader<'a, Stop> {
-    source: &'a [u8],
+pub const MAXIMUM_OUTPUT: usize = 512 << 20;
+
+pub struct LzwReader<S, Stop> {
+    source: S,
     position: usize,
     held: u64,
     held_count: usize,
@@ -65,8 +67,8 @@ pub struct LzwReader<'a, Stop> {
     is_stopped: Stop,
 }
 
-impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
-    pub fn new(source: &'a [u8], codes: Codes, is_stopped: Stop) -> Self {
+impl<S: AsRef<[u8]>, Stop: FnMut() -> bool> LzwReader<S, Stop> {
+    pub fn new(source: S, codes: Codes, is_stopped: Stop) -> Self {
         let mut texts = Box::new([Text::default(); CODES]);
         for (value, text) in texts[..CLEAR].iter_mut().enumerate() {
             *text = Text::new(value);
@@ -90,7 +92,7 @@ impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
         }
     }
 
-    pub fn open(&mut self, source: &'a [u8], codes: Codes) {
+    pub fn open(&mut self, source: S, codes: Codes) {
         (self.source, self.codes) = (source, codes);
         (self.position, self.held, self.held_count) = (0, 0, 0);
         (self.next, self.width, self.last, self.steps) = (FIRST, 9, NONE, 0);
@@ -99,7 +101,7 @@ impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
 
     pub fn take(&mut self, count: usize) -> &[u8] {
         if self.end - self.start < count && !self.is_finished && !(self.is_stopped)() {
-            let size = SMALLEST_BUFFER.max(count * 2) + ROOM;
+            let size = SMALLEST_BUFFER.max(count.saturating_mul(2)).saturating_add(ROOM);
             if self.buffer.len() < size {
                 self.buffer.resize(size, 0);
             }
@@ -113,14 +115,46 @@ impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
     }
 
     pub fn read_all(mut self, size: usize) -> Vec<u8> {
-        let mut room = size.min(SMALLEST_BUFFER.max(self.source.len() * 4));
+        let size = size.min(MAXIMUM_OUTPUT);
+        let mut room = size.min(SMALLEST_BUFFER.max(self.source.as_ref().len().saturating_mul(4)));
         while !self.is_finished && self.end < size {
             self.buffer.resize(room + ROOM, 0);
             self.expand();
-            room = size.min(room * 2);
+            room = size.min(room.saturating_mul(2));
         }
         self.buffer.truncate(self.end.min(size));
         self.buffer
+    }
+
+    pub fn step_chunk(&mut self, size: usize) -> bool {
+        let size = size.min(MAXIMUM_OUTPUT);
+        let mut room = if self.buffer.is_empty() {
+            size.min(SMALLEST_BUFFER.max(self.source.as_ref().len().saturating_mul(4)))
+        } else {
+            size.min(self.buffer.len().saturating_sub(ROOM).max(SMALLEST_BUFFER))
+        };
+        while !self.is_finished && self.end < size {
+            if self.buffer.len() < room + ROOM {
+                self.buffer.resize(room + ROOM, 0);
+            }
+            self.expand();
+            room = size.min(room.saturating_mul(2));
+        }
+        self.end >= size
+    }
+
+    pub fn resume(&mut self) {
+        self.is_finished = false;
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.is_finished
+    }
+
+    pub fn take_output(&mut self, size: usize) -> Vec<u8> {
+        let limit = self.end.min(size.min(MAXIMUM_OUTPUT));
+        self.buffer.truncate(limit);
+        std::mem::take(&mut self.buffer)
     }
 
     fn expand(&mut self) {
@@ -133,6 +167,7 @@ impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
 
     fn read_codes<const IS_REVERSED: bool, const IS_EARLY: bool>(&mut self) {
         let early = usize::from(IS_EARLY);
+        let source = self.source.as_ref();
         let limit = self.buffer.len() - ROOM;
         let buffer = self.buffer.as_mut_slice();
         let texts = &mut *self.texts;
@@ -150,7 +185,7 @@ impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
                 }
             }
             if held_count < width {
-                if let Some(word) = self.source[position..].first_chunk() {
+                if let Some(word) = source[position..].first_chunk() {
                     let count = (63 - held_count) / 8;
                     held |= if IS_REVERSED {
                         u64::from_le_bytes(*word) << held_count
@@ -160,8 +195,8 @@ impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
                     position += count;
                     held_count += count * 8;
                 } else {
-                    while held_count <= 48 && position < self.source.len() {
-                        let byte = u64::from(self.source[position]);
+                    while held_count <= 48 && position < source.len() {
+                        let byte = u64::from(source[position]);
                         held |= if IS_REVERSED { byte << held_count } else { byte << (56 - held_count) };
                         position += 1;
                         held_count += 8;

@@ -278,3 +278,34 @@ fn a_low_rate_makes_only_so_much_sound_at_once() {
         assert_eq!(Rate::new(rate).unwrap().room(&sound(2_000_001)), 2_000_000 * times);
     }
 }
+
+#[test]
+fn every_sample_of_a_rate_follows_the_formula() {
+    let ends = [i16::MIN, i16::MAX, i16::MIN + 1, -1, 0, 1];
+    let sound: Vec<i16> = (0..6000)
+        .map(|index| if index % 36 < 9 { ends[index * index % 7 % 6] } else { (index * 40_503) as i16 })
+        .collect();
+    let bytes: Vec<u8> = sound.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+    for rate in [
+        1000, 8000, 11_025, 12_000, 22_050, 32_000, 44_100, 44_101, 44_160, 48_000, 64_000, 88_200, 96_000, 192_000,
+        240_000,
+    ] {
+        let expected: Vec<i16> = (0..)
+            .map(|index| ((index * rate / 48_000) as usize, index * rate % 48_000))
+            .take_while(|(place, _)| place + 1 < sound.len())
+            .map(|(place, phase)| {
+                let sum = i64::from(sound[place]) * (48_000 - phase) + i64::from(sound[place + 1]) * phase;
+                ((sum.abs() + 24_000) / 48_000 * sum.signum()) as i16
+            })
+            .collect();
+        for piece in [2, 6, 66, 882, 12_000] {
+            let (mut converter, mut output) = (Rate::new(rate).unwrap(), Vec::new());
+            for bytes in bytes.chunks(piece) {
+                let start = output.len();
+                output.resize(start + converter.room(bytes), 0);
+                assert!(converter.convert(bytes, &mut output[start..]).is_some());
+            }
+            assert!(output == expected, "{rate} {piece}");
+        }
+    }
+}

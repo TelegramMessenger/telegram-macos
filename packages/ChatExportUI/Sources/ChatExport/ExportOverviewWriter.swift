@@ -89,8 +89,7 @@ package final class ExportOverviewWriter {
 
     // MARK: - Pages
 
-    @discardableResult
-    package func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) -> String {
+    package func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) {
         var headerOverride: String?
         if let accountName = accountName, !accountName.isEmpty {
             let avatar = ExportHTMLAssets.userpicHtml(colorIndex: accountColorIndex, initials: accountInitials, photoSrc: accountAvatarSrc, size: 44)
@@ -98,11 +97,9 @@ package final class ExportOverviewWriter {
         }
 
         write(fileName: fileName, title: title, backLink: nil, bodyClass: "list_page", body: try indexBody(menu: menu, chatsHeader: chatsHeader, chats: chats), headerOverride: headerOverride)
-        return fileName
     }
 
-    @discardableResult
-    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) -> String {
+    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) {
         let avatar = photoSrcs.first.map {
             "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"userpic\" style=\"width: 96px; height: 96px\" src=\"\(esc($0))\"/>\n</a>\n"
         } ?? ExportHTMLAssets.userpicHtml(colorIndex: colorIndex, initials: initials, photoSrc: nil, size: 96)
@@ -118,23 +115,17 @@ package final class ExportOverviewWriter {
             }.joined(),
             "photos": photos,
         ]))
-        return fileName
     }
 
-    @discardableResult
-    package func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) -> String {
+    package func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) {
         write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + entryListHtml(entries))
-        return fileName
     }
 
-    @discardableResult
-    package func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) -> String {
+    package func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) {
         write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + "<div class=\"stories_grid\">\n" + items.map(storyCell).joined() + "</div>\n")
-        return fileName
     }
 
-    @discardableResult
-    package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) -> String {
+    package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) {
         write(fileName: fileName, template: .chatsPane, fields: [
             "title": esc(title),
             "sidebar": "<div class=\"dialog_list\">\n" + (try chats.enumerated().map { index, chat in
@@ -148,7 +139,6 @@ package final class ExportOverviewWriter {
             }.joined()) + "</div>\n",
             "initialPage": esc(ExportHTMLAssets.localHref(chats.first?.messagesHref ?? "")),
         ])
-        return fileName
     }
 
     // MARK: - Building blocks

@@ -36,6 +36,10 @@ impl Levels {
         &self.peaks
     }
 
+    pub fn peak_count(&self) -> usize {
+        self.peak.count
+    }
+
     pub fn trim(&mut self, start: f64, end: f64) {
         let count = self.peaks.len();
         let place = |part: f64| count.min((count as f64 * 1f64.min(part).max(0.0)) as usize);

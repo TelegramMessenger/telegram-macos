@@ -19,6 +19,7 @@ mod painter;
 pub mod picture;
 mod shading;
 mod tables;
+mod work;
 
 pub use document::Document;
 pub use file::{File, MAX_INPUT, MAX_PIXELS, Page, PageBox, PageObjects};

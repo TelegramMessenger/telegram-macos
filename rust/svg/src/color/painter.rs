@@ -2,14 +2,18 @@ use super::affine::Affine;
 use super::budget::Limits;
 use super::canvas::{Canvas, Image, Sheet};
 use super::clip_shape::ClipShape;
+use super::film::{Film, PixelBox};
 use super::frame::Frame;
 use super::geometry::trace;
+use super::gradient::KeptStops;
+use super::kept::Kept;
 use super::look::Look;
 use super::marker::{self, Context};
 use super::paint::{Paint, Reference};
-use super::pattern::{TileKey, TilePixels};
+use super::pattern::TileKey;
 use super::region::{Rect, Units};
 use super::shade::Shade;
+use super::texture::{Texture, TexturePixels};
 use super::tint;
 use super::tree::Tree;
 use super::words::{Blend, Kind, Name};
@@ -31,11 +35,13 @@ pub struct Painter<'a> {
     pub(super) tree: &'a Tree,
     pub(super) canvas: Canvas,
     pub(super) outline: line::Lines,
-    path: Vec<usize>,
+    pub(super) path: Vec<usize>,
     lines: Lines,
     dashes: Lines,
     pieces: Contours,
-    tiles: HashMap<TileKey, Rc<TilePixels>>,
+    tiles: HashMap<TileKey, Rc<TexturePixels>>,
+    pub(super) stops: HashMap<usize, KeptStops>,
+    pub(super) kept: Kept,
 }
 
 #[derive(Clone)]
@@ -44,11 +50,11 @@ pub struct Spot<'a> {
     pub matrix: Affine,
     pub view: [f32; 2],
     room: [Option<&'a [u8]>; 2],
-    window: Option<[Point; 4]>,
+    pub(super) window: Option<[Point; 4]>,
     opacity: f32,
     is_clip: bool,
     is_masked: bool,
-    veil: Option<Rc<Sheet>>,
+    pub(super) veil: Option<Rc<Sheet>>,
     pub(super) depth: usize,
     pub(super) context: Option<Rc<Context<'a>>>,
 }
@@ -91,8 +97,9 @@ struct Ink {
     is_stroke: bool,
 }
 
-struct Part<'a> {
-    spot: Spot<'a>,
+#[derive(Clone)]
+pub(super) struct Part<'a> {
+    pub spot: Spot<'a>,
     children: Vec<usize>,
     inks: Vec<Ink>,
     has_markers: bool,
@@ -136,10 +143,17 @@ impl<'a> Painter<'a> {
             dashes: Lines::new(),
             pieces: Contours::new(),
             tiles: HashMap::new(),
+            stops: HashMap::new(),
+            kept: Kept::default(),
         }
     }
 
-    pub(super) fn path_contains(&self, spot: &Spot, index: usize) -> bool {
+    pub(super) fn path_contains(&mut self, spot: &Spot, index: usize) -> bool {
+        self.kept.asks(index);
+        self.is_above(spot, index)
+    }
+
+    pub(super) fn is_above(&self, spot: &Spot, index: usize) -> bool {
         self.path[..spot.depth].contains(&index)
     }
 
@@ -149,7 +163,8 @@ impl<'a> Painter<'a> {
         content: Affine,
         view: [f32; 2],
         user: &Spot,
-    ) -> Option<Rc<TilePixels>> {
+    ) -> Option<Rc<TexturePixels>> {
+        self.kept.paints_aside = true;
         if let Some(texture) = self.tiles.get(&key) {
             return Some(Rc::clone(texture));
         }
@@ -184,11 +199,15 @@ impl<'a> Painter<'a> {
         spot.view = frame.size;
     }
 
-    fn kind(&self, index: usize) -> Kind {
+    pub(super) fn kind_at(&self, spot: &Spot) -> Kind {
+        self.kind(self.path[spot.depth - 1])
+    }
+
+    pub(super) fn kind(&self, index: usize) -> Kind {
         self.tree.elements()[index].kind
     }
 
-    fn attempt<Result>(&mut self, draw: impl FnOnce(&mut Self) -> Option<Result>) -> Option<Result> {
+    pub(super) fn attempt<Result>(&mut self, draw: impl FnOnce(&mut Self) -> Option<Result>) -> Option<Result> {
         let depth = self.canvas.depth();
         let outer = self.canvas.budget.attempt()?;
         let result = draw(self);
@@ -224,7 +243,7 @@ impl<'a> Painter<'a> {
         let mut part = self.part(index, spot);
         if part.count > 0 {
             self.draw_part(&mut part);
-        } else if !part.children.is_empty() && !part.spot.is_clip {
+        } else if !part.spot.is_clip && (!part.children.is_empty() || part.spot.look.own.filter.is_some()) {
             self.attempt(|painter| {
                 painter.draw_part(&mut part);
                 Some(())
@@ -253,9 +272,6 @@ impl<'a> Painter<'a> {
             let own = &part.spot.look.own;
             part.spot.opacity *= own.opacity;
             part.blend = own.blend;
-            if own.filter.is_some() {
-                self.canvas.budget.leave_out();
-            }
         }
         part
     }
@@ -292,7 +308,14 @@ impl<'a> Painter<'a> {
     }
 
     fn draw_part(&mut self, part: &mut Part<'a>) {
-        if part.spot.opacity <= 0.0 || !self.cut(part) {
+        if part.spot.opacity <= 0.0 {
+            return;
+        }
+        let window = self.canvas.window;
+        self.narrow(&part.spot);
+        let is_cut = self.cut(part);
+        self.canvas.window = window;
+        if !is_cut {
             return;
         }
         let (opacity, veil) = (part.spot.opacity, part.spot.veil.clone());
@@ -300,15 +323,96 @@ impl<'a> Painter<'a> {
         if layer != Layer::None {
             (part.spot.opacity, part.spot.is_masked, part.spot.veil) = (1.0, false, None);
         }
+        if part.spot.look.own.filter.is_some() && !part.spot.is_clip {
+            self.paint_filter(part);
+        } else {
+            self.paint_all(part);
+        }
+        if layer != Layer::None {
+            self.canvas.end(opacity, veil.as_deref(), part.blend, layer == Layer::Extra);
+        }
+    }
+
+    fn paint_all(&mut self, part: &mut Part<'a>) {
+        if !self.cut_window(part) {
+            return;
+        }
         for &child in &part.children {
             self.paint(child, &part.spot);
         }
         if !part.inks.is_empty() || part.has_markers {
             self.paint_shape(part);
         }
-        if layer != Layer::None {
-            self.canvas.end(opacity, veil.as_deref(), part.blend, layer == Layer::Extra);
+    }
+
+    pub(super) fn filter_source(
+        &mut self,
+        part: &Part<'a>,
+        area: PixelBox,
+        matrix: Affine,
+        window: Affine,
+    ) -> Option<Film> {
+        let canvas = self.canvas.open_tile(area.size())?;
+        let mut child = Self::new(self.tree, canvas);
+        child.path.extend_from_slice(&self.path[..part.spot.depth]);
+        child.tiles = std::mem::take(&mut self.tiles);
+        let mut local = part.clone();
+        local.veils.clear();
+        let spot = &mut local.spot;
+        spot.window = spot.window.map(|corners| corners.map(|point| window.point(point)));
+        (spot.opacity, spot.is_masked, spot.veil, spot.matrix) = (1.0, false, None, matrix);
+        child.paint_all(&mut local);
+        child.release(local);
+        self.tiles = child.tiles;
+        self.canvas.finish_film(child.canvas, area.low)
+    }
+
+    pub(super) fn place_filter(&mut self, film: &Film, matrix: Affine, spot: &Spot, started: &mut bool) -> Option<()> {
+        if film.area.is_empty() {
+            return Some(());
         }
+        let texture = Rc::new(film.texture(&mut self.canvas.budget)?);
+        let top = Affine { origin: film.area.low.map(f64::from), ..Affine::IDENTITY }.followed_by(&matrix);
+        let shade = Shade::Texture(Texture::new(texture, top, spot.opacity, false)?);
+        let box_size = film.area.size().map(|side| side as f64);
+        let corners = Rect { low: [0.0; 2], high: box_size }.corners();
+        self.pieces.clear();
+        self.pieces.push(corners.map(|point| top.point(point)));
+        *started = true;
+        self.canvas.paint(&self.pieces, Rule::NonZero, &shade, spot.veil.as_deref());
+        Some(())
+    }
+
+    pub(super) fn filter_bounds(&mut self, spot: &Spot<'a>) -> Option<Rect> {
+        let children = self.children(spot);
+        if children.is_empty() {
+            let rect: Rect = self.bounds(spot)?.into();
+            let look = &spot.look;
+            let line = if look.stroke.is_some_and(|paint| !paint.is_none()) {
+                f64::from(look.width) * f64::from(if look.join == 0 { look.miter_limit.max(1.5) } else { 1.5 })
+            } else {
+                0.0
+            };
+            let Some(markers) = self.marker_reach(spot) else {
+                return Some(Rect::EVERYTHING);
+            };
+            return Some(rect.grown(line.max(markers * 1.5) * spot.matrix.scale()));
+        }
+        let mut bounds: Option<Rect> = None;
+        for child in children {
+            let Some(inner) = self.enter(child, spot) else {
+                continue;
+            };
+            let rect = if !inner.is_clip && inner.look.own.filter.is_some() {
+                Some(Rect::EVERYTHING)
+            } else {
+                self.filter_bounds(&inner)
+            };
+            if let Some(rect) = rect {
+                bounds = Some(bounds.map_or(rect, |known| known.union(rect)));
+            }
+        }
+        bounds
     }
 
     fn begin(&mut self, part: &Part<'a>) -> Layer {
@@ -337,14 +441,19 @@ impl<'a> Painter<'a> {
         }
     }
 
+    fn cut_window(&mut self, part: &mut Part<'a>) -> bool {
+        let Some(window) = part.spot.window.take() else {
+            return true;
+        };
+        self.pieces.clear();
+        self.pieces.push(window);
+        let veil = self.veil(Rule::NonZero, part.spot.veil.as_deref());
+        cover(part, veil)
+    }
+
     fn cut(&mut self, part: &mut Part<'a>) -> bool {
-        if let Some(window) = part.spot.window.take() {
-            self.pieces.clear();
-            self.pieces.push(window);
-            let veil = self.veil(Rule::NonZero, part.spot.veil.as_deref());
-            if !cover(part, veil) {
-                return false;
-            }
+        if (part.spot.is_clip || part.spot.look.own.filter.is_none()) && !self.cut_window(part) {
+            return false;
         }
         if let Some(clip) = self.target(part.spot.look.own.clip, Kind::ClipPath) {
             let veil = self.mask(clip, &part.spot, true);
@@ -372,7 +481,7 @@ impl<'a> Painter<'a> {
         self.canvas.end_as_veil(true, veil)
     }
 
-    fn mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
+    pub(super) fn draw_mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
         if self.path_contains(user, target) {
             return None;
         }
@@ -470,7 +579,7 @@ impl<'a> Painter<'a> {
         self.veil(if shape.is_even_odd { Rule::EvenOdd } else { Rule::NonZero }, spot.veil.as_deref())
     }
 
-    fn box_of(&mut self, spot: &Spot<'a>) -> Option<Bounds> {
+    pub(super) fn box_of(&mut self, spot: &Spot<'a>) -> Option<Bounds> {
         self.bounds(&Spot { matrix: Affine::IDENTITY, ..spot.clone() })
     }
 
@@ -510,7 +619,7 @@ impl<'a> Painter<'a> {
         self.outline.paths.iter().filter_map(of_path).reduce(Bounds::union)
     }
 
-    fn enter(&mut self, index: usize, parent: &Spot<'a>) -> Option<Spot<'a>> {
+    pub(super) fn enter(&mut self, index: usize, parent: &Spot<'a>) -> Option<Spot<'a>> {
         let (tree, budget) = (self.tree, &mut self.canvas.budget);
         if parent.depth == DEPTH {
             budget.refuse();
@@ -570,14 +679,16 @@ impl<'a> Painter<'a> {
         Some(spot)
     }
 
-    fn children(&mut self, spot: &Spot) -> Vec<usize> {
+    pub(super) fn children(&mut self, spot: &Spot) -> Vec<usize> {
         let tree = self.tree;
         let path = &self.path[..spot.depth];
+        let kept = &mut self.kept;
         let index = path[spot.depth - 1];
         let kind_of = |index: usize| tree.elements()[index].kind;
         match kind_of(index) {
             Kind::Use => {
                 let is_drawn = |&target: &usize| {
+                    kept.asks(target);
                     !path.contains(&target) && (kind_of(target).is_drawn() || kind_of(target) == Kind::Symbol)
                 };
                 return tree.link(index).filter(is_drawn).into_iter().collect();
@@ -621,7 +732,7 @@ impl<'a> Painter<'a> {
         look.read(self.tree, &declarations, [0.0; 2]);
     }
 
-    fn trace(&mut self, spot: &Spot, records_joints: bool) {
+    pub(super) fn trace(&mut self, spot: &Spot, records_joints: bool) {
         let index = self.path[spot.depth - 1];
         let element = &self.tree.elements()[index];
         self.outline.restart(Memory::of(0));

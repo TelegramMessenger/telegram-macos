@@ -141,9 +141,41 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         }
     }
 
+    func testAStallShowsOnlyPicturesDueAtTheEndOfBufferedSound() throws {
+        for (count, wanted, pause) in [(4410, 4410, 0.01), (4400, 4410, 0.01), (4400, 4400, 0.01), (4400, 4400, 0.12)] {
+            let rig = SampleRig()
+            rig.device.prefill = 0
+            rig.pictures.samples = [SampleFilm.picture(3)]
+            rig.sounds.samples = [SampleFilm.sound(from: 0, count: count)]
+            rig.start()
+            let output = try XCTUnwrap(rig.output)
+            _ = output.render(frames: wanted)
+            rig.time.now = 0.099
+            try XCTUnwrap(rig.timers.last).block()
+            XCTAssertEqual(rig.sound.clock.rate, 1)
+            XCTAssertNil(rig.level)
+            rig.time.now = 0.1
+            if wanted == 4410 { _ = output.render(frames: wanted) }
+            XCTAssertEqual(rig.sound.clock.rate, 0)
+            XCTAssertEqual(rig.level, count == 4410 ? 3 : nil)
+            XCTAssertEqual(rig.seconds, Double(count) / Double(SampleFilm.rate), accuracy: 1e-9)
+            rig.run(for: pause)
+            XCTAssertTrue(rig.timers.isEmpty)
+            rig.queue?.enqueue(SampleFilm.sound(from: count))
+            _ = output.render(frames: SampleFilm.chunk)
+            rig.run(for: 0.01)
+            XCTAssertEqual(rig.level, 3)
+        }
+    }
+
     func testAShortLackOfSoundHoldsTheTimeAndSkipsNothing() {
-        let rig = film(5, soundSeconds: 1)
+        let rig = film(5, soundSeconds: 0)
         rig.start()
+        rig.run(for: 0.15)
+        XCTAssertEqual(rig.level, 0)
+        XCTAssertTrue(rig.timers.isEmpty)
+        rig.sounds.samples = SampleFilm.sounds(seconds: 1)
+        rig.request()
         rig.run(for: 1.15)
         XCTAssertEqual(rig.seconds, 1, accuracy: 0.03)
         rig.sounds.samples += SampleFilm.sounds(seconds: 5, from: 1)

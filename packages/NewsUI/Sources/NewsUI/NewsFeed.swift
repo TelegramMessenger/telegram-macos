@@ -1,6 +1,7 @@
 import Foundation
 import FoundationUtils
 import HiddenChats
+import NewsRules
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -57,6 +58,13 @@ struct NewsPost: Equatable {
 
     var timestamp: Int32 {
         return position.date
+    }
+
+    func changeRow(feedback: Bool) -> NewsChangeRow {
+        if let key = message.groupingKey ?? albumMessages.first?.groupingKey {
+            return .album(peer: peer.id.toInt64(), key: key, feedback: feedback)
+        }
+        return .post(peer: peer.id.toInt64(), namespace: messageId.namespace, id: messageId.id, feedback: feedback)
     }
 
     var isInNews: Bool {

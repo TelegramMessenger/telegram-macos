@@ -1,12 +1,13 @@
 use crate::block::{Block, SIDE};
 use crate::boxes::Sums;
 use crate::colors::{Pixels, Tint, paint, tint};
-use crate::plane::Shown;
+use crate::plane::{Plane, Shown};
 use crate::turn::transpose;
 use crate::{Frame, Order, Size, Turn};
 
 const BLOCKS: usize = 4;
 const TILE: usize = SIDE * BLOCKS;
+const WIDEST: usize = 4096;
 
 type Tile<const COUNT: usize> = [[[Block; COUNT]; SIDE]; COUNT];
 
@@ -47,72 +48,95 @@ pub fn paint_frame(frame: &Frame, size: Size, turn: Turn, order: Order, picture:
     });
 }
 
-fn paint_part(frame: &Frame, size: Size, turn: Turn, order: Order, picture: &mut [u8]) {
-    let y = Shown::new(frame.y, frame.size, size);
-    let u = Shown::new(frame.u, frame.size.halved(), size.halved());
-    let v = Shown::new(frame.v, frame.size.halved(), size.halved());
+fn paint_part<'a>(frame: &Frame<'a>, size: Size, turn: Turn, order: Order, picture: &mut [u8]) {
     let turned = turn.turned(size);
-    let pixels = picture.as_chunks_mut().0;
-    let mut luma = Tile::<BLOCKS>::default();
-    let [mut blueness, mut redness] = [Tile::<{ BLOCKS / 2 }>::default(); 2];
+    let is_plain = size == frame.size && !turn.quarter;
+    let [whole, halved] = [frame.size, size].map(Size::halved);
+    let y = Shown::new(frame.y, frame.size, size);
+    let [u, v] = [frame.u, frame.v].map(|plane| Shown::new(plane, whole, halved));
+    let stride = turned.width.min(WIDEST).next_multiple_of(TILE);
+    let mut stripes = [stride, stride / 4, stride / 4].map(|stride| vec![0; if is_plain { 0 } else { stride * TILE }]);
     let mut sums = None;
-    let mut tints = [Tint::default(); BLOCKS];
-    let mut wide = [Pixels::default(); BLOCKS];
-    for line in (0..size.height).step_by(TILE) {
-        for column in (0..size.width).step_by(TILE) {
-            read(&y, column, line, turn, &mut luma, &mut sums);
-            read(&u, column / 2, line / 2, turn, &mut blueness, &mut sums);
-            read(&v, column / 2, line / 2, turn, &mut redness, &mut sums);
-            let (column, line) = if turn.quarter { (line, column) } else { (column, line) };
-            let count = TILE.min(turned.width - column);
-            let blocks = count.div_ceil(SIDE * 2) * 2;
-            let start = if turn.mirrors_columns { turned.width - column - count } else { column };
-            for (at, luma) in luma.as_flattened().iter().enumerate().take(turned.height - line) {
-                if at % 2 == 0 {
-                    let [u, v] = [&blueness, &redness].map(|tile| &tile.as_flattened()[at / 2][..blocks / 2]);
-                    tint(u, v, order, &mut tints);
+    let blocks = stride / SIDE;
+    let mut lines = [blocks, blocks / 2, blocks / 2].map(|blocks| vec![Block::default(); blocks]);
+    let mut tints = vec![Tint::default(); blocks];
+    let mut wide = vec![Pixels::default(); blocks];
+    let pixels = picture.as_chunks_mut::<4>().0;
+    let parts =
+        (0..turned.height).step_by(TILE).flat_map(|top| (0..turned.width).step_by(WIDEST).map(move |left| (top, left)));
+    for (top, left) in parts {
+        let width = WIDEST.min(turned.width - left);
+        let [luma, blueness, redness] = &mut stripes;
+        let [y, u, v] = if is_plain {
+            let part = |plane: Plane<'a>, part| plane.offset(top / part, false).offset(left / part, true);
+            [part(frame.y, 1), part(frame.u, 2), part(frame.v, 2)]
+        } else {
+            let (place, half) = ([left, top], [left / 2, top / 2]);
+            [
+                fill::<BLOCKS>(&y, place, turn.quarter, luma, stride, &mut sums),
+                fill::<{ BLOCKS / 2 }>(&u, half, turn.quarter, blueness, stride / 2, &mut sums),
+                fill::<{ BLOCKS / 2 }>(&v, half, turn.quarter, redness, stride / 2, &mut sums),
+            ]
+        };
+        for line in 0..TILE.min(turned.height - top) {
+            let [luma, blueness, redness] = &mut lines;
+            if line % 2 == 0 {
+                let [u, v] = [(u, blueness), (v, redness)]
+                    .map(|(plane, blocks)| padded(plane.row(line / 2, width.div_ceil(2)), blocks));
+                tint(u, v, order, &mut tints);
+            }
+            let luma = padded(y.row(line, width), luma);
+            let row = if turn.mirrors_rows { turned.height - 1 - top - line } else { top + line };
+            let row = &mut pixels[row * turned.width..][..turned.width];
+            if turn.mirrors_columns {
+                paint(luma, &tints, &mut wide);
+                for (pixel, &painted) in row[..turned.width - left].iter_mut().rev().zip(wide.as_flattened()) {
+                    *pixel = painted;
                 }
-                let row = if turn.mirrors_rows { turned.height - 1 - line - at } else { line + at };
-                let row = &mut pixels[row * turned.width + start..][..count];
-                if count == TILE {
-                    paint(luma, &tints, row.as_chunks_mut().0);
-                } else {
-                    paint(&luma[..blocks], &tints, &mut wide);
-                    let skipped = if turn.mirrors_columns { blocks * SIDE - count } else { 0 };
-                    row.copy_from_slice(&wide.as_flattened()[skipped..][..count]);
+            } else {
+                let (row, rest) = row[left..][..width].as_chunks_mut();
+                paint(luma, &tints, row);
+                if !rest.is_empty() {
+                    let last = row.len();
+                    paint(&luma[last..], &tints[last..], &mut wide[..1]);
+                    rest.copy_from_slice(&wide[0][..rest.len()]);
                 }
             }
         }
     }
 }
 
-fn read<const COUNT: usize>(
+fn fill<'a, const COUNT: usize>(
     plane: &Shown,
-    column: usize,
-    line: usize,
-    turn: Turn,
-    tile: &mut Tile<COUNT>,
+    [left, top]: [usize; 2],
+    quarter: bool,
+    stripe: &'a mut [u8],
+    stride: usize,
     sums: &mut Option<Sums>,
-) {
-    let lines = tile.as_flattened_mut();
-    let count = lines.len().min(plane.size.height - line);
-    plane.read(column, line, &mut lines[..count], sums);
-    let step = SIDE * COUNT / 2;
-    if turn.quarter {
-        if turn.mirrors_columns {
-            lines[..count.next_multiple_of(step)].reverse();
+) -> Plane<'a> {
+    let side = SIDE * COUNT;
+    let width = stride.min(if quarter { plane.size.height } else { plane.size.width } - left);
+    let [mut tile, mut turned]: [Tile<COUNT>; 2] = [[[[Block::default(); COUNT]; SIDE]; COUNT]; 2];
+    for at in (0..width).step_by(side) {
+        let (column, line) = if quarter { (top, left + at) } else { (left + at, top) };
+        let count = side.min(plane.size.height - line);
+        plane.read(column, line, &mut tile.as_flattened_mut()[..count], sums);
+        if quarter {
+            transpose(&tile, &mut turned);
         }
-        let rows = *tile;
-        transpose(&rows, tile);
-    } else if turn.mirrors_columns {
-        let width = plane.size.width - column;
-        for line in &mut lines[..count] {
-            let line = line.as_flattened_mut();
-            if width >= line.len() {
-                line.reverse();
-            } else {
-                line[..width.next_multiple_of(step)].reverse();
-            }
+        let tile = if quarter { &turned } else { &tile };
+        for (line, row) in tile.as_flattened().iter().zip(stripe.chunks_exact_mut(stride)) {
+            row[at..][..side].copy_from_slice(line.as_flattened());
         }
     }
+    Plane { bytes: stripe, stride }
+}
+
+fn padded<'a>(row: &'a [u8], blocks: &'a mut [Block]) -> &'a [Block] {
+    let (whole, rest) = row.as_chunks();
+    if rest.is_empty() {
+        return whole;
+    }
+    blocks.as_flattened_mut()[..row.len()].copy_from_slice(row);
+    blocks
 }

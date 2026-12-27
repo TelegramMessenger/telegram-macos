@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod lookup;
 mod scanner;
+
+pub use lookup::{Example, File, Found, Index, KeyUses};
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;

@@ -48,12 +48,8 @@ public struct SHA256Digest {
     }
 
     public mutating func update(_ data: Data) {
-        let chunkBytes = 1 << 16
-        var start = data.startIndex
-        while start < data.endIndex {
-            let end = data.index(start, offsetBy: chunkBytes, limitedBy: data.endIndex) ?? data.endIndex
-            update([UInt8](data[start..<end]))
-            start = end
+        for start in stride(from: data.startIndex, to: data.endIndex, by: 1 << 16) {
+            update([UInt8](data[start...].prefix(1 << 16)))
         }
     }
 
@@ -110,7 +106,7 @@ public struct SHA256Digest {
 
     public mutating func update(_ bytes: [UInt8]) { update(bytes.span) }
 
-    public mutating func update(_ data: Data) { update(data.span) }
+    public mutating func update(_ data: Data) { data.count < 16 ? update([UInt8](data)) : update(data.span) }
 
     private mutating func update(_ bytes: Span<UInt8>) {
         length &+= UInt64(bytes.count); pending.reserveCapacity(Self.blockBytes)
@@ -165,11 +161,8 @@ public struct SHA256Digest {
         var tail = [UInt8](repeating: 0, count: total)
         for index in 0..<used { tail[index] = pending[index] }
         tail[used] = 0x80
-        var bitLength = length &* 8
-        for index in 0..<8 {
-            tail[total &- 1 &- index] = UInt8(truncatingIfNeeded: bitLength)
-            bitLength &>>= 8
-        }
+        Self.store(UInt32(truncatingIfNeeded: length >> 29), at: total - 8, into: &tail)
+        Self.store(UInt32(truncatingIfNeeded: length << 3), at: total - 4, into: &tail)
         Self.compressBlocks(tail.span, from: 0, blocks: total / Self.blockBytes, &state)
         tail.overwrite(with: 0)
         var digest = [UInt8](repeating: 0, count: Self.byteCount)

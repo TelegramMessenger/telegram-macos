@@ -143,7 +143,7 @@ func infoLayout(row, data) {
     let r = indented(row.position == nil ? row : [...row, "border": profileSeparator(row.position, data.plainList),
         "roundTop": row.hasCard == nil ? nil : round && profileRoundTop(row.position),
         "roundBottom": row.hasCard == nil ? nil : round && profileRoundBottom(row.position)], infoLeading(data) - 14)
-    if r.kind == "footer" && profileFieldLayout == 1 { return [...r, "textY": 10, "height": r.textHeight + 22] }
+    if r.kind == "footer" && profileFieldLayout == 1 { return [...r, "textY": 8, "height": r.textHeight + 24] }
     if r.kind == "unofficialWarning" { return warningMeasured(r, data) }
     if r.info == true { return infoMeasured(r, data) }
     if r.kind == "hours" { return hoursMeasured([...hoursArrow(r, data), ...r], data) }

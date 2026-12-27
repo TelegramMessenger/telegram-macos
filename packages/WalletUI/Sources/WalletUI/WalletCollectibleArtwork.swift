@@ -67,24 +67,6 @@ private func walletCollectiblePattern(_ gift: StarGift.UniqueGift) -> TelegramMe
     return pattern
 }
 
-private func walletCollectibleFileReference(_ file: TelegramMediaFile) -> FileMediaReference {
-    for attribute in file.attributes {
-        switch attribute {
-        case let .Sticker(_, packReference, _):
-            if let packReference {
-                return .stickerPack(stickerPack: packReference, media: file)
-            }
-        case let .CustomEmoji(_, _, _, packReference):
-            if let packReference {
-                return .stickerPack(stickerPack: packReference, media: file)
-            }
-        default:
-            break
-        }
-    }
-    return .standalone(media: file)
-}
-
 func walletCollectiblePhoto(_ file: TelegramMediaWebFile, context: any AccountContextProtocol, size: CGSize, scale: CGFloat, actualDimensions: Bool, deliver: @escaping LoomImagePipeline.Deliver) -> () -> Void {
     let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale)
     let fetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource)).start()
@@ -312,7 +294,7 @@ final class WalletCollectibleArtworks {
     private func frame(_ file: TelegramMediaFile, box: CGFloat, postbox: Postbox) -> Signal<LoomPixelImage, NoError> {
         let size = file.dimensions?.size.aspectFitted(CGSize(width: box, height: box)) ?? CGSize(width: box, height: box)
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: 1.0)
-        return chatMessageAnimatedSticker(postbox: postbox, file: walletCollectibleFileReference(file), small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
+        return chatMessageAnimatedSticker(postbox: postbox, file: file.packFileReference, small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
         |> deliverOn(queue)
         |> mapToSignal { data -> Signal<LoomPixelImage, NoError> in
             guard data.data.fullSizeComplete, let frame = data.execute(arguments, data.data)?.makeImage() else {

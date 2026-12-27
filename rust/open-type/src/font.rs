@@ -3,8 +3,10 @@ use crate::face::Face;
 use crate::lookups::{LookupKind, LookupTable, ShapedGlyph};
 use crate::unicode::{is_attachment, is_default_ignorable, is_emoji, is_emoji_modifier_base, is_unassigned};
 use path_raster::uint;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
+use std::sync::OnceLock;
 
 const MAXIMUM_GLYPH_NAMES: usize = u16::MAX as usize + 1;
 const MAXIMUM_NAMING_STEPS: usize = 1 << 24;
@@ -62,10 +64,11 @@ impl GlyphNames {
 
 #[derive(Clone, Debug)]
 pub struct Font<'a> {
-    glyph_names: GlyphNames,
+    glyph_names: OnceLock<GlyphNames>,
+    glyphs: usize,
     units_per_em: usize,
     metrics: usize,
-    advances: &'a [u8],
+    advances: Cow<'a, [u8]>,
     characters: CharMap,
     substitutions: LookupTable,
     adjustments: LookupTable,
@@ -82,8 +85,30 @@ impl<'a> Font<'a> {
         let substitutions =
             face.table(b"GSUB").map(|t| LookupTable::read(t, LookupKind::Substitution)).unwrap_or_default();
         let adjustments = face.table(b"GPOS").map(|t| LookupTable::read(t, LookupKind::Adjustment)).unwrap_or_default();
-        let glyph_names = build_glyph_names(&characters, &substitutions, count);
-        Some(Self { glyph_names, units_per_em, metrics, advances, characters, substitutions, adjustments })
+        let glyph_names = OnceLock::new();
+        Some(Self {
+            glyph_names,
+            glyphs: count,
+            units_per_em,
+            metrics,
+            advances: Cow::Borrowed(advances),
+            characters,
+            substitutions,
+            adjustments,
+        })
+    }
+
+    pub fn into_owned(self) -> Font<'static> {
+        Font {
+            glyph_names: self.glyph_names,
+            glyphs: self.glyphs,
+            units_per_em: self.units_per_em,
+            metrics: self.metrics,
+            advances: Cow::Owned(self.advances.into_owned()),
+            characters: self.characters,
+            substitutions: self.substitutions,
+            adjustments: self.adjustments,
+        }
     }
 
     pub fn coverage(face: &Face<'a>) -> CharMap {
@@ -95,7 +120,7 @@ impl<'a> Font<'a> {
     }
 
     pub fn glyph_names(&self) -> &GlyphNames {
-        &self.glyph_names
+        self.glyph_names.get_or_init(|| build_glyph_names(&self.characters, &self.substitutions, self.glyphs))
     }
 
     pub fn glyph(&self, scalar: char) -> Option<u16> {
@@ -104,7 +129,7 @@ impl<'a> Font<'a> {
 
     pub fn advance(&self, glyph: u16) -> f64 {
         let index = usize::from(glyph).min(self.metrics - 1);
-        let value = uint(self.advances, index * 4, 2).unwrap_or(0);
+        let value = uint(&self.advances, index * 4, 2).unwrap_or(0);
         value as f64 / self.units_per_em as f64
     }
 
@@ -135,7 +160,7 @@ impl<'a> Font<'a> {
         let mut out_glyphs = Vec::with_capacity(glyphs.len());
         for g in glyphs {
             let index = usize::from(g.glyph).min(self.metrics - 1);
-            let adv = uint(self.advances, index * 4, 2).unwrap_or(0) as i64;
+            let adv = uint(&self.advances, index * 4, 2).unwrap_or(0) as i64;
             units = units.saturating_add(adv).saturating_add(g.adjustment);
             out_glyphs.push(g.glyph);
         }

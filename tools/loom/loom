@@ -21,6 +21,7 @@ mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
 stamp="$build/loomc-telegram.stamp"
 packages=(Loom LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate NumberPluralization PlatformServices Strings)
 inputs=(Sources Plugins Package.swift Package.resolved)
+rust="$root/rust/app"
 tree_key() {
     local repo="$1"; shift
     git -C "$repo" ls-files -s -- "$@" &&
@@ -29,12 +30,12 @@ tree_key() {
     done
 }
 source_key() {
-    local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py) package input
+    local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py rust) package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
-    { tree_key "$root/packages/Loom" "${inputs[@]}" && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | git hash-object --stdin
+    { tree_key "$root/packages/Loom" "${inputs[@]}" rust && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | git hash-object --stdin
 }
 key="$(source_key)"
-if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then
+if [ -f "$stamp" ] && [ -f "$stamp.key" ] && compgen -G "$rust/build/*loom_bridge.*" > /dev/null && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then
     stamped_bin="$(cat "$stamp")"
     if [ -x "$stamped_bin" ] && [ -n "$key" ] && [ "$(cat "$stamp.key")" = "$key" ]; then
         run_loom_binary "$stamped_bin" "$@"
@@ -44,10 +45,12 @@ if [ "${LOOM_CLI_NO_BUILD:-0}" = 1 ]; then
     echo "the Loom CLI is out of date; run tools/loom/loom once to rebuild it" >&2
     exit 3
 fi
+"$rust/build.sh" >&2
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$build/module-cache}"
 export SWIFT_MODULE_CACHE_PATH="${SWIFT_MODULE_CACHE_PATH:-$build/module-cache}"
 build_args=(--package-path "$package" --scratch-path "$build" -c release
-    --cache-path "$build/cache" --config-path "$build/config" --security-path "$build/security")
+    --cache-path "$build/cache" --config-path "$build/config" --security-path "$build/security"
+    -Xlinker -rpath -Xlinker "$rust/build")
 if [ "${LOOM_SWIFTPM_NATIVE:-0}" = 1 ]; then
     build_args+=(--build-system native --disable-sandbox)
 fi

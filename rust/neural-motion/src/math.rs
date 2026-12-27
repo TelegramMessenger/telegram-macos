@@ -124,12 +124,14 @@ pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 
 #[inline(always)]
 pub fn floor_i64(value: f32) -> i64 {
-    value.floor() as i64
+    let whole = value as i64;
+    whole.saturating_sub(i64::from(whole as f32 > value))
 }
 
 #[inline(always)]
 pub fn ceil_i64(value: f32) -> i64 {
-    value.ceil() as i64
+    let whole = value as i64;
+    whole.saturating_add(i64::from((whole as f32) < value))
 }
 
 #[inline(always)]

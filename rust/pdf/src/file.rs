@@ -5,8 +5,11 @@ use std::{
 
 use crate::{
     Bytes, Dict, Lexer, Object, Reference, Stream, Unpack,
-    budget::Budget,
+    budget::{Bill, Budget},
     cipher::Cipher,
+    lexer::beyond_free,
+    painter::Stencils,
+    shading::Gradients,
     tables::{Entry, Index},
 };
 
@@ -19,6 +22,7 @@ const MOST_ITEMS: usize = 1 << 21;
 const MOST_NUMBERS: usize = 1 << 16;
 const MOST_PAGE_ITEMS: usize = 1 << 22;
 const DEEPEST: usize = 32;
+const MOST_KEPT_BYTES: usize = 32 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageBox {
@@ -97,6 +101,11 @@ impl Page<'_> {
     }
 }
 
+struct Decoding<'a> {
+    bytes: Bytes<'a>,
+    bill: Bill,
+}
+
 #[derive(Default)]
 struct Visited {
     ordinary: Vec<u64>,
@@ -124,6 +133,10 @@ pub struct File<'a> {
     pub(crate) base: usize,
     pub(crate) entries: Index<Entry>,
     known: Index<Object<'a>>,
+    pub(crate) stencils: Stencils,
+    pub(crate) gradients: Gradients<'a>,
+    decoded: HashMap<Reference, Option<Decoding<'a>>>,
+    kept_bytes: usize,
     opening: Vec<usize>,
     pub(crate) packs: HashMap<usize, Index<Object<'a>>>,
     pub(crate) repaired: bool,
@@ -164,6 +177,10 @@ impl<'a> File<'a> {
             base,
             entries: Index::default(),
             known: Index::default(),
+            stencils: Stencils::default(),
+            gradients: Gradients::default(),
+            decoded: HashMap::new(),
+            kept_bytes: 0,
             opening: Vec::new(),
             packs: HashMap::new(),
             repaired: false,
@@ -189,8 +206,34 @@ impl<'a> File<'a> {
         self.pages.get(index).map(Page::size)
     }
 
+    pub fn is_encrypted(&self) -> bool {
+        self.cipher.is_some()
+    }
+
+    pub fn keeps_metadata(&self) -> bool {
+        self.cipher.as_ref().is_some_and(|cipher| cipher.keeps_metadata)
+    }
+
+    pub fn decrypt_stream(&mut self, offset: usize, len: usize, reference: Reference) -> Option<Vec<u8>> {
+        let end = offset.checked_add(len)?;
+        let slice = self.bytes.get(offset..end)?;
+        let Some(cipher) = self.cipher.as_ref() else {
+            return Some(slice.to_vec());
+        };
+        if self.budget.charge(slice.len(), 4) {
+            Some(cipher.decrypt(slice, reference, false))
+        } else {
+            Some(Vec::new())
+        }
+    }
+
     pub(crate) fn clear_cache(&mut self) {
         self.known = Index::default();
+        self.stencils = Stencils::default();
+        self.gradients = Gradients::default();
+        self.decoded.clear();
+        self.kept_bytes = 0;
+        self.budget.void();
         self.packs.clear();
         self.items = 0;
     }
@@ -210,6 +253,8 @@ impl<'a> File<'a> {
                 Dict::new(encryption.pairs().iter().map(|(k, v)| (k.clone(), self.resolve(Some(v)))).collect());
             let Some(cipher) = Cipher::new(&resolved, id.string().unwrap_or_default(), self) else { return false };
             self.cipher = Some(cipher);
+            self.decoded.clear();
+            self.kept_bytes = 0;
             self.known = Index::default();
             self.packs.clear();
         }
@@ -353,6 +398,29 @@ impl<'a> File<'a> {
         self.numbers(value).and_then(|v| v.get(..6)?.try_into().ok()).unwrap_or([1., 0., 0., 1., 0., 0.])
     }
 
+    pub(crate) fn kept_data(&mut self, stream: &Stream<'a>) -> Option<Bytes<'a>> {
+        match self.decoded.get(&stream.reference) {
+            Some(Some(kept)) if self.budget.repeat(&kept.bill) => {
+                let bytes = kept.bytes.clone();
+                return (self.budget.left() != 0).then_some(bytes);
+            }
+            Some(_) => {}
+            None => {
+                self.decoded.insert(stream.reference, None);
+                return self.data(stream);
+            }
+        }
+        let (bytes, bill) = Budget::record(self, |file| file.data(stream));
+        let bytes = bytes?;
+        if let Some(bill) = bill
+            && bytes.len() <= MOST_KEPT_BYTES - self.kept_bytes
+        {
+            self.kept_bytes += bytes.len();
+            self.decoded.insert(stream.reference, Some(Decoding { bytes: bytes.clone(), bill }));
+        }
+        Some(bytes)
+    }
+
     pub fn load(&mut self, number: usize) -> Object<'a> {
         if let Some(value) = self.known.get(number) {
             return value.clone();
@@ -361,6 +429,7 @@ impl<'a> File<'a> {
         if self.opening.len() >= DEEPEST || self.budget.left() == 0 || self.opening.contains(&number) {
             return Object::Null;
         }
+        self.budget.pause();
         self.opening.push(number);
         let value = match entry {
             Entry::Free => None,
@@ -379,6 +448,7 @@ impl<'a> File<'a> {
         }
         .unwrap_or_default();
         self.opening.pop();
+        self.budget.resume();
         if self.budget.left() != 0 {
             if self.known.len() >= MOST_KEPT || self.items > MOST_ITEMS {
                 self.clear_cache()
@@ -411,21 +481,23 @@ impl<'a> File<'a> {
             lexer.skip_space();
             if lexer.starts(b"stream") {
                 let start = lexer.at + 6;
-                let raw = self.stream_body(dict, start);
+                let (offset, raw) = self.stream_body(dict, start);
                 self.decrypt(&mut object, reference);
                 let Object::Dictionary(dictionary) = object else { return None };
-                return Some(Object::Stream(Rc::new(Stream { dictionary, bytes: Bytes::new(raw), reference })));
+                return Some(Object::Stream(Rc::new(Stream { dictionary, bytes: Bytes::new(raw), offset, reference })));
             }
         }
         self.decrypt(&mut object, reference);
         Some(object)
     }
 
-    fn stream_body(&mut self, dict: &Dict<'a>, mut start: usize) -> &'a [u8] {
+    fn stream_body(&mut self, dict: &Dict<'a>, mut start: usize) -> (usize, &'a [u8]) {
         let bytes = self.bytes;
+        let first = start;
         while bytes.get(start) == Some(&32) {
             start += 1
         }
+        self.budget.spend(beyond_free(start - first));
         start += usize::from(bytes.get(start) == Some(&13));
         start += usize::from(bytes.get(start) == Some(&10));
         let data = &bytes[start..];
@@ -434,8 +506,9 @@ impl<'a> File<'a> {
         {
             let mut check = Lexer::at(data, length, false);
             check.skip_space();
+            self.budget.spend(beyond_free(check.at - length));
             if check.starts(b"endstream") || check.starts(b"endobj") {
-                return &data[..length];
+                return (start, &data[..length]);
             }
         }
         let mark = find(data, b"endstream");
@@ -447,12 +520,12 @@ impl<'a> File<'a> {
         if end > 0 && data[end - 1] == 13 {
             end -= 1
         }
-        &data[..end]
+        (start, &data[..end])
     }
 
     pub(crate) fn count(&mut self, lexer: &Lexer<'_>, from: usize) {
         self.items += lexer.made;
-        self.budget.spend(lexer.at - from + 64);
+        self.budget.spend(lexer.at - from + lexer.looked + 64);
         self.budget.charge(lexer.made, 24);
     }
 
@@ -537,5 +610,29 @@ impl<'a> File<'a> {
 impl Object<'_> {
     pub(crate) fn indirect(number: usize) -> Self {
         Self::Reference(Reference { number, generation: 0 })
+    }
+}
+
+#[cfg(test)]
+mod kept_tests {
+    use super::*;
+
+    const DOCUMENT: &[u8] = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n4 0 obj << /Length 9 /Filter /ASCIIHexDecode >> stream\n41424344>\nendstream endobj\n";
+
+    #[test]
+    fn a_kept_stream_gives_the_same_bytes_and_costs_the_same() {
+        let mut file = File::open(DOCUMENT).unwrap();
+        let stream = file.stream(Some(&Object::indirect(4))).unwrap();
+        let mut costs = Vec::new();
+        for _ in 0..4 {
+            let (work, data) = (file.budget.left(), file.budget.data());
+            assert_eq!(&*file.kept_data(&stream).unwrap(), b"ABCD");
+            costs.push((work - file.budget.left(), data - file.budget.data()));
+        }
+        assert!(costs.iter().all(|&cost| cost == costs[0]));
+        assert_eq!(file.kept_bytes, 4);
+        file.budget = Budget::new(costs[0].0, &|| false);
+        file.kept_data(&stream);
+        assert_eq!(file.budget.left(), 0);
     }
 }

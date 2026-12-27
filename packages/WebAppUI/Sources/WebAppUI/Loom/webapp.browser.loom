@@ -264,7 +264,7 @@ component BrowserTabItem(tab) {
     }
 }
 
-BrowserFrame {
+BrowserFrame(framed: data.framed == true) {
     let current = selectedTab()
     let isBack = current != nil && current.isBackButton == true
     VStack(spacing: 0) {

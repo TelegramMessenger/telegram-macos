@@ -710,8 +710,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         return nil
     }
 
-    var isConfirmingDiscardRecording: Bool = false
-
     private func handleChatReturn() -> KeyHandlerResult {
         if chatInteraction.presentation.recordingState != nil, let event = Platform.current.input.currentEvent, ChatSilentSendShortcut.matches(event) {
             return .invoked

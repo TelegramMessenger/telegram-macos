@@ -58,7 +58,7 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         }
         let photoA = URL(fileURLWithPath: "/tmp/a.jpg")
         let photoB = URL(fileURLWithPath: "/tmp/b.png")
-        let webp = URL(fileURLWithPath: "/tmp/sticker.webp")
+        let webp = URL(fileURLWithPath: "/tmp/c.webp")
         let songA = URL(fileURLWithPath: "/tmp/a.mp3")
         let songB = URL(fileURLWithPath: "/tmp/b.mp3")
         let voice = URL(fileURLWithPath: "/tmp/voice.ogg")
@@ -67,11 +67,21 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         XCTAssertFalse(canCollagesFromUrl([], fileAttributes: attrs))
         XCTAssertTrue(canCollagesFromUrl([photoA], fileAttributes: attrs))
         XCTAssertTrue(canCollagesFromUrl([photoA, photoB], fileAttributes: attrs))
-        XCTAssertFalse(canCollagesFromUrl([photoA, webp], fileAttributes: attrs))
+        XCTAssertTrue(canCollagesFromUrl([photoA, webp], fileAttributes: attrs))
         XCTAssertTrue(canCollagesFromUrl([songA, songB], fileAttributes: attrs))
         XCTAssertFalse(canCollagesFromUrl([songA, photoA], fileAttributes: attrs))
         XCTAssertFalse(canCollagesFromUrl([photoA, voice], fileAttributes: attrs))
         XCTAssertFalse(canCollagesFromUrl([photoA, anim], fileAttributes: attrs))
+    }
+
+    func testAPictureOnAShareIsReadFromThatShare() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), share = "//localhost/" + file.path.replacingOccurrences(of: ":", with: "$")
+        try Data("picture".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: share), "this computer has no administrative share")
+        let shown = originalPicture(URL(fileURLWithPath: share), size: CGSize(width: 640, height: 480))
+        let resource = try XCTUnwrap(shown.representations.first?.resource as? LocalFileReferenceMediaResource)
+        XCTAssertEqual(FileManager.default.contents(atPath: resource.localFilePath), Data("picture".utf8), resource.localFilePath)
     }
 
     func testOnlyLocalNonRoundVideosOfferEditing() {

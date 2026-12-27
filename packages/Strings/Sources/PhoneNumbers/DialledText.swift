@@ -41,7 +41,7 @@ struct DialledText {
     private static func firstNumber(in text: String) -> String {
         guard let kept = meaningful.firstMatch(in: text) else { return "" }
         let next = secondNumber.firstMatch(in: text)
-        return NSString(string: text).substring(to: next.map { $0.range.location - 1 } ?? kept.range.length)
+        return String(decoding: text.utf16.prefix(next.map { $0.range.location - 1 } ?? kept.range.length), as: UTF16.self)
     }
 
     private static func number(in text: NSString, before context: NSRange) -> String {

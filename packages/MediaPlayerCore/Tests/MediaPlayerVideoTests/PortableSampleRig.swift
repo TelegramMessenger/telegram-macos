@@ -157,7 +157,7 @@ final class SampleRig {
     var player: PortableSampleSynchronizer!
     var sound: PortableSoundClock!
     var queue: (any PlatformAudioSampleQueue)?
-    private var timers: [(due: Double, block: () -> Void)] = []
+    private(set) var timers: [(due: Double, block: () -> Void)] = []
     private var nextTick = 0.0
     private(set) var shown: [(number: Int, late: Double)] = []
     private(set) var largestLead = 0.0

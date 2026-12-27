@@ -41,7 +41,7 @@ enum ChatCardText {
             cursor = NSMaxRange(item.range)
         }
         if cursor < source.length {
-            result = result.appending(ChatTextSpans(segments: [.init(source.substring(from: cursor), strike: strike)], color: color, font: font))
+            result = result.appending(ChatTextSpans(segments: [.init(source.substring(with: NSRange(location: cursor, length: source.length - cursor)), strike: strike)], color: color, font: font))
         }
         self = .emoji(result)
     }

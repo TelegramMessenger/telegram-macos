@@ -165,6 +165,20 @@ test "setting rows switch their options" {
     expect(!element("deadline").exists)
 }
 
+test "the quiz hint describes one correct answer in multiple choice mode" {
+    scenario("tall")
+    type("opt_1", "Today")
+    type("opt_2", "Tomorrow")
+    tap("multipleChoice")
+    expect(state("mode") == "multiple")
+    expect(element("quiz").text == "Set Correct Answer Mark one option as the right answer")
+    tap("quiz")
+    tap("quiz.opt_1")
+    expect(state("options")[0].selected)
+    tap("quiz.opt_2")
+    expect(!state("options")[0].selected && state("options")[1].selected)
+}
+
 test "channel rows restrict the poll and pick countries" {
     scenario("channelMultiple")
     expect(!element("showWhoVoted").exists)
@@ -467,6 +481,28 @@ test "a question or an answer over its limit is not sent" {
     handle("fieldInput", args: ["opt_1", padEnd("", 98, "a") + "😀", []])
     handle("primary")
     expectCall("messages.rewritePoll", count: 1)
+}
+
+test "the description counter and Send follow the account caption limit" {
+    handle("fieldInput", args: ["question", "When?", []])
+    handle("fieldInput", args: ["opt_1", "Today", []])
+    handle("fieldInput", args: ["opt_2", "Tomorrow", []])
+    expect(textLimit("description") == 1024)
+    handle("fieldInput", args: ["description", padEnd("", 1024, "a"), []])
+    expect(state("button").enabled)
+    handle("fieldInput", args: ["description", padEnd("", 1023, "a") + "😀", []])
+    expect(!state("button").enabled)
+    handle("primary")
+    handle("submit", args: [""])
+    expectCall("ui.shake", args: ["description"], count: 1)
+    expectCall("ui.focus", args: ["description"], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+    set(limits: ["current": ["captionLength": 2048]])
+    handle("change", args: ["limits"])
+    expect(textLimit("description") == 2048 && state("button").enabled)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
 }
 
 test "an explanation over its limit holds back a quiz and no other poll" {

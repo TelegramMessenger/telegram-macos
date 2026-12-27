@@ -470,18 +470,11 @@ extension DocumentEditor {
         }
         let caret = leafRegion(containingGlobal: head)
         if let (region, local) = caret {
-            if local > 0 {
-                let range = region.characterRange(at: head - 1)
-                if range.length > 1 {
-                    deleteBackwardText(inLeaf: true, range: range)
-                    return
-                }
+            if local > 0, case let range = region.characterRange(at: head - 1), range.length > 1 {
+                return deleteBackwardText(inLeaf: true, range: range)
             }
             if case .codeLanguage(let id) = region.ref {
-                if local > 0 {
-                    deleteBackwardText(inLeaf: true)
-                    return
-                }
+                if local > 0 { return deleteBackwardText(inLeaf: true) }
                 if let owner = stackContainingCodeBox(id: id) {
                     if region.length == 0, owner.box.textLength == 0 {
                         editing {
@@ -715,13 +708,7 @@ extension DocumentEditor {
         }
         let text = region.layout.attributedString.string as NSString
         if local < text.length {
-            let end = head + text.rangeOfComposedCharacterSequence(at: local).length
-            if isInsideTable(head) {
-                editing(coalescing: .deleting) { applyLeafReplace(globalFrom: head, globalTo: end, text: "") }
-            } else {
-                editing(coalescing: .deleting) { applyReplace(globalFrom: head, globalTo: end, text: "") }
-            }
-            return
+            return deleteBackwardText(inLeaf: isInsideTable(head), range: NSRange(location: head, length: text.rangeOfComposedCharacterSequence(at: local).length))
         }
         if isInsideTable(head) || isInsideBlockQuote(head) {
             guard let active = activeStack(at: head), active.box is BlockBox,
@@ -736,8 +723,13 @@ extension DocumentEditor {
         editing { applyReplace(globalFrom: head, globalTo: next.textStart, text: "") }
     }
 
-    func deleteWordBackward(_: Any?) {
-        performDeleteBackward()
+    func delete(to target: Int, forward: Bool) {
+        guard selFrom == selTo, tableSelection == nil, let (region, local) = leafRegion(containingGlobal: head) else {
+            return forward ? deleteForward(nil) : deleteBackward(nil)
+        }
+        let line = region.line(at: local), edge = min(max(target, region.globalStart + line.start), region.globalStart + line.end)
+        guard edge != head else { return forward ? deleteForward(nil) : deleteBackward(nil) }
+        deleteBackwardText(inLeaf: true, range: NSRange(location: min(head, edge), length: abs(edge - head)))
     }
 
     func insertTab(_: Any?) { moveToCell(forward: true) }

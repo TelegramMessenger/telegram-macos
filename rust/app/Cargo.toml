@@ -1,0 +1,79 @@
+[package]
+name = "telegram-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
+movie-file = { path = "../movie-file" }
+telegram-call-pixels = { path = "../call-pixels" }
+telegram-frame-pixels = { path = "../frame-pixels" }
+telegram-image-blur = { path = "../image-blur" }
+telegram-neural-motion = { path = "../neural-motion" }
+telegram-picture-filters = { path = "../picture-filters" }
+telegram-qr-reader = { path = "../qr-reader" }
+telegram-encodings = { path = "../encodings" }
+telegram-plain-pictures = { path = "../plain-pictures" }
+code-highlight = { path = "../code-highlight" }
+telegram-sound = { path = "../sound" }
+telegram-sound-speed = { path = "../sound-speed" }
+telegram-images = { path = "../images" }
+telegram-models = { path = "../models" }
+telegram-svg = { path = "../svg" }
+telegram-webp-writer = { path = "../webp-writer" }
+telegram-chat-position = { path = "../chat-position" }
+telegram-chat-changes = { path = "../chat-changes" }
+telegram-photo-editing = { path = "../photo-editing" }
+telegram-document-text = { path = "../document-text" }
+telegram-speech-features = { path = "../speech-features" }
+telegram-jpeg-writer = { path = "../jpeg-writer" }
+telegram-clipboard-pictures = { path = "../clipboard-pictures" }
+telegram-assistant-motion = { path = "../assistant-motion" }
+telegram-sticker-colors = { path = "../sticker-colors" }
+telegram-document-records = { path = "../document-records" }
+telegram-media-checks = { path = "../media-checks" }
+telegram-media-mix = { path = "../media-mix" }
+telegram-pdf = { path = "../pdf" }
+telegram-html-preview = { path = "../html-preview" }
+
+telegram-pixel-buffer = { path = "../pixel-buffer" }
+telegram-particles = { path = "../particles" }
+telegram-sticker-frames = { path = "../sticker-frames" }
+open-type = { path = "../open-type" }
+
+telegram-rich-text-copy = { path = "../rich-text-copy" }
+telegram-theme-filter = { path = "../theme-filter" }
+telegram-qr-writer = { path = "../qr-writer" }
+telegram-zip-archive = { path = "../zip-archive" }
+telegram-export-archive = { path = "../export-archive" }
+
+telegram-text-paste = { path = "../text-paste" }
+
+telegram-draft-edits = { path = "../draft-edits" }
+telegram-source-diff = { path = "../source-diff" }
+telegram-host-names = { path = "../host-names" }
+telegram-picture-compression = { path = "../picture-compression" }
+
+telegram-draft-blocks = { path = "../draft-blocks" }
+
+loom-mini-app-rules = { path = "../mini-app-rules" }
+telegram-message-search = { path = "../message-search" }
+telegram-text-runs = { path = "../text-runs" }
+telegram-emoji-glyphs = { path = "../emoji-glyphs" }
+telegram-canvas-strokes = { path = "../canvas-strokes" }
+telegram-menu-icons = { path = "../menu-icons" }
+telegram-model-wireframe = { path = "../model-wireframe" }
+telegram-agent-markup = { path = "../agent-markup" }
+telegram-quote-slices = { path = "../quote-slices" }
+telegram-selection-copy = { path = "../selection-copy" }
+telegram-video-trim = { path = "../video-trim" }
+telegram-duck-wire = { path = "../duck-wire" }
+telegram-png-writer = { path = "../png-writer" }
+telegram-subject-cutout = { path = "../subject-cutout" }
+telegram-news-avatars = { path = "../news-avatars" }
+telegram-news-changes = { path = "../news-changes" }

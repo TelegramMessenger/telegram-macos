@@ -1,5 +1,6 @@
 mod archive;
 mod bulk;
+mod bytes;
 mod compression;
 #[cfg(test)]
 mod counted_tests;

@@ -9,7 +9,12 @@ state agentId = 0
 state name = ""
 state instructions = ""
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
+func hasDraft() = !saving && opened != nil && instructions != opened
+
+on appear() { if opened == nil { opened = instructions } }
 on submit(id) { emit("save") }
 on save() {
     if trim(instructions) == "" {

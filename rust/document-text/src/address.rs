@@ -79,7 +79,7 @@ fn escapes(address: &[u8], start: usize) -> impl Iterator<Item = (u8, bool)> {
     })
 }
 
-pub(crate) fn encoded(written: &[u8]) -> Vec<u8> {
+pub fn encoded(written: &[u8]) -> Vec<u8> {
     let visible: Vec<u8> = match written.is_ascii() {
         true => written.to_vec(),
         false => letters(written).filter(|letter| !turns_direction(*letter)).collect::<String>().into_bytes(),

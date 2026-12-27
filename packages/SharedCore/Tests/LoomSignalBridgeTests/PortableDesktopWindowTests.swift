@@ -207,6 +207,24 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertFalse(window.isEditingText || window.hasTypedText)
     }
 
+    func testATextEditorTakesTheChoicesMadeWhileItWasLeft() {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = focusedEditor(in: window)
+        let quotes = "AutomaticQuoteSubstitutionEnabledTGGrowingTextView", saved = UserDefaults.settings.object(forKey: quotes)
+        defer {
+            UserDefaults.settings.set(saved, forKey: quotes)
+            window.close()
+        }
+        for isOn in [true, false] {
+            window.makeFirstResponder(nil)
+            UserDefaults.settings.set(isOn, forKey: quotes)
+            window.makeFirstResponder(editor.view)
+            editor.insertText("\"", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(editor.string.last != "\"", isOn, editor.string)
+            XCTAssertEqual(editor.view.documentTextInput?.performCommand("toggleContinuousSpellChecking:"), true)
+            XCTAssertEqual(UserDefaults.settings.bool(forKey: quotes), isOn)
+        }
+    }
+
     func testAKeyOfTheScreenLeavesTheSpaceToAFocusedTextEditor() {
         let window = PortableWindow(size: CGSize(width: 200, height: 100))
         defer { window.close() }
@@ -255,6 +273,19 @@ final class PortableDesktopWindowTests: XCTestCase {
         press(letter, in: window)
         press(right, in: window)
         XCTAssertEqual(log, ["player", "refused", "parent space", "parent letter"])
+    }
+
+    func testAPlaybackWindowOpensInFullScreenAndStretchesItsFilm() throws {
+        for frame in [CGRect(x: 320, y: 180, width: 640, height: 360), CGRect(origin: .zero, size: second.frame.size)] {
+            let window = try XCTUnwrap(Hosts.current.playbackWindow(frame, on: second, routingKeysTo: nil) as? PortableWindow)
+            XCTAssertTrue(window.isShownFullScreen && window.isBorderless)
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+            let film = LoomHostView(frame: window.root.bounds)
+            film.autoresizingMask = [.width, .height]
+            window.contentHost?.attachSlot(film, below: nil)
+            window.setFrame(second.frame, display: true, animate: true)
+            XCTAssertEqual(film.frame.size, second.frame.size)
+        }
     }
 
     func testAPlaybackWindowDoesNotKeepItsParent() {

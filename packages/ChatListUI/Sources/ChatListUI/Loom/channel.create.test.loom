@@ -105,3 +105,19 @@ test "fields that carry their own label have no section title" {
     expect(element("name").frame.y < 50)
     expect(element("about").frame.y - element("name").frame.y < 100)
 }
+
+test "the channel photo keeps its size and inset after picking a picture" {
+    handle("pickedPhoto", args: ["photo.png"])
+    expect(element("photo").frame.width == (state("labeledFields") ? 72 : 52))
+    expect(element("photo").frame.x == (state("labeledFields") ? 24 : 34))
+}
+
+test "a description over 255 characters shakes instead of being sent" {
+    set(name: "Lake club", about: "🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤ab")
+    handle("done")
+    expectCall("ui.shake", args: ["about"], count: 1)
+    expectCall("peers.createChannel", count: 0)
+    set(about: "🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤🚤a")
+    handle("done")
+    expectCall("peers.createChannel", count: 1)
+}

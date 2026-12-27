@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="80" viewBox="0 0 96 80">
+
+<defs>
+  <clipPath id="page"><path d="M1 1H95V79H1z"/></clipPath>
+  <clipPath id="drop"><path d="M48 3C80 30 92 50 70 70 50 84 20 80 10 56 6 36 30 20 48 3z"/></clipPath>
+  <clipPath id="both" clip-path="url(#drop)"><rect x="6" y="9" width="84" height="66" rx="9"/></clipPath>
+  <clipPath id="inside" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".55"/></clipPath>
+  <mask id="shade"><rect width="96" height="80" fill="#ccc"/><path d="M0 0L96 80V0z" fill="#fff"/></mask>
+  <mask id="soft" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="80">
+    <g opacity=".8"><rect width="96" height="40" fill="#fff"/><rect y="30" width="96" height="50" fill="#9cf"/></g>
+  </mask>
+</defs>
+<rect width="96" height="80" fill="#fdf6e3" clip-path="url(#page)"/>
+<path d="M14 62L22 20 30 62" fill="none" stroke="#2a6f97" stroke-width="5" stroke-miterlimit="14" clip-path="url(#both)"/>
+<path d="M34 30h9" fill="none" stroke="#c1440e" stroke-width="9" stroke-linecap="square" clip-path="url(#drop)"/>
+<path d="M38 52h12" fill="none" stroke="#c1440e" stroke-width="7" stroke-dasharray="4 5" stroke-linecap="square" mask="url(#soft)"/>
+<g clip-path="url(#drop)" transform="rotate(14 60 40)">
+  <g clip-path="url(#page)"><rect x="52" y="18" width="11" height="8" fill="#6a994e"/></g>
+  <g mask="url(#shade)"><rect x="66" y="22" width="8" height="8" fill="#386641" stroke="#111" stroke-width="2"/></g>
+</g>
+<rect x="55" y="36" width="9" height="13" fill="#bc4749" mask="url(#shade)"/>
+<rect x="68" y="38" width="13" height="9" fill="#7b2cbf" clip-path="url(#inside)" mask="url(#soft)"/>
+<svg x="52" y="54" width="14" height="12" viewBox="0 0 10 10"><circle cx="6" cy="6" r="6" fill="#ffb703" clip-path="url(#inside)"/></svg>
+<ellipse cx="78" cy="60" rx="7" ry="5" fill="#219ebc" transform="skewX(-9)" style="clip-path:circle(70%)"/>
+<path d="M4 70H92" stroke="#444" clip-path="url(#both)"/>
+
+</svg>
