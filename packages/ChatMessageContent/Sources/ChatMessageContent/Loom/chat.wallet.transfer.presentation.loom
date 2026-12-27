@@ -225,7 +225,7 @@ func transferSummaryAmount(nanograms) {
     let grouped = formatUnits(1000, 0)
     let amount = amounts.gramAmount(nanograms, amounts.decimalSeparator(), substring(grouped, 1, count(grouped) - 3), 3)
     let signed = startsWith(amount, "-") ? amount : "+" + amount
-    return amount == "1" ? l10n("TonAmountFormat.Gram", signed) : l10n("TonAmountFormat.Grams", signed)
+    return signed + (amount == "1" ? l10n("Wallet.CardView.GramUnit") : l10n("Wallet.CardView.GramsUnit"))
 }
 
 func transferSummaryAddress(address) {

@@ -24,7 +24,7 @@ scenario "sending" {
 }
 
 scenario "received-without-wallet" {
-    strings(["TonAmountFormat.Gram": "%1$@ Gram", "TonAmountFormat.Grams": "%1$@ Grams"])
+    strings(["Wallet.CardView.GramUnit": " Gram", "Wallet.CardView.GramsUnit": " Grams"])
     height(156)
     state(size: [224, 156], caption: nil,
           card: ["encrypted": false, "summary": [
