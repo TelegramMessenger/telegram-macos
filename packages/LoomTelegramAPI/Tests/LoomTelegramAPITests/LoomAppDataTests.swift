@@ -1396,7 +1396,7 @@ final class LoomAppDataTests: XCTestCase {
             (.searchCommunity, [true, "", "", false, -1, "chats", "all"]), (.starsInvoice, ["5"]), (.premiumOptions, ["5"]), (.auction, [0]),
             (.starsRevenue, ["x"]), (.limitUsage, ["pinned", -1]), (.displayAs, ["invalid"]),
             (.room, ["call", -1]), (.storyMentions, ["editor", 1]), (.viewers, ["hidden", "", ""]),
-            (.articleTables, ["page", 500]), (.articleAudio, [""]),
+            (.articleTables, [500]), (.articleAudio, ["extra"]),
             (.agentModels, ["", "", .null, 1]), (.agentModels, ["p", "", 4, 1]), (.agentProviders, [-1]),
             (.linkPreview, ["draft", ""]), (.pollTimeline, [42, 0]), (.callInputLevel, [1]),
             (.aiGroupAgents, ["bad"]), (.assistantTabPresentation, ["yes"]), (.newsHiddenChannels, [["query": "a"]]),

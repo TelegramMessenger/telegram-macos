@@ -227,7 +227,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var webPages: [String: LiveSession] = [:], browsers: [String: Browser] = [:], pendingWebApps: [String: () -> Void] = [:]
     var transfers: [String: TransferSource] = [:]
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
-    private var articles: [String: (String, Value, @escaping (Value) -> Void) -> () -> Void] = [:]
     var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:]
     var storyEditors: [String: StoryEditor] = [:], callHistory: RecentCalls?
     private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
@@ -1081,11 +1080,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return updates((read == .webAppTabs ? browser.tabs : browser.find))
         case .storyComposer(let inputSession): return storyEditors[inputSession].map { observe($0.state) }
         case .storyMentions(let inputSession, let inputQuery): return storyEditors[inputSession].map { storyMentions($0, query: inputQuery) }
-        case .articleDocument(let key), .articleTables(let key, _), .articleAudio(let key), .articleMedia(let key):
-            let widths = if case .articleTables(_, let widths) = requestRead.fields { Value.list(widths) } else { Value.null }
-            guard let subscribe = articles[key] else { return nil }
-            return observe { subscribe(read.rawValue, widths, $0) }
-        case .articleSerif: return ivAppearance(postbox: engine.account.postbox) |> map { LoomAppDataUpdate(.bool($0.fontSerif)) }
         case .agentConfiguration(let inputReload): return agentConfiguration(reload: inputReload != 0)
         case .agentModels(let inputProviderId, let inputQuery, let inputOffset, let inputRevision): return agentModels(provider: inputProviderId, query: inputQuery, offset: inputOffset, revision: Value.int(inputRevision))
         case .agentProviders(let inputReload): return agentProviders(reload: inputReload != 0)
@@ -1833,8 +1827,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setSponsoredEnabled(let inputEnabled): _ = engine.accountData.updateAdMessagesEnabled(enabled: inputEnabled).startStandalone()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
-        case .setArticleSerif(let serif):
-            _ = updateInstantViewAppearanceSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedFontSerif(serif) }.startStandalone()
         case .setGroupTitle(let session, _, _), .joinGroupAs(let session, _), .setGroupComments(let session, _), .recordGroup(let session, _, _, _), .muteNewMembers(let session, _), .setInputMode(let session, _), .setNoiseSuppression(let session, _), .setGroupCaptions(let session, _), .resetGroupLink(let session):
             guard let active = activeCalls[session] else { return }
             switch requestAction.fields {
@@ -2876,25 +2868,5 @@ extension LoomAppDataAccountBackend {
             "messagePeerId": info.messageId.map { .peerKey($0.peerId) } ?? .null,
             "messageId": info.messageId.map { .integer($0.id) } ?? .null, "date": .integer(info.date),
             "months": .integer(info.months), "usedDate": .optionalInt(info.usedDate), "isGiveaway": .bool(info.isGiveaway)]
-    }
-}
-
-extension LoomAppDataAccountBackend {
-    public func article<State: Codable>(_ type: State.Type, subscribe: @escaping (String, Value, @escaping (Value) -> Void) -> () -> Void) -> (
-        String, () -> Void, Signal<InstantViewAppearance, NoError>, (TelegramMediaWebpage) -> Signal<State?, NoError>, (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>
-    ) {
-        let (key, close) = register(\.articles, subscribe)
-        return (key, close, ivAppearance(postbox: engine.account.postbox),
-                { [engine] in engine.storedArticleState($0.webpageId.id, type) }, { [engine] in actualizedWebpage(account: engine.account, webpage: $0) })
-    }
-}
-
-private extension TelegramEngine {
-    func storedArticleState<State: Codable>(_ id: Int64, _ type: State.Type) -> Signal<State?, NoError> {
-        account.postbox.transaction { transaction in
-            let key = ValueBoxKey(length: 8)
-            key.setInt64(0, value: id)
-            return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, key: key))?.get(type)
-        }
     }
 }
