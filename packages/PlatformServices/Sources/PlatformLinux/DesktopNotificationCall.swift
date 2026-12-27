@@ -57,3 +57,18 @@ public struct DesktopNotificationCall: Equatable {
         stride(from: 0, to: actions.count, by: 2).contains { actions[$0] == action.rawValue }
     }
 }
+
+extension TelegramRustAnswer {
+    var lines: [[String]] {
+        (bytes ?? []).split(separator: 0xFE).map { line in
+            line.split(separator: 0xFF, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        }
+    }
+}
+
+func telegramRustFields(_ values: [String?]) -> [UInt8] {
+    values.reduce(into: []) { input, value in
+        if let value { input += value.utf8 } else { input.append(0xFE) }
+        input.append(0xFF)
+    }
+}
