@@ -245,19 +245,14 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         application.appearance = NSAppearance(named: .aqua)
         var names: [NSAppearance.Name?] = []
         let observation = MacApplication().observeAppearance { names.append(application.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])) }
-        func drain() {
-            let drained = expectation(description: "drained")
-            DispatchQueue.main.async { drained.fulfill() }
-            wait(for: [drained], timeout: 2)
-        }
         application.appearance = NSAppearance(named: .darkAqua)
-        drain()
+        drainMain()
         XCTAssertEqual(names, [.darkAqua])
         application.appearance = NSAppearance(named: .aqua)
         observation.cancel()
-        drain()
+        drainMain()
         application.appearance = NSAppearance(named: .darkAqua)
-        drain()
+        drainMain()
         XCTAssertEqual(names, [.darkAqua])
     }
     func testDeliveredZoomGesturesReachTheView() {

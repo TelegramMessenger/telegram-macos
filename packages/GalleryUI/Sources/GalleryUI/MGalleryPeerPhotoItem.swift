@@ -35,7 +35,6 @@ class MGalleryPeerPhotoItem: MGalleryItem {
     override func releaseResources() { releaseRequestedImage() }
 
     override func request(immediately: Bool) {
-        super.request(immediately: immediately)
         guard !hasRequested else { return }
         hasRequested = true
 

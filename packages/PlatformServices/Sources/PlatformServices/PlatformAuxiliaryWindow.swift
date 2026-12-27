@@ -22,6 +22,7 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
     func glide(to frame: CGRect)
     func show(makingKey: Bool)
     func hide()
+    func makeWay(for window: PlatformWindow, landing frame: CGRect, while isAwaited: @escaping () -> Bool, then show: @escaping () -> Void)
     func close()
     func drag(with event: PlatformInputEvent)
 }
@@ -30,6 +31,11 @@ public extension PlatformAuxiliaryWindow {
     var aspectRatio: CGSize { get { CGSize() } set {} }
     var isManagedBySystem: Bool { false }
     func glide(to frame: CGRect) { setFrame(frame) }
+    func makeWay(for window: PlatformWindow, landing frame: CGRect, while isAwaited: @escaping () -> Bool, then show: @escaping () -> Void) {
+        glide(to: frame)
+        hide()
+        show()
+    }
 }
 
 public extension Platform {
