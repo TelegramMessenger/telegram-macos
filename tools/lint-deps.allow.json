@@ -101,6 +101,7 @@
   "ChatCompactRows -> small package": "The rules of the chat rows that need no Telegram code: their tests run by themselves on Linux and Windows (tools/test-linux-parsers), and ChatUI is their only user",
   "BusinessUI -> small package": "Telegram Business screens (hours, location, intro, links, quick replies, greeting and away messages, chatbot) opened through the registry by settings and premium; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
   "InviteLinksUI -> small package": "Invite link, join and join request screens opened through the registry by the chat, profile and link handlers; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
+  "TextDetectionTests -> TelegramRust": "Only for linking: on Linux the test binary of TextDetection links the Rust library of the app",
   "TelegramRust -> small package": "The one place that links the Rust library of the app and declares its functions; packages of every layer call it, so it depends on nothing",
   "ModelPreviewUI -> small package": "The 3D viewer shares its model types with a standalone helper on Linux and Windows and the XPC service on the Mac. Moving the USD reader to Rust made this package smaller (#4500)",
   "TelegramMediaImages -> small package": "The pictures of messages, files and stickers that the chat, the gallery and the settings share, below all of them; it got small because both ways to a temporary picture file share their code",
