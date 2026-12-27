@@ -37,7 +37,6 @@ final class StoryInputComposer {
     private(set) lazy var contextHolder = LoomHostedControl(contextContainer, motion: true)
     private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private let rtfAttachmentsDisposable = MetaDisposable()
-    private let effectDisposable = MetaDisposable()
     private var effectView: LottiePlayerView?
     private(set) var inputState: StoryInputState = .none {
         didSet {
@@ -75,7 +74,6 @@ final class StoryInputComposer {
     deinit {
         richTextImportDisposable.dispose()
         rtfAttachmentsDisposable.dispose()
-        effectDisposable.dispose()
     }
 
     private var arguments: StoryArguments? {
@@ -247,9 +245,9 @@ final class StoryInputComposer {
               let height = layout["textHeight"]?.asDouble, let value = layout["value"] else { return }
         bar.frame = host
         bar.activeRect = active
-        field.textHeight = height
         if let relative = StoryStagePlacement.rect(layout["relative"]) { contextRelative.frame = relative }
         bar.publish(value)
+        field.textHeight = height
     }
 
     private func configure(wide: Bool, editable: Bool) {
@@ -358,40 +356,11 @@ final class StoryInputComposer {
     }
 
     private func playEffect() {
-        guard let rect = bar.inputFrame(id: isLive ? "live.action" : "reply.action") else {
-            return
-        }
-        let size: NSSize = NSMakeSize(rect.width + 10, rect.height + 10)
-        let file = storiesBundleStickerFile("premium_reaction_effect_5")
-        if isLite(.emoji_effects) {
-            return
-        }
-        let fileSignal: Signal<MediaResourceData, NoError>
-        if let resource = file.resource as? LocalBundleResource, let path = resource.path {
-            fileSignal = .single(MediaResourceData(path: path, offset: 0, size: 0, complete: true))
-        } else {
-            fileSignal = .complete()
-        }
-        let signal: Signal<LottieAnimation?, NoError> = fileSignal
-        |> filter { $0.complete }
-        |> map { value -> Data? in
-            return value.read()
-        }
-        |> filter {
-            $0 != nil
-        }
-        |> map {
-            $0!
-        }
-        |> take(1)
-        |> map { data in
-            return LottieAnimation(compressed: data, key: .init(key: .bundle("_live_stream_effect"), size: size), cachePurpose: .none, playPolicy: .once)
-        } |> deliverOnMainQueue
-        effectDisposable.set(signal.start(next: { [weak self] animation in
-            if let animation {
-                self?.runEffect(animation, in: rect)
-            }
-        }))
+        guard !isLite(.emoji_effects), let rect = bar.inputFrame(id: isLive ? "live.action" : "reply.action"),
+              let resource = storiesBundleStickerFile("premium_reaction_effect_5").resource as? LocalBundleResource, let path = resource.path,
+              let data = MediaResourceData(path: path, offset: 0, size: 0, complete: true).read() else { return }
+        let size = CGSize(width: rect.width + 10, height: rect.height + 10)
+        runEffect(LottieAnimation(compressed: data, key: .init(key: .bundle("_live_stream_effect"), size: size), cachePurpose: .none, playPolicy: .once), in: rect)
     }
 
     private func runEffect(_ animation: LottieAnimation, in rect: CGRect) {
