@@ -116,6 +116,36 @@ fn rows_start_at_the_top_and_coordinates_at_the_bottom() {
 }
 
 #[test]
+fn enhancement_reads_the_original_sample_across_integer_shifts() {
+    let source = picture(2, 1, &[[60, 71, 52, 212], [117, 97, 249, 68]]);
+    let shifted = source.transformed(moved(1.0, 1.0, 2.0, -3.0));
+    for input in [source, shifted] {
+        let enhanced = input.enhancer().unwrap().enhance(&input);
+        assert_pixels(LINEAR, &enhanced, input.extent(), &[[37, 69, 8, 212], [68; 4]]);
+    }
+    assert!(picture(2, 1, &[RED]).enhancer().is_none());
+    assert!(picture(2, 1, &[RED, GREEN, BLUE]).enhancer().is_none());
+    assert!(picture(1, 1, &[[112, 0, 173, 0]]).enhancer().is_none());
+}
+
+#[test]
+fn enhancement_renders_samples_that_need_conversion_or_resampling() {
+    let pixels = [[60, 71, 52, 212], [117, 97, 249, 68]];
+    let source = picture(2, 1, &pixels);
+    let shifted = source.transformed(moved(1.0, 1.0, 0.5, 0.0));
+    let enhanced = shifted.enhancer().unwrap().enhance(&shifted);
+    assert_pixels(LINEAR, &enhanced, Rect::new(0.0, 0.0, 3.0, 1.0), &[[44, 75, 14, 212], [108, 112, 105, 140], [0; 4]]);
+    let p3 = Picture::image(Image {
+        width: 2,
+        height: 1,
+        space: ColorSpace::DisplayP3,
+        pixels: Cow::Borrowed(pixels.as_flattened()),
+    });
+    let enhanced = p3.enhancer().unwrap().enhance(&p3);
+    assert_pixels(LINEAR, &enhanced, p3.extent(), &[[30, 71, 4, 212], [68; 4]]);
+}
+
+#[test]
 fn a_resized_flat_picture_stays_flat_on_every_side_of_the_thread_limits() {
     for (width, height) in [(5, 3), (64, 64), (300, 129), (700, 501)] {
         let resized = flat(2, 2, RED).resized(width as f64, height as f64);
