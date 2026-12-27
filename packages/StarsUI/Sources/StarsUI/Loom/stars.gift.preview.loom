@@ -303,21 +303,21 @@ Screen {
         }.fillWidth().id("preview")
 
         if canComment(live) {
-            ZStack(alignment: .topTrailing) {
-                RichInputRow(
-                    text: $messageText,
-                    id: "message",
-                    entities: messageEntities,
-                    placeholder: live.kind == "starGift" ? l10n("StarGift.Preview.WishPlaceholder") : l10n("Stars.GiftPreview.MessagePlaceholder"),
-                    limit: messageLimit(live),
-                    counter: messageLimit(live) > 5,
-                    transforms: false
-                ).padding(trailing: 48)
+            RichInputRow(
+                text: $messageText,
+                id: "message",
+                entities: messageEntities,
+                placeholder: live.kind == "starGift" ? l10n("StarGift.Preview.WishPlaceholder") : l10n("Stars.GiftPreview.MessagePlaceholder"),
+                limit: messageLimit(live),
+                counter: messageLimit(live) > 5,
+                transforms: false
+            ) {
                 ImageButton(image: live.appearanceRev == nil ? "" : "theme:Icon_CustomEmoji_Small:grayIcon", width: 48, height: 52, scale: 1.03)
                     .accessibility(l10n("VoiceOver.Common.Emoji"))
                     .id("emojiButton")
                     .onTap { ui.insertEmoji("message", "emojiButton") }
-            }.fillWidth()
+                    .margin(top: -12, bottom: -12, trailing: -rowInset)
+            }
         }
     }
 
