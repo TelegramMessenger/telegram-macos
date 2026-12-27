@@ -3004,6 +3004,13 @@
       "events": {}, "ids": [], "roles": ["button"], "sizes": {},
       "sample": "icon: \"Share\", id: \"share\", label: \"VoiceOver.Common.Share\""
     },
+    "GalleryCloseButton": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The close button in the top right corner of the media viewer. The built-in look draws none; a skin that draws one also names it for screen readers. The caller places it, fades it with the control bar and handles the tap.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": ["button"], "sizes": {},
+      "sample": ""
+    },
     "GalleryControlsBar": {
       "family": "media", "version": 1, "protected": false,
       "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\"), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",

@@ -331,7 +331,7 @@ public class GalleryViewer {
         }
         self.controlsController = controller
         controller?.onEvent = { [weak pager] name, args in
-            if name == "captionBar" { _ = pager?.captionPanel?.view.handle("controlsChanged", args) }
+            if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.view].forEach { _ = $0?.handle("controlsChanged", args) } }
         }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
@@ -347,6 +347,7 @@ public class GalleryViewer {
     func layoutForWindow() {
         guard let content = window.contentHost else { return }
         pager.view.frame = content.bounds
+        pager.navigation?.view.frame = content.bounds
         pager.controlsView?.frame = content.measuredFromBottom(CGRect(x: 0, y: 0, width: content.bounds.width, height: chrome.height))
         pager.layoutSelectedPage()
     }
