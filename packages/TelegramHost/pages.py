@@ -104,14 +104,14 @@ class Code:
                         assignments.add((name, member))
             return found, assignments
 
-        hooks = {name: file for file, text in self.linked.items() for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
+        hooks = {name: file for file, text in self.linked.items() if "Hooks" in text for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
         here, shared_assignments = setters(self.linked)
         mac, mac_assignments = setters(self.mac)
-        actions = {name for text in self.linked.values() for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
+        actions = {name for text in self.linked.values() if "static var" in text for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
         outside = {name for name in hooks if name in mac and not any(file != hooks[name] for file, _ in here[name])}
         outside.update(f"{name}.{member}" for name, member in mac_assignments - shared_assignments if name in hooks and name not in outside)
         empty = {name for name in hooks if here[name] and all(re.match(r"\.placeholder\)|" + name + r"\(\)\)", value) for _, value in here[name])}
-        account = {name: file for file, text in self.linked.items() for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
+        account = {name: file for file, text in self.linked.items() if "Self.unset" in text for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
         idle = {name for name, file in account.items() if not any(re.search(r"(?<![\w\"])" + name + r" = (?!=)|\bself\." + name + r"[,)]", text) for other, text in self.linked.items() if other != file and name in text)}
         return sorted(outside), sorted(empty), sorted(idle), actions
 
