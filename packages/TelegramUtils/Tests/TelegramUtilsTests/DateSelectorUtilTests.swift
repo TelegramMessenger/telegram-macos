@@ -33,13 +33,10 @@ final class DateSelectorUtilTests: XCTestCase {
         let previous = ProcessInfo.processInfo.environment["TZ"]
         defer { setSystemZone(previous) }
         NSTimeZone.default = .autoupdatingCurrent
-        let date = Date(timeIntervalSince1970: 1_600_000_000), expected = DateFormatter()
-        expected.locale = SystemLanguage.formats
-        expected.timeStyle = .short
+        let date = Date(timeIntervalSince1970: 1_600_000_000)
         for identifier in ["Asia/Dubai", "America/Los_Angeles", "Asia/Tokyo"] {
             setSystemZone(identifier)
-            expected.timeZone = try XCTUnwrap(TimeZone(identifier: identifier))
-            let time = expected.string(from: date), clock = Calendar.current.dateComponents([.hour, .minute], from: date)
+            let time = shortTimeReference(try XCTUnwrap(TimeZone(identifier: identifier))).string(from: date), clock = Calendar.current.dateComponents([.hour, .minute], from: date)
             XCTAssertEqual(DateSelectorUtil.chatDateFormatter.string(from: date), time, identifier)
             XCTAssertEqual(DateSelectorUtil.shortFormatTime(date), time, identifier)
             XCTAssertEqual(stringForShortTimestamp(hours: Int32(clock.hour!), minutes: Int32(clock.minute!)), time, identifier)
