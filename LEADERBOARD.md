@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20208 | Legend | 902 | 141 | 3574 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20266 | Legend | 905 | 141 | 3574 |
 | 2 🥈 | [@lexeler](https://github.com/lexeler) | 19753 | Legend | 274 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
@@ -65,11 +65,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3591 | Legend | 93 | 28 | 57 |
 | 17 | [@null00x](https://github.com/null00x) | 3331 | Legend | 62 | 26 | 651 |
 | 18 | [@vezmenov](https://github.com/vezmenov) | 3292 | Legend | 99 | 15 | 154 |
-| 19 | [@Zebatuq](https://github.com/Zebatuq) | 2932 | Legend | 76 | 16 | 30 |
+| 19 | [@Zebatuq](https://github.com/Zebatuq) | 3007 | Legend | 77 | 17 | 30 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
-| 22 | [@korolevpavel](https://github.com/korolevpavel) | 2499 | Legend | 127 | 6 | 214 |
-| 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2401 | Legend | 54 | 22 | 76 |
+| 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2564 | Legend | 58 | 23 | 76 |
+| 23 | [@korolevpavel](https://github.com/korolevpavel) | 2499 | Legend | 127 | 6 | 214 |
 | 24 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
 | 26 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
@@ -156,18 +156,18 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 107 | [@gistrec](https://github.com/gistrec) | 250 | Regular | 7 | 1 | 75 |
 | 108 | [@Gwsq](https://github.com/Gwsq) | 247 | Regular | 12 | 0 | – |
 | 109 | [@IMBACOD](https://github.com/IMBACOD) | 243 | Regular | 16 | 0 | – |
-| 110 | [@arblark](https://github.com/arblark) | 231 | Regular | 14 | 0 | – |
-| 111 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
-| 112 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 113 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 114 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
-| 115 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
-| 116 | [@esurvanov](https://github.com/esurvanov) | 214 | Regular | 5 | 1 | – |
-| 117 | [@Mnilax](https://github.com/Mnilax) | 211 | Regular | 13 | 0 | – |
-| 118 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
-| 119 | [@07MAXQ](https://github.com/07MAXQ) | 207 | Regular | 14 | 0 | – |
-| 120 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 121 | [@Danechka17](https://github.com/Danechka17) | 194 | Regular | 17 | 0 | 3 |
+| 110 | [@Danechka17](https://github.com/Danechka17) | 232 | Regular | 18 | 0 | 3 |
+| 111 | [@arblark](https://github.com/arblark) | 231 | Regular | 14 | 0 | – |
+| 112 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
+| 113 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 114 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
+| 115 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
+| 116 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
+| 117 | [@esurvanov](https://github.com/esurvanov) | 214 | Regular | 5 | 1 | – |
+| 118 | [@Mnilax](https://github.com/Mnilax) | 211 | Regular | 13 | 0 | – |
+| 119 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
+| 120 | [@07MAXQ](https://github.com/07MAXQ) | 207 | Regular | 14 | 0 | – |
+| 121 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 122 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 123 | [@quatr3ll](https://github.com/quatr3ll) | 169 | Regular | 16 | 0 | – |
 | 124 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
