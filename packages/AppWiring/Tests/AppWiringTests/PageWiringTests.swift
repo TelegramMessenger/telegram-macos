@@ -13,6 +13,7 @@ import InlineStickerLayer
 @testable import InlineStickers
 @testable import InputDataUI
 import InstantPageRendering
+import InstantPageUI
 import LocalAnimations
 import Localization
 import LockdownDialogs
@@ -220,6 +221,26 @@ final class PageWiringTests: WiringTestCase {
             page.handle("willDisappear")
             waitUntil("The page lets its GIFs go") { page.slotValue("live") == false }
         }
+    }
+
+    func testTheInstantViewAnswersForTheArticleThatItShows() throws {
+        AppHooks.install { nil }
+        let context = try account(), call = LoomCall(trust: .app) { _, _ in }, url = "https://example.com/lake"
+        let article = InstantPage(blocks: [.title(.plain("Lake")), .paragraph(.plain("Open"))], media: [:], isComplete: true, rtl: false, url: url, views: nil)
+        let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: url, hash: 1, type: "article", websiteName: "Lake Station", title: "Lake", text: nil, embedUrl: nil, embedType: nil, embedSize: nil,
+            duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: article)
+        let session = try XCTUnwrap(InstantViewBrowserSession(context: context, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(content)), url: url, anchor: nil))
+        let page = try XCTUnwrap(session.currentArticle), font = try XCTUnwrap(LoomScreens.configuration("instantPage.instantView", account: context)?.hosts.first as? any LoomPageBackend)
+        var shown: [LoomAppDataRead: Value] = [:]
+        let stops = try [(page as any LoomPageBackend, LoomAppDataRead.articleDocument, []), (page, .articleTables, [[]]), (page, .articleMedia, []), (page, .articleAudio, []), (font, .articleSerif, [])].map { host, read, args in
+            try XCTUnwrap(host.observe(XCTUnwrap(LoomReadRequest(read, args), read.rawValue), call, context.loomAppData) { shown[read] = $0.value }, read.rawValue)
+        }
+        defer { stops.forEach { $0() } }
+        func document() -> LoomRecordFields? { try? LoomRecordFields(shown[.articleDocument]) }
+        waitUntil("The article is shown in the usual font") { document()?["pageUrl"] == .string(url) && shown[.articleSerif] == false }
+        let usual = document()?["fonts"]
+        XCTAssertTrue(font.perform(try XCTUnwrap(LoomActionRequest(.setArticleSerif, [true])), call, context.loomAppData))
+        waitUntil("The article follows the font of the account") { shown[.articleSerif] == true && document()?["fonts"] != usual }
     }
 
     func testThePremiumPagesAnswerForTheOfferAndTheLimitTheyWereOpenedWith() throws {

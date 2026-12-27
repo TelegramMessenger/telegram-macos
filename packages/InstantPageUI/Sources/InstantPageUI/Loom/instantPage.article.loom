@@ -14,7 +14,6 @@ meta widthState = "width"
 meta heightState = "height"
 meta ready = "doc"
 
-state session = ""
 state width = 720
 state height = 600
 state doc = [
@@ -33,16 +32,16 @@ state doc = [
     "storedDetails": [:],
     "anchor": "",
     "read": nil
-] from articles.document(session)
-state tables = [:] from articles.tables(session, tableWidths())
+] from articles.document()
+state tables = [:] from articles.tables(tableWidths())
 state appLocale = ["language": "en"] from app.locale()
 state expanded = [:]
 state embedHeights = [:]
 state pendingAnchor = ""
 state initialized = false
 state completedReported = false
-state audio = nil from articles.audio(session)
-state mediaStatus = [:] from articles.mediaStatus(session)
+state audio = nil from articles.audio()
+state mediaStatus = [:] from articles.mediaStatus()
 state slidePages = [:]
 state slideDirs = [:]
 state slideReset = 0
