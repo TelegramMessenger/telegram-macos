@@ -74,23 +74,67 @@ def run_swift_test(package, arguments, log_path):
     return code, time.time() - started
 
 
-def cases(xunit_path, executed_only=False, with_skips=False):
+def apply_xctest_skips(records, log_path):
+    try:
+        log = open(log_path, encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return
+    groups = {}
+    for i, (suite, method, _, _) in enumerate(records):
+        groups.setdefault((suite.rsplit(".", 1)[-1], method), []).append(i)
+    receipts = {}
+    with log:
+        for line in log:
+            if "Test Case '" not in line:
+                continue
+            match = re.fullmatch(r"Test Case '([^']+)' (passed|failed|skipped) \([0-9]+(?:\.[0-9]+)? seconds?\)\.?", ANSI.sub("", line).rstrip())
+            if not match:
+                continue
+            test, outcome = match.groups()
+            suite, sep, method = test[2:-1].partition(" ") if test.startswith("-[") and test.endswith("]") else test.rpartition(".")
+            key = suite.rsplit(".", 1)[-1], method
+            if sep and key in groups and (suite == key[0] or any(records[i][0] == suite for i in groups[key])):
+                receipts.setdefault(key, []).append((suite, outcome))
+    for (short, method), events in receipts.items():
+        skipped = {suite for suite, outcome in events if outcome == "skipped"}
+        if not skipped:
+            continue
+        indices = groups[short, method]
+        if len(indices) > 1 and short in skipped:
+            # SwiftPM prints child outputs in the same completion order it uses for parallel xUnit rows.
+            ordered = len(events) == len(indices) and all(
+                suite in (short, records[i][0]) and (outcome == "failed") == records[i][2]
+                and (not records[i][3] or outcome == "skipped")
+                for i, (suite, outcome) in zip(indices, events))
+        else:
+            ordered = False
+        for pos, i in enumerate(indices):
+            suite, name, failed, marked = records[i]
+            if failed or marked:
+                continue
+            if ordered:
+                skip = events[pos][1] == "skipped"
+            elif suite in skipped or (len(indices) == 1 and short in skipped):
+                skip = True
+            else:
+                skip = None if short in skipped else False
+            records[i] = suite, name, failed, skip
+
+
+def cases(xunit_path, executed_only=False, with_skips=False, log_path=None):
     if not os.path.isfile(xunit_path):
         return []
-    result = []
     try:
         report = ElementTree.parse(xunit_path)
+        records = [(case.get("classname", ""), case.get("name", ""),
+                    case.find("failure") is not None or case.find("error") is not None, case.find("skipped") is not None)
+                   for case in report.iter("testcase")]
+        if log_path:
+            apply_xctest_skips(records, log_path)
     except (ElementTree.ParseError, OSError, LookupError, ValueError) as error:
         print("cannot read test report %s: %s" % (xunit_path, error))
         return None
-    for case in report.iter("testcase"):
-        skipped = case.find("skipped") is not None
-        if executed_only and skipped:
-            continue
-        failed = case.find("failure") is not None or case.find("error") is not None
-        record = (case.get("classname", ""), case.get("name", ""), failed)
-        result.append(record + (skipped,) if with_skips else record)
-    return result
+    return [record if with_skips else record[:3] for record in records if not executed_only or record[3] is False]
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -135,15 +179,16 @@ def passes_alone(package, case_class, case_name, swift, retry_path):
     pattern = "^" + re.escape(case_class + separator + case_name)
     arguments = ["--skip-build", "--filter", pattern if swift else pattern + "$"]
     if not swift:
-        arguments.extend(["--parallel", "--num-workers", "1"])
+        arguments.extend(["--parallel", "--num-workers", "1", "--verbose"])
     arguments.extend(["--xunit-output", retry_path + ".xml"])
     report = retry_path + ("-swift-testing.xml" if swift else ".xml")
     try:
         os.remove(report)
     except FileNotFoundError:
         pass
-    code, _ = run_swift_test(package, arguments, retry_path + ".log")
-    return code == 0 and (case_class, case_name, False) in (cases(report, executed_only=True) or [])
+    log_path = retry_path + ".log"
+    code, _ = run_swift_test(package, arguments, log_path)
+    return code == 0 and (case_class, case_name, False) in (cases(report, executed_only=True, log_path=None if swift else log_path) or [])
 
 
 def run_package(package, classes, workers, serial, retry, scratch):
@@ -176,8 +221,8 @@ def run_package(package, classes, workers, serial, retry, scratch):
                 print("  " + line)
         return code == 0
     xunit_path = os.path.join(scratch, tag + ".xml")
-    code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--xunit-output", xunit_path] + filter_arguments, log_path)
-    xctest = cases(xunit_path, with_skips=True)
+    code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--verbose", "--xunit-output", xunit_path] + filter_arguments, log_path)
+    xctest = cases(xunit_path, with_skips=True, log_path=log_path)
     testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"), with_skips=True)
     if xctest is None or testing is None:
         print("%s: invalid test report, see %s" % (name, log_path))
@@ -187,6 +232,9 @@ def run_package(package, classes, workers, serial, retry, scratch):
     failed.extend((c, n, True) for c, n, f, _ in testing if f)
     skipped = sum(1 for _, _, _, s in results if s)
     counts = " (%d executed, %d skipped)" % (len(results) - skipped, skipped) if skipped else ""
+    ambiguous = any(s is None for _, _, _, s in xctest)
+    if ambiguous:
+        counts = " (ambiguous runtime XCTest skip; exact counts unavailable)"
     print("%s: %d tests%s in %.0f s on %d workers; log %s" % (name, len(results), counts, seconds, workers, log_path), flush=True)
     if code != 0 and not failed:
         print("%s: swift test exited %d without a failed test in its report" % (name, code))
@@ -194,6 +242,8 @@ def run_package(package, classes, workers, serial, retry, scratch):
             print("  " + line)
         return False
     if filters:
+        if ambiguous:
+            return False
         covered, executed = report_coverage(filters, listing, results)
         missing = [selection for selection in filters if selection not in covered]
         if missing:
@@ -223,7 +273,7 @@ def run_package(package, classes, workers, serial, retry, scratch):
         else:
             real.append((case_class, case_name, alone_log))
     for case_class, case_name, alone_log in real:
-        print("  FAILED %s/%s (also alone); log %s" % (case_class, case_name, alone_log))
+        print("  FAILED %s/%s (did not pass alone); log %s" % (case_class, case_name, alone_log))
         for line in failure_lines(alone_log, 3):
             print("    " + line)
     return not real

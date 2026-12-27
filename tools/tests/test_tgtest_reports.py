@@ -50,6 +50,9 @@ if "--xunit-output" not in args:
 report = pathlib.Path(args[args.index("--xunit-output") + 1])
 retry = "--num-workers" in args and args[args.index("--num-workers") + 1] == "1"
 reports = data["reports"] if not retry else data["retry"]
+if "--verbose" in args:
+    for line in data["retry_lines" if retry else "lines"]:
+        print(line)
 for backend, records in reports.items():
     path = report if backend == "main" else report.with_name(report.stem + "-swift-testing.xml")
     suite = ET.Element("testsuite")
@@ -112,7 +115,7 @@ class ParallelReportTests(unittest.TestCase):
     other = ("ExampleTests.OtherTests", "testOther", "ok")
     listing = ["ExampleTests.PanelTests/testOpen", "ExampleTests.OtherTests/testOther"]
 
-    def run_tool(self, reports, *, names=("PanelTests", "OtherTests"), listing=None, serial=False, status=0, retry=None, bridge_status=0):
+    def run_tool(self, reports, *, names=("PanelTests", "OtherTests"), listing=None, serial=False, status=0, retry=None, bridge_status=0, lines=(), retry_lines=()):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             fixture = root / "swift.py"
@@ -121,7 +124,8 @@ class ParallelReportTests(unittest.TestCase):
             driver.write_text(DRIVER, encoding="utf-8")
             data = root / "fixture.json"
             data.write_text(json.dumps({"listing": self.listing if listing is None else listing, "reports": reports,
-                                        "status": status, "retry": retry, "bridge_status": bridge_status}), encoding="utf-8")
+                                        "status": status, "retry": retry, "bridge_status": bridge_status,
+                                        "lines": lines, "retry_lines": retry_lines}), encoding="utf-8")
             commands = root / "commands.jsonl"
             commands.touch()
             package = root / "Example"
@@ -219,6 +223,76 @@ class ParallelReportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("timing-sensitive ExampleTests.PanelTests/testOpen", result.stdout)
         self.assertEqual(len(commands), 3)
+
+    def test_native_runtime_skips_do_not_cover_a_requested_class(self):
+        for name in ("PanelTests.testOpen", "ExampleTests.PanelTests.testOpen", "-[ExampleTests.PanelTests testOpen]"):
+            with self.subTest(name=name):
+                result, _ = self.run_tool({"main": [self.panel]}, names=("PanelTests",),
+                                          lines=[f"Test Case '{name}' skipped (0.001 seconds)."])
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("1 tests (0 executed, 1 skipped)", result.stdout)
+                self.assertIn("no requested tests executed", result.stdout)
+
+    def test_runtime_skip_counts_once_and_only_for_its_xctest_case(self):
+        other = ("ExampleTests.OtherTests", "testOpen", "ok")
+        skip = "Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"
+        noise = ["not a receipt: " + skip, "Test Case 'OtherTests.testOpen' skipped by a fixture",
+                 "Test Case 'OtherTests.testOpen' skipped (1..5 seconds).",
+                 "Test Case 'OtherModule.OtherTests.testOpen' skipped (0.001 seconds)"]
+        for state in ("ok", "skipped"):
+            with self.subTest(state=state):
+                result, _ = self.run_tool({"main": [(*self.panel[:2], state), other], "swift": [self.panel]},
+                                          listing=[self.listing[0], "ExampleTests.OtherTests/testOpen"], lines=[*noise, skip, skip])
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("3 tests (2 executed, 1 skipped)", result.stdout)
+                self.assertNotIn("only skipped records", result.stdout)
+
+    def test_qualified_runtime_skip_disambiguates_identical_class_and_method_names(self):
+        reports = {"main": [self.panel, ("More.PanelTests", "testOpen", "ok")]}
+        listing = [self.listing[0], "More.PanelTests/testOpen"]
+        for suite, code, message in [("ExampleTests.PanelTests", 0, "1 executed, 1 skipped"),
+                                     ("PanelTests", 1, "ambiguous runtime XCTest skip")]:
+            with self.subTest(suite=suite):
+                result, _ = self.run_tool(reports, names=("PanelTests",), listing=listing,
+                                          lines=[f"Test Case '{suite}.testOpen' skipped (0.001 seconds)"])
+                self.assertEqual(result.returncode, code, result.stdout)
+                self.assertIn(message, result.stdout)
+
+    def test_colliding_bare_xctest_outcomes_follow_parallel_report_order(self):
+        other = ("More.PanelTests", "testOpen", "ok")
+        skip = "Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"
+        passed = "Test Case 'PanelTests.testOpen' passed (0.001 seconds)"
+        listing = [self.listing[0], "More.PanelTests/testOpen"]
+        for rows, events, count, skipped_target in (
+                ([self.panel, other], [skip, passed], "1 executed, 1 skipped", True),
+                ([other, self.panel], [skip, passed], "1 executed, 1 skipped", False),
+                ([self.panel, other], [skip, skip], "0 executed, 2 skipped", True)):
+            for names in ((), ("ExampleTests", "PanelTests")):
+                with self.subTest(rows=rows, events=events, names=names):
+                    result, _ = self.run_tool({"main": rows}, names=names, listing=listing, lines=events)
+                    self.assertEqual(result.returncode, int(bool(names) and events == [skip, skip]), result.stdout)
+                    self.assertIn(count, result.stdout)
+                    self.assertEqual("only skipped records for ExampleTests" in result.stdout, bool(names) and skipped_target)
+
+    def test_incomplete_collision_does_not_invent_a_whole_package_skip_count(self):
+        result, _ = self.run_tool({"main": [self.panel, ("More.PanelTests", "testOpen", "ok")]}, names=(),
+                                  lines=["Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("ambiguous runtime XCTest skip; exact counts unavailable", result.stdout)
+
+    def test_whole_package_accepts_runtime_skips_without_counting_them_as_executed(self):
+        result, _ = self.run_tool({"main": [self.panel]}, names=(), lines=["Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("0 executed, 1 skipped", result.stdout)
+
+    def test_runtime_skip_cannot_turn_a_failed_xctest_into_a_successful_retry(self):
+        skip = "Test Case 'PanelTests.testOpen' skipped (0.001 seconds)"
+        result, commands = self.run_tool({"main": [(*self.panel[:2], "error")]}, names=("PanelTests",),
+                                         status=1, retry={"main": [self.panel]}, lines=[skip], retry_lines=[skip])
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(len(commands), 3)
+        self.assertIn("FAILED ExampleTests.PanelTests/testOpen (did not pass alone)", result.stdout)
+        self.assertNotIn("timing-sensitive", result.stdout)
 
     def test_whole_package_without_reported_cases_is_not_success(self):
         for reports in ({}, {"main": []}, {"swift": []}, {"main": [], "swift": []}):
