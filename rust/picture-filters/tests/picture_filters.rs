@@ -396,3 +396,51 @@ fn master_curve_uses_perceptual_knots_and_preserves_transparent_black() {
         assert!((i32::from(got) - i32::from(want)).abs() <= 1, "index {i}: {got} vs {want}");
     }
 }
+
+#[test]
+fn a_blur_by_rows_on_all_cores_has_the_pixels_of_one_by_points() {
+    for (width, height, sigma, bytes) in [
+        (1, 1, 1.0, usize::MAX),
+        (37, 23, 2.0, usize::MAX),
+        (700, 390, 3.0, usize::MAX),
+        (390, 700, 60.0, usize::MAX),
+        (601, 503, 12.0, 601 * 503 * 8),
+        (520, 611, 40.0, 520 * 611 * 2),
+        (1030, 577, 90.0, 60_000),
+    ] {
+        let pixel = |x: usize, y: usize| -> Ink {
+            let level = |factor: usize| ((x * factor) ^ (y * 7)) as f32 % 256.0 / 255.0;
+            [level(3), level(5), level(11), level(13)]
+        };
+        let kernel = Gaussian::new(width, height, sigma, 1, |needed, _| needed <= bytes).unwrap();
+        let by_points = kernel
+            .apply(|x, y| pixel(x.clamp(0, width as isize - 1) as usize, y.clamp(0, height as isize - 1) as usize));
+        let by_rows = kernel.apply_rows(width, height, || {
+            |y, line: &mut [Ink]| line.iter_mut().enumerate().for_each(|(x, ink)| *ink = pixel(x, y))
+        });
+        assert!(by_rows.unwrap() == by_points, "{width}x{height}, step {}", kernel.step());
+        assert!(kernel.apply_rows(width + 16, height, || |_, _: &mut [Ink]| ()).is_none());
+        assert!(kernel.apply_rows(width, 0, || |_, _: &mut [Ink]| ()).is_none());
+    }
+}
+
+#[test]
+fn a_blur_repeats_the_edge_rows_in_every_part_of_the_picture() {
+    let (width, height, sigma) = (300, 900, 25.0);
+    let level = |y: usize| ((y * 37) ^ (y / 3)) as f32 % 256.0 / 255.0;
+    let kernel = Gaussian::new(width, height, sigma, 1, |_, _| true).unwrap();
+    assert_eq!(kernel.step(), 1);
+    let blurred =
+        kernel.apply_rows(width, height, || |y, line: &mut [Ink]| line.fill([level(y), 0.0, 0.0, 0.0])).unwrap();
+    let across = |value: f32| {
+        kernel.weights()[1..].iter().fold(value * kernel.weights()[0], |sum, weight| sum + (value + value) * weight)
+    };
+    let rows: Vec<f32> = (0..height).map(|y| across(level(y))).collect();
+    for y in 0..height {
+        let expected =
+            kernel.weights().iter().enumerate().skip(1).fold(rows[y] * kernel.weights()[0], |sum, (k, w)| {
+                sum + (rows[y.saturating_sub(k)] + rows[(y + k).min(height - 1)]) * w
+            });
+        assert!(blurred[y * width..][..width].iter().all(|ink| ink[0] == expected), "{y}");
+    }
+}

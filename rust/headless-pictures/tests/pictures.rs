@@ -1,0 +1,231 @@
+use std::borrow::Cow;
+
+use telegram_headless_pictures::{
+    Color, ColorSpace, Effect, Image, Picture, Rect, Renderer, Transform, convert, missing, unbounded,
+};
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+const YELLOW: [u8; 4] = [255, 255, 0, 255];
+const MAGENTA: [u8; 4] = [255, 0, 255, 255];
+const CYAN: [u8; 4] = [0, 255, 255, 255];
+const STACK: usize = if cfg!(debug_assertions) { 1 << 21 } else { 1 << 19 };
+const PLAIN: Renderer = Renderer { output: ColorSpace::Srgb, linear: false };
+const LINEAR: Renderer = Renderer { output: ColorSpace::Srgb, linear: true };
+
+fn picture(width: usize, height: usize, pixels: &[[u8; 4]]) -> Picture<'static> {
+    let pixels = Cow::Owned(pixels.as_flattened().to_vec());
+    Picture::image(Image { width, height, space: ColorSpace::Srgb, pixels })
+}
+
+fn asymmetric() -> Picture<'static> {
+    picture(2, 3, &[RED, GREEN, BLUE, YELLOW, MAGENTA, CYAN])
+}
+
+fn flat(width: usize, height: usize, color: [u8; 4]) -> Picture<'static> {
+    picture(width, height, &vec![color; width * height])
+}
+
+fn moved(m11: f64, m22: f64, x: f64, y: f64) -> Transform {
+    Transform { m11, m12: 0.0, m21: 0.0, m22, x, y }
+}
+
+fn assert_pixels(renderer: Renderer, picture: &Picture<'_>, area: Rect, expected: &[[u8; 4]]) {
+    let image = renderer.image(picture, area).unwrap();
+    assert_eq!((image.width as f64, image.height as f64), (area.width, area.height));
+    assert_eq!(image.pixels.as_chunks::<4>().0, expected);
+}
+
+fn is_drawn(picture: &Picture<'_>) -> bool {
+    LINEAR.image(picture, Rect::new(0.0, 0.0, 2.0, 2.0)).is_some()
+}
+
+#[test]
+fn colors_keep_transparent_p3_channels() {
+    let color = Color { space: ColorSpace::DisplayP3, components: [0.65, 0.45, 0.25, 0.0] };
+    let rgb = color.converted_to_srgb().unwrap();
+    assert_eq!(rgb.space, ColorSpace::Srgb);
+    for (part, expected) in rgb.components.into_iter().zip([0.685172, 0.438972, 0.205964, 0.0]) {
+        assert!((part - expected).abs() < 0.000001);
+    }
+    assert_eq!(rgb.converted_to_srgb(), Some(rgb));
+    assert_eq!(Color { components: [f64::NAN, 0.0, 0.0, 1.0], ..color }.converted_to_srgb(), None);
+    assert_eq!(Color { space: ColorSpace::Other(7), ..color }.converted_to_srgb(), None);
+}
+
+#[test]
+fn pictures_keep_their_geometry() {
+    let picture = flat(4, 2, RED);
+    assert_eq!(picture.extent(), Rect::new(0.0, 0.0, 4.0, 2.0));
+    assert_eq!(picture.transformed(moved(-2.0, 3.0, 0.0, 0.0)).extent(), Rect::new(-8.0, 0.0, 8.0, 6.0));
+    assert_eq!(picture.transformed(moved(0.0, 3.0, 0.0, 0.0)).extent(), missing());
+    assert_eq!(picture.cropped(Rect::new(1.0, 1.0, 9.0, 9.0)).extent(), Rect::new(1.0, 1.0, 3.0, 1.0));
+    assert_eq!(picture.resized(9.0, 5.0).extent(), Rect::new(0.0, 0.0, 9.0, 5.0));
+    let color = Picture::color(Color { space: ColorSpace::Srgb, components: [0.0, 0.0, 0.0, 1.0] });
+    assert_eq!(color.extent(), unbounded());
+    assert_eq!(color.cropped(picture.extent()).composited(&picture).extent(), picture.extent());
+}
+
+#[test]
+fn rows_start_at_the_top_and_coordinates_at_the_bottom() {
+    let picture = asymmetric();
+    for renderer in [PLAIN, LINEAR] {
+        assert_pixels(renderer, &picture, picture.extent(), &[RED, GREEN, BLUE, YELLOW, MAGENTA, CYAN]);
+    }
+    let reflected = picture.transformed(moved(1.0, 1.0, 5.0, -4.0)).transformed(moved(-1.0, 1.0, 0.0, 0.0));
+    assert_eq!(reflected.extent(), Rect::new(-7.0, -4.0, 2.0, 3.0));
+    assert_pixels(PLAIN, &reflected, reflected.extent(), &[GREEN, RED, YELLOW, BLUE, CYAN, MAGENTA]);
+    let cropped = reflected.cropped(Rect::new(-8.0, -4.0, 2.0, 2.0));
+    assert_eq!(cropped.extent(), Rect::new(-7.0, -4.0, 1.0, 2.0));
+    assert_pixels(PLAIN, &cropped, cropped.extent(), &[YELLOW, CYAN]);
+    let right = Rect::new(40.0, 0.0, 2.0, 3.0);
+    let far = picture.transformed(moved(1.0, 1.0, 40.0, 0.0)).cropped(right);
+    assert_pixels(PLAIN, &far, right, &[RED, GREEN, BLUE, YELLOW, MAGENTA, CYAN]);
+    let turned = picture.transformed(Transform { m11: 0.0, m12: 1.0, m21: -1.0, m22: 0.0, x: 0.0, y: 0.0 });
+    assert_eq!(turned.extent(), Rect::new(-3.0, 0.0, 3.0, 2.0));
+    assert_pixels(PLAIN, &turned, turned.extent(), &[GREEN, YELLOW, CYAN, RED, BLUE, MAGENTA]);
+}
+
+#[test]
+fn a_resized_flat_picture_stays_flat_on_every_side_of_the_thread_limits() {
+    for (width, height) in [(5, 3), (64, 64), (300, 129), (700, 501)] {
+        let resized = flat(2, 2, RED).resized(width as f64, height as f64);
+        assert_pixels(PLAIN, &resized, resized.extent(), &vec![RED; width * height]);
+        let smaller = flat(width, height, CYAN).resized(3.0, 2.0);
+        assert_pixels(PLAIN, &smaller, smaller.extent(), &[CYAN; 6]);
+    }
+}
+
+#[test]
+fn sides_and_areas_have_a_limit() {
+    let color = Picture::color(Color { space: ColorSpace::Srgb, components: [1.0; 4] });
+    let size = |width, height| PLAIN.size(&color, Rect::new(0.0, 0.0, width, height));
+    assert_eq!(size(16_384.0, 1024.0), Some((16_384, 1024)));
+    assert_eq!(size(0.2, 0.2), Some((1, 1)));
+    for (width, height) in
+        [(16_385.0, 1.0), (16_384.0, 1025.0), (0.0, 5.0), (-3.0, 5.0), (f64::NAN, 5.0), (f64::MAX, 5.0)]
+    {
+        assert_eq!(size(width, height), None);
+    }
+    assert_eq!(PLAIN.size(&color, unbounded()), None);
+    assert_eq!(PLAIN.size(&color, missing()), None);
+}
+
+#[test]
+fn depth_work_and_memory_have_a_limit() {
+    let mut picture = flat(2, 2, RED);
+    for _ in 1..128 {
+        picture = picture.applying(Effect::EncodeSrgb);
+    }
+    assert!(is_drawn(&picture));
+    assert!(!is_drawn(&picture.applying(Effect::EncodeSrgb)));
+    for _ in 0..200_000 {
+        picture = picture.transformed(moved(1.0, 1.0, 1.0, 0.0));
+    }
+    drop(picture);
+
+    let white: Vec<u8> = [1.0_f32; 64 * 64 * 64 * 4].iter().flat_map(|part| part.to_le_bytes()).collect();
+    let cubes = |count: usize| {
+        (0..count).fold(flat(2, 2, RED), |picture, _| {
+            picture.applying(Effect::ColorCube { data: Cow::Borrowed(&white), dimension: 64 })
+        })
+    };
+    assert!(is_drawn(&cubes(16)));
+    assert!(!is_drawn(&cubes(17)));
+
+    let side = 4096;
+    let bytes = vec![255; side * side * 4];
+    let large = |bytes| Picture::image(Image { width: side, height: side, space: ColorSpace::Srgb, pixels: bytes });
+    let [a, b, c] = [(); 3].map(|()| large(Cow::Borrowed(&bytes[..])));
+    let three = a.composited(&b).composited(&c);
+    assert!(is_drawn(&three.composited(&a)));
+    assert!(!is_drawn(&three.composited(&flat(1, 1, RED))));
+
+    let twice = |sigma| flat(1200, 900, RED).applying(Effect::Blur { sigma }).applying(Effect::Blur { sigma });
+    assert!(is_drawn(&twice(20.0)));
+    assert!(!is_drawn(&twice(128.1)));
+}
+
+#[test]
+fn the_deepest_pictures_fit_a_small_stack() {
+    let base = flat(40, 30, RED);
+    let mask = flat(40, 30, [128; 4]);
+    let turn = Transform { m11: 0.8, m12: 0.6, m21: -0.6, m22: 0.8, x: 1.0, y: 0.0 };
+    let smaller = moved(0.99, 0.99, 0.0, 0.0);
+    let steps: [&(dyn Fn(Picture<'static>, usize) -> Picture<'static> + Sync); 8] = [
+        &|picture, i| if i < 127 { picture.applying(Effect::EncodeSrgb) } else { picture },
+        &|picture, i| if i < 127 { picture.cropped(Rect::new(0.5, 0.5, 90.0, 90.0)) } else { picture },
+        &|picture, i| if i < 126 { picture.transformed(if i == 0 { turn } else { smaller }) } else { picture },
+        &|picture, i| if i < 127 { picture.resized(40.0 + (i % 2) as f64, 30.0) } else { picture },
+        &|picture, i| if i < 63 { picture.composited(&base) } else { picture },
+        &|picture, i| if i < 63 { base.composited(&picture) } else { picture },
+        &|picture, i| {
+            if i < 127 { picture.applying(Effect::VignetteAndGrain { vignette: 0.1, grain: 0.1 }) } else { picture }
+        },
+        &|picture, i| {
+            let (mask, background) = (mask.clone(), base.clone());
+            if i < 42 { picture.applying(Effect::Masked { mask, background, by_alpha: true }) } else { picture }
+        },
+    ];
+    for (number, step) in steps.into_iter().enumerate() {
+        let picture = (0..127).fold(base.clone(), step);
+        let is_drawn = std::thread::scope(|scope| {
+            let draw = || LINEAR.image(&picture, Rect::new(1.0, 1.0, 9.0, 9.0)).is_some();
+            std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, draw).unwrap().join().unwrap()
+        });
+        assert!(is_drawn, "{number}");
+    }
+}
+
+#[test]
+fn pictures_with_a_wrong_size_or_an_unknown_space_are_not_drawn() {
+    let image = |width, height, count, space| {
+        let pixels = Cow::Owned(vec![9; count]);
+        LINEAR.image(&Picture::image(Image { width, height, space, pixels }), Rect::new(0.0, 0.0, 2.0, 2.0))
+    };
+    assert!(image(2, 2, 16, ColorSpace::Srgb).is_some());
+    for (width, height, count) in [(2, 2, 15), (2, 2, 20), (0, 0, 0), (0, 4, 0), (usize::MAX, 2, 16), (1 << 63, 2, 0)] {
+        assert_eq!(image(width, height, count, ColorSpace::Srgb), None);
+    }
+    assert_eq!(image(2, 2, 16, ColorSpace::Other(1)), None);
+    let same = Renderer { output: ColorSpace::Other(1), linear: false };
+    let pixels = Cow::Owned(vec![9; 16]);
+    let other = Picture::image(Image { width: 2, height: 2, space: ColorSpace::Other(1), pixels });
+    assert_eq!(*same.image(&other, other.extent()).unwrap().pixels, [9; 16]);
+}
+
+#[test]
+fn a_buffer_of_another_size_is_refused_before_writing() {
+    let picture = asymmetric();
+    for size in [0, 23, 25, 48] {
+        let mut pixels = vec![7; size];
+        assert!(!PLAIN.draw(&picture, picture.extent(), &mut pixels));
+        assert!(pixels.iter().all(|byte| *byte == 7));
+    }
+    assert!(PLAIN.draw(&picture, picture.extent(), &mut [0; 24]));
+}
+
+#[test]
+fn wide_pictures_over_each_other_are_drawn() {
+    let layer = |color| flat(5000, 40, color).resized(4400.0, 30.0);
+    let picture = layer(RED).composited(&layer(BLUE)).composited(&layer(GREEN));
+    let image = LINEAR.image(&picture, picture.extent()).unwrap();
+    assert!(image.pixels.as_chunks::<4>().0.iter().all(|pixel| *pixel == RED));
+}
+
+#[test]
+fn converted_pixels_keep_their_alpha() {
+    let source: Vec<u8> =
+        (0..70_000_u32).flat_map(|i| [i as u8, (i / 3) as u8, (i / 7) as u8, (i / 256) as u8]).collect();
+    let mut pixels = source.clone();
+    assert!(convert(&mut pixels, ColorSpace::Srgb, ColorSpace::Srgb));
+    assert_eq!(pixels, source);
+    assert!(convert(&mut pixels, ColorSpace::Srgb, ColorSpace::DisplayP3));
+    assert_ne!(pixels, source);
+    assert!(pixels.iter().skip(3).step_by(4).eq(source.iter().skip(3).step_by(4)));
+    let before = pixels.clone();
+    assert!(!convert(&mut pixels, ColorSpace::Srgb, ColorSpace::Other(3)));
+    assert!(!convert(&mut pixels[1..], ColorSpace::Srgb, ColorSpace::DisplayP3));
+    assert_eq!(pixels, before);
+}

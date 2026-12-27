@@ -1,0 +1,307 @@
+use std::borrow::Cow;
+use std::sync::{LazyLock, OnceLock};
+use std::thread;
+
+use telegram_picture_filters::{Ink, limited, srgb_decode, srgb_encode};
+
+pub const BYTE_LIMIT: usize = 64 * 1024 * 1024;
+pub const CLEAR: Ink = [0.0; 4];
+const PIXELS_PER_THREAD: usize = 1 << 16;
+const MOST_THREADS: usize = 8;
+const WHOLE: f32 = 8_388_608.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorSpace {
+    Srgb,
+    DisplayP3,
+    Other(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Color {
+    pub space: ColorSpace,
+    pub components: [f64; 4],
+}
+
+impl Color {
+    pub fn converted_to_srgb(self) -> Option<Self> {
+        if !self.components.iter().all(|part| part.is_finite()) {
+            return None;
+        }
+        match self.space {
+            ColorSpace::Srgb => Some(self),
+            ColorSpace::DisplayP3 => {
+                let [r, g, b, alpha] = self.components;
+                let [r, g, b, _] =
+                    Conversion::ToSrgb.apply(srgb_decode(r as f32), srgb_decode(g as f32), srgb_decode(b as f32));
+                let components = [srgb_encode(r).into(), srgb_encode(g).into(), srgb_encode(b).into(), alpha];
+                Some(Self { space: ColorSpace::Srgb, components })
+            }
+            ColorSpace::Other(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image<'a> {
+    pub width: usize,
+    pub height: usize,
+    pub space: ColorSpace,
+    pub pixels: Cow<'a, [u8]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conversion {
+    Unchanged,
+    ToSrgb,
+    ToP3,
+}
+
+impl Conversion {
+    #[inline(always)]
+    pub fn apply(self, r: f32, g: f32, b: f32) -> Ink {
+        match self {
+            Self::Unchanged => [r, g, b, 1.0],
+            Self::ToSrgb => [
+                1.22494018 * r - 0.22494018 * g,
+                -0.04205695 * r + 1.04205695 * g,
+                -0.01963755 * r - 0.07863605 * g + 1.09827360 * b,
+                1.0,
+            ],
+            Self::ToP3 => [
+                0.82246197 * r + 0.17753803 * g,
+                0.03319420 * r + 0.96680580 * g,
+                0.01708263 * r + 0.07239744 * g + 0.91051993 * b,
+                1.0,
+            ],
+        }
+    }
+}
+
+type Levels = [f32; 256];
+
+static DECODED: LazyLock<Levels> = LazyLock::new(|| std::array::from_fn(|level| srgb_decode(level as f32 / 255.0)));
+
+static STEPS: LazyLock<Box<[[f32; 2]; 8192]>> = LazyLock::new(|| {
+    let mut steps = Box::new([[0.0; 2]; 8192]);
+    for (step, slot) in steps.iter_mut().take(4097).enumerate() {
+        let (low, high) = (curve((step as f32 - 0.5) / 4096.0), curve((step as f32 + 0.5) / 4096.0));
+        *slot = [(low + high) / 2.0, high - low];
+    }
+    steps
+});
+
+fn curve(c: f32) -> f32 {
+    if c <= 0.0031308 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+}
+
+pub fn decoded() -> &'static Levels {
+    &DECODED
+}
+
+fn decoded_under(alpha: u8) -> &'static Levels {
+    static LEVELS: [OnceLock<Box<Levels>>; 256] = [const { OnceLock::new() }; 256];
+    LEVELS[usize::from(alpha)].get_or_init(|| {
+        let whole = f32::from(alpha) / 255.0;
+        Box::new(std::array::from_fn(|level| srgb_decode(f32::from(alpha.min(level as u8)) / 255.0 / whole)))
+    })
+}
+
+#[inline(always)]
+pub fn times(ink: Ink, amount: f32) -> Ink {
+    [ink[0] * amount, ink[1] * amount, ink[2] * amount, ink[3] * amount]
+}
+
+#[inline(always)]
+pub fn mix(a: Ink, b: Ink, amount: f32) -> Ink {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * amount)
+}
+
+#[inline(always)]
+pub fn colored(pixel: Ink, transform: impl FnOnce(Ink) -> Ink) -> Ink {
+    let alpha = pixel[3];
+    if alpha > 0.0 { times(transform(pixel.map(|part| part / alpha)), alpha) } else { CLEAR }
+}
+
+#[inline(always)]
+fn rounded(value: Ink, limit: f32) -> Option<[u8; 4]> {
+    let shifted: Ink = std::array::from_fn(|i| value[i] + WHOLE);
+    let mut fits = true;
+    for i in 0..4 {
+        let rest = value[i] - (shifted[i] - WHOLE);
+        fits &= (rest > -0.49) & (rest < 0.49) & (value[i] >= 0.0) & (value[i] <= limit);
+    }
+    fits.then(|| shifted.map(|part| part.to_bits() as u8))
+}
+
+#[cold]
+fn clamped(value: Ink) -> [u8; 4] {
+    value.map(|part| {
+        let raised = if part >= 0.0 { part } else { 0.0 };
+        (if raised < 255.0 { raised } else { 255.0 }).round() as u8
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Space {
+    pub output: ColorSpace,
+    pub linear: bool,
+}
+
+impl Space {
+    pub fn is_linear_p3(self) -> bool {
+        self.linear && self.output == ColorSpace::DisplayP3
+    }
+
+    pub fn conversion(self, source: ColorSpace) -> Option<Conversion> {
+        match (source, self.output) {
+            (ColorSpace::Srgb, ColorSpace::Srgb) | (ColorSpace::DisplayP3, ColorSpace::DisplayP3) => {
+                Some(Conversion::Unchanged)
+            }
+            (ColorSpace::Srgb, ColorSpace::DisplayP3) => Some(Conversion::ToP3),
+            (ColorSpace::DisplayP3, ColorSpace::Srgb) => Some(Conversion::ToSrgb),
+            (source, output) => (source == output && !self.linear).then_some(Conversion::Unchanged),
+        }
+    }
+
+    pub fn color(self, color: Color) -> Option<Ink> {
+        let conversion = self.conversion(color.space)?;
+        if !color.components.iter().all(|part| (0.0..=1.0).contains(part)) {
+            return None;
+        }
+        let [r, g, b, alpha] = color.components.map(|part| part as f32);
+        Some(self.input(times([r, g, b, 1.0], alpha), conversion))
+    }
+
+    fn input(self, pixel: Ink, conversion: Conversion) -> Ink {
+        let alpha = pixel[3];
+        if !(self.linear || conversion != Conversion::Unchanged) || !(alpha > 0.0) {
+            return pixel;
+        }
+        let [r, g, b, _] = pixel.map(|part| srgb_decode(part / alpha));
+        self.finished(conversion.apply(r, g, b), alpha)
+    }
+
+    #[inline(always)]
+    fn finished(self, color: Ink, alpha: f32) -> Ink {
+        if self.linear {
+            return times(color, alpha);
+        }
+        times([srgb_encode(color[0]), srgb_encode(color[1]), srgb_encode(color[2]), 1.0], alpha)
+    }
+
+    #[inline(always)]
+    pub fn pixel(self, bytes: [u8; 4], conversion: Conversion) -> Ink {
+        let [r, g, b, alpha] = bytes;
+        if alpha == 0 {
+            return CLEAR;
+        }
+        if !self.linear && conversion == Conversion::Unchanged {
+            return [r.min(alpha), g.min(alpha), b.min(alpha), alpha].map(|part| f32::from(part) / 255.0);
+        }
+        let levels = if alpha == 255 { decoded() } else { decoded_under(alpha) };
+        let color = conversion.apply(levels[usize::from(r)], levels[usize::from(g)], levels[usize::from(b)]);
+        self.finished(color, f32::from(alpha) / 255.0)
+    }
+
+    #[inline(always)]
+    pub fn bytes(self, pixel: Ink) -> [u8; 4] {
+        if !self.linear || !(pixel[3] > 0.0) {
+            let value = times(pixel, 255.0);
+            return rounded(value, 255.0).unwrap_or_else(|| clamped(value));
+        }
+        let color = pixel.map(|part| part / pixel[3]);
+        let alpha = pixel[3] * 255.0;
+        let position = times(limited(color, 0.0, 1.0), 4096.0);
+        let steps = &**STEPS;
+        let mut near = [1.0; 4];
+        for i in 0..3 {
+            let shifted = position[i] + WHOLE;
+            let [value, slope] = steps[(shifted.to_bits() & 0x1fff) as usize];
+            near[i] = value + slope * (position[i] - (shifted - WHOLE));
+        }
+        rounded(times(near, alpha), 255.0).unwrap_or_else(|| {
+            clamped(times([srgb_encode(color[0]), srgb_encode(color[1]), srgb_encode(color[2]), 1.0], alpha))
+        })
+    }
+
+    #[inline(always)]
+    pub fn encoded_bytes(self, pixel: Ink) -> [u8; 4] {
+        let value = times(pixel, 255.0);
+        rounded(value, value[3]).unwrap_or_else(|| {
+            self.bytes(colored(pixel, |c| [srgb_decode(c[0]), srgb_decode(c[1]), srgb_decode(c[2]), 1.0]))
+        })
+    }
+}
+
+pub fn threads(work: usize, per_thread: usize) -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
+    match (work / per_thread).min(MOST_THREADS) {
+        0 | 1 => 1,
+        most => most.min(*CORES.get_or_init(|| thread::available_parallelism().map_or(1, usize::from))),
+    }
+}
+
+fn conversion(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<(Space, Conversion)> {
+    let space = Space { output: to, linear: true };
+    let conversion = space.conversion(from)?;
+    (pixels.len() <= BYTE_LIMIT && pixels.len().is_multiple_of(4)).then_some((space, conversion))
+}
+
+pub fn convert(pixels: &mut [u8], from: ColorSpace, to: ColorSpace) -> bool {
+    if from == to {
+        return true;
+    }
+    let Some((space, conversion)) = conversion(pixels, from, to) else { return false };
+    let count = pixels.len() / 4;
+    let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)).max(1) * 4;
+    let run = |part: &mut [u8]| {
+        for pixel in part.as_chunks_mut::<4>().0 {
+            let [r, g, b, _] = space.bytes(space.pixel(*pixel, conversion));
+            *pixel = [r, g, b, pixel[3]];
+        }
+    };
+    thread::scope(|scope| {
+        let mut parts = pixels.chunks_mut(part);
+        let first = parts.next();
+        for part in parts {
+            scope.spawn(move || run(part));
+        }
+        first.map(run)
+    });
+    true
+}
+
+pub fn average_color(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<Color> {
+    let (space, conversion) = conversion(pixels, from, to)?;
+    let count = pixels.len() / 4;
+    if count == 0 {
+        return None;
+    }
+    let run = |part: &[u8]| {
+        let mut sums = [0; 3];
+        for pixel in part.as_chunks::<4>().0 {
+            let alpha = pixel[3];
+            let color =
+                if conversion == Conversion::Unchanged { *pixel } else { space.bytes(space.pixel(*pixel, conversion)) };
+            for (sum, level) in sums.iter_mut().zip(color) {
+                *sum += usize::from(level.min(alpha));
+            }
+        }
+        sums
+    };
+    let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)) * 4;
+    let sums = thread::scope(|scope| {
+        let mut parts = pixels.chunks(part);
+        let first = parts.next();
+        let others: Vec<_> = parts.map(|part| scope.spawn(move || run(part))).collect();
+        let mut sums = first.map_or([0; 3], run);
+        for other in others {
+            let part = other.join().ok()?;
+            sums = std::array::from_fn(|i| sums[i] + part[i]);
+        }
+        Some(sums)
+    })?;
+    let [r, g, b] = sums.map(|sum| ((sum + count / 2) / count) as f64 / 255.0);
+    Some(Color { space: to, components: [r, g, b, 1.0] })
+}

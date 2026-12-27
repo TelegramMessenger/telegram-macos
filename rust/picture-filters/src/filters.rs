@@ -143,6 +143,100 @@ impl Gaussian {
         output
     }
 
+    pub fn apply_rows<R: FnMut(usize, &mut [Ink])>(
+        &self,
+        src_width: usize,
+        src_height: usize,
+        reader: impl Fn() -> R + Sync,
+    ) -> Option<Vec<Ink>> {
+        let edges = 2 * self.border;
+        if src_width == 0
+            || src_height == 0
+            || src_width.div_ceil(self.step) + edges != self.width
+            || src_height.div_ceil(self.step) + edges != self.height
+        {
+            return None;
+        }
+        let radius = self.weights.len() - 1;
+        let mut output = vec![[0.0; 4]; self.width * self.height];
+        let threads = thread_count(src_width * src_height, self.height);
+        let run = |start: usize, rows: &mut [Ink]| {
+            let mut read = reader();
+            let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+            if self.step > 1 {
+                self.downsample_rows(src_width, src_height, start, rows, &mut read);
+            }
+            for (offset, row) in rows.chunks_exact_mut(self.width).enumerate() {
+                if self.step == 1 {
+                    read(start + offset, row);
+                }
+                line[..radius].fill(row[0]);
+                line[radius..radius + self.width].copy_from_slice(row);
+                line[radius + self.width..].fill(row[self.width - 1]);
+                self.filter_1d(&line, self.width, row, radius, 1);
+            }
+        };
+        let part = self.height.div_ceil(threads);
+        std::thread::scope(|scope| {
+            let mut parts = output.chunks_mut(part * self.width).enumerate();
+            let first = parts.next();
+            for (i, rows) in parts {
+                let run = &run;
+                scope.spawn(move || run(i * part, rows));
+            }
+            if let Some((_, rows)) = first {
+                run(0, rows);
+            }
+        });
+        self.vertical_pass(&mut output);
+        Some(output)
+    }
+
+    fn downsample_rows(
+        &self,
+        src_width: usize,
+        src_height: usize,
+        start: usize,
+        output: &mut [Ink],
+        read: &mut impl FnMut(usize, &mut [Ink]),
+    ) {
+        let ramp = self.ramp();
+        let step = self.step;
+        let place = |index: usize, last: usize| index.saturating_sub(self.border * step + step / 2).min(last);
+        let columns: Vec<usize> = (0..(self.width + 1) * step).map(|index| place(index, src_width - 1)).collect();
+        let mut line = vec![[0.0; 4]; src_width];
+        let mut known = None;
+        let mut sums = vec![[0.0; 4]; self.width];
+        let height = output.len() / self.width;
+        for row in 0..=height {
+            for dy in 0..step {
+                let y = place((start + row) * step + dy, src_height - 1);
+                if known != Some(y) {
+                    known = Some(y);
+                    read(y, &mut line);
+                    let mut carry = [0.0; 4];
+                    for (column, places) in columns.chunks_exact(step).enumerate() {
+                        let mut sum = carry;
+                        carry = [0.0; 4];
+                        for (dx, &x) in places.iter().enumerate() {
+                            sum = add4(sum, scale4(line[x], ramp[step - 1 - dx]));
+                            carry = add4(carry, scale4(line[x], ramp[dx]));
+                        }
+                        if column > 0 {
+                            sums[column - 1] = sum;
+                        }
+                    }
+                }
+                for (row, weight) in [(row.checked_sub(1), ramp[step - 1 - dy]), (Some(row), ramp[dy])] {
+                    let Some(row) = row.filter(|row| *row < height) else { continue };
+                    for (ink, sum) in output[row * self.width..][..self.width].iter_mut().zip(&sums) {
+                        *ink = add4(*ink, scale4(*sum, weight));
+                    }
+                }
+            }
+        }
+    }
+
     pub fn apply_slice(&self, source: &[Ink], src_width: usize, src_height: usize) -> Option<Vec<Ink>> {
         if src_width == 0 || src_height == 0 || source.len() != src_width.checked_mul(src_height)? {
             return None;
@@ -999,39 +1093,58 @@ impl Gaussian {
     }
 
     fn vertical_pass(&self, output: &mut [Ink]) {
+        let reach = (self.weights.len() - 1) * self.width;
+        let threads = thread_count(self.width * self.height, self.height);
+        let part = self.height.div_ceil(threads) * self.width;
+        let edges: Vec<(Vec<Ink>, Vec<Ink>)> = (0..output.len())
+            .step_by(part)
+            .map(|start| {
+                let end = (start + part).min(output.len());
+                let above = output[start.saturating_sub(reach)..start].to_vec();
+                (above, output[end..(end + reach).min(output.len())].to_vec())
+            })
+            .collect();
+        std::thread::scope(|scope| {
+            let mut bands = output.chunks_mut(part).zip(&edges);
+            let first = bands.next();
+            for (rows, (above, below)) in bands {
+                scope.spawn(move || self.vertical_band(rows, above, below));
+            }
+            if let Some((rows, (above, below))) = first {
+                self.vertical_band(rows, above, below);
+            }
+        });
+    }
+
+    fn vertical_band(&self, rows: &mut [Ink], above: &[Ink], below: &[Ink]) {
         let radius = self.weights.len() - 1;
         let tile = self.width.min(16);
         let window = 2 * radius + 1;
+        let lead = above.len();
+        let last = (lead + rows.len() + below.len()) / self.width - 1;
         let mut ring = vec![[0.0; 4]; 2 * window * tile];
-        let mut start = 0;
-        while start < self.width {
+        for start in (0..self.width).step_by(tile) {
             let length = tile.min(self.width - start);
-            for t in -(radius as isize)..=(radius as isize) {
-                let row = t.clamp(0, (self.height - 1) as isize) as usize;
-                let slot = if t < 0 { (t + window as isize) as usize } else { t as usize };
-                let target = slot * tile;
-                let source = row * self.width + start;
-                ring[target..target + length].copy_from_slice(&output[source..source + length]);
-                let mirror = target + window * tile;
-                ring[mirror..mirror + length].copy_from_slice(&output[source..source + length]);
-            }
-            for y in 0..self.height {
-                if y > 0 {
-                    let t = y + radius;
-                    let row = t.min(self.height - 1);
-                    let slot = t % window;
-                    let target = slot * tile;
-                    let source = row * self.width + start;
-                    ring[target..target + length].copy_from_slice(&output[source..source + length]);
-                    let mirror = target + window * tile;
-                    ring[mirror..mirror + length].copy_from_slice(&output[source..source + length]);
-                }
-                let slot = y % window;
-                let center = (slot + if slot < radius { window } else { 0 }) * tile;
+            let load = |ring: &mut [Ink], rows: &[Ink], index: usize| {
+                let at = (index + lead / self.width).saturating_sub(radius).min(last) * self.width + start;
+                let row = if at < lead {
+                    &above[at..at + length]
+                } else if at < lead + rows.len() {
+                    &rows[at - lead..at - lead + length]
+                } else {
+                    &below[at - lead - rows.len()..at - lead - rows.len() + length]
+                };
+                let target = index % window * tile;
+                ring[target..target + length].copy_from_slice(row);
+                ring[target + window * tile..target + window * tile + length].copy_from_slice(row);
+            };
+            (0..2 * radius).for_each(|index| load(&mut ring, rows, index));
+            for y in 0..rows.len() / self.width {
+                load(&mut ring, rows, y + 2 * radius);
+                let center = (y % window + radius) * tile;
                 let dest = y * self.width + start;
-                self.filter_1d(&ring, length, &mut output[dest..dest + length], center, tile);
+                self.filter_1d(&ring, length, &mut rows[dest..dest + length], center, tile);
             }
-            start += length;
         }
     }
 
