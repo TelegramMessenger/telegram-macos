@@ -34,6 +34,11 @@ on microphoneDenied() {
     ui.done(answer.button == "third" ? "settings" : answer.ok ? "hangUp" : nil)
 }
 
+on noMicrophone() {
+    await ui.ask(inform(l10n("Chat.Input.Dictation.Error.NoInput")))
+    ui.done()
+}
+
 on replaceCall(current, next, from, to) {
     let answer = await ui.ask(["title": replacesCallHeader(current), "text": replacesCallText(current, next, from, to),
         "ok": l10n("Modal.Yes"), "cancel": l10n("Modal.Cancel")])

@@ -92,3 +92,13 @@ test "the linked peer supplies the title and discussion mode" {
     handle("change", args: ["currentPeer"])
     expect(!isChannel && peerTitle == "Room" && titleKey == "DiscussionController.Group.Title")
 }
+
+test "a plain search finds a discussion group with the dots stored separately" {
+    set(isChannel: true, linked: ["id": ""], available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+        groups: [["id": "1", "title": "Фёдор", "avatar": ""]])
+    handle("rightButton")
+    expect(searching && element("1").exists)
+    handle("search", args: ["федор"])
+    expect(element("1").exists)
+    expect(!element("searchEmpty").exists)
+}

@@ -171,15 +171,17 @@ final class PluginPortableHostTests: XCTestCase {
         PluginMemoryWindow.top = 1000
         defer { PluginMemoryWindow.top = nil }
         var root: LoomView?
-        let h = try harness { content, _ in root = content ?? root; return true }, panel = try item(h, .floatingPanel)
-        XCTAssertTrue(try h.interface.panels.setDocked(h.interface.panels.open(panel, session: h.runtime.open(panel, context: .floatingPanel(nil)), docked: true), false))
+        let h = try harness { content, _ in root = content ?? root; return true }, panel = try item(h, .floatingPanel), session = try h.runtime.open(panel, context: .floatingPanel(nil))
+        XCTAssertTrue(try h.interface.panels.setDocked(h.interface.panels.open(panel, session: session, docked: true), false))
         let window = try XCTUnwrap(h.windows.all.first), open = window.frame, emit = try XCTUnwrap(root?.onEmit)
-        XCTAssertEqual(open.minY, h.parent.frame.minY + 40)
+        XCTAssertEqual(open.minY, h.parent.frame.minY)
         emit("collapse", [])
         XCTAssertEqual([window.frame.minY, window.frame.height], [open.minY, 70])
         window.setFrame(window.frame.offsetBy(dx: 0, dy: 50))
         emit("collapse", [])
         XCTAssertEqual(window.frame, open.offsetBy(dx: 0, dy: 50))
+        for (action, size) in [("resizeWindow", [300.0, 300]), ("maximizeWindow", []), ("restoreWindow", [])] { h.interface.panels.windowAction(for: session, action: action, arguments: size.map { .double($0) }) }
+        XCTAssertEqual(window.frame, CGRect(x: open.minX, y: open.minY + 50, width: 300, height: 300))
     }
 
     func testConfirmationAcceptsOnlyAHardwareClickOrKeyDuringDirectInput() throws {

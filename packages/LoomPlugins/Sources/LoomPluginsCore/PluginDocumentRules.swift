@@ -78,6 +78,11 @@ package enum LoomPluginDocumentRules {
                     throw LoomPluginError.denied("Declare \(point.surfacePermission ?? "") and a \(point.rawValue) extension to call \(name)")
                 }
             }
+            if ["plugin.closeWindow", "plugin.minimizeWindow", "plugin.maximizeWindow", "plugin.restoreWindow",
+                "plugin.resizeWindow", "plugin.windowState"].contains(name),
+               !manifest.extensions.contains(where: { $0.point == .floatingPanel }) {
+                throw LoomPluginError.denied("Declare a floatingPanel extension to call \(name)")
+            }
             if name == "plugin.overlay" && !manifest.extensions.contains(where: { $0.point == .overlay }) {
                 throw LoomPluginError.denied("Declare an overlay extension to call plugin.overlay")
             }

@@ -174,6 +174,7 @@ open class LoomScreenModal: ModalPresentable {
             self.pageReadiness = nil
             let previous = self.currentPage
             self.pages.append(page)
+            page.presentationOverride = page.presentationOverride ?? self.screen.presentationOverride
             self.transition(page, over: previous, pushing: true, animated: animated)
         }))
     }
@@ -429,7 +430,7 @@ open class LoomScreenModal: ModalPresentable {
             updateSize(true)
         }
         let imageName = r["image"]?.asString ?? ""
-        let theme = page.environment.context.theme
+        let theme = page.overridden(page.environment.context).theme
         let image = imageName.isEmpty ? nil : theme.images?(imageName)
         let extraImage = r["extraImage"]?.asString ?? ""
         let badge = r["badge"]?.asString ?? ""
@@ -643,7 +644,7 @@ open class LoomScreenModal: ModalPresentable {
         return theme.colors[name] ?? (name.hasPrefix("#") ? theme.colorOrNil(ColorRef(value)) : nil)
     }
     private func modalColor(_ value: Value?) -> LoomColor? {
-        let theme = chromeScreen.environment.context.theme
+        let theme = chromeScreen.overridden(chromeScreen.environment.context).theme
         guard let value, value != .null else { return theme.colors["background"] }
         return Self.themeColor(value, in: theme)
     }

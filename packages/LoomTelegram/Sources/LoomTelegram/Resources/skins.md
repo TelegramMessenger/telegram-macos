@@ -119,6 +119,7 @@ The integer keys in `style.tokens` follow these ranges.
 | compactPlayer | 0–1 | Use a full-width 36 point playback strip and compact playlist. |
 | messageMenuLayout | 0–1 | Group message actions in reading order with a compact reaction strip and direct forwarding. |
 | chatStackBack | 0–1 | Show a back action on nested chat pages. |
+| alertShowsAppName | 0–1 | Title a box that has no title of its own with the app's name. At 0 it has no title bar, unless that bar holds its only close button. |
 | chatDateCalendar | 0–1 | Use the chat history calendar for date jumps. |
 | datePillFullWidth | 0–1 | Center chat dates across the visible history width. |
 | messageShareAlways | 0–1 | Keep the round share button beside a post in sight. By default it appears under the pointer. |

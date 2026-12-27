@@ -110,14 +110,10 @@ extension ChatController {
                 return
             }
             
-            if let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, let _ = message,
-               editState.inputState.inputText != editState.message.text {
-                LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { answer in
-                    guard answer.ok else { return }
-                    process()
-                }
-            } else {
-                process()
+            guard let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, message != nil,
+                  editState.hasUnsavedChanges else { return process() }
+            LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { answer in
+                if answer.ok { process() }
             }
         }
 
@@ -160,16 +156,12 @@ extension ChatController {
                     })
                     disposables.add(analyticsContext.preservingPresentation(editResult |> deliverOnMainQueue).start(next: { [weak self] (new, data) in
                         guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                        self.chatInteraction.update({$0.updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedEditedData(data)})})})
-                        if new != url {
-                            self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: new.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                                guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                                self.chatInteraction.applyMediaReplacement(media, request: replacement)
-                            }))
-                        } else {
-                            self.chatInteraction.applyMediaReplacement(media, request: replacement)
+                        guard new != url else {
+                            return self.chatInteraction.applyMediaReplacement(media, request: replacement, editedData: data)
                         }
-                        
+                        self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: new.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
+                            self?.chatInteraction.applyMediaReplacement(media, request: replacement, editedData: data)
+                        }))
                     }))
                 }))
             } else {

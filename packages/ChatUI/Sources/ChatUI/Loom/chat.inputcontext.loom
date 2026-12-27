@@ -313,6 +313,7 @@ func activateSuggestion(row) {
 
 on navKey(name, inputText) {
     forgetKey()
+    let chosen = selected == "" && kind == "mentions" && (name == "return" || name == "tab") ? highlighted : selected
     if name == "down" || name == "up" {
         if count(rows) > 0 {
             let step = name == "down" ? 1 : -1
@@ -389,23 +390,23 @@ on navKey(name, inputText) {
         } else {
             ui.pass()
         }
-    } else if selected == "" {
+    } else if chosen == "" {
         ui.pass()
     } else if outdated && (name == "return" || name == "tab") {
         returned = name
         unanswered = after(1) { emit("unanswered") }
     } else if name == "return" {
         if kind == "emoji" {
-            let i = rowIndex(selected)
+            let i = rowIndex(chosen)
             if i >= 0 && cell >= 0 && cell <= lastCell(i) { ui.chooseSuggestion(rows[i].cells[cell].action, false, "") } else { ui.pass() }
         } else if kind == "stickers" && cell >= 0 {
-            ui.chooseSuggestion(selected + ":" + "\(cell)", false, "")
+            ui.chooseSuggestion(chosen + ":" + "\(cell)", false, "")
         } else {
-            let i = rowIndex(selected)
+            let i = rowIndex(chosen)
             if i >= 0 { activateSuggestion(rows[i]) }
         }
     } else if name == "tab" {
-        let i = rowIndex(selected)
+        let i = rowIndex(chosen)
         if kind == "emoji" {
             if i >= 0 {
                 let clues = rows[i].cells
@@ -413,7 +414,7 @@ on navKey(name, inputText) {
                 if clue != nil { ui.chooseSuggestion(clue.action, true, "") }
             }
         } else if i >= 0 && rows[i].kind != "message" && rows[i].kind != "quickHashtag" {
-            ui.chooseSuggestion(selected, true, completionText(rows[i]))
+            ui.chooseSuggestion(chosen, true, completionText(rows[i]))
         }
     } else if name == "escape" {
         selected = ""

@@ -400,7 +400,7 @@ enum ModalAlertHostBackend {
                 "options": .list(opts), "description": desc, "disclaimer": data.disclaimer.map(Value.string) ?? .null,
                 "headerKey": .string(rowKey(for: .header)), "headerId": .string(data.header?.id.base as? String ?? ""), "ownershipTransfer": ownershipTransfer.record(data.header?.content),
                 "footerKey": .string(rowKey(for: .footer)),
-                "footerBottomInset": .double(Double(data.footerBottomInset)), "ok": .string(data.ok), "title": data.title.map(Value.string) ?? .null,
+                "footerBottomInset": .double(Double(data.footerBottomInset)), "ok": .string(data.ok), "title": data.title.map(Value.string) ?? .null, "appTitle": .bool(data.title == appName),
                 "hasClose": .bool(data.hasClose), "fixedWidth": data.width.map { .double(Double($0)) } ?? .null, "fieldRevision": .int(fieldRevision),
                 "stacksButtons": .bool(data.stacksButtons), "exactWidePrimaryActionWidth": .bool(data.usesExactWidePrimaryActionWidth)
             ]

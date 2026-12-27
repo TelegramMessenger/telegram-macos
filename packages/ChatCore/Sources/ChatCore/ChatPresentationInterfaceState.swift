@@ -363,6 +363,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var accountPeer: Peer? { header.accountPeer }
     public var restrictionInfo: PeerAccessRestrictionInfo? { header.restrictionInfo }
     public var cachedData: CachedPeerData? { header.cachedData }
+    public var formerGroup: PeerId? { (cachedData as? CachedChannelData)?.migrationReference?.maxMessageId.peerId }
     public var presence: TelegramUserPresence? { header.presence }
     public var notificationSettings: TelegramPeerNotificationSettings? { header.notificationSettings }
     public var mutedByDefault: Bool { header.mutedByDefault }
@@ -505,13 +506,14 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public var sendPaidMessageStars: StarsAmount? {
-        if let _sendPaidMessageStars {
-            return _sendPaidMessageStars.value > 0 ? _sendPaidMessageStars : nil
-        } else {
-            return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
-        }
+        if let price = _sendPaidMessageStars { return price.value > 0 ? price : nil }
+        return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
     }
     
+    public var paidTextMessageCount: Int {
+        sendPaidMessageStars == nil ? 0 : Sender.textMessageCount(inputForSending)
+    }
+
     public var isTopicMode: Bool {
         if let peer = peer, peerIsChannelForum(peer), peer.displayForumAsTabs {
             return chatLocation.threadId != nil

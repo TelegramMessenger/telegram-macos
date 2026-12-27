@@ -1,5 +1,6 @@
 import Foundation
 import LoomUI
+import LoomCore
 import PlatformServices
 
 public struct LoomPluginPanelPlacement: Codable, Equatable {
@@ -12,9 +13,20 @@ public struct LoomPluginPanelPlacement: Codable, Equatable {
         self.frame = frame; self.pinned = pinned; self.collapsed = collapsed; self.docked = docked
     }
 
-    static func fit(_ frame: CGRect, within screen: CGRect) -> CGRect {
-        let w = frame.width.isFinite ? min(max(250, frame.width), min(1000, screen.width)) : 340
-        let h = frame.height.isFinite ? min(max(200, frame.height), min(900, screen.height)) : 420
+    static func fit(_ frame: CGRect, within screen: CGRect,
+                    configuration: LoomPluginManifest.Entry.WindowConfiguration? = nil) -> CGRect {
+        let configuredMinWidth = CGFloat(configuration?.minWidth ?? 250)
+        let configuredMinHeight = CGFloat(configuration?.minHeight ?? 200)
+        let configuredMaxWidth = CGFloat(configuration?.maxWidth ?? 1000)
+        let configuredMaxHeight = CGFloat(configuration?.maxHeight ?? 900)
+        let minimumWidth = min(configuredMinWidth, screen.width)
+        let minimumHeight = min(configuredMinHeight, screen.height)
+        let maximumWidth = max(minimumWidth, min(configuredMaxWidth, screen.width))
+        let maximumHeight = max(minimumHeight, min(configuredMaxHeight, screen.height))
+        let defaultWidth = CGFloat(configuration?.width ?? (frame.width.isFinite ? frame.width : 340))
+        let defaultHeight = CGFloat(configuration?.height ?? (frame.height.isFinite ? frame.height : 420))
+        let w = min(max(minimumWidth, defaultWidth), maximumWidth)
+        let h = min(max(minimumHeight, defaultHeight), maximumHeight)
         let x = frame.minX.isFinite ? min(max(screen.minX, frame.minX), screen.maxX - w) : screen.midX - w / 2
         let y = frame.minY.isFinite ? min(max(screen.minY, frame.minY), screen.maxY - h) : screen.midY - h / 2
         return CGRect(x: x.rounded(), y: y.rounded(), width: w.rounded(), height: h.rounded())
@@ -52,19 +64,20 @@ public final class LoomPluginPanels {
         guard panels.count < 12, let parent else { throw LoomPluginError.budget("Close a panel before opening another") }
         let key = contribution.pluginID + ":" + contribution.entryID
         let home = parent.screenFrame(parent.frame), screen = parent.visibleScreenFrame.map(parent.screenFrame) ?? home.insetBy(dx: -400, dy: -400)
-        let fallback = CGRect(x: home.maxX - 360 - CGFloat(panels.count * 18),
-                              y: home.maxY - 460 - CGFloat(panels.count * 18), width: 340, height: 420)
+        let shift = CGFloat(panels.count * 18), size = CGSize(width: contribution.window?.width ?? 340, height: contribution.window?.height ?? 420)
+        let fallback = CGRect(origin: CGPoint(x: home.maxX - size.width - shift, y: home.maxY - size.height - shift), size: size)
         var placement = placements[key] ?? LoomPluginPanelPlacement(frame: fallback)
-        placement.frame = LoomPluginPanelPlacement.fit(placement.frame, within: screen)
+        placement.frame = LoomPluginPanelPlacement.fit(placement.frame, within: screen, configuration: contribution.window)
         let frame = placement.frame
-        guard let view = session.makeView(theme: theme(), frame: CGRect(x: 0, y: 0, width: frame.width, height: frame.height - 72)) else {
+        guard let view = session.makeView(theme: theme(), frame: CGRect(x: 0, y: 0, width: frame.width, height: max(1, frame.height - 72))) else {
             throw LoomPluginError.unavailable("The plugin document could not be opened")
         }
         guard let window = makeWindow(.panel, parent.screenFrame(placement.frame), session.manifest.name) else {
             throw LoomPluginError.unavailable("The plugin panel could not be opened")
         }
         let panel = LoomPluginPanel(key: key, contribution: contribution, session: session, window: window,
-                                    placement: placement, view: view, parent: parent, theme: theme(), localize: localize)
+                                    placement: placement, view: view, parent: parent, theme: theme(), localize: localize,
+                                    configuration: contribution.window)
         panels[panel.id] = panel
         panel.onSave = { [weak self, weak panel] in if let panel { self?.save(panel) } }
         panel.onClose = { [weak self, weak panel] in if let panel { self?.close(panel.id) } }
@@ -87,6 +100,24 @@ public final class LoomPluginPanels {
         }
         save(panel)
         return panel.id
+    }
+
+    func windowAction(for session: LoomPluginSession, action: String, arguments: [Value]) {
+        guard let panel = panels.values.first(where: { $0.session === session }), panel.session.active else { return }
+        switch action {
+        case "closeWindow": close(panel.id)
+        case "minimizeWindow": panel.minimize(); save(panel)
+        case "maximizeWindow": panel.maximize(); save(panel)
+        case "restoreWindow": panel.restore(); save(panel)
+        case "resizeWindow":
+            guard arguments.count >= 2, let width = arguments[0].asDouble, let height = arguments[1].asDouble else { return }
+            panel.resize(width: width, height: height); save(panel)
+        default: break
+        }
+    }
+
+    func windowState(for session: LoomPluginSession) -> Value {
+        panels.values.first(where: { $0.session === session })?.windowState ?? .null
     }
 
     public func setDocked(_ id: UUID, _ value: Bool) -> Bool {
@@ -211,6 +242,7 @@ private final class LoomPluginPanel {
     let window: PlatformAuxiliaryWindow
     let body: PluginPanelBody
     var placement: LoomPluginPanelPlacement
+    let configuration: LoomPluginManifest.Entry.WindowConfiguration?
     var onSave: (() -> Void)?
     var onDock: (() -> Void)?
     var onClose: (() -> Void)?
@@ -220,15 +252,26 @@ private final class LoomPluginPanel {
     private var saveWork: DispatchWorkItem?
     private var managingFrame = false
     private var dragging = false
+    private var restoredFrame: CGRect?
+    private var maximized = false
+    private var minimized = false
 
     init(key: String, contribution: LoomPluginContribution, session: LoomPluginSession, window: PlatformAuxiliaryWindow,
-         placement: LoomPluginPanelPlacement, view: LoomView, parent: PlatformWindow, theme: LoomTheme, localize: @escaping (String) -> String) {
+         placement: LoomPluginPanelPlacement, view: LoomView, parent: PlatformWindow, theme: LoomTheme,
+         localize: @escaping (String) -> String, configuration: LoomPluginManifest.Entry.WindowConfiguration?) {
         self.key = key; self.contribution = contribution; self.session = session; self.window = window; self.placement = placement; self.parent = parent
+        self.configuration = configuration
         body = PluginPanelBody(view: view, session: session, title: contribution.title, author: session.manifest.name, theme: theme,
                                ownsHeader: session.manifest.extensions.first { $0.id == contribution.entryID }?.drawsOwnHeader == true,
                                localize: localize)
-        window.minimumContentSize = CGSize(width: 250, height: 44)
-        window.maximumContentSize = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: 1000, height: 900)).size
+        let minWidth = CGFloat(configuration?.minWidth ?? 250)
+        let minHeight = CGFloat(configuration?.minHeight ?? 200)
+        let maxWidth = CGFloat(configuration?.maxWidth ?? 1000)
+        let maxHeight = CGFloat(configuration?.maxHeight ?? 900)
+        let minimum = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: minWidth, height: minHeight)).size
+        let maximum = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: maxWidth, height: maxHeight)).size
+        window.minimumContentSize = minimum
+        window.maximumContentSize = configuration?.resizable == false ? minimum : maximum
         window.onClose = { [weak self] in self?.onClose?() }
         window.onFrameChange = { [weak self] in self?.frameChanged() }
         window.onResizeEnd = { [weak self] in self?.onSave?() }
@@ -257,12 +300,14 @@ private final class LoomPluginPanel {
 
     func showFloating() {
         placement.docked = false
+        minimized = false
         managingFrame = true
         defer { managingFrame = false }
         body.root.removeFromSuperview()
         window.content = body.root.platformHost
         setPinned(placement.pinned, persist: false)
         window.show(makingKey: false)
+        session.windowStateChanged(windowState)
     }
 
     func detachFloating() {
@@ -273,6 +318,65 @@ private final class LoomPluginPanel {
 
     func finish() {
         saveWork?.cancel(); window.onClose = nil; window.onFrameChange = nil; window.onResizeEnd = nil; detachFloating(); window.close(); session.onCancel = nil; session.cancel()
+    }
+
+    var windowState: Value {
+        .record([
+            "width": .double(Double(window.frame.width)),
+            "height": .double(Double(window.frame.height)),
+            "minWidth": .double(Double(window.minimumContentSize.width)),
+            "minHeight": .double(Double(window.minimumContentSize.height)),
+            "maxWidth": .double(Double(window.maximumContentSize.width)),
+            "maxHeight": .double(Double(window.maximumContentSize.height)),
+            "maximized": .bool(maximized),
+            "minimized": .bool(minimized),
+            "focused": .bool(window.isKeyWindow),
+            "visible": .bool(window.isVisible),
+            "docked": .bool(placement.docked),
+            "pinned": .bool(placement.pinned)
+        ])
+    }
+
+    func minimize() {
+        guard !placement.docked else { return }
+        minimized = true
+        window.hide()
+        session.windowStateChanged(windowState)
+    }
+
+    func maximize() {
+        guard !placement.docked, let screen = window.visibleScreenFrame.map(window.screenFrame) else { return }
+        if !maximized { restoredFrame = window.screenFrame(window.frame) }
+        maximized = true
+        minimized = false
+        placement.frame = LoomPluginPanelPlacement.fit(screen, within: screen, configuration: configuration)
+        applyFrame()
+        window.show(makingKey: false)
+        session.windowStateChanged(windowState)
+    }
+
+    func restore() {
+        guard !placement.docked else { return }
+        if let restoredFrame {
+            placement.frame = LoomPluginPanelPlacement.fit(restoredFrame, within: window.visibleScreenFrame.map(window.screenFrame) ?? restoredFrame, configuration: configuration)
+        }
+        restoredFrame = nil
+        maximized = false
+        minimized = false
+        applyFrame()
+        window.show(makingKey: false)
+        session.windowStateChanged(windowState)
+    }
+
+    func resize(width: Double, height: Double) {
+        guard !placement.docked, width.isFinite, height.isFinite else { return }
+        let frame = window.screenFrame(CGRect(x: window.frame.minX, y: window.frame.minY, width: width, height: height))
+        placement.frame = LoomPluginPanelPlacement.fit(frame, within: window.visibleScreenFrame.map(window.screenFrame) ?? frame, configuration: configuration)
+        maximized = false
+        minimized = false
+        applyFrame()
+        window.show(makingKey: false)
+        session.windowStateChanged(windowState)
     }
 
     func setPinned(_ pinned: Bool, persist: Bool = true) {
@@ -304,7 +408,9 @@ private final class LoomPluginPanel {
                 let height = window.frameRect(forContentRect: CGRect(x: 0, y: 0, width: frame.width, height: 50)).height
                 frame.origin.y = frame.maxY - height; frame.size.height = height
             }
-            let minimum = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: 250, height: 200)).size
+            let minimum = window.contentRect(forFrameRect: CGRect(x: 0, y: 0,
+                                                                   width: configuration?.minWidth ?? 250,
+                                                                   height: configuration?.minHeight ?? 200)).size
             window.minimumContentSize = CGSize(width: minimum.width, height: placement.collapsed ? 50 : minimum.height)
             window.setFrame(window.screenFrame(frame))
         }
@@ -325,6 +431,7 @@ private final class LoomPluginPanel {
         }
         dragging = dragging || Platform.current.input.pressedMouseButtons & 1 != 0
         scheduleSave()
+        session.windowStateChanged(windowState)
     }
 
     private func scheduleSave() {

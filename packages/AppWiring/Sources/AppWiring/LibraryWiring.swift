@@ -168,7 +168,8 @@ public enum AppLibrary {
             let strings: (String) -> [String] = { key in (options[key]?.asList ?? []).prefix(500).compactMap(\.asString) }
             if options["kind"] == .string("users") {
                 let ids = (options["exclude"]?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }
-                let selection = LoomPeerPicker.present(window: context.window, context: context, title: options["title"]?.text ?? "", source: .contacts(settings: [.contacts, .remote], excludePeerIds: ids))
+                let limit = options["limit"]?.asInt.map { Int32(max($0, 1)) } ?? .max
+                let selection = LoomPeerPicker.present(window: context.window, context: context, title: options["title"]?.text ?? "", source: .contacts(settings: [.contacts, .remote], excludePeerIds: ids), limit: limit)
                 _ = (selection |> take(1)).startStandalone(next: { peers in call.send(event, [.list(peers.map { .string(String($0.toInt64())) })]) })
                 return
             }
@@ -462,30 +463,29 @@ public enum AppLibrary {
                 if let peer { context.pushChat(peer.id) }
             })
         }
-        libraries.implementAction("navigate.communityRequests") { _, call in communityDialogs(call)?.openRequests() }
-        libraries.implementAction("navigate.editCommunity") { _, call in communityDialogs(call)?.edit() }
-        libraries.implementAction("ui.pickCommunityChat") { args, call in communityDialogs(call)?.pick(args[0].text, call) }
-        libraries.implementAction("navigate.addCommunityChat") { args, call in if let peer = communityPeer(args) { communityDialogs(call)?.add(peer) } }
+        func communityAction(_ name: String, _ body: @escaping (CommunityDialogs, [Value], LoomCall) -> Void) {
+            libraries.implementAction(name) { args, call in if let dialogs: CommunityDialogs = call.host() { body(dialogs, args, call) } }
+        }
+        communityAction("navigate.communityRequests") { dialogs, _, _ in dialogs.openRequests() }
+        communityAction("navigate.editCommunity") { dialogs, _, _ in dialogs.edit() }
+        communityAction("ui.pickCommunityChat") { dialogs, args, call in dialogs.pick(args[0].text, call) }
+        communityAction("navigate.addCommunityChat") { dialogs, args, _ in if let peer = communityPeer(args) { dialogs.add(peer) } }
         accountAction("navigate.communityForum") { context, args, _ in
             if let peer = communityPeer(args) { ForumUI.open(peer, addition: false, context: context, fullWidth: true) }
         }
-        libraries.implementAction("navigate.communityChat") { args, call in
+        communityAction("navigate.communityChat") { dialogs, args, _ in
             guard let peer = communityPeer(args) else { return }
-            var message: MessageId?
-            if args.count >= 3, let id = Int32(args[1].text), let namespace = Int32(args[2].text) {
-                message = MessageId(peerId: peer, namespace: namespace, id: id)
-            }
-            communityDialogs(call)?.open(peer, message: message, thread: args.count == 4 ? Int64(args[3].text) : nil)
+            let message = args.count >= 3 ? Int32(args[1].text).flatMap { id in
+                Int32(args[2].text).map { MessageId(peerId: peer, namespace: $0, id: id) }
+            } : nil
+            dialogs.open(peer, message: message, thread: args.count == 4 ? Int64(args[3].text) : nil)
         }
-        libraries.implementAction("navigate.taggedMessages") { args, call in communityDialogs(call)?.showTagged(args[0].text, mine: args[1].isTruthy) }
-        libraries.implementAction("ui.communityChatMenu") { args, call in
-            if let peer = communityPeer(args) { communityDialogs(call)?.menu(peer, search: false, call: call) }
+        communityAction("navigate.taggedMessages") { dialogs, args, _ in dialogs.showTagged(args[0].text, mine: args[1].isTruthy) }
+        for (name, search) in [("ui.communityChatMenu", false), ("ui.communitySearchMenu", true)] {
+            communityAction(name) { dialogs, args, call in if let peer = communityPeer(args) { dialogs.menu(peer, search: search, call: call) } }
         }
-        libraries.implementAction("ui.communitySearchMenu") { args, call in
-            if let peer = communityPeer(args) { communityDialogs(call)?.menu(peer, search: true, call: call) }
-        }
-        libraries.implementAction("ui.rowMenuPick") { args, call in communityDialogs(call)?.select(args[0], hover: false) }
-        libraries.implementAction("ui.rowMenuHover") { args, call in communityDialogs(call)?.select(args[0], hover: true) }
+        communityAction("ui.rowMenuPick") { dialogs, args, _ in dialogs.select(args[0], hover: false) }
+        communityAction("ui.rowMenuHover") { dialogs, args, _ in dialogs.select(args[0], hover: true) }
         libraries.implementAsync("app.previewLocation") { args, call in
             guard let context = account(call), let address = args.first?.asString, !address.isEmpty, address.utf8.count <= 1024 else { return call.reply(.bool(false)) }
             let signal = LocationNavigation.preview(context, address: address)
@@ -666,10 +666,6 @@ public enum LoomPeerRecords {
     }
 
     private static let shape = LoomShape.builder(["avatar", "badge", "bot", "channel", "community", "fake", "group", "id", "leftMark", "mark", "markWidth", "monoforum", "paidStars", "premium", "scam", "status", "statusColor", "title", "trust", "user", "username", "verified"])
-}
-
-private func communityDialogs(_ call: LoomCall) -> CommunityDialogs? {
-    call.host()
 }
 
 private func communityPeer(_ args: [Value]) -> PeerId? {

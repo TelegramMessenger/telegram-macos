@@ -4,13 +4,7 @@ import ImageDecodeXPC
 import LoomUI; import FoundationUtils; import Colors
 
 func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: Int = 150) -> LoomPixelImage? {
-    guard let data, !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
-          maxPixelSize >= 1, maxPixelSize <= ImageDecodeLimits.maximumSide else {
-        return nil
-    }
-    var options = ImageDecodeOptions(maxPixelSize: maxPixelSize, thumbnail: true, transform: false)
-    options.sourceIdentity = identity
-    return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
+    data.flatMap { decodeMediaImage($0, identity: identity, complete: true, maxPixelSize: CGFloat(maxPixelSize)) }
 }
 
 public func decodeMediaImage(_ data: Data, identity: String? = nil, complete: Bool, maxPixelSize: CGFloat, transform: Bool = false) -> LoomPixelImage? {

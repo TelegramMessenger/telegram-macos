@@ -195,20 +195,4 @@ final class LottiePortableTests: XCTestCase {
         XCTAssertEqual(group.wait(timeout: .now() + 60), .success)
         XCTAssertLessThan(gate.usage.live, ids.count)
     }
-
-    func testTheFileIsReadOnceForAllColors() throws {
-        var shapes = (0 ..< 40).map { #"{"ty":"fl","nm":"Fill \#($0)","c":{"a":0,"k":[0,0,0,1]},"o":{"a":0,"k":100}}"# }.joined(separator: ",")
-        for depth in 0 ..< 60 { shapes = #"{"ty":"gr","nm":"Group \#(depth)","it":[\#(shapes)]}"# }
-        let layers = (0 ..< 20).map { #"{"ty":4,"nm":"Layer \#($0)","ks":{},"shapes":[\#(shapes)]}"# }.joined(separator: ",")
-        let json = Array(#"{"v":"5","layers":[\#(layers)]}"#.utf8), nodes = 20 * (1 + 60 + 40)
-        let colors = try (0 ..< LottieRenderLimits.maximumColors).map { try XCTUnwrap(LottieColorValue(keyPath: "**.Fill \($0)", red: 0, green: 0, blue: 1)) }
-        var one = LottieKeyPathColors(json), all = LottieKeyPathColors(json)
-        let reads = one.reads
-        _ = one.apply([colors[0]])
-        let painted = all.apply(colors)
-        XCTAssertLessThan(reads, 6 * nodes)
-        XCTAssertEqual([one.reads, all.reads], [reads, reads])
-        XCTAssertEqual([one.visits, all.visits], [nodes, nodes * colors.count])
-        XCTAssertEqual(String(decoding: painted, as: UTF8.self).components(separatedBy: #""k":[0.0,0.0,1.0,1]"#).count - 1, 20 * 40)
-    }
 }

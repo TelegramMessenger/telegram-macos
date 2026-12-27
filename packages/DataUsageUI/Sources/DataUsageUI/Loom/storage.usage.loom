@@ -69,7 +69,7 @@ func keepMenu(category, exceptions) {
         + (stories ? [["title": keepText(172800), "id": 172800, "icon": "menu_autodelete_customize"]] : [])
         + [["title": keepText(604800), "id": 604800, "icon": "menu_autodelete_1w"]]
         + (stories ? [] : [["title": keepText(2678400), "id": 2678400, "icon": "menu_autodelete_1m"]])
-        + [["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"]]
+        + [["title": l10n("Timer.Never"), "id": 2147483647, "icon": "menu_forever"]]
         + (stories ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
 }
 func exceptionCount(id) = id == "stories" ? 0 : count(where(data.exceptions, id == "channels" ? "channel" : id == "groups" ? "group" : "user", true))

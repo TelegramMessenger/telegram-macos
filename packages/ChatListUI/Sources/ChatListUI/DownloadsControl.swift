@@ -122,14 +122,8 @@ public final class DownloadsSummary {
                         self.entryContexts.removeAll()
                     } else {
                         for entry in entries {
-                            let context: EntryContext
-                            if let current = self.entryContexts[entry.id] {
-                                context = current
-                            } else {
-                                context = EntryContext(entry: entry)
-                                self.entryContexts[entry.id] = context
-                            }
-                            
+                            let context = self.entryContexts[entry.id] ?? EntryContext(entry: entry)
+                            self.entryContexts[entry.id] = context
                             context.entry = entry
                             
                             if context.isRemoved {
@@ -165,43 +159,25 @@ public final class DownloadsSummary {
                 
                 func notifyUpdatedIfReady() {
                     var result: [(entry: FetchManagerEntrySummary, progress: Double)] = []
-                    loop: for (_, context) in self.entryContexts {
-                        guard let status = context.status else {
-                            return
-                        }
-                        let progress: Double
-                        switch status {
-                        case .Local:
-                            progress = 1.0
-                        case .Remote:
-                            if context.isRemoved {
-                                continue loop
-                            }
-                            progress = 0.0
-                        case let .Paused(value):
-                            progress = Double(value)
-                        case let .Fetching(_, value):
-                            progress = Double(value)
+                    for (_, context) in self.entryContexts {
+                        guard let status = context.status else { return }
+                        if case .Remote = status, context.isRemoved { continue }
+                        let progress: Double = switch status {
+                        case .Local: 1.0
+                        case .Remote: 0.0
+                        case let .Paused(value), let .Fetching(_, value): Double(value)
                         }
                         result.append((context.entry, progress))
                     }
                     self.state.set(.single(result))
                 }
             }
-            let holder = QueueLocalObject<StateHolder>(queue: queue, generate: {
-                return StateHolder(queue: queue)
-            })
+            let holder = QueueLocalObject<StateHolder>(queue: queue, generate: { StateHolder(queue: queue) })
             let entriesDisposable = self.fetchManager.entriesSummary.start(next: { entries in
-                holder.with { holder in
-                    holder.update(engine: engine, entries: entries)
-                }
+                holder.with { $0.update(engine: engine, entries: entries) }
             })
             let holderStateDisposable = MetaDisposable()
-            holder.with { holder in
-                holderStateDisposable.set(holder.state.get().start(next: { state in
-                    subscriber.putNext(state)
-                }))
-            }
+            holder.with { holderStateDisposable.set($0.state.get().start(next: subscriber.putNext)) }
             
             return ActionDisposable {
                 entriesDisposable.dispose()

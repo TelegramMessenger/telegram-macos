@@ -22,6 +22,7 @@ state premium = false from account.isPremium()
 state sending = [] from account.privacySending()
 state archiveTouched = false
 state locale = nil from app.locale()
+state theme = nil from app.theme()
 state focus = ""
 state busy = ""
 state secretChoice = nil
@@ -94,24 +95,29 @@ func globalTimer() {
     if days <= 341 { return monthText(floor(days / 30)) }
     return years == 1 ? lower(l10n("Giveaway.PaymentOptions.Year")) : l10n("Timer.Years_other", years)
 }
-func premiumSuffix(rule) = rule.premium ? ", " + l10n("PrivacySettings.PremiumUsers") : ""
+func extraSuffix(rule) = (rule.premium ? ", " + l10n("PrivacySettings.PremiumUsers") : "") + (rule.bots ? ", " + l10n("PrivacySettings.Gifts.EnableForBots") : "")
 func nobodyText(rule) = rule.allowed == nil
-    ? (rule.premium ? l10n("PrivacySettings.PremiumUsers") : l10n("PrivacySettingsController.Nobody"))
-    : l10n("PrivacySettings.LastSeenNobodyPlus", str(rule.allowed)) + premiumSuffix(rule)
+    ? (rule.premium && rule.bots ? l10n("PrivacySettings.PremiumUsers") + ", " + l10n("PrivacySettings.Gifts.EnableForBots")
+        : rule.premium ? l10n("PrivacySettings.PremiumUsers")
+        : rule.bots ? l10n("PrivacySettings.Gifts.EnableForBots")
+        : l10n("PrivacySettingsController.Nobody"))
+    : l10n("PrivacySettings.LastSeenNobodyPlus", str(rule.allowed)) + extraSuffix(rule)
 func contactsText(rule) = (rule.allowed != nil && rule.denied != nil ? l10n("PrivacySettings.LastSeenContactsMinusPlus", str(rule.denied), str(rule.allowed))
     : rule.allowed != nil ? l10n("PrivacySettings.LastSeenContactsPlus", str(rule.allowed))
     : rule.denied != nil ? l10n("PrivacySettings.LastSeenContactsMinus", str(rule.denied))
-    : l10n("PrivacySettingsController.MyContacts")) + premiumSuffix(rule)
+    : l10n("PrivacySettingsController.MyContacts")) + extraSuffix(rule)
 func groupedPrivacyText(rule) {
-    let base = rule.mode == "nobody" ? (rule.premium ? l10n("PrivacySettings.Desktop.Premium") : l10n("PrivacySettingsController.Nobody"))
-        : rule.mode == "contacts" ? (rule.premium ? l10n("PrivacySettings.Desktop.ContactsPremium") : l10n("PrivacyRule.MyContacts"))
+    let base = rule.mode == "nobody"
+        ? (rule.premium ? l10n("PrivacySettings.Desktop.Premium") : rule.bots ? l10n("ChatList.Filter.MiniApps") : l10n("PrivacySettingsController.Nobody"))
+        : rule.mode == "contacts"
+        ? (rule.premium ? l10n("PrivacySettings.Desktop.ContactsPremium") : rule.bots ? l10n("PrivacyRule.MyContacts") + " & " + l10n("ChatList.Filter.MiniApps") : l10n("PrivacyRule.MyContacts"))
         : l10n("PrivacySettingsController.Everbody")
     let exceptions = filter([rule.denied > 0 ? "-" + str(rule.denied) : "", rule.allowed > 0 ? "+" + str(rule.allowed) : ""], text => text != "")
     return count(exceptions) == 0 ? base : base + " (" + join(exceptions, ", ") + ")"
 }
 func privacyText(raw) {
     let rule = [
-        "mode": raw.mode, "premium": raw.premium,
+        "mode": raw.mode, "premium": raw.premium == true, "bots": raw.bots == true,
         "allowed": count(raw.allowed) == 0 ? nil : sum(raw.allowed),
         "denied": count(raw.denied) == 0 ? nil : sum(raw.denied)
     ]
@@ -213,7 +219,7 @@ component PrivacyRow(id, title, value, loading, shimmerWidth, height) {
 component IconRow(id, icon, title, value = "", loading = false, shimmerWidth = 40) {
     PrivacyRow(id: id, title: title, value: value, loading: loading, shimmerWidth: shimmerWidth, height: 39) {
         if id == "hiddenChats" {
-            RowTile(variant: .symbol, name: "eye.slash.fill", fill: "#5856D6")
+            RowTile(variant: .symbol, name: "eye.slash.fill", fill: theme.monochrome == true ? "#676767" : "#5856D6")
         } else if groupedSecurity {
             FlatSettingsIcon(name: icon).id(id + ".plate")
         } else if platedIcons[icon] != nil {

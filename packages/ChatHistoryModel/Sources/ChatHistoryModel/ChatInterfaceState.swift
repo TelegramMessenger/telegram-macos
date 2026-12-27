@@ -190,12 +190,17 @@ public final class ChatEditState: ValueEquatable {
         )
     }
 
-    public func withUpdatedMedia(_ media: Media) -> ChatEditState {
-        copy(
+    public var hasUnsavedChanges: Bool {
+        editMedia != .keep || inputState.inputText != ChatEditState(message: message).inputState.inputText
+    }
+
+    public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
+        if media === originalMedia, self.editedData == nil, editedData == nil { return self }
+        return copy(
             message: message.withUpdatedMedia([media]).withUpdatedStableVersion(stableVersion: message.stableVersion + 1),
-            originalMedia: originalMedia ?? message.anyMedia,
+            originalMedia: editedData == nil ? media : originalMedia,
             editMedia: .update(AnyMediaReference.standalone(media: media)),
-            addedMedia: message.media.isEmpty || addedMedia
+            editedData: .some(editedData), addedMedia: message.media.isEmpty || addedMedia
         )
     }
 
@@ -205,7 +210,6 @@ public final class ChatEditState: ValueEquatable {
 
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
     public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state) }
-    public func withUpdatedEditedData(_ editedData: OpaqueEditedImageData?) -> ChatEditState { copy(editedData: .some(editedData)) }
     public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState { copy(disableUrlPreview: .some(disableUrlPreview)) }
     public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatEditState { copy(linkBelowMessage: value) }
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatEditState { copy(largeMedia: .some(value)) }
@@ -297,12 +301,10 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
             && messageEffect == rhs.messageEffect && suggestPost == rhs.suggestPost
     }
 
-    public static func parse(_ state: OpaqueChatInterfaceState?, peerId: PeerId?, threadId: Int64?, context: (any AccountContextProtocol)?) -> ChatInterfaceState? {
-        guard let state else { return nil }
-        let decoded = state.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()
-        return decoded
-            .withUpdatedSynchronizeableInputState(state.synchronizeableInputState)
-            .updatedEditState { _ in ChatUnfinishedEdits.state(context, peerId: peerId, threadId: threadId) }
+    public static func parse(_ state: OpaqueChatInterfaceState?, peerId: PeerId?, threadId: Int64?, context: (any AccountContextProtocol)?, keepsEdit: Bool = false) -> ChatInterfaceState? {
+        let edit = ChatUnfinishedEdits.state(context, peerId: peerId, threadId: threadId)
+        guard state != nil || keepsEdit && edit != nil else { return nil }
+        return (state?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()).withUpdatedSynchronizeableInputState(state?.synchronizeableInputState).updatedEditState { _ in edit }
     }
 
     public init() {}

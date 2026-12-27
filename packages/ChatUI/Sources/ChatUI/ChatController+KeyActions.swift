@@ -29,9 +29,7 @@ extension ChatController {
     }
 
     func chatEscapeKeyAction() -> KeyHandlerResult {
-        if genericView.inputView.textView.hasMarkedText {
-            return .invokeNext
-        }
+        if genericView.inputView.textView.hasMarkedText { return .invokeNext }
 
         if let pending = agentSend {
             agentSend = nil
@@ -49,6 +47,7 @@ extension ChatController {
         }
         switch ChatModePolicy.output([
             "kind": .string("escape"), "sidebar": .bool(context.bindings.panes?.showsEmoji == true),
+            "textSelected": .bool(context.window.focusTarget === selectManager.focus && selectManager.marksText(in: genericView.history)),
             "transcribing": .bool(chatInteraction.voiceTranscription?.isActive == true),
             "themeEditing": .bool(state.interfaceState.themeEditing), "botMenu": .bool(state.botMenu?.revealed == true),
             "reporting": .bool(state.reportMode != nil), "selecting": .bool(state.isSelecting),
@@ -56,12 +55,12 @@ extension ChatController {
             "search": .bool(state.searchMode.inSearch), "recording": .bool(state.recordingState != nil),
             "reply": .bool(state.interfaceState.replyMessageId != nil), "empty": .bool(state.interfaceState.inputState.inputText.isEmpty)
         ])?.asString {
+        case "textSelection": selectManager.removeAll()
         case "sidebar": chatInteraction.toggleSidebar()
         case "transcription": chatInteraction.voiceTranscription?.perform(.edit)
         case "theme": themeSelector?.handle("cancel")
-        case "botMenu":
-            chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
-        case "selection": toggleSelection()
+        case "botMenu": chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
+        case "selection": selectManager.removeAll(); toggleSelection()
         case "edit": chatInteraction.cancelEditing(userInitiated: true)
         case "clearInput": chatInteraction.clearInput()
         case "clearQuery": chatInteraction.clearContextQuery()

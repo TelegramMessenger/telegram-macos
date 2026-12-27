@@ -97,3 +97,4 @@ telegram-album-grid = { path = "../album-grid" }
 telegram-notification-store = { path = "../notification-store" }
 telegram-chart-columns = { path = "../chart-columns" }
 telegram-language-model = { path = "../language-model" }
+telegram-update-feed = { path = "../update-feed" }

@@ -5,12 +5,13 @@ meta buttonState = "button"
 meta analytics = "app.feature_info"
 
 import intro from "./settings.intro.loom"
+import app
 import lockdown
-import theme
 import ui
 
-func systemTint(tint) = ["blue": "systemBlue", "teal": "systemTeal", "orange": "systemOrange"][tint]
+func systemTint(tint) = theme.monochrome == true ? "#676767" : ["blue": "systemBlue", "teal": "systemTeal", "orange": "systemOrange"][tint]
 state button = ["image": "", "imageInset": 0]
+state theme = nil from app.theme()
 
 let headerSymbols = ["lock.shield.fill", "lock.fill"]
 

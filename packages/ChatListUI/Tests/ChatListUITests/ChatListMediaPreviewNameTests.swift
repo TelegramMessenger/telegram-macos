@@ -1,6 +1,13 @@
-import AccountTestSupport; import Postbox; import TelegramCore; import TelegramMedia
+import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import Postbox; import SwiftSignalKit; import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
 import XCTest
 @testable import ChatListUI
+
+private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
+    let chats = try! PrivateChats()
+    private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
+    override var account: Account { chats.engine.account }
+    override var engine: TelegramEngine { chats.engine }
+}
 
 final class ChatListMediaPreviewNameTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
@@ -64,6 +71,38 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         XCTAssertEqual(match.message.id, msg2.id); XCTAssertEqual(match.media.id, m2.id)
         let stale = makeMessage(id: 2, stableVersion: 99, media: [m2])
         for rows: [Message]? in [nil, [msg1], [msg1, stale]] { XCTAssertNil(ChatListLoomRows.matchingPreviewMedia(for: validName, context: context) { _ in rows }) }
+    }
+
+    func testDeletingADownloadRemovesTheFileOfItsRow() throws {
+        func film(_ id: Int64, _ qualities: [TelegramMediaFile] = []) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: MediaId(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4, attributes: [], alternativeRepresentations: qualities)
+        }
+        let context = DownloadsContext(), quality = film(21), films = [film(20, [quality]), quality], id = MessageId(peerId: context.chats.open.id.peerId, namespace: Namespaces.Message.Cloud, id: 2)
+        defer { context.chats.close() }
+        let postbox = context.account.postbox
+        _ = try context.chats.value(postbox.transaction { $0.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id.peerId, text: "", attributes: [], media: [films[0]])], location: .UpperHistoryBlock) })
+        for film in films {
+            postbox.mediaBox.storeResourceData(film.resource.id, data: Data(count: 4), synchronous: true)
+            _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: id, resourceId: film.resource.id.stringRepresentation, timestamp: 1, isSeen: false)).start()
+        }
+        func wait(for done: () -> Bool) {
+            let end = Date() + 5
+            while !done(), Date() < end { RunLoop.main.run(until: Date() + 0.01) }
+        }
+        let page = try XCTUnwrap(DownloadResources(LoomScreenArguments(account: context, native: ["search": Signal<String, NoError>.single("")])))
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [], isPrivate: false) { _ in true })))
+        let call = LoomCall(trust: .app) { _, _ in }
+        var rows: [Value] = []
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.downloadItems, [])), call, backend) {
+            guard case let .record(fields) = $0.value, let recent = fields["recent"]?.asList else { return }
+            rows = recent.compactMap { if case let .record(row) = $0 { row["id"] } else { nil } }
+        }
+        defer { stop?() }
+        wait { rows.count == 2 }
+        XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.deleteDownload, [try XCTUnwrap(rows.first)])), call, backend))
+        func kept() -> [Bool] { films.map { postbox.mediaBox.completedResourcePath($0.resource) != nil } }
+        wait { !kept()[1] }
+        XCTAssertEqual(kept(), [true, false])
     }
 
     func testThePreviewOfAProtectedPrivateChatIsProtected() throws {

@@ -101,6 +101,12 @@ public final class LoomPluginInterface {
         overlays = LoomPluginOverlays(runtime: runtime, theme: theme, locale: locale)
         runtime.inputCaptureHint = localize("Plugins.PressEscToExit")
         runtime.showPanel = { [weak self] item, context in self?.present(item, context: context) }
+        runtime.panelWindowAction = { [weak self] session, action, args in
+            self?.panels.windowAction(for: session, action: action, arguments: args)
+        }
+        runtime.panelWindowState = { [weak self] session in
+            self?.panels.windowState(for: session) ?? .null
+        }
         runtime.showSurface = { [weak self] item, context, gesture in self?.presentSurface(item, context: context, gesture: gesture) }
         runtime.requestPermission = { [weak self] plugin, grant, completion in
             guard let self, let permission = plugin.manifest.permissions.first(where: { $0.id == grant }) else { completion(false); return }

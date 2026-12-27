@@ -2761,7 +2761,7 @@ func composerSendState(s) {
     let stop = s.canStop && !(content && s.custom)
     let kind = stop ? "stop" : slow ? "slow" : inline && !loading ? "cancel"
         : !content ? "voice" : s.stars != nil ? "paid" : "send"
-    let count = (!s.restricted && s.typed ? 1 : 0) + s.forwardCount
+    let count = (s.restricted ? 0 : (s.textCount ?? 0)) + s.forwardCount
     return [
         "kind": kind, "clock": kind == "slow" ? composerSlowClock(s.timeout) : "",
         "boost": boosted, "amount": kind == "paid" ? s.stars * count : 0,

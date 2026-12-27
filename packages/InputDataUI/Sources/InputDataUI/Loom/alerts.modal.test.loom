@@ -209,3 +209,18 @@ test "a description over the counter's limit keeps the alert open" {
     tap("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "a skin can leave a box without a title of its own without one" {
+    set(appNameShown: 1, data: [...data, "ready": true, "title": "Telegram", "appTitle": true])
+    handle("appear")
+    expect(modalHeader)
+    set(appNameShown: 0)
+    handle("appear")
+    expect(!modalHeader && !modalClose)
+    set(data: [...data, "title": "Delete Chat", "appTitle": false])
+    handle("appear")
+    expect(modalHeader)
+    set(data: [...data, "title": "Telegram", "appTitle": true, "hasClose": true])
+    handle("appear")
+    expect(modalHeader && modalClose)
+}

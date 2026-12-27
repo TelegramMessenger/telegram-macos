@@ -81,6 +81,19 @@ test "Back confirms deletion only for empty reply editors" {
     expect(output == nil)
 }
 
+test "Escape clears the text selected in messages before it does anything else" {
+    handle("format", args: [["kind": "escape", "textSelected": true]])
+    expect(output == "textSelection")
+    handle("format", args: [["kind": "escape", "textSelected": true, "editing": true, "reply": true, "search": true]])
+    expect(output == "textSelection")
+    handle("format", args: [["kind": "escape", "textSelected": true, "selecting": true]])
+    expect(output == "selection")
+    handle("format", args: [["kind": "escape", "textSelected": true, "reporting": true]])
+    expect(output == "selection")
+    handle("format", args: [["kind": "escape", "textSelected": false]])
+    expect(output == nil)
+}
+
 test "Escape dismisses the frontmost editor first" {
     handle("format", args: [["kind": "escape", "sidebar": true, "transcribing": true]])
     expect(output == "sidebar")

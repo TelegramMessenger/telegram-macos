@@ -6380,3 +6380,40 @@ test "the hero needs gift style colours to draw a backdrop" {
     expect(collectibleHeroArtwork(["gift": true, "style": ["inner": 0, "outer": 0], "accent": 35071]).styled)
     expect(!collectibleHeroArtwork(["gift": true, "style": nil, "accent": 35071]).styled)
 }
+
+test "a transfer comment edit survives the preview echo and fee updates" {
+    set(data: [...data, "ready": true, "isPreview": true, "comment": "Dinner"])
+    handle("change", args: ["data"])
+    expect(commentInput == "Dinner")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("comment_input", " tonight")
+    expectCall("payments.setTransferComment", args: ["Dinner tonight"])
+    set(data: [...data, "comment": commentInput, "previewOperation": "preparing"])
+    handle("change", args: ["data"])
+    expectCall("ui.unsaved", args: [true], count: 1)
+    expect(hasDraft())
+    set(data: [...data, "displayedFee": 3100000, "previewOperation": "ready"])
+    handle("change", args: ["data"])
+    expect(hasDraft())
+    set(commentInput: "Dinner")
+    expect(!hasDraft())
+    set(commentInput: "")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("payments.confirmTransfer")
+    expect(hasDraft())
+    set(data: [...data, "previewOperation": "submitting"])
+    expect(!hasDraft())
+    set(data: [...data, "previewOperation": "confirmed"])
+    expect(!hasDraft())
+}
+
+test "an empty transfer comment is the starting point only in the preview" {
+    set(data: [...data, "ready": true, "isPreview": true, "comment": ""])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+    type("comment_input", "Dinner")
+    expect(hasDraft())
+    set(data: [...data, "isPreview": false])
+    expect(!hasDraft())
+}

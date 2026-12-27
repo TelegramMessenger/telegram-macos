@@ -77,11 +77,11 @@ func makeChatTestChannel(
 func makeChatTestGroup(
     id: PeerId, title: String, photo: [TelegramMediaImageRepresentation] = [], participantCount: Int,
     role: TelegramGroupRole = .member, membership: TelegramGroupMembership = .Member,
-    defaultBannedRights: TelegramChatBannedRights? = nil
+    defaultBannedRights: TelegramChatBannedRights? = nil, supergroup: PeerId? = nil
 ) -> TelegramGroup {
     TelegramGroup(
         id: id, title: title, photo: photo, participantCount: participantCount, role: role, membership: membership, flags: [],
-        defaultBannedRights: defaultBannedRights, migrationReference: nil, creationDate: 0, version: 0
+        defaultBannedRights: defaultBannedRights, migrationReference: supergroup.map { .init(peerId: $0, accessHash: 1) }, creationDate: 0, version: 0
     )
 }
 

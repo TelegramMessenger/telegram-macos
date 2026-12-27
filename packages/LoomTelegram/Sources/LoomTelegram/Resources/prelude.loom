@@ -33,6 +33,7 @@ let giftDetailWidth = 0
 let modalCloseTrailing = 0
 let toastMeasureInWindow = 0
 let chatStackBack = 0
+let alertShowsAppName = 1
 let messageMenuLayout = 0
 let compactPlayer = 0
 let chatDateCalendar = 0

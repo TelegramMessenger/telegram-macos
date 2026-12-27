@@ -64,7 +64,10 @@ private final class SharedWindow: PlatformScreenSharing {
 extension AccountMediaTests {
     private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
 
-    private func openStage() -> CallStage { CallStage(Self.shared, Self.account) }
+    private func openStage() -> CallStage {
+        (Platform.current.captureDevices as? HeadlessCaptureDevices)?.microphones = [HeadlessMicrophoneInput(uniqueID: "microphone")]
+        return CallStage(Self.shared, Self.account)
+    }
 
     private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 
@@ -153,6 +156,28 @@ extension AccountMediaTests {
         XCTAssertFalse(host.hasActiveCall)
         XCTAssertTrue(settles { stage.shown.isEmpty && host.peerCall == nil })
         XCTAssertEqual(dropReason(id), .ended(.hungUp))
+    }
+
+    func testWithoutAMicrophoneACallIsNeitherStartedNorAnswered() throws {
+        let stage = openStage(), host = Self.shared!
+        let devices = try XCTUnwrap(Platform.current.captureDevices as? HeadlessCaptureDevices)
+        finishEarlierSteps()
+        devices.microphones = []
+        let starting = ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false)
+        defer { starting.dispose() }
+        finishEarlierSteps()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
+        XCTAssertFalse(host.hasActiveCall)
+        let id = try ring(from: Self.friend)
+        XCTAssertTrue(settles { host.hasActiveCall })
+        let call = try XCTUnwrap(host.getCrossAccountCallSession())
+        defer { end(call) }
+        call.acceptCallSession()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
+        XCTAssertEqual(first(id) { state -> Bool? in
+            if case .ringing = state { return true }
+            return false
+        }, true)
     }
 
     func testTheWindowOfACallIsNamedMovesAndFollowsThePointer() throws {

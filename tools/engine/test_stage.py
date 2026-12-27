@@ -318,6 +318,14 @@ class PatchTests(FolderTests):
                 section = files.difference(self.root, name, old, new)
                 self.assertEqual(files.applied(old, files.sections(section)[name]), new)
 
+    def test_patch_finds_context_after_source_prefix_shrinks(self):
+        prefix = b"unrelated\n" * 20
+        before = b"one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+        after = before.replace(b"four\n", b"changed\n")
+        self.put("base/one.swift", prefix + before)
+        section = files.difference(self.root, "one.swift", prefix + before, prefix + after)
+        self.assertEqual(files.applied(before, section), after)
+
     def test_binary_changes_are_refused(self):
         with self.assertRaises(ValueError):
             files.difference(self.root, "a.png", b"\0", b"\0\1")
@@ -335,7 +343,8 @@ class SaveTests(FolderTests):
     def test_recorded_sections_stay_byte_for_byte(self):
         self.put("base/Sources/one.swift", b"zero\n" + NUMBERS)
         self.put("tree/Sources/one.swift", b"zero\n" + CHANGED)
-        self.assertEqual(self.save(self.ONE), self.ONE)
+        with patch.object(Path, "replace", side_effect=AssertionError("unchanged patch was replaced")):
+            self.assertEqual(self.save(self.ONE), self.ONE)
         self.assertEqual(self.save(self.ONE.replace(b"\n", b"\r\n")), self.ONE)
 
     def test_new_edits_are_recorded_and_undone_ones_dropped(self):

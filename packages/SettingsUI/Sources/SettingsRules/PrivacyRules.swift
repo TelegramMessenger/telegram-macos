@@ -1,6 +1,5 @@
 import LoomCore
 import Postbox
-import SwiftSignalKit
 import TelegramCore
 
 public enum SelectivePrivacySettingsKind: String, CaseIterable {
@@ -99,9 +98,9 @@ public struct PrivacyRule {
     fileprivate var record: Value {
         let allowed = selectivePrivacyPeerUsers(allowed), denied = selectivePrivacyPeerUsers(denied)
         switch mode {
-        case .nobody: return ["mode": .string(mode.rawValue), "allowed": allowed, "premium": .bool(premium)]
+        case .nobody: return ["mode": .string(mode.rawValue), "allowed": allowed, "premium": .bool(premium), "bots": .bool(bots)]
         case .everybody: return ["mode": .string(mode.rawValue), "denied": denied]
-        case .contacts: return ["mode": .string(mode.rawValue), "allowed": allowed, "denied": denied, "premium": .bool(premium)]
+        case .contacts: return ["mode": .string(mode.rawValue), "allowed": allowed, "denied": denied, "premium": .bool(premium), "bots": .bool(bots)]
         }
     }
 }

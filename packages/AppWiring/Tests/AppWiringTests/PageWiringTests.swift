@@ -122,6 +122,19 @@ final class PageWiringTests: WiringTestCase {
         return opened
     }
 
+    func testARefusedJoinSettingIsNotShownAsSaved() throws {
+        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server)
+        for (name, fields) in [("approve new members", ["approve": true]), ("who can send", ["joinToSend": "members"])] as [(String, Value)] {
+            let page = try XCTUnwrap(LoomScreens.configuration("channel.visibility", account: context, state: ["peerId": .peerKey(id)])?.hosts.first as? any LoomPageBackend)
+            var failure: Value?
+            let token = LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.setVisibility, [.peerKey(id), fields])), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
+            waitUntil("\(name) asks the server") { server.requestCount == 1 }
+            server.refuse("CHAT_ADMIN_REQUIRED")
+            waitUntil("\(name) is reported as not saved") { failure == "generic" }
+        }
+    }
+
     func testTheSettingsOfAHiddenChannelStayClosed() throws {
         let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), key = Value.peerKey(id), context = try channelAccount(id, server: PendingPageServer(""), defaults: TelegramChatBannedRights(flags: [.banSendMedia], untilDate: .max))
         var shown: [Value] = [.null, .null, .null], errors: [Int: Value] = [:], stops: [() -> Void] = []

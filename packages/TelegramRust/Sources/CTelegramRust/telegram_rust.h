@@ -57,6 +57,7 @@ TELEGRAM_RUST_ANSWER(telegram_qr_tables);
 TELEGRAM_RUST_ANSWER(telegram_qr_divisor);
 TELEGRAM_RUST_FILL(telegram_qr_remainder);
 
+TELEGRAM_RUST_ANSWER(telegram_update_feed_read);
 TELEGRAM_RUST_ANSWER(telegram_encoding_page);
 TELEGRAM_RUST_ANSWER(telegram_encoding_decode_page);
 TELEGRAM_RUST_ANSWER(telegram_encoding_decode_charset);
@@ -438,6 +439,7 @@ TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
 
 TELEGRAM_RUST_ANSWER(telegram_language_codes);
+TELEGRAM_RUST_ANSWER(telegram_sticker_key_paths);
 TelegramRustAnswer telegram_language_sentences(uint64_t id, const char *_Nonnull input, size_t count);
 uint32_t telegram_language_hypotheses(uint64_t id, const char *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 

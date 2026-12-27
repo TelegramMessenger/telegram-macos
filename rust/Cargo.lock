@@ -1048,6 +1048,7 @@ dependencies = [
  "telegram-text-runs",
  "telegram-theme-filter",
  "telegram-tiff-pictures",
+ "telegram-update-feed",
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",

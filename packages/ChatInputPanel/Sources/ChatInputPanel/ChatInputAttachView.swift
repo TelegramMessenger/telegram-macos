@@ -211,10 +211,7 @@ extension ChatInteraction {
             defer { presentation.end() }
             let input = current.isExcluded || current.scope?.isValid != true ? translated.excludingAnalytics : translated
             let end = input.inputText.utf16.count
-            self.applyAIEditorDraft(ChatTextInputState(inputText: input.inputText, selectionRange: end ..< end, attributes: input.attributes))
-            if send {
-                if let sendAIEditorResult = self.sendAIEditorResult { sendAIEditorResult() } else { self.sendMessage(true, nil, nil) }
-            }
+            self.applyAIEditorDraft(ChatTextInputState(inputText: input.inputText, selectionRange: end ..< end, attributes: input.attributes), send: send)
         }
         ChatInputAppActions.presentTranslation(context, Translate.detectLanguage(for: text), appAppearance.languageCode, draft, alwaysUsePeerId: editMessageId == nil ? alwaysUseAIEditorPeerId : nil, analyticsContext: analyticsContext, onUse: { apply($0, false) }, onSend: { apply($0, true) }, source: morphRegion.map { .region($0) } ?? .automatic)
     }

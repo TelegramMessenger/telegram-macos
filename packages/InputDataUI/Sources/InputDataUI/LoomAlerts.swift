@@ -112,6 +112,7 @@ public func showModalAlert(for window: PlatformWindow, data: ModalAlertData, com
 
 @discardableResult
 public func presentModalAlert(for window: PlatformWindow, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void, onDeinit: (() -> Void)?, presentation: TelegramPresentationTheme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)?, style: LoomModalStyle = .alert) -> LoomScreenModal? {
+    let presentation = presentation === theme ? LoomModals.look(over: window) ?? theme : presentation
     let request = ModalAlertRequest(data: data, presentation: presentation, completion: completion, cancel: cancel, onDeinit: onDeinit, takeNewData: takeNewData)
     guard let environment = AlertsLoomScreens.environment(presentation), let alert = AlertsLoomScreens.makeAlert(request) else { return nil }
     return LoomScreens.present("alerts.modal", environment: environment, for: window, native: ["alert": alert], style: style)
