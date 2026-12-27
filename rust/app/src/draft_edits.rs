@@ -1,6 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks, literal_ranges};
+use telegram_draft_edits::{
+    Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks, literal_ranges,
+};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -55,7 +57,12 @@ impl<'a> Reader<'a> {
             let start = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let end = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let payload = self.len()?;
-            marks.push(Mark { kind, start, end, payload });
+            marks.push(Mark {
+                kind,
+                start,
+                end,
+                payload,
+            });
         }
         Some(marks)
     }
@@ -158,7 +165,12 @@ pub fn expand(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         if !reader.rest.is_empty() {
             return None;
         }
-        Some(encode_draft(expand_shortcuts(text, &marks, sel_start..sel_end, &table)))
+        Some(encode_draft(expand_shortcuts(
+            text,
+            &marks,
+            sel_start..sel_end,
+            &table,
+        )))
     })
 }
 
@@ -186,15 +198,17 @@ pub fn message_parts(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         if marks.iter().any(|m| match m.kind {
             Kind::Pre => m.payload >= languages.len(),
-            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => {
-                marks.get(m.payload).is_none_or(|source| source.kind != m.kind)
-            }
+            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => marks
+                .get(m.payload)
+                .is_none_or(|source| source.kind != m.kind),
             _ => false,
         }) {
             return None;
         }
-        let messages = telegram_message_parts::split(text, &marks, &languages, limit.try_into().ok()?);
-        let capacity = 8 + messages.parts.len() * 24 + messages.text.len() + messages.marks.len() * 25;
+        let messages =
+            telegram_message_parts::split(text, &marks, &languages, limit.try_into().ok()?);
+        let capacity =
+            8 + messages.parts.len() * 24 + messages.text.len() + messages.marks.len() * 25;
         let mut out = Vec::with_capacity(capacity);
         push_u64(&mut out, messages.parts.len() as u64);
         let ascii = text.is_ascii();
@@ -332,7 +346,10 @@ mod tests {
         let found_data = find::<Vec<u8>>(found_id).unwrap();
         let mut mr = Reader { rest: &found_data };
         assert_eq!(mr.len(), Some(1));
-        assert_eq!((mr.len(), mr.len(), mr.str()), (Some(7), Some(13), Some("😁")));
+        assert_eq!(
+            (mr.len(), mr.len(), mr.str()),
+            (Some(7), Some(13), Some("😁"))
+        );
         assert!(mr.rest.is_empty());
 
         let mut lit = Vec::new();

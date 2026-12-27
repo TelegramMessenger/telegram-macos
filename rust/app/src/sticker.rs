@@ -2,35 +2,50 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use telegram_sticker_colors::{Options, prepare_lottie_input};
 
 fn take_u64(input: &[u8], offset: usize) -> Option<u64> {
-    Some(u64::from_ne_bytes(input.get(offset..offset + 8)?.try_into().ok()?))
+    Some(u64::from_ne_bytes(
+        input.get(offset..offset + 8)?.try_into().ok()?,
+    ))
 }
 
 fn take_f64(input: &[u8], offset: usize) -> Option<f64> {
-    Some(f64::from_ne_bytes(input.get(offset..offset + 8)?.try_into().ok()?))
+    Some(f64::from_ne_bytes(
+        input.get(offset..offset + 8)?.try_into().ok()?,
+    ))
 }
 
 pub(crate) fn open(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if input.len() != 48 {
-            return None;
-        }
-        let flags = take_u64(input, 0)?;
-        if flags & !3 != 0 {
-            return None;
-        }
-        let maximum_output_size = usize::try_from(take_u64(input, 8)?).ok()?;
-        let fitz_modifier = if flags & 1 != 0 {
-            Some(i32::try_from(take_u64(input, 16)? as i64).ok()?)
-        } else {
-            None
-        };
-        let color = if flags & 2 != 0 {
-            Some([take_f64(input, 24)?, take_f64(input, 32)?, take_f64(input, 40)?])
-        } else {
-            None
-        };
-        Some(Options { fitz_modifier, color, maximum_output_size })
-    })
+    keep(
+        |_| 0,
+        || {
+            if input.len() != 48 {
+                return None;
+            }
+            let flags = take_u64(input, 0)?;
+            if flags & !3 != 0 {
+                return None;
+            }
+            let maximum_output_size = usize::try_from(take_u64(input, 8)?).ok()?;
+            let fitz_modifier = if flags & 1 != 0 {
+                Some(i32::try_from(take_u64(input, 16)? as i64).ok()?)
+            } else {
+                None
+            };
+            let color = if flags & 2 != 0 {
+                Some([
+                    take_f64(input, 24)?,
+                    take_f64(input, 32)?,
+                    take_f64(input, 40)?,
+                ])
+            } else {
+                None
+            };
+            Some(Options {
+                fitz_modifier,
+                color,
+                maximum_output_size,
+            })
+        },
+    )
 }
 
 pub(crate) fn prepare(id: u64, input: &[u8]) -> LoomBridgeAnswer {

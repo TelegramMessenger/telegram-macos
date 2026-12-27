@@ -69,7 +69,10 @@ pub fn convert(_: u64, input: &[u8]) -> LoomBridgeAnswer {
                 10 => Format::Ignored,
                 _ => return None,
             };
-            marks.push(Mark { range: start..end, format });
+            marks.push(Mark {
+                range: start..end,
+                format,
+            });
         }
         if !reader.rest.is_empty() {
             return None;
@@ -79,7 +82,11 @@ pub fn convert(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         push_u64(&mut out, draft.blocks.len() as u64);
         for block in draft.blocks {
             match block {
-                Block::Quote { text, mark, children } => {
+                Block::Quote {
+                    text,
+                    mark,
+                    children,
+                } => {
                     out.push(0);
                     push_u64(&mut out, text.start as u64);
                     push_u64(&mut out, text.end as u64);
@@ -159,7 +166,10 @@ mod tests {
         let mut r = Reader { rest: &data };
         assert_eq!(r.len(), Some(3));
         assert_eq!(r.u8(), Some(0));
-        assert_eq!((r.len(), r.len(), r.len(), r.len(), r.len()), (Some(0), Some(1), Some(0), Some(1), Some(2)));
+        assert_eq!(
+            (r.len(), r.len(), r.len(), r.len(), r.len()),
+            (Some(0), Some(1), Some(0), Some(1), Some(2))
+        );
         assert!(answer_id(convert(0, &input[..input.len() - 1])).is_none());
         let mut trailing = input.clone();
         trailing.push(0);

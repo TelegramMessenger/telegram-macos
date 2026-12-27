@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 use telegram_export_archive::{
-    Error, Host, LARGEST_CHUNK_SIZE, Lock, Outcome, Settings, SyncFile, Temporary, chunk_script, create_file,
-    create_staging, ctr_apply, derive_key_bytes, error_code, hmac_sha256, is_partial_name,
-    is_staging_name, make_folder, new_password, open_file, page_html, password_check_bytes,
-    regular_size, remove_leftover_partials, remove_partial_if_stale, required_space, run, scan,
-    seal_chunk, sweep_staging, write_noting,
+    Error, Host, LARGEST_CHUNK_SIZE, Lock, Outcome, Settings, SyncFile, Temporary, chunk_script,
+    create_file, create_staging, ctr_apply, derive_key_bytes, error_code, hmac_sha256,
+    is_partial_name, is_staging_name, make_folder, new_password, open_file, page_html,
+    password_check_bytes, regular_size, remove_leftover_partials, remove_partial_if_stale,
+    required_space, run, scan, seal_chunk, sweep_staging, write_noting,
 };
 
 struct Cursor<'a> {
@@ -89,7 +89,11 @@ fn encode_error(error: &Error, out: &mut Vec<u8>) {
             out.push(2);
             out.extend_from_slice(&code.to_le_bytes());
         }
-        Error::Io { operation, path, code } => {
+        Error::Io {
+            operation,
+            path,
+            code,
+        } => {
             out.push(3);
             put_bytes(out, operation.as_bytes());
             put_bytes(out, path.to_string_lossy().as_bytes());
@@ -103,7 +107,10 @@ fn encode_error(error: &Error, out: &mut Vec<u8>) {
             out.push(5);
             put_bytes(out, path.to_string_lossy().as_bytes());
         }
-        Error::InsufficientSpace { required, available } => {
+        Error::InsufficientSpace {
+            required,
+            available,
+        } => {
             out.push(6);
             out.extend_from_slice(&required.to_le_bytes());
             out.extend_from_slice(&available.to_le_bytes());
@@ -127,7 +134,9 @@ fn fill_os_random(file: &mut Option<File>, data: &mut [u8]) -> Result<(), Error>
             *file = Some(File::open("/dev/urandom").map_err(|_| Error::RandomUnavailable(-1))?);
         }
         if let Some(urandom) = file.as_mut() {
-            return urandom.read_exact(data).map_err(|_| Error::RandomUnavailable(-1));
+            return urandom
+                .read_exact(data)
+                .map_err(|_| Error::RandomUnavailable(-1));
         }
     }
     let _ = (file, data);
@@ -142,7 +151,11 @@ struct PoolRandom<'a> {
 
 impl<'a> PoolRandom<'a> {
     fn new(pool: &'a [u8]) -> Self {
-        Self { pool, offset: 0, os: None }
+        Self {
+            pool,
+            offset: 0,
+            os: None,
+        }
     }
 
     fn fill(&mut self, data: &mut [u8]) -> Result<(), Error> {
@@ -176,9 +189,11 @@ pub fn calc_required_space(chunk_size: u64, input: &[u8], out: &mut [u8]) -> boo
     if out.len() < 8 || chunk_size == 0 || chunk_size > LARGEST_CHUNK_SIZE || input.len() % 8 != 0 {
         return false;
     }
-    let sizes = input
-        .chunks_exact(8)
-        .map(|chunk| u64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]));
+    let sizes = input.chunks_exact(8).map(|chunk| {
+        u64::from_le_bytes([
+            chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
+        ])
+    });
     let required = required_space(sizes, chunk_size);
     out[..8].copy_from_slice(&required.to_le_bytes());
     true
@@ -192,7 +207,9 @@ pub fn crypto_derive(iterations: u64, input: &[u8], out: &mut [u8]) -> bool {
         return false;
     };
     let mut cursor = Cursor::new(input);
-    let Some(password) = cursor.str_u32() else { return false };
+    let Some(password) = cursor.str_u32() else {
+        return false;
+    };
     let salt = cursor.rest();
     let Some((enc, auth)) = derive_key_bytes(password, salt, iterations) else {
         return false;
@@ -207,7 +224,9 @@ pub fn crypto_hmac(_: u64, input: &[u8], out: &mut [u8]) -> bool {
         return false;
     }
     let mut cursor = Cursor::new(input);
-    let Some(key) = cursor.bytes_u32() else { return false };
+    let Some(key) = cursor.bytes_u32() else {
+        return false;
+    };
     let data = cursor.rest();
     let tag = hmac_sha256(key, data);
     out[..32].copy_from_slice(&tag);
@@ -238,7 +257,9 @@ pub fn crypto_seal(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         let is_last = cursor.byte()? != 0;
         let nonce: [u8; 8] = cursor.slice(8)?.try_into().ok()?;
         let plaintext = cursor.rest();
-        Some(seal_chunk(plaintext, &enc_key, &auth_key, &export_id, file_id, index, is_last, nonce))
+        Some(seal_chunk(
+            plaintext, &enc_key, &auth_key, &export_id, file_id, index, is_last, nonce,
+        ))
     })
 }
 
@@ -246,8 +267,12 @@ pub fn crypto_password_check(_: u64, input: &[u8], out: &mut [u8]) -> bool {
     if out.len() < 32 || input.len() != 48 {
         return false;
     }
-    let Ok(auth_key): Result<[u8; 32], _> = input[..32].try_into() else { return false };
-    let Ok(export_id): Result<[u8; 16], _> = input[32..48].try_into() else { return false };
+    let Ok(auth_key): Result<[u8; 32], _> = input[..32].try_into() else {
+        return false;
+    };
+    let Ok(export_id): Result<[u8; 16], _> = input[32..48].try_into() else {
+        return false;
+    };
     let check = password_check_bytes(&auth_key, &export_id);
     out[..32].copy_from_slice(&check);
     true
@@ -267,7 +292,9 @@ pub fn name_check(kind: u64, input: &[u8], out: &mut [u8]) -> bool {
     if out.is_empty() {
         return false;
     }
-    let Ok(name) = std::str::from_utf8(input) else { return false };
+    let Ok(name) = std::str::from_utf8(input) else {
+        return false;
+    };
     let matched = match kind {
         0 => is_partial_name(name),
         1 => is_staging_name(name),
@@ -280,15 +307,18 @@ pub fn name_check(kind: u64, input: &[u8], out: &mut [u8]) -> bool {
 struct StoredLock(Mutex<Result<Option<Lock>, Error>>);
 
 pub fn lock_open(creates: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 64, || {
-        let path = std::str::from_utf8(input).ok()?;
-        let result = if creates != 0 {
-            Lock::create(Path::new(path))
-        } else {
-            Lock::open(Path::new(path))
-        };
-        Some(StoredLock(Mutex::new(result.map(Some))))
-    })
+    keep(
+        |_| 64,
+        || {
+            let path = std::str::from_utf8(input).ok()?;
+            let result = if creates != 0 {
+                Lock::create(Path::new(path))
+            } else {
+                Lock::open(Path::new(path))
+            };
+            Some(StoredLock(Mutex::new(result.map(Some))))
+        },
+    )
 }
 
 pub fn lock_status(handle: u64, _: &[u8]) -> LoomBridgeAnswer {
@@ -308,7 +338,9 @@ pub fn lock_is_free(_: u64, input: &[u8], out: &mut [u8]) -> bool {
     if out.is_empty() {
         return false;
     }
-    let Ok(path) = std::str::from_utf8(input) else { return false };
+    let Ok(path) = std::str::from_utf8(input) else {
+        return false;
+    };
     out[0] = u8::from(Lock::is_free(Path::new(path)));
     true
 }
@@ -317,8 +349,12 @@ pub fn lock_discard(handle: u64, input: &[u8], out: &mut [u8]) -> bool {
     if out.is_empty() {
         return false;
     }
-    let Ok(folder) = std::str::from_utf8(input) else { return false };
-    let Some(stored) = find::<StoredLock>(handle) else { return false };
+    let Ok(folder) = std::str::from_utf8(input) else {
+        return false;
+    };
+    let Some(stored) = find::<StoredLock>(handle) else {
+        return false;
+    };
     if let Ok(mut guard) = stored.0.lock()
         && let Ok(slot) = guard.as_mut()
         && let Some(mut lock) = slot.take()
@@ -332,14 +368,17 @@ pub fn lock_discard(handle: u64, input: &[u8], out: &mut [u8]) -> bool {
 struct StoredStaging(Mutex<Result<Option<Temporary>, Error>>);
 
 pub fn staging_create(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 128, || {
-        let mut cursor = Cursor::new(input);
-        let pool = cursor.bytes_u32()?;
-        let root = std::str::from_utf8(cursor.rest()).ok()?;
-        let mut rng = PoolRandom::new(pool);
-        let result = create_staging(Path::new(root), &mut |data| rng.fill(data));
-        Some(StoredStaging(Mutex::new(result.map(Some))))
-    })
+    keep(
+        |_| 128,
+        || {
+            let mut cursor = Cursor::new(input);
+            let pool = cursor.bytes_u32()?;
+            let root = std::str::from_utf8(cursor.rest()).ok()?;
+            let mut rng = PoolRandom::new(pool);
+            let result = create_staging(Path::new(root), &mut |data| rng.fill(data));
+            Some(StoredStaging(Mutex::new(result.map(Some))))
+        },
+    )
 }
 
 pub fn staging_info(handle: u64, _: &[u8]) -> LoomBridgeAnswer {
@@ -370,7 +409,9 @@ pub fn staging_remove(handle: u64, _: &[u8], out: &mut [u8]) -> bool {
     if out.is_empty() {
         return false;
     }
-    let Some(stored) = find::<StoredStaging>(handle) else { return false };
+    let Some(stored) = find::<StoredStaging>(handle) else {
+        return false;
+    };
     if let Ok(mut guard) = stored.0.lock()
         && let Ok(slot) = guard.as_mut()
     {
@@ -395,7 +436,8 @@ pub fn sweep(kind: u64, input: &[u8]) -> LoomBridgeAnswer {
         let mut out = Vec::new();
         match kind {
             0 => {
-                let removed = remove_leftover_partials(Path::new(path), now, &mut |data| rng.fill(data));
+                let removed =
+                    remove_leftover_partials(Path::new(path), now, &mut |data| rng.fill(data));
                 out.extend_from_slice(&(removed.len() as u32).to_le_bytes());
                 for name in removed {
                     put_bytes(&mut out, name.as_bytes());
@@ -409,7 +451,8 @@ pub fn sweep(kind: u64, input: &[u8]) -> LoomBridgeAnswer {
                 }
             }
             2 => {
-                let removed = remove_partial_if_stale(Path::new(path), now, &mut |data| rng.fill(data));
+                let removed =
+                    remove_partial_if_stale(Path::new(path), now, &mut |data| rng.fill(data));
                 out.push(u8::from(removed));
             }
             _ => return None,
@@ -431,7 +474,11 @@ pub fn write_file_checked(make_parent: u64, input: &[u8]) -> LoomBridgeAnswer {
             match make_folder(parent, false) {
                 Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
                     encode_error(
-                        &Error::Io { operation: "mkdir", path: parent.into(), code: error_code(&error) },
+                        &Error::Io {
+                            operation: "mkdir",
+                            path: parent.into(),
+                            code: error_code(&error),
+                        },
                         &mut out,
                     );
                     return Some(out);
@@ -443,7 +490,11 @@ pub fn write_file_checked(make_parent: u64, input: &[u8]) -> LoomBridgeAnswer {
             Ok(file) => file,
             Err(error) => {
                 encode_error(
-                    &Error::Io { operation: "create", path: path.into(), code: error_code(&error) },
+                    &Error::Io {
+                        operation: "create",
+                        path: path.into(),
+                        code: error_code(&error),
+                    },
                     &mut out,
                 );
                 return Some(out);
@@ -451,14 +502,22 @@ pub fn write_file_checked(make_parent: u64, input: &[u8]) -> LoomBridgeAnswer {
         };
         if let Err(error) = file.write_all(data) {
             encode_error(
-                &Error::Io { operation: "write", path: path.into(), code: error_code(&error) },
+                &Error::Io {
+                    operation: "write",
+                    path: path.into(),
+                    code: error_code(&error),
+                },
                 &mut out,
             );
             return Some(out);
         }
         if let Err(error) = file.sync_data() {
             encode_error(
-                &Error::Io { operation: "sync", path: path.into(), code: error_code(&error) },
+                &Error::Io {
+                    operation: "sync",
+                    path: path.into(),
+                    code: error_code(&error),
+                },
                 &mut out,
             );
             return Some(out);
@@ -502,7 +561,11 @@ pub fn read_file_checked(expected: u64, input: &[u8]) -> LoomBridgeAnswer {
                 encode_error(&Error::SizeChanged(path.into()), &mut out);
             } else {
                 encode_error(
-                    &Error::Io { operation: "read", path: path.into(), code: error_code(&error) },
+                    &Error::Io {
+                        operation: "read",
+                        path: path.into(),
+                        code: error_code(&error),
+                    },
                     &mut out,
                 );
             }
@@ -617,7 +680,9 @@ impl Host for ChannelHost {
 
     fn available_capacity(&mut self, folder: &Path) -> Option<i64> {
         self.cancel_dirty = true;
-        match self.ask(Event::AvailableCapacity(folder.to_string_lossy().into_owned())) {
+        match self.ask(Event::AvailableCapacity(
+            folder.to_string_lossy().into_owned(),
+        )) {
             Some(Reply::AvailableCapacity(value)) => value,
             _ => None,
         }
@@ -670,96 +735,99 @@ impl Drop for SessionState {
 struct StoredSession(Mutex<SessionState>);
 
 pub fn session_start(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 4096, || {
-        let mut cursor = Cursor::new(input);
-        let removes_source = cursor.byte()? != 0;
-        let has_on_partial = cursor.byte()? != 0;
-        let chunk_size = cursor.u32()? as usize;
-        let iterations = cursor.u32()?;
-        let space_check_interval = cursor.u64()?;
-        let base_name = cursor.str_u32()?.to_owned();
-        let password = cursor.str_u32()?.to_owned();
-        let destination = cursor.str_u32()?.to_owned();
-        if chunk_size == 0 || chunk_size > LARGEST_CHUNK_SIZE {
-            return None;
-        }
-        let (arg1, arg2) = match mode {
-            0 => (cursor.str_u32()?.to_owned(), String::new()),
-            1 => (cursor.str_u32()?.to_owned(), cursor.str_u32()?.to_owned()),
-            _ => return None,
-        };
+    keep(
+        |_| 4096,
+        || {
+            let mut cursor = Cursor::new(input);
+            let removes_source = cursor.byte()? != 0;
+            let has_on_partial = cursor.byte()? != 0;
+            let chunk_size = cursor.u32()? as usize;
+            let iterations = cursor.u32()?;
+            let space_check_interval = cursor.u64()?;
+            let base_name = cursor.str_u32()?.to_owned();
+            let password = cursor.str_u32()?.to_owned();
+            let destination = cursor.str_u32()?.to_owned();
+            if chunk_size == 0 || chunk_size > LARGEST_CHUNK_SIZE {
+                return None;
+            }
+            let (arg1, arg2) = match mode {
+                0 => (cursor.str_u32()?.to_owned(), String::new()),
+                1 => (cursor.str_u32()?.to_owned(), cursor.str_u32()?.to_owned()),
+                _ => return None,
+            };
 
-        let (event_tx, event_rx) = channel::<Event>();
-        let (reply_tx, reply_rx) = channel::<Reply>();
-        let (produce_tx, produce_rx) = channel::<bool>();
-        let worker = thread::Builder::new()
-            .spawn(move || {
-                let mut settings = Settings::new(&base_name, &password);
-                settings.removes_source_files = removes_source;
-                settings.chunk_size = chunk_size;
-                settings.iterations = iterations;
-                settings.space_check_interval = space_check_interval;
-                settings.sync = sync_of(event_tx.clone());
-                let mut host = ChannelHost {
-                    events: event_tx.clone(),
-                    replies: reply_rx,
-                    os_random: None,
-                    last_cancel_check: None,
-                    cancel_dirty: true,
-                };
-                if mode == 0 {
-                    let result = if has_on_partial {
-                        let tx = event_tx.clone();
-                        write_noting(
-                            Path::new(&arg1),
-                            Path::new(&destination),
-                            &settings,
-                            &mut host,
-                            &mut |partial| {
-                                let path = partial.map(|p| p.to_string_lossy().into_owned());
-                                let _ = tx.send(Event::Partial(path));
-                            },
-                        )
-                    } else {
-                        write_noting(
-                            Path::new(&arg1),
-                            Path::new(&destination),
-                            &settings,
-                            &mut host,
-                            &mut |_| (),
-                        )
+            let (event_tx, event_rx) = channel::<Event>();
+            let (reply_tx, reply_rx) = channel::<Reply>();
+            let (produce_tx, produce_rx) = channel::<bool>();
+            let worker = thread::Builder::new()
+                .spawn(move || {
+                    let mut settings = Settings::new(&base_name, &password);
+                    settings.removes_source_files = removes_source;
+                    settings.chunk_size = chunk_size;
+                    settings.iterations = iterations;
+                    settings.space_check_interval = space_check_interval;
+                    settings.sync = sync_of(event_tx.clone());
+                    let mut host = ChannelHost {
+                        events: event_tx.clone(),
+                        replies: reply_rx,
+                        os_random: None,
+                        last_cancel_check: None,
+                        cancel_dirty: true,
                     };
-                    let _ = event_tx.send(Event::WriteDone(
-                        result.map(|path| path.to_string_lossy().into_owned()),
-                    ));
-                } else {
-                    let produce_event_tx = event_tx.clone();
-                    let outcome = run(
-                        Path::new(&arg1),
-                        Path::new(&destination),
-                        &arg2,
-                        &settings,
-                        &mut host,
-                        |folder, _| {
-                            let _ = produce_event_tx
-                                .send(Event::Produce(folder.to_string_lossy().into_owned()));
-                            matches!(produce_rx.recv(), Ok(true))
-                        },
-                    );
-                    let _ = event_tx.send(Event::JobDone(outcome));
-                }
-            })
-            .ok()?;
-        let state = SessionState {
-            events: Some(event_rx),
-            peeked: None,
-            replies: Some(reply_tx),
-            produce_reply: Some(produce_tx),
-            sync_replies: Vec::new(),
-            worker: Some(worker),
-        };
-        Some(StoredSession(Mutex::new(state)))
-    })
+                    if mode == 0 {
+                        let result = if has_on_partial {
+                            let tx = event_tx.clone();
+                            write_noting(
+                                Path::new(&arg1),
+                                Path::new(&destination),
+                                &settings,
+                                &mut host,
+                                &mut |partial| {
+                                    let path = partial.map(|p| p.to_string_lossy().into_owned());
+                                    let _ = tx.send(Event::Partial(path));
+                                },
+                            )
+                        } else {
+                            write_noting(
+                                Path::new(&arg1),
+                                Path::new(&destination),
+                                &settings,
+                                &mut host,
+                                &mut |_| (),
+                            )
+                        };
+                        let _ = event_tx.send(Event::WriteDone(
+                            result.map(|path| path.to_string_lossy().into_owned()),
+                        ));
+                    } else {
+                        let produce_event_tx = event_tx.clone();
+                        let outcome = run(
+                            Path::new(&arg1),
+                            Path::new(&destination),
+                            &arg2,
+                            &settings,
+                            &mut host,
+                            |folder, _| {
+                                let _ = produce_event_tx
+                                    .send(Event::Produce(folder.to_string_lossy().into_owned()));
+                                matches!(produce_rx.recv(), Ok(true))
+                            },
+                        );
+                        let _ = event_tx.send(Event::JobDone(outcome));
+                    }
+                })
+                .ok()?;
+            let state = SessionState {
+                events: Some(event_rx),
+                peeked: None,
+                replies: Some(reply_tx),
+                produce_reply: Some(produce_tx),
+                sync_replies: Vec::new(),
+                worker: Some(worker),
+            };
+            Some(StoredSession(Mutex::new(state)))
+        },
+    )
 }
 
 pub fn session_step(handle: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -777,7 +845,10 @@ pub fn session_step(handle: u64, input: &[u8]) -> LoomBridgeAnswer {
         } else if reply_tag == 6 {
             let replies = std::mem::take(&mut state.sync_replies);
             for tx in replies {
-                let code = cursor.u32().map(|v| i32::from_le_bytes(v.to_le_bytes())).unwrap_or(5);
+                let code = cursor
+                    .u32()
+                    .map(|v| i32::from_le_bytes(v.to_le_bytes()))
+                    .unwrap_or(5);
                 let _ = tx.send(code);
             }
         } else if reply_tag != 0 {
@@ -935,7 +1006,11 @@ mod tests {
     }
 
     fn id(answer: LoomBridgeAnswer) -> u64 {
-        format!("{answer:?}").split(['{', ':', ',']).nth(2).and_then(|id| id.trim().parse().ok()).unwrap()
+        format!("{answer:?}")
+            .split(['{', ':', ','])
+            .nth(2)
+            .and_then(|id| id.trim().parse().ok())
+            .unwrap()
     }
 
     fn start(mode: u64, texts: &[&str]) -> u64 {
@@ -959,7 +1034,10 @@ mod tests {
             reply = match event[0] {
                 1 => vec![1, 0],
                 2 => vec![2, 0],
-                7 => [6].into_iter().chain(event[5..].iter().map(|_| 0)).collect(),
+                7 => [6]
+                    .into_iter()
+                    .chain(event[5..].iter().map(|_| 0))
+                    .collect(),
                 _ => vec![0],
             };
         }
@@ -982,7 +1060,9 @@ mod tests {
             let writing = start(0, &["Export", "Kp7=mXq2!r", &second, &chats]);
             done.send(step_until(writing, 10)).unwrap();
         });
-        let written = answer.recv_timeout(Duration::from_secs(60)).expect("the second export ends");
+        let written = answer
+            .recv_timeout(Duration::from_secs(60))
+            .expect("the second export ends");
         assert_eq!(written[1], 0);
         assert!(root.join("second/Export").is_dir());
         std::fs::remove_dir_all(root).unwrap();

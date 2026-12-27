@@ -56,8 +56,14 @@ pub fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             let opacity = f64::from_bits(opacity);
             let (mode, output_len) = match mode {
                 0 => (Mode::Pixels, layout.pixels_output_len()?),
-                1 => (Mode::Dim(opacity), layout.black_overlay_output_len(opacity, false)?),
-                2 => (Mode::Mask(opacity), layout.black_overlay_output_len(opacity, true)?),
+                1 => (
+                    Mode::Dim(opacity),
+                    layout.black_overlay_output_len(opacity, false)?,
+                ),
+                2 => (
+                    Mode::Mask(opacity),
+                    layout.black_overlay_output_len(opacity, true)?,
+                ),
                 _ => return None,
             };
             Some(Plan {

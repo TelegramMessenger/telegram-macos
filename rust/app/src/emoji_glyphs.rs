@@ -76,7 +76,13 @@ mod tests {
         let input = pack(&["u1F3C3.0.M", "u1F3C3.3.W.u27A1", "bad", ""]);
         let id0 = answer_id(glyph_sequences(0, &input)).unwrap();
         let all = unpack(&find::<Vec<u8>>(id0).unwrap());
-        assert_eq!(all, vec!["\u{1F3C3}\u{200D}\u{2642}\u{FE0F}", "\u{1F3C3}\u{1F3FD}\u{200D}\u{2640}\u{FE0F}\u{200D}\u{27A1}\u{FE0F}"]);
+        assert_eq!(
+            all,
+            vec![
+                "\u{1F3C3}\u{200D}\u{2642}\u{FE0F}",
+                "\u{1F3C3}\u{1F3FD}\u{200D}\u{2640}\u{FE0F}\u{200D}\u{27A1}\u{FE0F}"
+            ]
+        );
         let id1 = answer_id(glyph_sequences(1, &input)).unwrap();
         let base = unpack(&find::<Vec<u8>>(id1).unwrap());
         assert_eq!(base, vec!["\u{1F3C3}\u{200D}\u{2642}\u{FE0F}"]);

@@ -118,7 +118,11 @@ pub fn copy(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             let lo = reader.len()?;
             let hi = reader.len()?;
             let payload = reader.len()?;
-            marks.push(Mark { range: lo..hi, kind: k, payload });
+            marks.push(Mark {
+                range: lo..hi,
+                kind: k,
+                payload,
+            });
         }
         if !reader.rest.is_empty() {
             return None;

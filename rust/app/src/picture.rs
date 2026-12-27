@@ -200,45 +200,65 @@ pub fn averaged(key: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     }
     let (src_h, dst_h) = (input.len() / src_row, output.len() / dst_row);
-    averaged_into(input, (src_w, src_h), src_row, output, (dst_w, dst_h), dst_row, rounded)
+    averaged_into(
+        input,
+        (src_w, src_h),
+        src_row,
+        output,
+        (dst_w, dst_h),
+        dst_row,
+        rounded,
+    )
 }
 
 pub fn adjustments_open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        let v = f64s(input)?;
-        if v.len() != 20 {
-            return None;
-        }
-        let extent = Rect::new(v[0], v[1], v[2], v[3]);
-        let values = PictureAdjustments {
-            shadows: v[4],
-            highlights: v[5],
-            contrast: v[6],
-            fade: v[7],
-            saturation: v[8],
-            exposure: v[9],
-            warmth: v[10],
-            vignette: v[11],
-            shadows_tint: v[12],
-            highlights_tint: v[13],
-            shadows_color: [v[14], v[15], v[16]],
-            highlights_color: [v[17], v[18], v[19]],
-        };
-        let filter = AdjustmentFilter::new(extent, values)?;
-        Some(PlacedFilter::Adjustments(Placed { filter, bounds: extent.normalized() }))
-    })
+    keep(
+        |_| 0,
+        || {
+            let v = f64s(input)?;
+            if v.len() != 20 {
+                return None;
+            }
+            let extent = Rect::new(v[0], v[1], v[2], v[3]);
+            let values = PictureAdjustments {
+                shadows: v[4],
+                highlights: v[5],
+                contrast: v[6],
+                fade: v[7],
+                saturation: v[8],
+                exposure: v[9],
+                warmth: v[10],
+                vignette: v[11],
+                shadows_tint: v[12],
+                highlights_tint: v[13],
+                shadows_color: [v[14], v[15], v[16]],
+                highlights_color: [v[17], v[18], v[19]],
+            };
+            let filter = AdjustmentFilter::new(extent, values)?;
+            Some(PlacedFilter::Adjustments(Placed {
+                filter,
+                bounds: extent.normalized(),
+            }))
+        },
+    )
 }
 
 pub fn vignette_open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        let v = f64s(input)?;
-        if v.len() != 6 {
-            return None;
-        }
-        let extent = Rect::new(v[0], v[1], v[2], v[3]);
-        let filter = VignetteAndGrain::new(extent, v[4], v[5])?;
-        Some(PlacedFilter::Vignette(Mutex::new(Placed { filter, bounds: extent.normalized() })))
-    })
+    keep(
+        |_| 0,
+        || {
+            let v = f64s(input)?;
+            if v.len() != 6 {
+                return None;
+            }
+            let extent = Rect::new(v[0], v[1], v[2], v[3]);
+            let filter = VignetteAndGrain::new(extent, v[4], v[5])?;
+            Some(PlacedFilter::Vignette(Mutex::new(Placed {
+                filter,
+                bounds: extent.normalized(),
+            })))
+        },
+    )
 }
 
 pub fn placed_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -257,7 +277,9 @@ pub fn placed_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             if step == 0.0 {
                 map_inks(pixels, output, |_, px| p.filter.apply(px, x, y))
             } else {
-                map_inks(pixels, output, |i, px| p.filter.apply(px, (x + i as f64) + 0.5, y))
+                map_inks(pixels, output, |i, px| {
+                    p.filter.apply(px, (x + i as f64) + 0.5, y)
+                })
             }
         }
         PlacedFilter::Vignette(lock) => {
@@ -267,7 +289,9 @@ pub fn placed_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             if step == 0.0 {
                 map_inks(pixels, output, |_, px| p.filter.apply(px, x, y))
             } else {
-                map_inks(pixels, output, |i, px| p.filter.apply(px, (x + i as f64) + 0.5, y))
+                map_inks(pixels, output, |i, px| {
+                    p.filter.apply(px, (x + i as f64) + 0.5, y)
+                })
             }
         }
     }
@@ -302,20 +326,27 @@ pub fn placed_rgba(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 pub fn enhancement_open(sides: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        let width = (sides & 0xFFFF_FFFF) as usize;
-        let height = (sides >> 32) as usize;
-        Enhancement::new(input, width, height, srgb_encode, srgb_decode).map(RowFilter::Enhancement)
-    })
+    keep(
+        |_| 0,
+        || {
+            let width = (sides & 0xFFFF_FFFF) as usize;
+            let height = (sides >> 32) as usize;
+            Enhancement::new(input, width, height, srgb_encode, srgb_decode)
+                .map(RowFilter::Enhancement)
+        },
+    )
 }
 
 pub fn cube_open(dimension: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        usize::try_from(dimension)
-            .ok()
-            .and_then(|d| ColorCube::new(input, d))
-            .map(RowFilter::Cube)
-    })
+    keep(
+        |_| 0,
+        || {
+            usize::try_from(dimension)
+                .ok()
+                .and_then(|d| ColorCube::new(input, d))
+                .map(RowFilter::Cube)
+        },
+    )
 }
 
 pub fn cube_colors(id: u64, _: &[u8]) -> LoomBridgeAnswer {
@@ -341,68 +372,77 @@ pub fn cube_lookup(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 pub fn hs_open(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if flags > 3 {
-            return None;
-        }
-        let v = f64s(input)?;
-        if v.len() != 2 {
-            return None;
-        }
-        let filter = HighlightsAndShadows::new(v[0], v[1])?;
-        Some(RowFilter::Hs(Flagged {
-            filter,
-            linear: (flags & 1) != 0,
-            convert_p3: (flags & 2) != 0,
-        }))
-    })
+    keep(
+        |_| 0,
+        || {
+            if flags > 3 {
+                return None;
+            }
+            let v = f64s(input)?;
+            if v.len() != 2 {
+                return None;
+            }
+            let filter = HighlightsAndShadows::new(v[0], v[1])?;
+            Some(RowFilter::Hs(Flagged {
+                filter,
+                linear: (flags & 1) != 0,
+                convert_p3: (flags & 2) != 0,
+            }))
+        },
+    )
 }
 
 pub fn wb_open(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if flags > 3 {
-            return None;
-        }
-        let v = f64s(input)?;
-        if v.len() != 2 {
-            return None;
-        }
-        let filter = WhiteBalance::new(v[0], v[1])?;
-        Some(RowFilter::Wb(Flagged {
-            filter,
-            linear: (flags & 1) != 0,
-            convert_p3: (flags & 2) != 0,
-        }))
-    })
+    keep(
+        |_| 0,
+        || {
+            if flags > 3 {
+                return None;
+            }
+            let v = f64s(input)?;
+            if v.len() != 2 {
+                return None;
+            }
+            let filter = WhiteBalance::new(v[0], v[1])?;
+            Some(RowFilter::Wb(Flagged {
+                filter,
+                linear: (flags & 1) != 0,
+                convert_p3: (flags & 2) != 0,
+            }))
+        },
+    )
 }
 
 pub fn curve_open(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if flags > 3 {
-            return None;
-        }
-        let (chunks, []) = input.as_chunks::<4>() else {
-            return None;
-        };
-        if chunks.len() != 5 {
-            return None;
-        }
-        let p = [
-            f32::from_ne_bytes(chunks[0]),
-            f32::from_ne_bytes(chunks[1]),
-            f32::from_ne_bytes(chunks[2]),
-            f32::from_ne_bytes(chunks[3]),
-            f32::from_ne_bytes(chunks[4]),
-        ];
-        if !p.iter().all(|v| (0.0..=1.0).contains(v)) {
-            return None;
-        }
-        Some(RowFilter::Curve(Flagged {
-            filter: Curve::new(p[0], p[1], p[2], p[3], p[4]),
-            linear: (flags & 1) != 0,
-            convert_p3: (flags & 2) != 0,
-        }))
-    })
+    keep(
+        |_| 0,
+        || {
+            if flags > 3 {
+                return None;
+            }
+            let (chunks, []) = input.as_chunks::<4>() else {
+                return None;
+            };
+            if chunks.len() != 5 {
+                return None;
+            }
+            let p = [
+                f32::from_ne_bytes(chunks[0]),
+                f32::from_ne_bytes(chunks[1]),
+                f32::from_ne_bytes(chunks[2]),
+                f32::from_ne_bytes(chunks[3]),
+                f32::from_ne_bytes(chunks[4]),
+            ];
+            if !p.iter().all(|v| (0.0..=1.0).contains(v)) {
+                return None;
+            }
+            Some(RowFilter::Curve(Flagged {
+                filter: Curve::new(p[0], p[1], p[2], p[3], p[4]),
+                linear: (flags & 1) != 0,
+                convert_p3: (flags & 2) != 0,
+            }))
+        },
+    )
 }
 
 pub fn filter_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -410,7 +450,9 @@ pub fn filter_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     };
     match &*kept {
-        RowFilter::Enhancement(enh) => map_inks(input, output, |_, px| colored(px, |c| enh.apply(c))),
+        RowFilter::Enhancement(enh) => {
+            map_inks(input, output, |_, px| colored(px, |c| enh.apply(c)))
+        }
         RowFilter::Cube(cube) => map_inks(input, output, |_, px| colored(px, |c| cube.lookup(c))),
         RowFilter::Hs(hs) => map_inks(input, output, |_, px| {
             colored(px, |c| {
@@ -440,7 +482,11 @@ pub fn filter_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                         1.0,
                     ]
                 };
-                if curve.convert_p3 { to_p3(apply(to_srgb(c))) } else { apply(c) }
+                if curve.convert_p3 {
+                    to_p3(apply(to_srgb(c)))
+                } else {
+                    apply(c)
+                }
             })
         }),
     }
@@ -451,10 +497,18 @@ pub fn filter_rgba(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     };
     match &*kept {
-        RowFilter::Enhancement(enh) => run_rgba_flat(input, output, |buf, w, h, rb| enh.apply_rgba(buf, w, h, rb)),
-        RowFilter::Cube(cube) => run_rgba_flat(input, output, |buf, w, h, rb| cube.apply_rgba(buf, w, h, rb)),
-        RowFilter::Hs(hs) => run_rgba_flat(input, output, |buf, w, h, rb| hs.filter.apply_rgba(buf, w, h, rb, false)),
-        RowFilter::Wb(wb) => run_rgba_flat(input, output, |buf, w, h, rb| wb.filter.apply_rgba(buf, w, h, rb, false)),
+        RowFilter::Enhancement(enh) => {
+            run_rgba_flat(input, output, |buf, w, h, rb| enh.apply_rgba(buf, w, h, rb))
+        }
+        RowFilter::Cube(cube) => run_rgba_flat(input, output, |buf, w, h, rb| {
+            cube.apply_rgba(buf, w, h, rb)
+        }),
+        RowFilter::Hs(hs) => run_rgba_flat(input, output, |buf, w, h, rb| {
+            hs.filter.apply_rgba(buf, w, h, rb, false)
+        }),
+        RowFilter::Wb(wb) => run_rgba_flat(input, output, |buf, w, h, rb| {
+            wb.filter.apply_rgba(buf, w, h, rb, false)
+        }),
         RowFilter::Curve(_) => false,
     }
 }
@@ -481,23 +535,31 @@ pub fn gaussian_plan(_: u64, input: &[u8]) -> LoomBridgeAnswer {
 }
 
 pub fn gaussian_open(step: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        let v = i64s(input)?;
-        if v.len() != 4 {
-            return None;
-        }
-        let src_width = usize::try_from(v[0]).ok()?;
-        let src_height = usize::try_from(v[1]).ok()?;
-        let sigma = f64::from_bits(v[2] as u64);
-        let cost = usize::try_from(v[3]).ok()?;
-        let target_step = usize::try_from(step).ok()?;
-        let mut candidates = Gaussian::candidates(src_width, src_height, sigma, cost).into_iter();
-        let (_, chosen_bytes, chosen_work) = candidates.find(|&(s, _, _)| s == target_step)?;
-        let gaussian = Gaussian::new(src_width, src_height, sigma, cost, |b, w| {
-            b == chosen_bytes && w == chosen_work
-        })?;
-        Some(Blur { gaussian, src_width, src_height })
-    })
+    keep(
+        |_| 0,
+        || {
+            let v = i64s(input)?;
+            if v.len() != 4 {
+                return None;
+            }
+            let src_width = usize::try_from(v[0]).ok()?;
+            let src_height = usize::try_from(v[1]).ok()?;
+            let sigma = f64::from_bits(v[2] as u64);
+            let cost = usize::try_from(v[3]).ok()?;
+            let target_step = usize::try_from(step).ok()?;
+            let mut candidates =
+                Gaussian::candidates(src_width, src_height, sigma, cost).into_iter();
+            let (_, chosen_bytes, chosen_work) = candidates.find(|&(s, _, _)| s == target_step)?;
+            let gaussian = Gaussian::new(src_width, src_height, sigma, cost, |b, w| {
+                b == chosen_bytes && w == chosen_work
+            })?;
+            Some(Blur {
+                gaussian,
+                src_width,
+                src_height,
+            })
+        },
+    )
 }
 
 pub fn gaussian_meta(id: u64, _: &[u8]) -> LoomBridgeAnswer {
@@ -523,7 +585,10 @@ pub fn gaussian_slice(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(src) = read_inks(input) else {
         return false;
     };
-    let Some(result) = blur.gaussian.apply_slice(&src, blur.src_width, blur.src_height) else {
+    let Some(result) = blur
+        .gaussian
+        .apply_slice(&src, blur.src_width, blur.src_height)
+    else {
         return false;
     };
     write_inks(&result, output)
@@ -540,7 +605,10 @@ pub fn gaussian_downsample(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     };
     let mut grid = vec![[0.0; 4]; count];
-    if !blur.gaussian.downsample_slice_into(&src, blur.src_width, blur.src_height, &mut grid) {
+    if !blur
+        .gaussian
+        .downsample_slice_into(&src, blur.src_width, blur.src_height, &mut grid)
+    {
         return false;
     }
     write_inks(&grid, output)
@@ -553,19 +621,23 @@ pub fn gaussian_rgba(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(row_bytes) = blur.src_width.checked_mul(4) else {
         return false;
     };
-    blur.gaussian.blur_rgba_into(input, output, blur.src_width, blur.src_height, row_bytes)
+    blur.gaussian
+        .blur_rgba_into(input, output, blur.src_width, blur.src_height, row_bytes)
 }
 
 pub fn gaussian_stream(id: u64, _: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        let blur = find::<Blur>(id)?;
-        let count = blur.gaussian.width().checked_mul(blur.gaussian.height())?;
-        Some(Mutex::new(BlurStream {
-            gaussian: blur.gaussian.clone(),
-            src_width: blur.src_width,
-            grid: vec![[0.0; 4]; count],
-        }))
-    })
+    keep(
+        |_| 0,
+        || {
+            let blur = find::<Blur>(id)?;
+            let count = blur.gaussian.width().checked_mul(blur.gaussian.height())?;
+            Some(Mutex::new(BlurStream {
+                gaussian: blur.gaussian.clone(),
+                src_width: blur.src_width,
+                grid: vec![[0.0; 4]; count],
+            }))
+        },
+    )
 }
 
 pub fn gaussian_row(id: u64, input: &[u8], _: &mut [u8]) -> bool {
@@ -619,16 +691,19 @@ pub fn reduce_rgba(widths: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 pub fn axis_open(filters: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if filters > 1 {
-            return None;
-        }
-        let v = f64s(input)?;
-        if v.len() != 4 {
-            return None;
-        }
-        ReductionAxis::new(v[0], v[1], v[2], v[3], filters != 0)
-    })
+    keep(
+        |_| 0,
+        || {
+            if filters > 1 {
+                return None;
+            }
+            let v = f64s(input)?;
+            if v.len() != 4 {
+                return None;
+            }
+            ReductionAxis::new(v[0], v[1], v[2], v[3], filters != 0)
+        },
+    )
 }
 
 pub fn axis_meta(id: u64, _: &[u8]) -> LoomBridgeAnswer {
@@ -642,20 +717,29 @@ pub fn axis_meta(id: u64, _: &[u8]) -> LoomBridgeAnswer {
 }
 
 pub fn reduction_open(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if flags > 1 {
-            return None;
-        }
-        let v = i64s(input)?;
-        if v.len() != 3 {
-            return None;
-        }
-        let x = *find::<ReductionAxis>(v[0] as u64)?;
-        let y = *find::<ReductionAxis>(v[1] as u64)?;
-        let cost = usize::try_from(v[2]).ok()?;
-        let mut tiles = Tiles::new();
-        Some(Mutex::new(Reduction::new(x, y, flags != 0, cost, &mut tiles)))
-    })
+    keep(
+        |_| 0,
+        || {
+            if flags > 1 {
+                return None;
+            }
+            let v = i64s(input)?;
+            if v.len() != 3 {
+                return None;
+            }
+            let x = *find::<ReductionAxis>(v[0] as u64)?;
+            let y = *find::<ReductionAxis>(v[1] as u64)?;
+            let cost = usize::try_from(v[2]).ok()?;
+            let mut tiles = Tiles::new();
+            Some(Mutex::new(Reduction::new(
+                x,
+                y,
+                flags != 0,
+                cost,
+                &mut tiles,
+            )))
+        },
+    )
 }
 
 pub fn reduction_plan(id: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -668,7 +752,13 @@ pub fn reduction_plan(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         let mut reduction = kept.lock().ok()?;
         let plan = reduction.plan_tile(v[0], v[1], v[2] != 0)?;
         let mut out = Vec::with_capacity(40 + (plan.centers.len() + plan.ys.len()) * 8);
-        for n in [plan.work as i64, plan.first, plan.end, plan.bottom, plan.top] {
+        for n in [
+            plan.work as i64,
+            plan.first,
+            plan.end,
+            plan.bottom,
+            plan.top,
+        ] {
             out.extend(n.to_ne_bytes());
         }
         for c in plan.centers {
