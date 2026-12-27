@@ -54,7 +54,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5605 | Legend | 398 | 35 | 319 |
-| 8 | [@amrual](https://github.com/amrual) | 5394 | Legend | 90 | 20 | 2178 |
+| 8 | [@amrual](https://github.com/amrual) | 5419 | Legend | 91 | 20 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@shttrkk](https://github.com/shttrkk) | 3997 | Legend | 93 | 33 | 433 |
@@ -64,12 +64,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3591 | Legend | 93 | 28 | 57 |
 | 17 | [@null00x](https://github.com/null00x) | 3369 | Legend | 63 | 26 | 651 |
-| 18 | [@vezmenov](https://github.com/vezmenov) | 3302 | Legend | 100 | 15 | 154 |
+| 18 | [@vezmenov](https://github.com/vezmenov) | 3312 | Legend | 101 | 15 | 154 |
 | 19 | [@Ampermetorka](https://github.com/Ampermetorka) | 3077 | Legend | 75 | 25 | 76 |
 | 20 | [@Zebatuq](https://github.com/Zebatuq) | 3007 | Legend | 77 | 17 | 30 |
 | 21 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 22 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
-| 23 | [@korolevpavel](https://github.com/korolevpavel) | 2499 | Legend | 127 | 6 | 214 |
+| 23 | [@korolevpavel](https://github.com/korolevpavel) | 2509 | Legend | 128 | 6 | 214 |
 | 24 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
 | 26 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
