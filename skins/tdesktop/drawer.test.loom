@@ -66,3 +66,20 @@ test "the account has its own picture also without a photo" {
     set(data: ["name": "Media Lab", "accounts": [], "hasPhoto": false])
     expect(!element("avatarLetter").exists)
 }
+test "the foot ends the scrolled menu and takes the free height" {
+    expect(element("foot").frame.y == 559 && element("foot").frame.height == 161)
+    expect(element("changelog").frame.y + element("changelog").frame.height == 703)
+    tap("accounts")
+    expect(element("night").frame.y == 646)
+    expect(element("foot").frame.y == 692 && element("foot").frame.height == 80)
+    scroll(1000)
+    expect(element("night").frame.y == 594)
+    expect(element("changelog").frame.y + element("changelog").frame.height == 703)
+}
+test "the name and the version in the foot are links" {
+    expect(element("site").text == "Telegram Desktop" && element("changelog").text == "Version 12.3")
+    tap("site")
+    expectCall("skin.open", args: ["site"])
+    tap("changelog")
+    expectCall("skin.open", args: ["changelog"])
+}

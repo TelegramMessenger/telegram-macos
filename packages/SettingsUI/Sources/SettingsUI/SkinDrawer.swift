@@ -128,9 +128,8 @@ final class SkinDrawer {
                         else { SettingsNotices.show("toast", ["walletUnavailable"], context: context) }
                     })
                 }
-            case "story", "secret", "group", "channel", "saved", "contacts", "calls", "settings", "news", "newsFeed":
-                TelegramSkins.navigate?(context, value)
-            default: break
+            case "site", "changelog": LinkHooks.openExternalLink("https://desktop.telegram.org" + (value == "site" ? "" : "/changelog"), false)
+            default: TelegramSkins.navigate?(context, value)
             }
         default: break
         }

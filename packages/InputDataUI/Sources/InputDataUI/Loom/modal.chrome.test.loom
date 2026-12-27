@@ -139,6 +139,31 @@ test "a footer cancel replacing close keeps its side and an explicit cancel keep
     expectEvent("footerCancel", count: 1)
 }
 
+test "a box of the Desktop skin moves the done button of its page to a footer with Cancel" {
+    set(doneInFooter: true, cancelTitle: "Cancel", bw: 420, bh: 380, radius: 9, headerH: 56, headerOverlay: true, footer: nil, requested: [420, 380], layerListHeight: 200, placement: ["kind": "modal", "top": [24, 11, 11]], header: ["title": "Select Users", "subtitle": "0 / 200", "right": ["kind": "text", "title": "Next", "label": "Next", "close": false]])
+    expect(!element("modal.right").exists)
+    expect(element("modal.accept").text == "Next" && element("modal.cancel").text == "Cancel")
+    expect(element("modal.cancel").frame.x < element("modal.accept").frame.x)
+    expect(element("modal.container").frame.height >= element("modal.page").frame.height + 44)
+    expect(element("modal.page").frame.height == 200 + 56 + 9)
+    tap("modal.accept")
+    expectEvent("headerButton", args: ["right"])
+    tap("modal.cancel")
+    expectEvent("close", count: 1)
+    set(layerListHeight: 0, requested: [420, 200])
+    expect(element("modal.container").frame.height >= 200 + 44)
+    set(header: ["title": "Select Users", "right": ["kind": "chrome", "image": "modal.right", "label": "Close", "close": true]])
+    expect(!element("modal.accept").exists && element("modal.right").exists)
+    set(placement: ["kind": "layer", "width": 392], header: ["title": "Advanced", "right": ["kind": "text", "title": "Done", "label": "Done", "close": false]])
+    expect(!element("modal.accept").exists && element("modal.right").exists)
+}
+
+test "the accept button of a page with its own footer keeps its action" {
+    set(footer: mergeRecord(footer, ["single": false, "cancel": "Discard"]))
+    tap("modal.accept")
+    expectEvent("footerAccept", count: 1)
+}
+
 test "a settings subpage routes back and close to distinct header actions" {
     set(header: ["title": "Data and Storage", "left": ["kind": "chrome", "image": "modal.left", "label": "Back", "width": 40, "close": false], "right": ["kind": "chrome", "image": "modal.right", "label": "Close", "width": 40, "close": true]], footer: nil, headerH: 48)
     tap("modal.left")

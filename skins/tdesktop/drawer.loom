@@ -1,6 +1,7 @@
 import skin
 state data = ["name": "", "username": "", "status": false, "night": false, "news": false, "accounts": []] from skin.account()
 state expanded = false
+state hovered = ""
 
 let links = [
     ["id": "group", "icon": "drawer_group", "title": "Compose.Popover.NewGroup"],
@@ -76,6 +77,12 @@ component NightToggle(on) {
     }.frame(width: 33, height: 20).accessibility(role: "none")
 }
 
+component FootLink(id, title, weight) {
+    Text(spans: [["text": title, "underline": hovered == id]]).font(size: 13, weight: weight).color(.secondary).lineLimit(1)
+        .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1).cursor("pointingHand")
+        .onHover { hovered = hovering ? id : "" }.onTap { skin.open(id) }.id(id).accessibility(title, role: "link")
+}
+
 VStack(spacing: 0, alignment: .leading) {
     ZStack(alignment: .topLeading) {
         ZStack {
@@ -149,10 +156,10 @@ VStack(spacing: 0, alignment: .leading) {
                 }.onTap { skin.night() }
                 Spacer().frame(height: menuSkip)
             }.fillWidth().animation(duration: 0.15, curve: "linear")
-        }.fillWidth()
+            VStack(spacing: 4, alignment: .leading) {
+                FootLink(id: "site", title: l10n("Appearance.Skin.Desktop"), weight: "semibold")
+                FootLink(id: "changelog", title: l10n("SessionModal.Controller.Version") + " " + (data.version ?? ""), weight: "regular")
+            }.padding(leading: 25, bottom: 17).frame(minHeight: 80).justify(.end).grow().fillWidth().id("foot")
+        }.fillWidth().fillHeight()
     }.grow()
-    VStack(spacing: 4, alignment: .leading) {
-        Text(l10n("Appearance.Skin.AppName")).font(size: 13, weight: .semibold).color(.secondary).lineLimit(1)
-        Text(l10n("SessionModal.Controller.Version") + " " + (data.version ?? "")).font(size: 13).color(.secondary).lineLimit(1).id("version")
-    }.padding(leading: 25, bottom: 17).frame(height: 80).justify(.end).fillWidth()
 }.fillHeight().fillWidth().background(.card)
