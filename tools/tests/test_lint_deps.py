@@ -393,6 +393,15 @@ import Other
         repo.package("TelegramUtils", simple("TelegramUtils", ["Feature", "Strings"]), repo.swift("TelegramUtils", "Feature", "Strings"))
         self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
 
+    def test_telegram_rust_is_a_foundation_dependency_of_hubs(self):
+        repo = self.repo
+        repo.package("InputDataUI", simple("InputDataUI"))
+        repo.package("TelegramRust", simple("TelegramRust", ["InputDataUI"]), repo.swift("TelegramRust", "InputDataUI"))
+        repo.package("InAppSettings", simple("InAppSettings", ["TelegramRust"]), repo.swift("InAppSettings", "TelegramRust"))
+        result = repo.analyze()
+        self.assertEqual(found(result, "hub_feature"), set())
+        self.assertEqual(found(result, "foundation_ui"), {("TelegramRust", "InputDataUI")})
+
     def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
         self.core(("LoomAppKit",))
         repo = self.repo
