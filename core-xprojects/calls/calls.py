@@ -23,7 +23,7 @@ SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 ENGINE = tuple(REPO / "packages" / name for name in ("TelegramCallsCore/Sources/CCallEngine", "TelegramCallsCore/Tests/CCallEngineTests", *(f"CallsMediaIsolation/{part}" for part in ("Sources/CCallMedia", "Sources/CCallParts", "audio", "channel", "include", "remote"))))
 WINDOWS_ONLY = {"calls_windows.py", "opus.py", "windows", "windows.cmake"}
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
-TOOLS = {"clang-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
+TOOLS = {"clang-18": "clang-18", "clang++-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
 
 PINS = {
     "openssl": PROJECTS / "openssl/OpenSSLEncryption/build.sh",
@@ -31,7 +31,7 @@ PINS = {
     "ffmpeg": PROJECTS / "ffmpeg/ffmpeg/build.sh",
 }
 FFMPEG = ("opus", "vpx", "openh264", "dav1d", "ffmpeg")
-FFMPEG_TOOLS = {"clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
+FFMPEG_TOOLS = {"clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
 PORTABLE_CODECS = {"alac_at": "alac", "gsm_ms_at": "gsm_ms", "aac_at": "aac"}
 DOWNLOADS = {"openssl": PROJECTS / "openssl", "opus": IOS / "third-party/opus"}
 TREES = {
