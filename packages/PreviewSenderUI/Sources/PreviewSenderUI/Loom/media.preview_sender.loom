@@ -608,6 +608,7 @@ ScreenFill(fill: .card) {
                     .tapOnPress()
                     .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                     .onTap { emit("openOptions") }
+                    .takesFocus(false)
                     .id("actionsButton")
             }
         }.padding(leading: 28, trailing: 6).fillWidth().frame(height: 48).alignSelf(.top).id("headerBar")
@@ -625,6 +626,7 @@ ScreenFill(fill: .card) {
                         .tapOnPress()
                         .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                         .onTap { emit("openOptions") }
+                        .takesFocus(false)
                         .id("actionsButton")
                 }
             }.pixelCenter().padding(h: 10).fillWidth().frame(height: 50)
