@@ -344,7 +344,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     }
 
     public var synchronizeableInputState: SynchronizeableChatInputState? {
-        guard !inputState.inputText.isEmpty || replyMessageId != nil else { return nil }
+        guard !inputState.inputText.allSatisfy(\.isWhitespace) || replyMessageId != nil else { return nil }
         return SynchronizeableChatInputState(
             replySubject: replyMessageId, text: inputState.inputText, entities: inputState.messageTextEntities(),
             timestamp: timestamp, textSelection: inputState.selectionRange, messageEffectId: messageEffect?.effect.id,
