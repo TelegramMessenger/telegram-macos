@@ -996,6 +996,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-video-message"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-video-thumbnail"
 version = "0.1.0"
 
