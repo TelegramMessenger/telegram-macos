@@ -86,7 +86,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 38 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 39 | [@waitmyhomie](https://github.com/waitmyhomie) | 1411 | Legend | 36 | 6 | 299 |
-| 40 | [@TheStalin1](https://github.com/TheStalin1) | 1305 | Legend | 99 | 3 | 58 |
+| 40 | [@TheStalin1](https://github.com/TheStalin1) | 1343 | Legend | 100 | 3 | 58 |
 | 41 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 42 | [@lickovan2](https://github.com/lickovan2) | 1202 | Legend | 31 | 10 | – |
 | 43 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
