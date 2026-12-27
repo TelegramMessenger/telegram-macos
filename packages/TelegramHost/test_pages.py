@@ -591,6 +591,22 @@ final class Host {
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
 
+    def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
+        header = {"id": "forum.topic", "requires": ["account", "peer"]}
+        source = 'state peer = ""'
+        sample = pages.request(header, source)
+        self.assertEqual(sample["peer"], pages.GROUP)
+        self.assertEqual(sample["state"]["peer"], str(pages.GROUP))
+        boost = pages.request({"id": "boost.reassign", "requires": ["account"]}, source)
+        self.assertEqual(boost["state"]["peer"], str(pages.CHANNEL))
+        page = {"end": "refused", "log": pages.PageLog()}
+        self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
+
+    def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
+        sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")
+        self.assertEqual(sample["peer"], pages.USER)
+        self.assertNotIn("peer", sample["state"])
+
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
         self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")

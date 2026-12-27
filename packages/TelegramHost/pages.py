@@ -130,6 +130,8 @@ def request(page, source):
     first = page["id"].split(".")[0]
     chat = GROUP if first.startswith(GROUPS) else CHANNEL if first.startswith(CHANNELS) else USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
+    if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
+        given["peer"] = str(chat)
     return {"id": page["id"], "state": given} | ({"peer": chat} if "peer" in slots else {})
 
 
@@ -314,7 +316,8 @@ def reason(page, header, source, code):
         bound = log.binding
         if bound:
             return "no: `" + bound.split("is bound to ")[1].split(",")[0] + "` is not in the program"
-        absent = [name for name in header.get("requires", []) if name != "account" and name not in PEERS]
+        sample = request({"id": ""} | header, source)
+        absent = [name for name in header.get("requires", []) if name != "account" and name not in sample["state"]]
         needed = absent or code.natives(header, source)
         return "no: needs " + names(needed) + " from its caller" if needed else "no: its library refuses the sample account"
     return "yes"
