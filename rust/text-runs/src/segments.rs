@@ -43,6 +43,30 @@ pub struct Piece {
     pub continues: bool,
 }
 
+impl Style {
+    fn apply(&mut self, format: Format) {
+        use Format::*;
+        match format {
+            Base { face_and_ink, strike, underline, link } => {
+                self.face_and_ink = face_and_ink;
+                self.strike = strike;
+                self.underline = underline;
+                self.link = link;
+            }
+            Strike => self.strike = true,
+            Underline => self.underline = true,
+            Spoiler => self.spoiler = true,
+            Monospace => self.monospace = true,
+            Link(key) => self.link = Some(key),
+            Sticker(key) => self.sticker = key,
+            Quote(key) => self.quote = Some(key),
+            Language(key) => self.language = Some(key),
+            Emoji(key) => self.emoji = Some(key),
+            Boundary => {}
+        }
+    }
+}
+
 #[derive(Default)]
 struct Active {
     base: BinaryHeap<usize>,
@@ -77,48 +101,71 @@ impl Active {
     }
 
     fn style(&mut self, layers: &[Layer], start: usize) -> Style {
-        use Format::*;
-        let last = |heap: &mut BinaryHeap<usize>| {
+        let mut style = Style::default();
+        for heap in
+            [&mut self.base, &mut self.link, &mut self.sticker, &mut self.quote, &mut self.language, &mut self.emoji]
+        {
             while let Some(&i) = heap.peek() {
                 if layers[i].range.end > start {
-                    return Some(layers[i].format);
+                    style.apply(layers[i].format);
+                    break;
                 }
                 heap.pop();
             }
-            None
-        };
-        let mut style = Style::default();
-        if let Some(Base { face_and_ink, strike, underline, link }) = last(&mut self.base) {
-            style.face_and_ink = face_and_ink;
-            style.strike = strike;
-            style.underline = underline;
-            style.link = link;
         }
         style.strike |= start < self.strike;
         style.underline |= start < self.underline;
         style.spoiler = start < self.spoiler;
         style.monospace = start < self.monospace;
-        if let Some(Link(key)) = last(&mut self.link) {
-            style.link = Some(key);
-        }
-        if let Some(Sticker(key)) = last(&mut self.sticker) {
-            style.sticker = key;
-        }
-        if let Some(Quote(key)) = last(&mut self.quote) {
-            style.quote = Some(key);
-        }
-        if let Some(Language(key)) = last(&mut self.language) {
-            style.language = Some(key);
-        }
-        if let Some(Emoji(key)) = last(&mut self.emoji) {
-            style.emoji = Some(key);
-        }
         style
     }
 }
 
+fn emit(result: &mut Vec<Piece>, range: Range<usize>, style: Style) {
+    let continues = style.emoji.is_none() && result.last().is_some_and(|last| last.style == style);
+    result.push(Piece { range, style, continues });
+}
+
+fn ordered(length: usize, mut layers: &[Layer]) -> Option<Vec<Piece>> {
+    let mut base = Style::default();
+    if let Some((first, rest)) = layers.split_first()
+        && matches!(first.format, Format::Base { .. })
+        && first.range == (0..length)
+    {
+        base.apply(first.format);
+        layers = rest;
+    }
+    let mut end = 0;
+    let mut count = 0;
+    for layer in layers {
+        if layer.range.start < end || layer.range.is_empty() || layer.range.end > length {
+            return None;
+        }
+        count += 1 + usize::from(layer.range.start > end);
+        end = layer.range.end;
+    }
+    let mut result = Vec::with_capacity(count + usize::from(end < length));
+    let mut start = 0;
+    for layer in layers {
+        if start < layer.range.start {
+            emit(&mut result, start..layer.range.start, base);
+        }
+        let mut style = base;
+        style.apply(layer.format);
+        emit(&mut result, layer.range.clone(), style);
+        start = layer.range.end;
+    }
+    if start < length {
+        emit(&mut result, start..length, base);
+    }
+    Some(result)
+}
+
 pub fn pieces(length: usize, layers: &[Layer]) -> Vec<Piece> {
-    let mut cuts = Vec::new();
+    if let Some(result) = ordered(length, layers) {
+        return result;
+    }
+    let mut cuts = Vec::with_capacity(2 * layers.len());
     for (i, layer) in layers.iter().enumerate() {
         cuts.push((layer.range.start.min(length), i));
         cuts.push((layer.range.end.min(length), i));
@@ -127,7 +174,6 @@ pub fn pieces(length: usize, layers: &[Layer]) -> Vec<Piece> {
     let mut cuts = cuts.into_iter().peekable();
     let mut active = Active::default();
     let mut result = Vec::new();
-    let mut previous = None;
     let mut start = 0;
     while start < length {
         while let Some((_, i)) = cuts.next_if(|&(at, _)| at == start) {
@@ -137,9 +183,7 @@ pub fn pieces(length: usize, layers: &[Layer]) -> Vec<Piece> {
         }
         let end = cuts.peek().map_or(length, |&(at, _)| at);
         let style = active.style(layers, start);
-        let continues = style.emoji.is_none() && previous == Some(style);
-        result.push(Piece { range: start..end, style, continues });
-        previous = Some(style);
+        emit(&mut result, start..end, style);
         start = end;
     }
     result
