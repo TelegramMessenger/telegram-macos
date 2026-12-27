@@ -91,3 +91,12 @@ test "the sections are as far apart as on the other pages" {
     expect(element("autoplayGifs").frame.y - element("folder").frame.y - element("folder").frame.height > 44)
     expect(element("proxy").frame.y - element("autoplayVideos").frame.y - element("autoplayVideos").frame.height > 44)
 }
+
+test "the proxy row follows the system choice unless a custom server is active" {
+    scenario("system")
+    expect(contains(element("proxy").text, "Use system proxy settings"))
+    set(data: [...data, "proxy": "socks5"])
+    expect(contains(element("proxy").text, "SOCKS5"))
+    set(data: [...data, "proxy": "disabled"], systemProxy: false)
+    expect(contains(element("proxy").text, "Disabled"))
+}

@@ -10,12 +10,14 @@ import app
 import autoDownload
 import dataStorage
 import navigate
+import proxy
 import transcription
 import ui
 import sizes from "telegram:sizes"
 import dates from "telegram:dates"
 
 state data = ["ready": false] from dataStorage.state()
+state systemProxy = nil from proxy.system()
 state locale = nil from app.locale()
 state focus = ""
 state speech = ["ready": false] from transcription.settings()
@@ -54,6 +56,7 @@ func categorySummary(peers) {
 func proxyTitle(kind) = kind == "socks5" ? l10n("ProxySettings.Socks5")
     : kind == "mtp" ? l10n("ProxySettings.MTP")
     : kind == "web" ? l10n("ProxySettings.WEB")
+    : systemProxy == true ? l10n("ProxySettings.SystemProxy")
     : l10n("ProxySettings.Disabled")
 
 on change(name) {
