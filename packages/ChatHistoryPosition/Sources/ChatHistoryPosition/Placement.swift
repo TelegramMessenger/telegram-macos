@@ -71,8 +71,7 @@ extension RowGeometry {
     func pinOffset(in frame: PlacementFrame) -> Px {
         let newest = scrollRange(in: frame).upperBound
         guard let pinRow = lastPinTarget(scanLimit: frame.scanLimit) else { return newest }
-        let hasTrailingSponsored = pinRow.index < count - 1
-        if hasTrailingSponsored && pinRow.bottomPx < frame.lines.readablePx {
+        if pinRow.index < count - 1 && pinRow.bottomPx < frame.lines.readablePx {
             return newest
         }
         return min(pinRow.bottomPx - frame.lines.pinLinePx + frame.pin.revealedTrailingPx, newest)

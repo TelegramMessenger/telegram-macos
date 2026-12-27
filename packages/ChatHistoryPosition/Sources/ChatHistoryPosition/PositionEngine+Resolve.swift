@@ -55,11 +55,6 @@ extension PositionEngine {
         return false
     }
 
-    var isHeld: Bool {
-        if case .held = mode { return true }
-        return false
-    }
-
     var isHeldPrompt: Bool {
         if case .held(let hold) = mode, hold.allowsBottomSlack { return true }
         return false
@@ -231,7 +226,7 @@ extension PositionEngine {
                     hold.anchor = rebase(hold.anchor, at: high)
                     mode = .held(hold)
                 case .held, .reading:
-                    if isHeld { out.release(.yieldAtNewestEdge) }
+                    if case .held = mode { out.release(.yieldAtNewestEdge) }
                     mode = .pinned(.tucked)
                     return pinOffset(.tucked)
                 case .pinned, .empty:

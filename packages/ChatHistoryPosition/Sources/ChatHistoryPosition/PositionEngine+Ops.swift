@@ -8,6 +8,10 @@ extension PositionEngine {
             if scaleChanged { rescale(to: newLines.scale, snapshot: &s) }
             change = LinesChange(old: currentLines, new: newLines, curve: t.linesCurve, scaleChanged: scaleChanged)
         }
+        if case .held(let hold) = mode, !hold.allowsBottomSlack, let change, change.new.pinLinePx < change.old.pinLinePx, case .pinned(let pin) = restingMode(at: offset) {
+            out.release(.yieldAtNewestEdge)
+            mode = .pinned(pin)
+        }
         let fresh = ledger.admit(t.intents)
         out.decision.appliedIntents = fresh.map { $0.id }
         let resolution = navigation.flatMap { nav in nav.isAwaiting ? t.resolutions.first { $0.intentId == nav.id } : nil }
