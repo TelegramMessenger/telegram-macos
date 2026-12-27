@@ -162,8 +162,8 @@ def native_stamps(manifests, asked=()):
 
 
 @cache
-def tracked(path, exclude=stamp.LEFT_OUT, required=frozenset()):
-    found = stamp.contents(path, exclude, required=required)
+def tracked(path, resource=False, required=frozenset()):
+    found = stamp.contents(path, () if resource else stamp.LEFT_OUT, required=required, resource=resource)
     if not found or not required <= found.keys():
         raise OSError(f"git could not read all inputs in {path}")
     return found
@@ -176,7 +176,7 @@ def fingerprint(sources, version, name):
         paths = [*manifests, *sorted(folders), *sorted(resources.difference(manifests, folders))]
 
         def read(path):
-            return tracked(path, () if path in resources else stamp.LEFT_OUT, folders.get(path, frozenset()))
+            return tracked(path, path in resources, folders.get(path, frozenset()))
 
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
