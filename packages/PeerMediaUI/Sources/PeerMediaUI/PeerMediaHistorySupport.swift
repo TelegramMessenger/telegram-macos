@@ -235,7 +235,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private var restoringScroll = false
     private var onSearch: (String) -> Void = { _ in }
 
-    var canPage: () -> Bool = { true }
+    var pageSearch: () -> Bool = { false }
     var onVoted: ((MessageId, TelegramMediaPoll) -> Void)?
     var subscribeExtra: ((DisposableSet) -> Void)?
     var buildPayload: ((TelegramPresentationTheme) -> ([ChatHistoryEntry], ([Value]) -> Value))?
@@ -410,7 +410,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     private func loadPage(_ direction: PeerMediaHistoryDirection) {
-        guard canPage(), paging == nil, !restoringScroll, let history = page?.history else { return }
+        guard !pageSearch(), paging == nil, !restoringScroll, let history = page?.history else { return }
         guard let next = PeerMediaHistorySupport.nextLocation(
             direction: direction,
             laterId: history.laterId,
@@ -434,10 +434,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     private func row(for messageId: MessageId) -> Int? {
-        if config.isSavedMessages {
-            return entries.first { $0.entry.messages.contains { $0.id == messageId } }?.id
-        }
-        return entries.first { $0.entry.message?.id == messageId }?.id
+        entries.first { config.isSavedMessages ? $0.entry.messages.contains { $0.id == messageId } : $0.entry.message?.id == messageId }?.id
     }
 
     private func entry(in row: Int) -> ChatHistoryEntry? {
@@ -478,11 +475,10 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         pending.set(result.start(next: { [weak self] outcome in
             guard let self else { return }
             switch outcome {
-            case let .applied(poll):
-                if let poll {
-                    self.onVoted?(id, poll)
-                    self.voteFeedback[id] = PeerMediaHistorySupport.selectedPollOptions(in: poll)
-                }
+            case let .applied(poll?):
+                self.onVoted?(id, poll)
+                self.voteFeedback[id] = PeerMediaHistorySupport.selectedPollOptions(in: poll)
+            case .applied(nil): break
             case let .failed(restriction):
                 call.send(failedEvent, isSaved ? [restriction ?? .null] : [])
             }

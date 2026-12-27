@@ -16,6 +16,8 @@ test "The profile page treats a typed name like the windows" {
     expect(!result.changed && !result.invalid)
     handle("userChanges", args: [["originalFirst": " Ada", "contactFirst": " Ada", "first": " Ada", "originalLast": nil, "last": nil]])
     expect(!result.changed && !result.invalid)
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "Ada", "originalLast": nil, "last": ""]])
+    expect(!result.changed && !result.invalid)
     handle("userChanges", args: [["bot": true, "originalFirst": "Helper", "first": "  ", "originalLast": "About", "last": "About"]])
     expect(result.invalid)
 }

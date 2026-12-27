@@ -208,7 +208,7 @@ extension ChatController {
             "liveStream": .bool(isLiveStream),
             "user": .bool(peer.isUser),
             "me": .bool(peer.id == context.peerId),
-            "bot": .bool(peer.isBot),
+            "bot": .bool(peer.isBot), "deleted": .bool(peer.isDeleted),
             "servicePeer": .bool(isServicePeer(peer)),
             "paidMessages": .bool(paidMessages),
             "exportTitle": canExport ? Value.string(L.chatExport.menuTitle) : Value.null,

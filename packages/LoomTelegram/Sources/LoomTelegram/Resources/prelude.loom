@@ -150,6 +150,12 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
 component StepSliderRow(value, steps, id, markers = []) {
     StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id)
 }
+component PreciseSlider(value, id, label, spoken, editable = false) {
+    Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
+        .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
+        .accessibility(label, value: spoken)
+        .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+}
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
     let header = showValue != "" || count(markers) > 0
     let pill = editable && showValue != ""
@@ -175,10 +181,7 @@ component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail 
             }.pixelCenter().padding(top: top / 2 - 12).fillWidth()
         }
         VStack(spacing: 0) {
-            Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
-                .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
-                .accessibility(label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), value: spoken)
-                .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+            PreciseSlider(value: value, id: id, label: label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), spoken: spoken, editable: editable)
         }.padding(leading: 20, trailing: 20, top: top).fillWidth()
     }.frame(height: height).fillWidth()
 }
@@ -2091,7 +2094,6 @@ component PaidStarsBadge(text) {
     }.padding(1).background("card").cornerRadius(9).accessibility(role: "none")
 }
 let peerRowHover = ""
-func removeRowName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
@@ -2191,6 +2193,7 @@ component ContactListRow(id, avatar, title, status = "", statusColor = "secondar
     }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(pressOpens).accessibilitySelected(selected)
         .onTap { emit("open", id) }.id(id)
 }
+func removeRowName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 component CallListStart(title, heading, startTitle, detail, emptyText, width, empty = false) {
     if empty {
         ZStack(alignment: .center) {
@@ -2432,15 +2435,44 @@ component EdgeFade(width, height, fill = "background", alpha = 0.6, fade = 0, ed
 component NavigationBarSurface(width, height, inset, blur = false) {
     EdgeFade(width: width, height: height, fill: "listBackground", fade: max(1, height * 0.6), blur: blur ? 1 : 0).id("navigation.edge")
 }
+component NavigationBarTitle(bar, ink, space = false) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id(space ? nil : "navigation.title")
+        if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id(space ? nil : "navigation.status") }
+    }.pixelCenter()
+}
+component NavigationBarActionSpace(actions) {
+    HStack(spacing: 0) {
+        for a in actions key a.id {
+            Text(a.title ?? "").font(size: 14, weight: a.style == "plain" ? "regular" : "medium").lineLimit(1).frame(minWidth: a.loading == true ? 20 : nil).priority(1).opacity(0)
+            HStack { Spacer() }.frame(maxWidth: (a.title ?? "") != "" ? 30 : 50)
+        }
+        HStack { Spacer() }.frame(maxWidth: 12)
+    }.accessibility(role: "none")
+}
 component NavigationBarContent(bar, width, height, leading = 0) {
     let actions = filter(bar.actions ?? [], a => a.hidden != true)
     let ink = bar.colored == true ? "white" : "text"
+    let before = leading + 12 + (bar.back != nil ? 50 : 0)
     ZStack(alignment: .topLeading) {
         if bar.title != nil {
-            VStack(spacing: 0, alignment: .center) {
-                Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id("navigation.title")
-                if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id("navigation.status") }
-            }.pixelCenter().frame(width: width, height: height)
+            HStack(spacing: 0, alignment: .center) {
+                Rect().frame(width: before, height: 0)
+                ZStack(alignment: .leading) {
+                    Rect().frame(width: before, height: 0)
+                    NavigationBarActionSpace(actions: actions)
+                }.margin(leading: -before).priority(-1)
+                ZStack(alignment: .leading) {
+                    HStack(spacing: 0, alignment: .center) {
+                        NavigationBarTitle(bar: bar, ink: ink)
+                        NavigationBarActionSpace(actions: actions).priority(1)
+                    }
+                    HStack(spacing: 0) {
+                        NavigationBarTitle(bar: bar, ink: ink, space: true)
+                        Rect().frame(width: before, height: 0)
+                    }.opacity(0).accessibility(role: "none")
+                }
+            }.justify(.center).pixelCenter().frame(width: width, height: height)
         }
         HStack(spacing: 0, alignment: .center) {
             if bar.back != nil {

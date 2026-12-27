@@ -309,7 +309,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
 
     private func thumbnail(_ item: Item) -> LoomMediaImages.Item? {
         let account = context.account, message = item.message
-        guard tag == "media" else { return .messageThumbnail(account: account, message: message, fileName: item.name ?? "", autoFetchFullSize: false) }
+        guard tag == "media" else { return .messageThumbnail(account: account, message: message, isCovered: context.coversMedia(of: message), fileName: item.name ?? "", autoFetchFullSize: false) }
         let layout = MediaGridItem(message: message, context: context)
         if layout.isSpoiler {
             let reference: ImageMediaReference

@@ -29,6 +29,7 @@ pub(super) struct Output<'a> {
     units: usize,
     run_start: usize,
     soft_end: Option<usize>,
+    cell_start: Option<usize>,
 }
 
 impl<'a> Output<'a> {
@@ -43,6 +44,7 @@ impl<'a> Output<'a> {
             units: 0,
             run_start: 0,
             soft_end: None,
+            cell_start: None,
         }
     }
 
@@ -128,7 +130,7 @@ impl<'a> Output<'a> {
 
     pub fn push_line(&mut self, is_needed: bool) -> Result<(), Refused> {
         self.space = None;
-        if !self.is_started {
+        if !self.is_started || !is_needed && self.cell_start == Some(self.text.len()) {
             return Ok(());
         }
         if is_needed || self.text.last() != Some(&b'\n') {
@@ -140,9 +142,23 @@ impl<'a> Output<'a> {
     }
 
     pub fn push_tab(&mut self) -> Result<(), Refused> {
+        if self.soft_end == Some(self.text.len()) {
+            self.text.pop();
+            self.units -= 1;
+            if self.run_start > self.units
+                && let Some(last) = self.runs.last_mut()
+            {
+                self.run_start = self.units;
+                last.length -= 1;
+                if last.length == 0 {
+                    self.runs.pop();
+                }
+            }
+        }
         self.text.push(b'\t');
         self.units += 1;
         self.is_started = true;
+        self.cell_start = Some(self.text.len());
         self.check()
     }
 

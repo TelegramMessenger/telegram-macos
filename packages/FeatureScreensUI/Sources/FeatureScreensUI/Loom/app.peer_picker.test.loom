@@ -44,6 +44,32 @@ test "navigation follows enabled people across page boundaries" {
     expectCall("peers.cache", args: [["1"]], count: 1)
 }
 
+test "a single member search cannot open the previous result by clicking" {
+    set(initData: ["ready": true, "limit": 1], query: "ali", list: ["ready": true, "query": "ali", "items": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alice", "avatar": "peer:1", "enabled": true]
+    ]])
+    expect(element("1").exists)
+    handle("searchChanged", args: ["bob"])
+    handle("open", args: ["1"])
+    expectCall("peers.cache", count: 0)
+    expect(!element("1").exists)
+    set(list: ["ready": true, "query": "bob", "items": [
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Bob", "avatar": "peer:2", "enabled": true]
+    ]])
+    tap("2")
+    expectCall("peers.cache", args: [["2"]], count: 1)
+}
+
+test "clearing the member search waits for the full list before picking again" {
+    set(initData: ["ready": true, "limit": 1], query: "ali", list: ["ready": true, "query": "ali", "items": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alice", "avatar": "peer:1", "enabled": true]
+    ]])
+    handle("searchChanged", args: [""])
+    expect(!element("1").exists)
+    handle("pick", args: ["1"])
+    expectCall("peers.cache", count: 0)
+}
+
 test "a new search cannot confirm old tokens or pick a stale result" {
     set(initialized: true, initData: ["ready": true, "limit": 3], list: ["ready": true, "query": "Al", "items": [
         ["kind": "peer", "id": "a", "peerId": "1", "enabled": true]

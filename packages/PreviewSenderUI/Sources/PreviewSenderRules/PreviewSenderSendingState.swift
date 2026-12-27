@@ -6,7 +6,7 @@ public struct PreviewSenderSendingState: Equatable {
     }
 
     public var mode: Mode
-    public var isCollage: Bool
+    public var isCollage: Bool, wantsCollage: Bool
     public var captionAbove = false
     public var photoLimit: CGFloat = 0
     public private(set) var payAmount: Int64?
@@ -14,7 +14,7 @@ public struct PreviewSenderSendingState: Equatable {
     private var hidden: [URL: Bool] = [:]
 
     public init(mode: Mode, isCollage: Bool = false) {
-        (self.mode, self.isCollage) = (mode, isCollage)
+        (self.mode, self.isCollage, self.wantsCollage) = (mode, isCollage, isCollage)
     }
 
     public var takesSpoilers: Bool { mode == .media && payAmount == nil }

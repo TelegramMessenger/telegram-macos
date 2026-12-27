@@ -1,5 +1,4 @@
 @testable import AppWiring
-import BuildConfig
 import ChatListUI
 import ChatModeTypes
 import ChatUI
@@ -7,9 +6,10 @@ import Foundation
 import InputDataUI
 import LoomCompiler
 import LoomDesktop
-import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import Postbox
+import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,7 +23,7 @@ final class ShownWindows: LoomWindowPresenter {
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
     func place(_: LoomPresentedWindow, _: CGRect) {}
     func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
-    func setTitle(_: LoomPresentedWindow, _: String) {}
+    func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
 }
 
 final class StartChatWindowsTests: XCTestCase {
@@ -63,6 +63,8 @@ final class StartChatWindowsTests: XCTestCase {
         }
         XCTAssertEqual(own.bindings.rootNavigation().view.frame.size, CGSize(width: 500, height: 600))
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
+        start.window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: start.window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
+        XCTAssertTrue(start.window.isVisible)
 
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 
@@ -75,6 +77,9 @@ final class StartChatWindowsTests: XCTestCase {
         let title = window.title
         XCTAssertTrue(wait { shared.lock.isResolved } && shared.appEncryptionValue.change("1234"))
         _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
+        let shell = try XCTUnwrap(StartContext.current?.mainShell as? AppShell<StartContext>), comma = DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: KeyboardKey.Comma.rawValue, modifiers: .meta, location: .zero)
+        let opensSettings = { shell.showChatList(); window.sendEvent(comma); return windows[0].isKeyWindow && shell.tabController.current === shell.settings }
+        XCTAssertTrue(opensSettings())
         let boxes = try ["", "", "meta holdsInput = true\n"].map { LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile($0 + "Rect()").encoded()), environment: XCTUnwrap(StartContext.current).loomUI)) }
         boxes[1].screen.hasUnsavedInput = true
         for (box, window) in zip(boxes, [window] + windows) { XCTAssertTrue(LoomScreens.present(box, for: window, style: .overlay.animated(false))) }
@@ -85,6 +90,7 @@ final class StartChatWindowsTests: XCTestCase {
         viewer.makeKeyAndOrderFront(nil)
         XCTAssertTrue(wait { viewer.perform(shortcut: "lock_passcode") == .invoked })
         XCTAssertTrue(wait { covers() == [1, 1] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(covers())")
+        XCTAssertFalse(opensSettings())
         XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") && window.title != title }, window.title)
         shared.lock.update { $0.isPasscodeLocked = false }
         shared.lock.lock()

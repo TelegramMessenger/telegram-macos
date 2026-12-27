@@ -33,3 +33,52 @@ test "the logout warning names the wallet backups' grams with one decimal, or ev
     expect(logoutGrams(12345600000000, ".", ",") == "12,345.6 Grams" && logoutGrams(1234567890123, ".", ",") == "1,234.5 Grams" && logoutGrams(9007199254740991, ".", ",") == "9,007,199.2 Grams" && logoutGrams(-1250000000, ".", ",") == "-1.2 Grams" && logoutGrams(-50000000, ".", ",") == "-0.05 Grams")
     expect(startsWith(logoutWarningText(1250000000), "This will cancel all your Secret Chats and **delete wallet backups holding 1") && endsWith(logoutWarningText(2000000000), "several accounts in the same app.") && contains(logoutWarningText(2000000000), "holding 2 Grams**"))
 }
+
+test "a missing warning reports the failure and a retry still asks about wallet backups" {
+    scenario("warningRetry")
+    handle("primary")
+    handle("primary")
+    advance(350)
+    expectCall("account.logoutWarning", count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.confirm", count: 0)
+    expectCall("account.logout", count: 0)
+    handle("primary")
+    advance(50)
+    expectCall("account.logoutWarning", count: 2)
+    expectCall("ui.confirm", args: ["Log out?", "This will cancel all your Secret Chats and **delete wallet backups holding 2 Grams**. You will lose access to these funds if you haven't saved their recovery phrases.\n\nYou can use Telegram on all your devices at once and use several accounts in the same app.", "Log Out", true], count: 1)
+    expectCall("account.logout", count: 0)
+    expectCall("ui.info", count: 1)
+}
+
+test "a timeout never logs out and the next confirmed warning does" {
+    scenario("warningTimeout")
+    handle("primary")
+    advance(350)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.closeModals", count: 0)
+    expectCall("account.logout", count: 0)
+    handle("primary")
+    advance(50)
+    expectCall("ui.confirm", count: 1)
+    expectCall("account.logout", count: 1)
+}
+
+test "only the warning for the current visit can report a failure" {
+    scenario("returnToLogout")
+    handle("primary")
+    advance(25)
+    handle("willDisappear")
+    handle("primary")
+    advance(350)
+    expectCall("account.logoutWarning", count: 2)
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.info", count: 0)
+    handle("primary")
+    advance(25)
+    expectCall("ui.info", count: 0)
+    handle("primary")
+    advance(25)
+    expectCall("ui.info", count: 1)
+    expectCall("account.logout", count: 0)
+}

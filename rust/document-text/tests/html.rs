@@ -222,6 +222,19 @@ fn limits_match_swift() {
 }
 
 #[test]
+fn a_table_whose_cells_hold_paragraphs_keeps_its_rows() {
+    let docs = "<table><tbody><tr><td><p dir=\"ltr\"><span>a</span></p></td><td><p dir=\"ltr\"><span>b</span></p></td></tr>\
+<tr><td><p dir=\"ltr\"><span>c</span></p></td><td><p dir=\"ltr\"><span>d</span></p></td></tr></tbody></table>";
+    let word = "<table>\n <tr>\n  <td><p class=MsoNormal>a<o:p></o:p></p></td>\n  <td><p class=MsoNormal>b<o:p></o:p></p></td>\n </tr>\n</table>";
+    let two = "<table><tr><td><p>a</p><p>b</p></td><td><p><br></p></td><td><div>c</div></td></tr></table>";
+    let bold = "<table><tr><td><div><b>a</b><br></div></td><td>b</td></tr></table>";
+    for (input, expected) in [(docs, "a\tb\nc\td\n"), (word, "a\tb\n"), (two, "a\nb\t\tc\n"), (bold, "a\tb\n")] {
+        let html = html::read(input.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(String::from_utf8_lossy(&html.text), expected, "{input}");
+    }
+}
+
+#[test]
 fn a_second_mark_at_the_start_goes_except_on_apple() {
     let html = html::read("\u{feff}\u{feff}a".as_bytes(), true, |_| false).unwrap();
     let kept = if cfg!(target_vendor = "apple") { "\u{feff}a" } else { "a" };
@@ -238,5 +251,17 @@ fn raw_line_endings_are_joined_before_decoding_references() {
     for (tail, expected) in [("", b"ok".as_slice()), ("x", b"")] {
         let input = format!("<a title='{value}{tail}' href='ok'>x</a>");
         assert_eq!(html::read(input.as_bytes(), false, |_| false).unwrap().links, expected);
+    }
+}
+
+#[test]
+fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
+    let source = concat!(
+        "<p>Hi <img class=\"emoji\" alt=\"\u{1f600}\" src=\"a.png\"> <b><img alt='&#x1F44D;&#x1F3FD;'></b>",
+        " <IMG ALT=\"\u{1f1eb}\u{1f1f7}\"><img alt=\"Profile photo\"><img alt=\"7\"><img alt=\"\"></p>",
+    );
+    for is_sanitized in [false, true] {
+        let html = html::read(source.as_bytes(), is_sanitized, |_| false).unwrap();
+        assert_eq!(String::from_utf8(html.text).unwrap(), "Hi \u{1f600} \u{1f44d}\u{1f3fd} \u{1f1eb}\u{1f1f7}\n");
     }
 }

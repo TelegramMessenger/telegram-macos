@@ -979,7 +979,7 @@ test "The header facts build the music and balance pills in the document" {
             "style": ["glass": "forceLight", "background": "#ffffff", "band": 465.5, "cardMax": 674, "cardInset": 20, "axis": [9, 10], "waveform": [12, 12], "chevron": [6, 10]]]]])
     expect(count(state("headerPills")) == 2 && state("headerPills")[0].id == "music" && state("headerPills")[1].id == "balance")
     expect(state("headerPills")[0].offset == 230 && state("headerPills")[0].x == 8 && state("headerPills")[0].w == 465.5)
-    expect(state("headerPills")[0].data.layout == "music" && state("headerPills")[0].data.h == 24 && state("headerPills")[0].data.label == "Song - Unknown Performer")
+    expect(state("headerPills")[0].data.layout == "music" && state("headerPills")[0].data.h == 24 && state("headerPills")[0].data.label == "Song - Unknown Artist")
     expect(state("headerPills")[0].data.glass.radius == 12 && state("headerPills")[0].data.glass.tint == [0.2, 0.4, 0.6] && state("headerPills")[0].data.glass.tintColorAlpha == 0.55)
     expect(state("headerPills")[0].data.playingMusic.color == "white" && state("headerPills")[0].data.barColor == "white" && state("headerPills")[0].data.textY == nil)
     expect(state("headerPills")[0].data.w <= 425.5 && state("headerPills")[0].data.texts[0].w > 0 && state("headerPills")[0].data.texts[0].w <= state("headerPills")[0].data.w - 44)

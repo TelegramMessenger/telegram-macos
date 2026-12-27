@@ -307,9 +307,7 @@ public final class GalleryRecognition {
         guard let selectedText = selectedTextValue else {
             return false
         }
-        let pasteboard = Platform.current.pasteboard
-        pasteboard.clearContents()
-        pasteboard.setString(selectedText, forType: .string)
+        Platform.current.pasteboard.copy(selectedText)
         return true
     }
 

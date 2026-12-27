@@ -43,15 +43,14 @@ final class CopyProtectionTests: XCTestCase {
         let peerOnly = CachedUserData().withUpdatedFlags(.copyProtectionEnabled)
         let mineOnly = CachedUserData().withUpdatedFlags(.myCopyProtectionEnabled)
         let both = CachedUserData().withUpdatedFlags([.copyProtectionEnabled, .myCopyProtectionEnabled])
-        let empty = CachedUserData()
         XCTAssertFalse(friend.isCopyProtected(cachedData: nil))
-        XCTAssertFalse(friend.isCopyProtected(cachedData: empty))
+        XCTAssertFalse(friend.isCopyProtected(cachedData: CachedUserData()))
         XCTAssertTrue(friend.isCopyProtected(cachedData: peerOnly))
         XCTAssertTrue(friend.isCopyProtected(cachedData: mineOnly))
         XCTAssertTrue(friend.isCopyProtected(cachedData: both))
         XCTAssertFalse(group(.member).isCopyProtected(cachedData: both))
         XCTAssertFalse(channel(isGroup: false).isCopyProtected(cachedData: both))
-        XCTAssertFalse(testMessage(in: friend).isCopyProtected(cachedData: empty))
+        XCTAssertFalse(testMessage(in: friend).isCopyProtected(cachedData: CachedUserData()))
         XCTAssertTrue(testMessage(in: friend).isCopyProtected(cachedData: peerOnly))
         XCTAssertTrue(testMessage(in: friend).isCopyProtected(cachedData: mineOnly))
     }
@@ -80,7 +79,8 @@ final class CopyProtectionTests: XCTestCase {
     func testLoadedMessagesOfAProtectedPrivateChatAreMarked() throws {
         let chats = try PrivateChats()
         defer { chats.close() }
-        XCTAssertEqual(try chats.value(chats.engine.markingCopyProtected([chats.open, chats.locked])).map { $0.isCopyProtected() }, [false, true])
+        let timed = testMessage(in: friend, attributes: [AutoremoveTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)], media: [testFile("video/mp4", [.Video(duration: 1, size: PixelDimensions(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])])
+        XCTAssertEqual(try chats.value(chats.engine.markingCopyProtected([chats.open, chats.locked, timed])).map { $0.isCopyProtected() }, [false, true, true])
         XCTAssertEqual(try chats.value(chats.engine.copyProtectedChats([chats.open.id.peerId, chats.locked.id.peerId])), [chats.locked.id.peerId])
     }
 }

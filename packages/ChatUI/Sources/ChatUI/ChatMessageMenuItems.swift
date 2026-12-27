@@ -234,21 +234,15 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
 }
 
 private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
-    Platform.current.pasteboard.copy(text)
-    guard !isTranslated else {
-        return
+    var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
+    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
+        contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
     }
-    if let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
-        Platform.current.pasteboard.addTypes([PlatformPasteboardType("TelegramRichTextMessagePboardType")])
-        Platform.current.pasteboard.setData(data, forType: PlatformPasteboardType("TelegramRichTextMessagePboardType"))
-    }
-    if !page.media.isEmpty {
+    if !isTranslated, !page.media.isEmpty {
         let ref = "\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
-        if let data = ref.data(using: .utf8) {
-            Platform.current.pasteboard.addTypes([PlatformPasteboardType("TelegramRichTextMessageRefPboardType")])
-            Platform.current.pasteboard.setData(data, forType: PlatformPasteboardType("TelegramRichTextMessageRefPboardType"))
-        }
+        contents.append((PlatformPasteboardType("TelegramRichTextMessageRefPboardType"), Data(ref.utf8)))
     }
+    Platform.current.pasteboard.write(contents)
 }
 
 private func messageTranslationAnalyticsContext(_ message: Message, chatInteraction: ChatInteraction, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
@@ -776,21 +770,9 @@ private func buildChatMenuGeneralFacts(
     }
 
     actions["sendNow"] = {
-        if data.message.pendingProcessingAttribute != nil {
-            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in
-                _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
-            }
-        } else {
-            _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
-        }
-    }
-    if let peer = data.peer {
-        actions["reschedule"] = {
-            showDateSelector(context: context, defaultDate: message.timestamp == scheduleWhenOnlineTimestamp ? Date() : Date(timeIntervalSince1970: TimeInterval(message.timestamp)), repeatPeriod: data.message.scheduleRepeatPeriod, mode: .schedule(peer.id), selectedAt: { date, repeatPeriod in
-                let schedule = Int32(min(date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp)))
-                _ = data.chatInteraction.messageWait(context.engine.messages.requestEditMessage(messageId: messageId, text: data.message.text, media: .keep, entities: data.message.textEntities, richText: nil, inlineStickers: data.message.associatedMedia, scheduleInfoAttribute: .init(scheduleTime: schedule, repeatPeriod: repeatPeriod)), on: messageId)?.start()
-            })
-        }
+        let send = { _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start() }
+        guard data.message.pendingProcessingAttribute != nil else { return send() }
+        ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in send() }
     }
 
     if let action = data.message.media.first as? TelegramMediaAction, case .starGift = action.action {

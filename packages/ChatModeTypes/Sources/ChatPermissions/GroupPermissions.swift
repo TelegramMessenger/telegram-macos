@@ -69,10 +69,6 @@ public func sendingRights(for message: Message) -> [TelegramChatBannedRightsFlag
     return (message.attributes.contains { $0 is InlineBotMessageAttribute } ? [.banSendInline] : []) + sendingRights(for: message.media.first)
 }
 
-public func checkMediaPermission(_ media: Media, for peer: Peer?, cachedData: CachedPeerData? = nil) -> String? {
-    return permissionText(from: peer, forAll: sendingRights(for: media), cachedData: cachedData)
-}
-
 public func checkForwardPermission(_ message: Message, for peer: Peer?, cachedData: CachedPeerData? = nil) -> String? {
     return permissionText(from: peer, forAll: sendingRights(for: message), cachedData: cachedData)
 }

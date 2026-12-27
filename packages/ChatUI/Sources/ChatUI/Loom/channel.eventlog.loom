@@ -109,6 +109,11 @@ func rebuild() {
 }
 func displayRows(items, bindings) = map(items, item => item.index == nil ? item : bindings[item.index] ?? item)
 
+func filtered() = query != "" || flags != 786431 || admins != nil
+func emptyText() = query != "" ? l10n("Channel.EventLog.EmptySearchText", query)
+    : filtered() ? l10n("Channel.EventLog.EmptyFilterText")
+    : l10n(chat.group ? "Group.EventLog.EmptyText" : "Channel.EventLog.EmptyText")
+
 func resetLog() {
     awaitingLatest = true
     pendingMedia = ""
@@ -142,6 +147,12 @@ on earlier() {
 }
 on appear() { peerTitle = eventName(chat, false) }
 on willAppear() { recentActions.restoreAudio() }
+on willDisappear() {
+    if loadingFilters {
+        time.cancelAwaits()
+        loadingFilters = false
+    }
+}
 on appearance() { if !awaitingLatest { deliverMessages() } }
 on peerMediaRowHover(key, hovering) { chromeHover = hovering ? key : chromeHover == key ? -1 : chromeHover }
 
@@ -179,10 +190,10 @@ on open(id) {
         loadingFilters = true
         try {
             await recentActions.openFilters(selection)
-            loadingFilters = false
         } catch err {
-            if err != "cancelled" { loadingFilters = false }
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        loadingFilters = false
     } else if id == "info" {
         await ui.ask(["title": l10n("Channel.EventLog.Alert.Header"), "text": l10n("Channel.EventLog.Alert.Info"), "single": true])
     }
@@ -285,9 +296,8 @@ RecentActionsPanel(title: l10n("Channel.EventFilter.Filters"), settings: l10n("A
         } else if count(data.events) == 0 {
             VStack(spacing: 15) {
                 Icon(name: "theme:Icon_RecentLogs:grayIcon")
-                Label(l10n(chat.group ? "Group.EventLog.EmptyText" : "Channel.EventLog.EmptyText"), role: "rowValue")
-                    .markdown("medium").textAlign(.center).frame(width: 250)
-            }.id("empty").pixelCenter()
+                Label(emptyText(), role: "rowValue").markdown("medium").textAlign(.center).frame(width: 250)
+            }.id(filtered() ? "no-results" : "empty").pixelCenter()
         }
     }.fillWidth().fillHeight()
 }

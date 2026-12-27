@@ -131,7 +131,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         let plain = try LoomCompiler.compile(source + "Text(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         let morphing = try LoomCompiler.compile("meta pageTransition = \"morph\"\n" + source + "on close() { ui.done() }\nText(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         func answer(_ button: String) { if replies.isEmpty { XCTFail("no question to answer") } else { replies.removeFirst()(.record(["button": .string(button)])) } }
-        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph"] {
+        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window"] {
             func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
                 let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
                 let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
@@ -139,10 +139,10 @@ final class LoomBackConfirmationTests: XCTestCase {
                 let navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window, isPrimary: way == "chat" ? { $0 === next } : way == "section" ? { _ in false } : nil)
                 LoomScreenController.replacesPages = { $0 === next && way == "chat" }
                 if isPage || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if isPage { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
-                else { host = LoomScreenModal(way == "modal" ? page : try LoomScreenController(self.source, environment: environment)) }
+                else { host = LoomScreenModal(["modal", "window"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
                 if !isPage { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
                 let card = host as? LoomScreenModal
-                if ["page", "escape", "morph"].contains(way) { card?.push(page, animated: false) }
+                if way != "modal" { card?.push(way == "window" ? next : page, animated: false) }
                 _ = page.view; let modal = host.modal
                 if let card, card.screen !== page {
                     page.readyOnce()
@@ -157,6 +157,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                     return (type, { navigation.replacing(keeping: 1) { navigation.to(index: 0) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "back", "chat", "section": return (type, { way == "back" ? navigation.back(animated: false) : way == "chat" ? navigation.push(next, false) : navigation.replacing { navigation.push(next, false, clearStack: true) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
+                case "window": return (type, { navigation.replacing(under: [card!]) { card?.closeDirectly() } }, { modal!.isClosing }, { page.finish(.null) })
                 default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
                 }
             }
@@ -188,16 +189,17 @@ final class LoomBackConfirmationTests: XCTestCase {
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
             "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
-            "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
+            "a search, a code or a secret": "passkeys.setup_email peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
+            "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
-            "not covered yet": "ai.agent.profile stars.gift.preview wallet.sendComment wallet.transaction",
+            "not covered yet": "ai.agent.profile wallet.sendComment wallet.transaction",
         ]
-        let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
+        let field = #"\b(Plain|Rich)?TextInput\(|\bProfileEditorInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []
         for sources in try LoomTestFixtures.packages.children().map({ $0.appendingPathComponent("Sources") }) {
             for file in try sources.children().flatMap({ try $0.appendingPathComponent("Loom").children() }) where file.pathExtension == "loom" && !["test", "mock"].contains(file.deletingPathExtension().pathExtension) {
                 let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") }),
+                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") || $0.contains("ProfileEditorInput(") }),
                       lines.contains(where: { !$0.hasPrefix("component ") && $0.range(of: field, options: .regularExpression) != nil }), !lines.contains(where: { $0.hasPrefix("state unsaved = false from ui.unsaved(") }) else { continue }
                 found.insert(file.deletingPathExtension().lastPathComponent)
             }

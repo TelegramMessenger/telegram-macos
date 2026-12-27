@@ -150,8 +150,6 @@ struct SvgMatrix: Equatable {
     func point(_ px: Float, _ py: Float) -> (Float, Float) { (px * a + py * c + x, px * b + py * d + y) }
     func vector(_ px: Float, _ py: Float) -> (Float, Float) { (px * a + py * c, px * b + py * d) }
 
-    var averageScale: Float { ((a * a + c * c).squareRoot() + (b * b + d * d).squareRoot()) * 0.5 }
-
     static func rotation(_ degrees: Float) -> SvgMatrix {
         let angle = degrees / 180 * svgPi, cosine = cos(angle), sine = sin(angle)
         return SvgMatrix(a: cosine, b: sine, c: -sine, d: cosine, x: 0, y: 0)

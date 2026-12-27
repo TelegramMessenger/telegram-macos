@@ -3362,6 +3362,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "selected: true, none: true, colors: [\"#7ec8e3\", \"#3a6ea5\"]"
     },
+    "PreciseSlider": {
+      "family": "control", "version": 1, "protected": false,
+      "summary": "The slider of a continuous amount from 0 to 1, such as a price or a commission; moving it emits update(id, value), and a tap on an editable one emits edit(id).",
+      "parameters": ["value", "id", "label", "spoken", "editable = false"],
+      "events": {"update": [2], "edit": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "value: 0.25, id: \"price\", label: \"Price\", spoken: \"25\""
+    },
     "LineSlider": {
       "family": "control", "version": 1, "protected": false,
       "summary": "A horizontal slider from min to max in step increments: a settings control or compact preview control; moving it emits sliderChange(id, value).",

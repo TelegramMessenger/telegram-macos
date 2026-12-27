@@ -70,7 +70,9 @@ final class ChatBottomPanelStateTests: XCTestCase {
     func testAnAdminWithoutTheRightReadsThatTheTopicIsClosed() {
         for mode in [.history, origin { .topic(origin: $0) }] {
             func inTopic(_ flags: TelegramChannelFlags = .isForum, _ rights: TelegramChatAdminRightsFlags? = nil, isMine: Bool = false, status: TelegramChannelParticipationStatus = .member) -> String {
-                title(state(channel(flags: flags, status: status, rights: rights), mode: mode, inTopic: true) { $0.threadInfo = topic(isMine: isMine) })
+                let topic = state(channel(flags: flags, status: status, rights: rights), mode: mode, inTopic: true) { $0.threadInfo = topic(isMine: isMine) }
+                if case let .restricted(text) = topic.state { XCTAssertEqual(topic.sendRefusal(), text) } else { XCTAssertEqual(topic.sendRefusal() == nil, topic.state == .normal) }
+                return title(topic)
             }
             XCTAssertEqual(inTopic(.isForum, .canDeleteMessages), "Chat.Input.TopicClosed")
             XCTAssertEqual(inTopic(), "Chat.Input.TopicClosed")

@@ -10,6 +10,7 @@ import ui
 state settings = nil from archive.settings()
 state newChatsAvailable = true from account.config("autoarchive_setting_available")
 state premium = false from account.isPremium()
+state sending = [] from account.privacySending()
 
 func keepUnmuted() = settings.keepArchivedUnmuted ?? false
 func keepFolders() = settings.keepArchivedFolders ?? false
@@ -22,7 +23,7 @@ on disabled(id) { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMo
 on learnPremium() { navigate.premium() }
 
 SettingsPage(sections: [
-    ["header": l10n("Archive.UnmutedChats.Title"), "rows": [["kind": "switch", "id": "unmuted", "title": l10n("Archive.UnmutedChats.Text"), "on": keepUnmuted()]], "footer": l10n("Archive.UnmutedChats.Desc")],
-    ["header": l10n("Archive.Folders.Title"), "rows": [["kind": "switch", "id": "folders", "title": l10n("Archive.Folders.Text"), "on": keepFolders()]], "footer": l10n("Archive.Folders.Desc")],
-    ["hidden": !newChatsAvailable, "header": l10n("Archive.NewChats.Title"), "rows": [["kind": "switch", "id": "newChats", "title": l10n("Archive.NewChats.Text"), "on": archiveNewChats(), "enabled": premium]], "footer": l10n("Archive.NewChats.Desc")]
+    ["header": l10n("Archive.UnmutedChats.Title"), "rows": [["kind": "switch", "id": "unmuted", "title": l10n("Archive.UnmutedChats.Text"), "on": keepUnmuted(), "pending": contains(sending, field("unmuted"))]], "footer": l10n("Archive.UnmutedChats.Desc")],
+    ["header": l10n("Archive.Folders.Title"), "rows": [["kind": "switch", "id": "folders", "title": l10n("Archive.Folders.Text"), "on": keepFolders(), "pending": contains(sending, field("folders"))]], "footer": l10n("Archive.Folders.Desc")],
+    ["hidden": !newChatsAvailable, "header": l10n("Archive.NewChats.Title"), "rows": [["kind": "switch", "id": "newChats", "title": l10n("Archive.NewChats.Text"), "on": archiveNewChats(), "enabled": premium, "pending": contains(sending, field("newChats"))]], "footer": l10n("Archive.NewChats.Desc")]
 ])

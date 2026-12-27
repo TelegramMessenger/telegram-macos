@@ -829,7 +829,7 @@ final class ChatInputRecordingPanel {
         guard canInteract else { return }
         recorder.isOneTime = onceSelected
         recorder.analyticsRecordingJourney?.setOneTime(onceSelected)
-        recorder.send(from: chatInteraction, via: .release, closingOtherModals: true)
+        chatInteraction.sendRecording(recorder, via: .release)
     }
 
     private func stopAndCancel() {

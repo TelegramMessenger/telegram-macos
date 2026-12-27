@@ -21,7 +21,6 @@ struct InstantPageLineRun {
 }
 
 extension LoomClusterLine {
-    var width: CGFloat { metrics.width }
     var runs: [InstantPageLineRun] {
         glyphs.lazy.filter { !$0.isToken }.reduce(into: []) { runs, glyph in
             if runs.last?.continues(with: glyph) == true {
@@ -31,8 +30,6 @@ extension LoomClusterLine {
             }
         }
     }
-
-    func offset(at index: Int) -> CGFloat { caret(at: index).primary }
 }
 
 extension LoomFont {

@@ -124,3 +124,24 @@ test "the name fills its card and leaves room for the counter only near the limi
     set(name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
     expect(element("name").frame.x + element("name").frame.width < 360)
 }
+
+test "only a failed creation unlocks the theme name for another try" {
+    scenario("retryCreate")
+    type("name", "Night")
+    handle("primary")
+    handle("primary")
+    expectCall("themes.create", count: 1)
+    type("name", "Late")
+    expect(name == "Night")
+    advance(500)
+    expect(!creating && name == "Night")
+    type("name", " Sky")
+    handle("primary")
+    expectCall("themes.create", args: ["Night Sky"], count: 1)
+    expectCall("app.exportTheme", args: ["Night Sky"], count: 1)
+    type("name", "Later")
+    expect(name == "Night Sky")
+    set(closeReady: true)
+    handle("change", args: ["closeReady"])
+    expectCall("ui.done", count: 1)
+}

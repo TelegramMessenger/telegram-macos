@@ -5,11 +5,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasRichClipboardTests: AppKitTestCase {
-    private final class FakePasteboard: TextPasteboard {
-        var string: String?
-        var richFragment: Data?
-        var hasStrings: Bool { !(string ?? "").isEmpty }
-    }
     private func canvas(_ blocks: [Block]) -> DocumentCanvasSession {
         let v = DocumentCanvasSession()
         v.setBlocks(blocks, width: 400)

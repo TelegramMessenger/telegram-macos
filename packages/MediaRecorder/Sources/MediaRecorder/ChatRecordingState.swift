@@ -214,15 +214,12 @@ open class ChatRecordingState : ValueEquatable {
         dispose()
         closeRecorderModal()
     }
-    public final func send(from chatInteraction: Any, via: AnalyticsRecordingJourney.Spec.SubmitVia, closingOtherModals: Bool = false) {
+    public final func send(from chatInteraction: Any, via: AnalyticsRecordingJourney.Spec.SubmitVia) {
         guard !isCancelled, !hasSubmitted, !isPreparingSubmission, trimOperationId == nil else { return }
         isPreparingSubmission = true
         let request = analyticsRecordingJourney?.prepareSubmission(via: via)
         guard !isCancelled else { request?.end(); return }
-        guard let range = pendingTrimRange else {
-            completeSubmission(from: chatInteraction, request: request, closingOtherModals: closingOtherModals)
-            return
-        }
+        guard let range = pendingTrimRange else { return completeSubmission(from: chatInteraction, request: request) }
         let sourceDuration = trimSourceDuration
         let operation = MetaDisposable()
         submissionDisposable.set(operation)
@@ -247,7 +244,7 @@ open class ChatRecordingState : ValueEquatable {
                 self.submissionState.set(.failed)
                 return
             }
-            self.completeSubmission(from: destination, request: request, closingOtherModals: closingOtherModals)
+            self.completeSubmission(from: destination, request: request)
         }))
     }
 
@@ -259,7 +256,7 @@ open class ChatRecordingState : ValueEquatable {
         return recordedData
     }
 
-    private func completeSubmission(from chatInteraction: Any, request: AnalyticsRecordingRequest?, closingOtherModals: Bool) {
+    private func completeSubmission(from chatInteraction: Any, request: AnalyticsRecordingRequest?) {
         guard !isCancelled, !hasSubmitted else { request?.end(); return }
         hasSubmitted = true
         isPreparingSubmission = false
@@ -267,21 +264,13 @@ open class ChatRecordingState : ValueEquatable {
         let data = request?.observingPreparation(contextBoundData) ?? contextBoundData
         MediaRecorderHooks.setPendingRecording(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext(), request)
         closeRecorderModal()
-        if closingOtherModals {
-            LoomModals.closeAll()
-        }
+        LoomModals.closeAll()
         MediaRecorderHooks.clearRecordingState(chatInteraction)
     }
 
-    public final func discard(from chatInteraction: Any, sendingMedia: Bool = false, closingOtherModals: Bool = false) {
-        if sendingMedia {
-            send(from: chatInteraction, via: .unknown, closingOtherModals: closingOtherModals)
-            return
-        }
+    public final func discard(from chatInteraction: Any, closingOtherModals: Bool = false) {
         cancel()
-        if closingOtherModals {
-            LoomModals.closeAll()
-        }
+        if closingOtherModals { LoomModals.closeAll() }
         MediaRecorderHooks.clearRecordingState(chatInteraction)
     }
     

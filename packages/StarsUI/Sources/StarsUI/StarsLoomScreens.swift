@@ -1,4 +1,4 @@
-import TelegramMediaImages; import PlatformServices
+import TelegramMediaImages
 import FeatureNavigation
 import Foundation
 import InputDataUI
@@ -17,12 +17,6 @@ public enum StarsLoomScreens {
         AppActions.register(.featureShowMultigift) { context, input in
             multigift(context: context, selected: input.0, morphSource: input.1)
         }
-    }
-}
-
-extension LoomCall {
-    func window(in context: any AccountContextProtocol) -> PlatformWindow {
-        hostWindow.flatMap { $0 is PlatformNamedWindow ? $0 : nil } ?? context.hostWindow
     }
 }
 

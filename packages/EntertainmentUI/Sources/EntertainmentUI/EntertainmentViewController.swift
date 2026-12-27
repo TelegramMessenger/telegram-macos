@@ -339,18 +339,14 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func cancelPendingSelect() {
-        guard let index = pendingIndex else {
-            return
-        }
+        guard let index = pendingIndex else { return }
         pendingIndex = nil
         pendingDisposable.set(nil)
         lifecycle.cancelAppearing(index)
     }
 
     private func didSelect(_ index: Int) {
-        guard sections.indices.contains(index), index != lifecycle.selectedIndex else {
-            return
-        }
+        guard sections.indices.contains(index), index != lifecycle.selectedIndex else { return }
         if pendingIndex == index {
             pendingIndex = nil
             pendingDisposable.set(nil)
@@ -374,11 +370,11 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
 
     private func installPagingHandlers() {
         window?.set(.Tab, nil, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
-            guard let self, self.sections.count > 1 else {
-                return .rejected
-            }
+            guard let self, self.sections.count > 1 else { return .rejected }
             return self.panelScreen?.handle("nextTab") == true ? .invoked : .rejected
         }
+        window?.set(.All, nil, with: self, priority: .modal) { [weak self] event in self?.followMessage(event) ?? .rejected }
+        window?.set(.mouseDown, with: self, priority: .modal) { [weak self] event in self?.followMessage(event) ?? .rejected }
         window?.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
             guard let self, self.selectedTab == .emoji, !self.premiumShown,
                   event.modifiers.isDisjoint(with: [.option, .command, .control, .shift]) else { return .rejected }
@@ -389,17 +385,20 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         }
     }
 
+    private func followMessage(_ event: PlatformInputEvent) -> KeyHandlerResult {
+        guard selectedTab == .emoji, let page = selectedController.loomView else { return .rejected }
+        let message = (window?.focusTarget as? LoomView)?.documentTextInput as? LoomTextEditor
+        let isClick = event.keyPress == nil && !page.bounds.contains(page.convert(event.locationInWindow, from: nil))
+        page.handle("messageInput", [.string(message?.string ?? ""), .bool(isClick)])
+        return .rejected
+    }
+
     private func handlePagerWheel(_ event: PlatformInputEvent) -> KeyHandlerResult {
-        guard !premiumShown, sections.count > 1, let loomView = panelScreen?.loomView, loomView.window === event.hostWindow else {
-            return .rejected
-        }
+        guard !premiumShown, sections.count > 1, let loomView = panelScreen?.loomView, loomView.window === event.hostWindow else { return .rejected }
         if event.scrollPhase == .began || event.scrollPhase == .mayBegin {
             pagerWheelRejected = !canPage(with: event, in: loomView)
         }
-        guard !pagerWheelRejected else {
-            return .rejected
-        }
-        return loomView.pagerWheel(event) ? .invoked : .rejected
+        return !pagerWheelRejected && loomView.pagerWheel(event) ? .invoked : .rejected
     }
 
     private func canPage(with event: PlatformInputEvent, in loomView: LoomView) -> Bool {

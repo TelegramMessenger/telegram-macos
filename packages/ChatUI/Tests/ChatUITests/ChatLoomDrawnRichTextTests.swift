@@ -55,6 +55,23 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         return .init(origins: [CGPoint(x: 0, y: y)], size: CGSize(width: width, height: 18), lineHeight: 16, label: label, links: links)
     }
 
+    func testWordsAreCoveredStruckMarkedAndClickedInEveryDirection() throws {
+        for (before, word, after) in [("The price ", "48213", " is old"), ("המחיר ", "48213", " ירד היום"), ("شاهد ", "sunflower", " الآن"),
+                                      ("My friend ", "דניאל", " is here"), ("המחיר ", "הישן", " ירד היום")] {
+            let part = RichText.url(text: .strikethrough(.marked(.plain(word))), url: "https://telegram.org", webpageId: nil)
+            let drawn = try [part, .concat([.plain(before), part, .plain(after)]), .concat([.plain(before), .textSpoiler(text: part), .plain(after)])].map { text in
+                let content = try XCTUnwrap(content([.paragraph(text)], origin: .zero))
+                return (entry: try XCTUnwrap(texts(content).first).0, mark: elements(content).first?.frame)
+            }
+            let shown = drawn[1].entry, cover = try XCTUnwrap(drawn[2].entry.spoilers.first).rect
+            let link = try XCTUnwrap(shown.link(at: CGPoint(x: cover.midX, y: shown.origins[0].y - 4)), word).2
+            for rect in [cover, try XCTUnwrap(shown.fills.first).rect, try XCTUnwrap(drawn[1].mark), link] {
+                XCTAssertEqual(rect.width, drawn[0].entry.label.line.width, accuracy: 6, "\(word) \(rect)")
+                XCTAssertTrue(rect.minX > 10 && rect.maxX < shown.label.line.width - 10, "\(word) \(rect)")
+            }
+        }
+    }
+
     func testDrawingSourcePrebuiltLinksIndependenceAndBlankReuse() throws {
         let prefix = "A rich paragraph that wraps across more than one line of the chat bubble width. "
         let url = "https://telegram.org"
@@ -215,10 +232,21 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         XCTAssertEqual(drawnTexts.filter { $0.role == .body }.map(\.selectable), [false])
         XCTAssertEqual(drawnTexts.filter { $0.role == .other }.map(\.selectable), [true])
 
-        let listRich = try XCTUnwrap(content([.list(items: [.text(.plain("One"), "1.", nil), .text(.plain("Two"), "2.", nil)], ordered: true), .paragraph(.plain("After"))]))
+        let listRich = try XCTUnwrap(content([.heading(text: .plain("A heading long enough to wrap across two lines"), level: 1), .list(items: [.text(.plain("One"), "1.", nil), .text(.plain("Two"), "2.", nil)], ordered: true), .paragraph(.plain("After"))]))
         let listEntries = texts(listRich).map(\.0)
+        let selectableEntries = listEntries.filter { !$0.isListMarker }
         XCTAssertEqual(listEntries.filter(\.isListMarker).count, 2)
-        XCTAssertEqual(listEntries.filter { !$0.isListMarker }.map(\.label.string), ["One", "Two", "After"])
+        XCTAssertEqual(selectableEntries.map(\.label.string), ["A heading long enough to wrap across two lines", "One", "Two", "After"])
+        let formulaEntry = try XCTUnwrap(texts(try XCTUnwrap(content([.paragraph(.concat([.plain("x = "), .formula(latex: "\\frac{\\frac{a}{b}}{\\frac{c}{d}}"), .plain(" end")]))]))).first?.0)
+        XCTAssertGreaterThan(selectableEntries[0].origins.count, 1)
+        for item in selectableEntries + [formulaEntry] {
+            let text = ChatHostSelectableText(host: try XCTUnwrap(item.drawingSource()).host, label: item.label, interactions: TextViewInteractions(), alwaysStaticItems: true)
+            text.selectedRange.range = NSRange(location: 0, length: text.value.length)
+            let rects = text.drawnSelectionRects(size: item.size)
+            XCTAssertEqual(rects.count, text.drawnLines.count)
+            XCTAssertTrue(zip(rects, zip(text.drawnLines, text.drawnOrigins)).allSatisfy { $0.minY <= $1.1.y - max($1.0.metrics.ascent, item.lineHeight * 0.88) + 0.01 && $0.maxY >= $1.1.y + $1.0.metrics.descent - 0.01 })
+            if item === formulaEntry { XCTAssertGreaterThan(item.lineHeight * 0.88, text.drawnLines[0].metrics.ascent) }
+        }
 
         let payload = MemoryBuffer(data: Data("tap".utf8))
         let rich = try XCTUnwrap(content([

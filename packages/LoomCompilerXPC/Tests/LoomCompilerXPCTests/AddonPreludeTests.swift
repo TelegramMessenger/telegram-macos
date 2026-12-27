@@ -131,7 +131,7 @@ final class AddonPreludeTests: XCTestCase {
         }
         let used = Set(LoomAddonPrelude.components)
         let mentioned = used.filter { Self.settings.contains($0 + "(") || Self.settings.contains($0 + " {") || Self.states.contains($0 + "(") || Self.states.contains($0 + " {") }
-        XCTAssertEqual(used.subtracting(mentioned).subtracting(["ModalWideButtonBody", "SegmentText", "RowSpinner", "RowTrailing", "ButtonSpinner", "ButtonLoading"]), [])
+        XCTAssertEqual(used.subtracting(mentioned).subtracting(["ModalWideButtonBody", "SegmentText"]), [])
     }
 
     func testEveryAddonDesignSnippetCompilesAndValidatesAsAnAddon() throws {

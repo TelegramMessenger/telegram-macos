@@ -1,6 +1,7 @@
 title "Business.Location.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
+meta doneState = "saving"
 meta ready = "loc"
 meta analytics = "settings.business.location"
 meta priority = "medium"
@@ -18,6 +19,7 @@ state address = ""
 state addressLoaded = false
 state editedPoint = nil
 state changed = false
+state saving = nil
 state unsaved = false from ui.unsaved(changed)
 state themeKey = 0 from theme.key()
 
@@ -61,11 +63,17 @@ on removeMap() {
 on done() {
     if trim(address) == "" && (address != "" || onMap()) {
         ui.shake("address")
-    } else if changed {
+    } else if changed && saving?.loading != true {
         let point = currentPoint()
-        business.setLocation(address, point.lat, point.lon)
-        ui.toast(l10n("Business.Updated"))
-        ui.done()
+        saving = ["loading": true]
+        try {
+            await business.setLocation(address, point.lat, point.lon)
+            ui.toast(l10n("Business.Updated"))
+            ui.done()
+        } catch e {
+            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        saving = ["loading": false]
     }
 }
 
@@ -101,4 +109,4 @@ SettingsPage(sections: [
     slot row(r) {
         MapPreview(source: "map:\(currentPoint().lat),\(currentPoint().lon):\(themeKey)").frame(height: 200).fillWidth().id("map-preview").accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap { emit("pickLocation") }
     }
-}
+}.busy(saving?.loading == true)

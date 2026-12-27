@@ -121,6 +121,14 @@ class CopyTests(FolderTests):
         self.git("update-index", "--add", "--cacheinfo", f"120000,{blob},folder/link")
         self.assertEqual(files.links(self.root, self.root / "folder"), {self.root / "folder/link"})
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX raw bytes paths")
+    def test_links_accept_non_utf8_paths(self):
+        raw = b"folder/link-\xff"
+        listed = b"120000 abcdef 0\t" + raw + b"\0"
+        with patch.object(files, "git", return_value=listed):
+            found = files.links(self.root, self.root / "folder")
+        self.assertEqual({os.fsencode(path) for path in found}, {os.fsencode(self.root / os.fsdecode(raw))})
+
     def test_mirror_replaces_changed_files_and_keeps_build_folders(self):
         for name, data in {"new/a": b"1", "new/b/c": b"2", "new/d": b"3", "old/a": b"0", "old/b": b"file", "old/d/e": b"folder", "old/gone": b"", "old/native/target/lib": b"built", "new/native/src": b"4"}.items():
             self.put(name, data)

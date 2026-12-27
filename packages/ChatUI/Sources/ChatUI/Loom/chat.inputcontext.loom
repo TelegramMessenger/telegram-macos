@@ -32,6 +32,9 @@ state motion = ["d": 0, "c": "spring"]
 state stage = [0, 0, 0, 0]
 state dismissed = false
 state leaving = nil
+state outdated = false
+state returned = ""
+state unanswered = nil
 state paginationHeights = []
 state inlineAudioRows = []
 state suggestionGeometry = nil
@@ -69,8 +72,20 @@ on place(viewport, anchor, height, inset, above, move) {
     stage = popupStage()
 }
 
+func forgetKey() {
+    returned = ""
+    unanswered.cancel()
+}
+
+on typed() {
+    outdated = true
+    forgetKey()
+}
+
 on leave() {
     dismissed = true
+    outdated = false
+    forgetKey()
     leaving.cancel()
     leaving = after(motion.d) {
         leaving = nil
@@ -208,6 +223,10 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
     let displayed = displayRows(arranged, newKind)
     let appendingSearchResults = newKind == "searchMessages" && kind == newKind && !resetToTop
         && count(displayed) > count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
+    let sameRows = outdated && kind == newKind && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
+    let key = returned
+    outdated = false
+    forgetKey()
     rows = displayed
     kind = newKind
     leaving.cancel()
@@ -240,10 +259,13 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
             }
         }
     }
-    selected = nextSelected
-    highlighted = nextHighlighted
-    cell = nextCell
+    if !sameRows {
+        selected = nextSelected
+        highlighted = nextHighlighted
+        cell = nextCell
+    }
     pendingCenter = nextCenter
+    if key != "" { emit("navKey", key, "") }
 }
 
 on placed() {
@@ -262,6 +284,8 @@ on widgetHeight(id, height) {
 }
 
 on clear() {
+    outdated = false
+    forgetKey()
     leaving.cancel()
     leaving = nil
     dismissed = false
@@ -288,6 +312,7 @@ func activateSuggestion(row) {
 }
 
 on navKey(name, inputText) {
+    forgetKey()
     if name == "down" || name == "up" {
         if count(rows) > 0 {
             let step = name == "down" ? 1 : -1
@@ -366,6 +391,9 @@ on navKey(name, inputText) {
         }
     } else if selected == "" {
         ui.pass()
+    } else if outdated && (name == "return" || name == "tab") {
+        returned = name
+        unanswered = after(1) { emit("unanswered") }
     } else if name == "return" {
         if kind == "emoji" {
             let i = rowIndex(selected)

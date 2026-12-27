@@ -51,6 +51,12 @@ final class PreviewSenderPolicyTests: XCTestCase {
         XCTAssertFalse(asked)
     }
 
+    func testAnAlbumComesBackWhenTheFilesFitAgain() throws {
+        let policy = try makePolicy(), alone = policy.reconciled(state(.media, grouped: true), canCollage: false, onlyMedia: true)
+        XCTAssertFalse(alone.isCollage)
+        XCTAssertEqual(policy.reconciled(alone, canCollage: true, onlyMedia: true), state(.media, grouped: true))
+    }
+
     func testAFreeSelectionIsDeliveredAtOnce() throws {
         let policy = try makePolicy()
         for (state, count, isAlbum, leading) in [(state(.media, grouped: true, above: true), 23, true, true), (state(.file, grouped: true, above: true), 14, true, false),

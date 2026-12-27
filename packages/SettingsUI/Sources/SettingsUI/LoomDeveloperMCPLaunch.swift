@@ -34,8 +34,7 @@ public enum LoomDeveloperMCPLaunch {
 
     public static func copy(_ client: String) -> Bool {
         guard let text = command(for: client) else { return false }
-        Platform.current.pasteboard.clearContents()
-        return Platform.current.pasteboard.setString(text, forType: .string)
+        return Platform.current.pasteboard.copy(text)
     }
 
     static var claudeDesktopConfig: URL? {

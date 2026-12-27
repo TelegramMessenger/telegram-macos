@@ -51,3 +51,26 @@ test "a link result only appears in tabs that match its peer type" {
     expect(buildActiveRows(["target": "common", "query": "t.me/miniapp", "listType": "bots", "accountPeerId": "1",
         "inLinkPeer": ["id": "30", "title": "MiniApp", "username": "miniapp", "hasWebApp": true]], false, [], false)[1].id == "local.30")
 }
+
+test "the messages header has a source menu only when the source filters the search" {
+    expect(buildActiveRows(["target": "forum", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.50.0.1", "peerId": "50", "hasThreadInfo": true]]], false, [], false)[0].dropdown == nil)
+    expect(buildActiveRows(["target": "forum", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.50.0.1", "peerId": "50", "hasThreadInfo": true]]], false, [], false)[0].source == nil)
+
+    expect(buildActiveRows(["target": "savedMessages", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.1.0.1", "peerId": "1"]]], false, [], false)[0].dropdown == nil)
+    expect(buildActiveRows(["target": "savedMessages", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.1.0.1", "peerId": "1"]]], false, [], false)[0].source == nil)
+
+    expect(buildActiveRows(["target": "community", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.99.0.1", "peerId": "99"]]], false, [], false)[0].dropdown == nil)
+
+    expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "",
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].dropdown == nil)
+
+    expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].dropdown == true)
+    expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].source == "allChats")
+}

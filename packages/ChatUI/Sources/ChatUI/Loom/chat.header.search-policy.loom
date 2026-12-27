@@ -24,6 +24,8 @@ func chatSearchPage(previousCount, loaded, prefixMatches, index) {
 
 func chatSearchStep(previous, index, loaded) = previous ? min(index + 1, loaded - 1) : max(index - 1, 0)
 
+func chatSearchWantsOlder(previous, index, loaded) = previous && loaded > 0 && index == loaded - 1
+
 func chatSearchDraft(f) {
     let chooseSender = !f.token && f.request == f.senderKeyword && (f.group || f.supergroup)
     return [
@@ -39,6 +41,7 @@ on draft(f) { output = chatSearchDraft(f) }
 on controls(f) { output = chatSearchControls(f) }
 on page(previousCount, loaded, prefixMatches, index) { output = chatSearchPage(previousCount, loaded, prefixMatches, index) }
 on step(previous, index, loaded) { output = chatSearchStep(previous, index, loaded) }
+on wantsOlder(previous, index, loaded) { output = chatSearchWantsOlder(previous, index, loaded) }
 
 func searchFieldToken(kind, text, size, x, height, scale) {
     let y = floor((height - size[1]) / 2 * scale) / scale

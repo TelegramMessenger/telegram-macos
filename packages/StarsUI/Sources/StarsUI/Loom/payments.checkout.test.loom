@@ -36,3 +36,10 @@ test "terms keep merchant markup literal and link only the localized terms label
     expect(termsSpans()[0].text == "I accept ")
     expect(termsSpans()[1].link == "https://shop.example/renewal")
 }
+
+test "the question after a new card is about the card" {
+    handle("offerSave", args: [3, true, false])
+    expectCall("ui.confirm", args: ["saveMethod", nil, "You can save your payment info for future use. It will be stored directly with the payment provider. Telegram has no access to your credit card data.", "YES", false, "Not Now"], count: 1)
+    handle("saveMethod")
+    expectCall("payments.savePaymentMethod", args: [3], count: 1)
+}

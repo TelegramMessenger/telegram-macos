@@ -7,7 +7,7 @@ package struct DraftSaves<Draft: Equatable> {
     package var isSending = false { didSet { if isSending, stored != empty { mayBeCleared = true } } }
     package var isTaken = false
     private let empty: Draft
-    private var stored: Draft
+    package private(set) var stored: Draft
     private var mayBeCleared = false
     private var due: TimeInterval?
 

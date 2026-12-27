@@ -1,49 +1,59 @@
 meta sections = "tabs"
 meta done = "Modal.Apply"
 meta doneState = "bar"
+meta closable = "canClose"
 requires account
 
+import navigate
 import selectColor
+import time
 import ui
 import purchase from "./settings.selectcolor.purchase.shared.loom"
 
 state tabs = ["titles": ["SelectColor.Tab.Profile", "SelectColor.Tab.Name"], "selected": 0, "label": "VoiceOver.Segment.ApplyColorTo"]
 state saving = false
+state canClose = true
 state bar = ["title": "Modal.Apply", "enabled": true, "loading": false]
 state offer = nil
 state buyCurrency = "stars"
 
 func applyBar() = ["title": "Modal.Apply", "enabled": true, "loading": saving]
 
-on done() {
+func finishApply() {
+    offer = nil
+    saving = false
+    bar = applyBar()
+}
+
+on back() { if canClose { navigate.back() } }
+on close() { if canClose { ui.done() } }
+on willDisappear() {
+    if canClose {
+        time.cancelAwaits()
+        finishApply()
+    }
+}
+
+exclusive on done() {
     if !saving {
         saving = true
         bar = applyBar()
         try {
             let result = await selectColor.apply()
             if result == "gift" {
-                let loaded = await loadOffer()
-                saving = false
-                bar = applyBar()
+                let loaded = await selectColor.prepareBuy()
+                finishApply()
                 if loaded != nil { await askToBuy(loaded) }
             } else if result == "none" {
-                saving = false
-                bar = applyBar()
+                finishApply()
             } else {
                 ui.done()
             }
         } catch err {
-            if err != "cancelled" {
-                saving = false
-                bar = applyBar()
-                ui.toast(l10n("UnknownError"))
-            }
+            finishApply()
+            if err != "cancelled" { ui.toast(l10n("UnknownError")) }
         }
     }
-}
-
-async func loadOffer() {
-    try { return await selectColor.prepareBuy() } catch err { return nil }
 }
 
 async func askToBuy(loaded) {
@@ -68,6 +78,7 @@ on purchaseHeader(name, args) {
 
 async func payConfirmed() {
     if !saving {
+        canClose = false
         saving = true
         bar = applyBar()
         try {
@@ -76,8 +87,8 @@ async func payConfirmed() {
         } catch err {
             if err != "cancelled" { ui.toast(purchase.failure(err)) }
         }
-        saving = false
-        bar = applyBar()
+        canClose = true
+        finishApply()
     }
 }
 

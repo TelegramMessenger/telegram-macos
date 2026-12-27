@@ -333,10 +333,10 @@ struct ChatListSearchSources {
             var fields: [String: Value] = [
                 "target": .string(ChatListSearchRaw.targetName(target)),
                 "query": .string(query),
-                "listType": .string(ChatListSearchRaw.listTypeName(tags.listType)),
+                "listType": .string(tags.listType?.rawValue ?? ""),
                 "publicPosts": .bool(tags.publicPosts),
                 "myMessages": .bool(tags.myMessages),
-                "messagesSource": .string(scope.messagesSource.id),
+                "messagesSource": .string(location.usesMessagesSource ? scope.messagesSource.id : ""),
                 "includeChats": .bool(options.contains(.chats)),
                 "hasTags": .bool(!tags.isEmpty),
                 "accountPeerId": accountPeerId,

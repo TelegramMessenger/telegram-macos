@@ -3,13 +3,13 @@ import Postbox
 import TelegramCore
 
 extension SearchMessagesLocation {
+    public var usesMessagesSource: Bool {
+        if case .general(_, _, _, _, _, _, nil) = self { return true }
+        return false
+    }
     public func withUpdatedSouce(_ source: SearchControllerMessaagesSourceValue) -> SearchMessagesLocation {
-        switch self {
-        case let .general(_, groupId, tags, minDate, maxDate, folderId, communityId):
-            return .general(scope: source.scope, groupId: groupId, tags: tags, minDate: minDate, maxDate: maxDate, folderId: folderId, communityId: communityId)
-        default:
-            return self
-        }
+        guard case let .general(_, groupId, tags, minDate, maxDate, folderId, communityId) = self else { return self }
+        return .general(scope: source.scope, groupId: groupId, tags: tags, minDate: minDate, maxDate: maxDate, folderId: folderId, communityId: communityId)
     }
 }
 

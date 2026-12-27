@@ -37,7 +37,7 @@ on sidebarKey(name) {
         emit("dismiss")
     } else if name == "escape" && searching {
         emit("cancelSearch")
-    } else if name == "return" && searching {
+    } else if name == "return" && searching && focusedField == "search" {
         emit("selectResult")
     } else {
         ui.pass()

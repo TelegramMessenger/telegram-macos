@@ -31,8 +31,6 @@ public final class HistoryChangeSession<ID: Hashable> {
 }
 
 public enum HistoryChangeClassifier {
-    public static let heightTolerance: Double = 0.5
-
     @inlinable
     public static func classify<ID: Hashable>(previous: [HistoryChangeRow<ID>], next: [HistoryChangeRow<ID>],
                                               viewport: HistoryChangeViewport<ID>) -> HistoryChanges<ID> {

@@ -51,3 +51,191 @@ test "closing a thread preserves the last selected peer until the chat is cleare
 test "A contact with only a number is listed under the number" {
     expect(contactName(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }
+
+test "two quick moves start the second lookup at the next visible contact" {
+    scenario("forward")
+    handle("moveSelection", args: [1, false])
+    handle("moveSelection", args: [1, false])
+    expectCall("contacts.firstVisible", args: [["1", "2", "3", "4", "5"]], count: 1)
+    advance(100)
+    expectCall("contacts.firstVisible", args: [["2", "3", "4", "5"]])
+    expectCall("navigate.chat", count: 0)
+    advance(100)
+    expect(selection == "2")
+    expectCall("navigate.chat", args: ["2"])
+    expectCall("ui.revealMinimal", args: ["2", "top"])
+}
+
+test "keys on either side of the first reply do not refresh the previous chat" {
+    scenario("forward")
+    handle("moveSelection", args: [1, true])
+    advance(100)
+    expectCall("navigate.chat", args: ["1"])
+    expectCall("chats.refreshSelection", count: 0)
+    handle("moveSelection", args: [1, true])
+    set(location: ["peer": "1", "thread": false, "revision": 1])
+    handle("change", args: ["location"])
+    advance(100)
+    expectCall("contacts.firstVisible", args: [["2", "3", "4", "5"]])
+    expect(selection == "2")
+    expectCall("navigate.chat", args: ["2"])
+}
+
+test "two wrapping moves skip the hidden candidate before counting the next step" {
+    scenario("hidden")
+    set(selection: "1")
+    handle("moveSelection", args: [1, true])
+    handle("moveSelection", args: [1, true])
+    advance(100)
+    expectCall("contacts.firstVisible", args: [["2", "3", "4", "5"]], count: 1)
+    expectCall("contacts.firstVisible", args: [["4", "5"]])
+    advance(100)
+    expect(selection == "4")
+    expectCall("navigate.chat", count: 1)
+}
+
+test "moving backwards from no selection starts at the end and works back" {
+    scenario("backward")
+    handle("moveSelection", args: [-1, false])
+    handle("moveSelection", args: [-1, false])
+    advance(100)
+    expectCall("contacts.firstVisible", args: [["5", "4", "3", "2", "1"]], count: 1)
+    expectCall("contacts.firstVisible", args: [["4", "3", "2", "1"]])
+    advance(100)
+    expect(selection == "4")
+    expectCall("ui.revealMinimal", args: ["4", "bottom"])
+}
+
+test "wrapping at both ends uses the result of each previous move" {
+    scenario("wrap")
+    set(selection: "5")
+    handle("moveSelection", args: [1, true])
+    handle("moveSelection", args: [-1, true])
+    handle("moveSelection", args: [-1, true])
+    advance(300)
+    expectCall("contacts.firstVisible", args: [["5", "4", "3", "2", "1"]])
+    expectCall("contacts.firstVisible", args: [["4", "3", "2", "1"]], count: 1)
+    expect(selection == "4")
+    expectCall("navigate.chat", count: 1)
+}
+
+test "without wrapping an extra step stops at either end" {
+    scenario("ends")
+    set(selection: "4")
+    handle("moveSelection", args: [1, false])
+    handle("moveSelection", args: [1, false])
+    expectCall("contacts.firstVisible", args: [["5"]], count: 1)
+    advance(200)
+    expect(selection == "5")
+    set(selection: "2")
+    handle("moveSelection", args: [-1, false])
+    handle("moveSelection", args: [-1, false])
+    advance(200)
+    expect(selection == "1")
+    expectCall("contacts.firstVisible", args: [["1"]], count: 2)
+    expectCall("navigate.chat", count: 2)
+}
+
+test "a click replaces earlier moves and the next key starts there" {
+    scenario("clickBetween")
+    handle("moveSelection", args: [1, false])
+    tap("3")
+    handle("moveSelection", args: [1, false])
+    advance(500)
+    expectCall("contacts.firstVisible", args: [["4", "5"]])
+    expect(selection == "4")
+    expectCall("navigate.chat", args: ["4"])
+    expectCall("navigate.chat", count: 1)
+}
+
+test "the first click cannot open while the second click is being checked" {
+    scenario("forward")
+    tap("1")
+    advance(25)
+    tap("2")
+    advance(75)
+    expectCall("navigate.chat", count: 0)
+    advance(25)
+    expect(selection == "2")
+    expectCall("navigate.chat", args: ["2"])
+}
+
+test "a late click cannot overwrite a newer click" {
+    scenario("clicks")
+    tap("1")
+    tap("2")
+    advance(50)
+    expect(selection == "2")
+    advance(450)
+    expect(selection == "2")
+    expectCall("navigate.chat", args: ["1"], count: 0)
+    expectCall("ui.closeModals", args: [true], count: 1)
+}
+
+test "returning to contacts cannot revive a move from the previous visit" {
+    scenario("forward")
+    handle("moveSelection", args: [1, false])
+    handle("moveSelection", args: [1, false])
+    set(visible: false)
+    set(visible: true)
+    advance(300)
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.revealMinimal", count: 0)
+    tap("2")
+    advance(100)
+    expect(selection == "2")
+}
+
+test "changing sort order rechecks pending keys in the new order" {
+    scenario("sort")
+    set(byName: true)
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "title": "Anna", "presence": ["status": "present", "timestamp": 10]],
+        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 20]],
+        ["id": "3", "title": "Carol", "presence": ["status": "present", "timestamp": 30]]
+    ]])
+    handle("moveSelection", args: [1, true])
+    handle("moveSelection", args: [1, true])
+    handle("rightButton")
+    advance(500)
+    expectCall("contacts.firstVisible", args: [["3", "2", "1"]])
+    expectCall("contacts.firstVisible", args: [["2", "1"]])
+    expect(selection == "2")
+    expectCall("navigate.chat", count: 1)
+}
+
+test "a failed or empty lookup releases the next move without opening a hidden contact" {
+    scenario("unavailable")
+    handle("moveSelection", args: [1, false])
+    handle("moveSelection", args: [-1, false])
+    handle("moveSelection", args: [1, false])
+    advance(50)
+    expectCall("contacts.firstVisible", count: 1)
+    advance(250)
+    expect(selection == "1")
+    expectCall("navigate.chat", args: ["1"], count: 1)
+}
+
+test "another chat opened by the host supersedes a pending click" {
+    scenario("clicks")
+    tap("1")
+    set(location: ["peer": "3", "thread": false, "revision": 1])
+    handle("change", args: ["location"])
+    advance(500)
+    expect(selection == "3")
+    expectCall("navigate.chat", count: 0)
+}
+
+test "leaving during a click cancels its reply even after the page returns" {
+    scenario("clicks")
+    tap("1")
+    set(visible: false)
+    set(visible: true)
+    advance(500)
+    expectCall("navigate.chat", count: 0)
+    tap("2")
+    handle("willDisappear")
+    advance(500)
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.closeModals", count: 0)
+}

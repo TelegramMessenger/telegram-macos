@@ -867,10 +867,12 @@ component ChatListEmpty(row, height) {
         if !hidden {
             ChatListStateContent(row: row, text: text, label: label, sticker: row.isFolder ? "folder_empty" : "chiken_born", size: 15, link: true, caption: caption)
         }
-        if row.isForum && !row.compactLayout && row.isCreator {
+        if row.isForum && !row.compactLayout && (row.isCreator || row.forumId != nil) {
             VStack(spacing: 10) {
                 ChatListEmptyForumButton(title: l10n("ChatList.Empty.CreateTopic"), color: "accentText", kind: "primary", padH: 80, padV: 20, exposed: !hidden).onTap { emit("createTopic", row.id) }.id(row.id + "-create-topic")
-                ChatListEmptyForumButton(title: l10n("ChatList.Empty.DisableForum"), color: "accent", kind: "plain", padH: 20, padV: 10, exposed: !hidden).onTap { emit("disableForum", row.forumId) }.id(row.id + "-disable-forum")
+                if row.isCreator {
+                    ChatListEmptyForumButton(title: l10n("ChatList.Empty.DisableForum"), color: "accent", kind: "plain", padH: 20, padV: 10, exposed: !hidden).onTap { emit("disableForum", row.forumId) }.id(row.id + "-disable-forum")
+                }
             }.justify(.start).pixelCenter("round").frame(height: 80).fillWidth().clip().margin(leading: 30, trailing: 30, bottom: 40).alignSelf(.bottom)
         }
         ChatListStateBorder()

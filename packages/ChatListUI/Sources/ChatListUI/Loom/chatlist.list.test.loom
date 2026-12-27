@@ -36,6 +36,13 @@ test "all chats and custom folders render their original empty captions" {
     expectEvent("editFilter", args: ["empty"])
 }
 
+test "whoever can create topics gets Create Topic in an empty forum, only the owner can disable it" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false, "forumId": "17"]], "pinned": [], "rest": []])
+    expect(element("empty-create-topic").visible && !element("empty-disable-forum").exists)
+    tap("empty-create-topic")
+    expectEvent("newTopic", args: ["empty"])
+}
+
 test "only forum creators get the actions and compact layout suppresses them" {
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "No Topics here yet")

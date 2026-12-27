@@ -5,6 +5,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
+import PeerMediaPaging
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -24,6 +25,7 @@ final class SavedMessagesHistory {
 
     let driver: PeerMediaChatRowsDriver
     private let searchRequest = MetaDisposable()
+    private let searchMore = ValuePipe<Void>()
     private var peerWallpaper: TelegramWallpaper?
     private var appliedWallpaper: TableBackgroundMode?
     private var query = ""
@@ -55,11 +57,14 @@ final class SavedMessagesHistory {
                 voteFailedEvent: "savedVoteFailed"
             )
         )
-        driver.canPage = { [weak self] in self?.query.isEmpty == true }
+        driver.pageSearch = { [weak self] in
+            guard let self, !self.query.isEmpty else { return false }
+            self.searchMore.putNext(())
+            return true
+        }
         driver.onVoted = { [weak self] id, poll in
-            if self?.searchResult?.messages.contains(where: { $0.id == id }) == true {
-                self?.searchedPolls[id] = poll
-            }
+            guard self?.searchResult?.messages.contains(where: { $0.id == id }) == true else { return }
+            self?.searchedPolls[id] = poll
         }
         driver.subscribeExtra = { [weak self] disposables in
             guard let self else { return }
@@ -78,24 +83,17 @@ final class SavedMessagesHistory {
         }
         driver.buildPayload = { [weak self] presentation in
             guard let self else { return ([], { _ in .null }) }
-            let messages: [MessageHistoryEntry]
-            let search: SearchMessagesResultState?
-            if self.query.isEmpty {
-                messages = self.driver.page?.history.entries ?? []
-                search = nil
-            } else {
-                messages = self.searchResult?.messages.map { message in
-                    let updated = self.searchedPolls[message.id].map { message.withUpdatedMedia([$0]) } ?? message
-                    return MessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
-                } ?? []
-                search = self.searchResult
+            let found = (self.searchResult?.messages ?? []).map { message in
+                let updated = self.searchedPolls[message.id].map { message.withUpdatedMedia([$0]) } ?? message
+                return MessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
             }
+            let messages = self.query.isEmpty ? self.driver.page?.history.entries ?? [] : found
             let chatEntries: [ChatHistoryEntry] = messageEntries(
                 messages,
                 renderType: presentation.bubbled ? .bubble : .list,
                 pollAnswersLoading: self.driver.answers,
                 groupingPhotos: true,
-                searchState: search,
+                searchState: self.searchResult,
                 chatTheme: presentation,
                 mediaRevealed: self.driver.revealed,
                 automaticDownload: self.driver.page?.initialData.autodownloadSettings ?? .defaultSettings,
@@ -148,11 +146,12 @@ final class SavedMessagesHistory {
         }
         guard !query.isEmpty else { return }
         let location: SearchMessagesLocation = .peer(peerId: driver.context.peerId, fromId: nil, tags: nil, reactions: nil, threadId: driver.peerId.toInt64(), minDate: nil, maxDate: nil)
-        let signal = (driver.context.engine.messages.searchMessages(location: location, query: query, state: nil) |> map { $0.0.messages })
-            |> delay(0.2, queue: .concurrentBackgroundQueue())
-            |> deliverOnMainQueue
-        searchRequest.set(signal.start(next: { [weak self] result in
-            guard let self, self.query == query else { return }
+        let messages = driver.context.engine.messages
+        let results = peerMediaSearchMessages(loadMore: searchMore.signal()) {
+            messages.searchMessages(location: location, query: query, state: $0) |> delay(0.2, queue: .concurrentBackgroundQueue())
+        }
+        searchRequest.set((results |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard let self, let result, self.query == query else { return }
             self.searchResult = .init(query, result)
             self.driver.publish()
         }))

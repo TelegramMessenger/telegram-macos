@@ -653,32 +653,14 @@ struct ChatLoomTextBubble {
         let color: PlatformColor
         let radius: CGFloat
         var bar: ChatLoomReplyBar?
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.frame == rhs.frame && lhs.color == rhs.color && lhs.radius == rhs.radius && lhs.bar == rhs.bar
-        }
     }
 
     struct Part {
         let suffix: String
         let text: Text
+        var region: Region? = nil
         var morph = false
         var updatesImmediately = false
-        let region: Region?
-
-        init(
-            suffix: String,
-            text: Text,
-            region: Region? = nil,
-            morph: Bool = false,
-            updatesImmediately: Bool = false
-        ) {
-            self.suffix = suffix
-            self.text = text
-            self.region = region
-            self.morph = morph
-            self.updatesImmediately = updatesImmediately
-        }
     }
 
     enum Region: String {
@@ -741,8 +723,6 @@ struct ChatLoomTextBubble {
             }
             return (markValues, boxValues)
         }
-
-        init() {}
     }
 
     struct Link {
@@ -933,22 +913,6 @@ struct ChatLoomTextBubble {
 
         func isValid(in registry: LoomHostText, palette: Int) -> Bool {
             registrations.allSatisfy { $0.isValid(in: registry, palette: palette) }
-        }
-
-        init(
-            value: Value,
-            registrations: [Registration],
-            cost: Int,
-            links: [String: Link] = [:],
-            regions: [(region: Region, frame: CGRect)] = [],
-            families: ChatLoomBubbleFamilies = []
-        ) {
-            self.value = value
-            self.registrations = registrations
-            self.cost = cost
-            self.links = links
-            self.regions = regions
-            self.families = families
         }
     }
 

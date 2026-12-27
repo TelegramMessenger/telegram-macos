@@ -148,8 +148,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         case .developerUpdates(let texts): context.engine.addSampleUpdates(texts.compactMap(\.asString))
         case .developerPublish(let category, let report):
             if category == "Accessibility" {
-                Platform.current.pasteboard.clearContents()
-                Platform.current.pasteboard.setString(report, forType: .string)
+                Platform.current.pasteboard.copy(report)
             }
             Logger.shared.log(category, report)
         default: break

@@ -93,6 +93,25 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
     }
 
+    func testPrivacyChangesAreOnTheirWayUntilTheServerHasThem() throws {
+        let server = PendingPageServer("lobalPrivacySettings"), context = try channelAccount(PeerId(2), server: server), backend = context.loomAppData
+        defer { context.cleanup() }
+        var sending: Value?
+        let stops = [backend.start(try XCTUnwrap(LoomReadRequest(.privacySending, []))) { sending = $0.value }, backend.start(try XCTUnwrap(LoomReadRequest(.archiveSettings, []))) { _ in }]
+        defer { stops.forEach { $0() } }
+        func answer(_ index: Int) { server.pending.with { $0 }[index].completed(.success(NetworkEngineResponse(result: BoxedMessage(Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 6, noncontactPeersPaidStars: nil, disallowedGifts: nil))), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
+        waitUntil("The page asked the server") { server.requestCount == 1 }
+        backend.perform(try XCTUnwrap(LoomActionRequest(.setArchiveField, ["keepArchivedUnmuted", false])), LoomCall(trust: .app) { _, _ in })
+        waitUntil("The switch went out") { server.requestCount == 2 }
+        backend.privacyChanges.edit("presence") { $0.hideReadTime = true }
+        waitUntil("The rule went out in its place") { server.requestCount == 3 && server.cancellations.with { $0 } == 1 }
+        [1, 0].forEach(answer)
+        waitUntil("The answer from before brought neither back") { server.requestCount == 4 && server.pending.with { $0[2].payload == $0[3].payload } }
+        XCTAssertEqual(sending, ["keepArchivedUnmuted", "presence"])
+        answer(3)
+        waitUntil("The server has both") { sending == [] }
+    }
+
     private func channelAccount(_ id: PeerId, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {
         let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
             transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }

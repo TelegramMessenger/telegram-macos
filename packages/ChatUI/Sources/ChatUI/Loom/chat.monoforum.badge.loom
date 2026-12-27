@@ -14,7 +14,7 @@ func monoforumUnread(unread) = unread == nil || unread.count == nil ? unread : m
 
 func monoforumBadgeColors(unread, vertical) = unread == nil || (unread.muted && vertical) ? ["fill": "badgeMuted", "ink": "card"]
     : !unread.muted ? ["fill": "badgeAccent", "ink": "accentText"]
-    : ["fill": "badgeSecondary", "ink": unread.monochrome ? "accentText" : "white"]
+    : ["fill": "badgeSecondary", "ink": unread.monochrome ? "accentText" : "card"]
 
 component MonoforumBadge(tab, id, iconEnd = nil, scale = 1) {
     let vertical = iconEnd != nil

@@ -24,7 +24,7 @@ public func urlVars(with url: String, formEncoded: Bool = false) -> ([String: St
             let rawValue = formEncoded ? joined.replacingOccurrences(of: "+", with: " ") : joined
             vars[key] = rawValue.removingPercentEncoding ?? rawValue
         } else if param.count == 1 {
-            emptyVars.insert(param[0])
+            emptyVars.insert(param[0].lowercased())
         }
     }
     return (vars, emptyVars)

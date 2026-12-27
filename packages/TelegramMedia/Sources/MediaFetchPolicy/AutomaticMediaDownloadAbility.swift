@@ -29,6 +29,7 @@ public extension AutomaticMediaDownloadSettings {
         }
         
         func checkFile(_ media: TelegramMediaFile, _ peer: Peer, _ categories: AutomaticMediaDownloadCategories) -> Bool {
+            if media.fileId.namespace == Namespaces.Media.LocalFile { return false }
             let size = Int64(media.size ?? 0)
             
             let dangerExts = "action app bin command csh osx workflow terminal url caction mpkg pkg xhtm webarchive"
@@ -39,10 +40,6 @@ public extension AutomaticMediaDownloadSettings {
             }
             
             switch true {
-            case media.isInstantVideo:
-                return ability(categories.video, peer) && size <= (categories.video.fileSize ?? INT32_MAX)
-            case media.isVideo && media.isAnimated:
-                return ability(categories.video, peer) && size <= (categories.video.fileSize ?? INT32_MAX)
             case media.isVideo:
                 return ability(categories.video, peer) && size <= (categories.video.fileSize ?? INT32_MAX)
             case media.isVoice:
@@ -63,20 +60,12 @@ public extension AutomaticMediaDownloadSettings {
                     if content.type == "telegram_background" {
                          return ability(categories.photo, peer)
                     }
-                    if let file = content.file {
-                        return checkFile(file, peer, categories)
-                    } else if let _ = content.image {
-                        return ability(categories.photo, peer)
-                    }
+                    return content.file.map { checkFile($0, peer, categories) } ?? (content.image != nil && ability(categories.photo, peer))
                 default:
                     break
                 }
             } else if let media = message.anyMedia as? TelegramMediaGame {
-                if let file = media.file {
-                    return checkFile(file, peer, categories)
-                } else if let _ = media.image {
-                    return ability(categories.photo, peer)
-                }
+                return media.file.map { checkFile($0, peer, categories) } ?? (media.image != nil && ability(categories.photo, peer))
             } else if let media = message.anyMedia as? TelegramMediaPaidContent, let index = index {
                 switch media.extendedMedia[index] {
                 case let .full(media):
