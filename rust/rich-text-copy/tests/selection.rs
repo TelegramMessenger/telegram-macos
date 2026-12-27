@@ -1,0 +1,43 @@
+use telegram_rich_text_copy::{Style::*, copy};
+
+#[test]
+fn only_visible_marks_offer_rich_text() {
+    let reversed = std::ops::Range { start: 2, end: 1 };
+    let marks = [(0..1, Link("file:a")), (1..2, Bold), (3..4, Italic), (4..4, Pre), (reversed, Code)];
+    assert!(!copy("a\0😀", &marks).is_styled);
+    assert!(copy("a\0😀", &[(2..3, Bold)]).is_styled);
+    assert!(copy("\n", &[(0..1, Quote)]).is_styled);
+}
+
+#[test]
+fn budgets_count_encoded_bytes_before_html_escaping() {
+    let exact = format!("tg:{}&é", "x".repeat((1 << 20) - 10));
+    let large = format!("{exact}x");
+    let result = copy("abc", &[(0..1, Link(&large)), (1..2, Link(&exact)), (2..3, Link("tg:a"))]);
+    assert_eq!(result.html.matches("<a ").count(), 1);
+    assert_eq!(result.rtf.matches("HYPERLINK").count(), 1);
+    assert!(result.html.contains("&amp;%C3%A9\">b</a>c"));
+    assert!(result.rtf.contains("&%C3%A9\"}}{\\fldrslt {b}}}{c}"));
+}
+
+#[test]
+fn each_writer_pays_for_its_own_reopenings() {
+    let url = format!("tg:{}", "x".repeat((1 << 19) - 3));
+    let marks = [(0..3, Link(&url)), (3..4, Link("tg:b"))];
+    let lines = copy("a\nbc", &marks);
+    assert!(lines.html.contains("href=\"tg:b\""));
+    assert!(!lines.rtf.contains("tg:b"));
+    let blocks = copy("abcd", &[marks[0].clone(), marks[1].clone(), (1..2, Quote)]);
+    assert!(!blocks.html.contains("tg:b"));
+    assert!(blocks.rtf.contains("HYPERLINK \"tg:b\""));
+}
+
+#[test]
+fn the_last_link_at_the_same_start_wins() {
+    let url = format!("https:{}", "a".repeat(65536));
+    let mut marks = vec![(0..2, Link(&url)); 20000];
+    marks.push((0..1, Link("tg:a")));
+    let result = copy("ab", &marks);
+    assert!(result.html.contains("<a href=\"tg:a\">a</a><a href=\"https:"));
+    assert_eq!(result.rtf.matches("HYPERLINK").count(), 2);
+}

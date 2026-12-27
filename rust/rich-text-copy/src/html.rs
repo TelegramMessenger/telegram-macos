@@ -1,0 +1,124 @@
+use super::{Active, LIMIT, Link};
+
+const FLOW: usize = usize::MAX;
+const TAGS: [(&str, &str); 8] = [
+    ("<blockquote style=\"white-space:pre-wrap\">", "</blockquote>"),
+    ("<pre><code>", "</code></pre>"),
+    ("<a href=\"", "</a>"),
+    ("<b>", "</b>"),
+    ("<i>", "</i>"),
+    ("<u>", "</u>"),
+    ("<s>", "</s>"),
+    ("<code>", "</code>"),
+];
+
+pub(super) struct Html {
+    out: String,
+    open: Active,
+    left: usize,
+    linked: bool,
+    line_break: &'static str,
+    held: bool,
+    ends_text: bool,
+    empty: bool,
+    broken: bool,
+}
+
+impl Html {
+    pub fn new(size: usize) -> Self {
+        let mut out = String::with_capacity(size);
+        out.push_str("<meta charset=\"utf-8\">");
+        Self {
+            out,
+            open: [None; 8],
+            left: LIMIT,
+            linked: false,
+            line_break: "<br>",
+            held: false,
+            ends_text: false,
+            empty: true,
+            broken: false,
+        }
+    }
+
+    fn close(&mut self, from: usize) {
+        for depth in (from..8).rev() {
+            match self.open[depth] {
+                None => (),
+                Some(FLOW) => self.out.push_str("</span>"),
+                Some(_) if depth == 2 && !self.linked => (),
+                Some(_) => self.out.push_str(TAGS[depth].1),
+            }
+        }
+    }
+
+    pub fn set_marks(&mut self, mut marks: Active, link: Option<Link<'_>>) {
+        if marks[0].is_none() && marks[1].is_none() {
+            marks[0] = Some(FLOW);
+        }
+        let Some(first) = self.open.iter().zip(marks).position(|(&a, b)| a != b) else { return };
+        if first < 2 {
+            if self.held && !self.ends_text {
+                self.out.push_str(self.line_break);
+            }
+            self.broken = !self.held && !self.empty;
+            self.held = false;
+            self.empty = true;
+            self.line_break = if marks[1].is_some() { "\n" } else { "<br>" };
+        }
+        self.close(first);
+        for depth in first..8 {
+            match marks[depth] {
+                None => (),
+                Some(FLOW) => self.out.push_str("<span style=\"white-space:pre-wrap\">"),
+                Some(_) if depth == 2 => {
+                    self.linked = false;
+                    if let Some(link) = link.filter(|l| l.bytes <= self.left) {
+                        self.left -= link.bytes;
+                        self.out.push_str(TAGS[depth].0);
+                        link.append(&mut self.out, true);
+                        self.out.push_str("\">");
+                        self.linked = true;
+                    }
+                }
+                Some(_) => self.out.push_str(TAGS[depth].0),
+            }
+        }
+        self.open = marks;
+    }
+
+    pub fn push(&mut self, c: char) {
+        if c == '\n' {
+            if !self.broken {
+                if self.held {
+                    self.out.push_str(self.line_break);
+                }
+                self.held = true;
+                self.ends_text = !self.empty;
+            }
+            self.empty = true;
+        } else {
+            if self.held {
+                self.out.push_str(self.line_break);
+                self.held = false;
+            }
+            self.empty = false;
+            match c {
+                '&' => self.out.push_str("&amp;"),
+                '<' => self.out.push_str("&lt;"),
+                '>' => self.out.push_str("&gt;"),
+                '"' => self.out.push_str("&quot;"),
+                _ => self.out.push(c),
+            }
+        }
+        self.broken = false;
+    }
+
+    pub fn finish(mut self) -> String {
+        if self.held {
+            self.out.push_str(self.line_break);
+        }
+        self.close(0);
+        self.out
+    }
+}
