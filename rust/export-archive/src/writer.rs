@@ -16,6 +16,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 
 const MOST_THREADS: usize = 8;
+const SYNCING_THREADS: usize = 16;
+const SMALL_CHUNK: u64 = 256 << 10;
 const CHUNKS_AHEAD: usize = 8;
 const SMALLEST_REPORT: f64 = 0.005;
 
@@ -63,14 +65,19 @@ impl Export<'_> {
             is_stopped: AtomicBool::new(false),
         };
         let chunks: u64 = items.iter().map(|item| chunk_count(item.size, self.settings.chunk_size)).sum();
-        let threads = thread::available_parallelism().map_or(1, usize::from).min(MOST_THREADS);
+        let total: u64 = items.iter().map(|item| item.size).sum();
+        let (threads, lanes) = if total <= chunks.saturating_mul(SMALL_CHUNK) {
+            (SYNCING_THREADS, 1)
+        } else {
+            (thread::available_parallelism().map_or(1, usize::from).min(MOST_THREADS), LANES)
+        };
         let threads = threads.min(usize::try_from(chunks + 1).unwrap_or(threads));
         thread::scope(|scope| {
             let _stopping = Stopping(&shared);
             let (sender, results) = channel();
             for started in 0..threads {
                 let sender = sender.clone();
-                match thread::Builder::new().spawn_scoped(scope, || write_chunks(&shared, sender)) {
+                match thread::Builder::new().spawn_scoped(scope, || write_chunks(&shared, sender, lanes)) {
                     Err(error) if started == 0 => return Err(Error::io("start", &data, &error)),
                     Err(_) => break,
                     Ok(_) => {}
@@ -84,10 +91,10 @@ impl Export<'_> {
                 shared: &shared,
                 results,
                 pending: VecDeque::new(),
-                most_pending: threads * LANES * CHUNKS_AHEAD,
+                most_pending: threads * lanes * CHUNKS_AHEAD,
                 settled: 0,
                 used_ids: HashSet::new(),
-                total: items.iter().map(|item| item.size).sum(),
+                total,
                 done: 0,
                 reported: 0.0,
                 since_space_check: 0,
