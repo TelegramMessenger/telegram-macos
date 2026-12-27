@@ -83,18 +83,18 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard case let .MessageEntry(message, _, _, renderType, _, _, data) = entry else { return false }
         let context = interaction.interactionContext
         let isContact = ChatCompactContactCard.handles(message)
-        let scheduledContact = isContact && interaction.mode == .scheduled && interaction.chatLocation.threadMsgId == nil
-            && Namespaces.Message.allScheduled.contains(message.id.namespace)
+        let scheduled = interaction.mode == .scheduled && interaction.chatLocation.threadMsgId == nil && Namespaces.Message.allScheduled.contains(message.id.namespace)
+            && (isContact || ChatCompactPollCard.handles(message) || ChatCompactTodoCard.handles(message))
         let secretContact = isContact && ChatCompactTextEntry.secret(message)
-        guard ChatCompactChrome.historyMode(interaction) || scheduledContact, !interaction.isGlobalSearchMessage,
+        guard ChatCompactChrome.historyMode(interaction) || scheduled, !interaction.isGlobalSearchMessage,
               !interaction.isMemberTagPreview, interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
-              message.id.namespace == Namespaces.Message.Cloud || scheduledContact || secretContact || ChatCompactChrome.localMessage(message, mode: interaction.mode) || (message.id.namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed])),
+              message.id.namespace == Namespaces.Message.Cloud || scheduled || secretContact || ChatCompactChrome.localMessage(message, mode: interaction.mode) || (message.id.namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed])),
               ChatCompactChrome.chat(message, interaction: interaction) != nil else { return false }
         let showsForward = ChatCompactChrome.showsForward(message, accountPeerId: context.peerId)
         guard message.text.isEmpty || message.media.first is TelegramMediaPoll, renderType == .list ? ChatCompactForward.supports(message) : showsForward == false || ChatCompactForward.supportsHiddenName(message) || ChatCompactForward.supports(message), message.adAttribute == nil, !message.isImported,
               
-              message.timestamp != scheduleWhenOnlineTimestamp || scheduledContact, message.media.count == 1,
-              message.groupingKey == nil, message.activeEphemeralReplacementMessage == nil, message.scheduleRepeatPeriod == nil || scheduledContact,
+              message.timestamp != scheduleWhenOnlineTimestamp || scheduled, message.media.count == 1,
+              message.groupingKey == nil, message.activeEphemeralReplacementMessage == nil, message.scheduleRepeatPeriod == nil || scheduled,
               message.pendingProcessingAttribute == nil, message.htmlBubbleState == nil else { return false }
         let additional = data.additionData
         guard additional.highlightFoundText == nil || isContact || interaction.isLogInteraction,
@@ -472,7 +472,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             let parts = anchor.split(separator: ":")
             guard parts.count == 3, parts[0] == "todo", parts[1] == "item", let index = Int(parts[2]), card.options.indices.contains(index),
                   let message else { return false }
-            guard !chatInteraction.isLogInteraction else { return true }
+            guard !chatInteraction.isLogInteraction, !message.isScheduledMessage else { return true }
             ChatTodoActions.markCompleted(card.options[index].item, todo: card.source.todo, message: message, canFinish: card.source.canFinish,
                                           interaction: chatInteraction)
             return true

@@ -44,7 +44,6 @@ enum ChatCompactTextEntry {
               ChatCompactForward.supports(message, psa: true),
               !message.text.isEmpty || restricted || richDocument || hasNoBody(message, loading: isLoadingStory(message, context: context)),
               !richDocument || !restricted,
-              message.timestamp != scheduleWhenOnlineTimestamp,
               !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatCompactVisibilityBadge.hasPrivateNamespace(message) else { return false }
         return (data.additionData.eventLog == nil || interaction.isLogInteraction) && !data.isFakeMessage
     }

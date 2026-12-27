@@ -8,7 +8,7 @@ import Postbox
 
 enum ChatPollActions {
     static func isPending(_ message: Message) -> Bool {
-        !message.flags.isDisjoint(with: [.Failed, .Sending, .Unsent])
+        message.isScheduledMessage || !message.flags.isDisjoint(with: [.Failed, .Sending, .Unsent])
     }
 
     static func canAddOption(poll: TelegramMediaPoll, isClosed: Bool, appConfiguration: AppConfiguration) -> Bool {
