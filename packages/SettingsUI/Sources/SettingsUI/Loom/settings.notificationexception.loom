@@ -8,6 +8,7 @@ meta ready = "settings"
 meta titleState = "heading"
 
 import tones from "./notification.tones.loom"
+import dates from "telegram:dates"
 import notifications
 import ui
 import "./settings.peer-title.shared.loom"
@@ -22,6 +23,8 @@ state automatic = false
 state settings = ["ready": false, "mute": "default", "storyMute": "default", "enabled": true, "categoryStoryMute": "unmuted", "tone": "default", "cloud": nil, "maxSaved": 0] from notifications.exception(peer, category)
 state toneRows = ["cloud": [], "alert": [], "classic": []]
 state mute = ""
+state expiry = nil
+state expired = false
 state previews = ""
 state sound = ""
 state awaitingUpload = false
@@ -33,13 +36,15 @@ on appear() { heading = chat == nil ? nil : ["text": peerTitle(chat)] }
 
 func peerMute() = stories ? settings.storyMute : settings.mute
 func inheritedMuteOn() = stories ? (settings.categoryStoryMute == "default" ? automatic : settings.categoryStoryMute == "unmuted") : settings.enabled
-func currentMuteOn() = peerMute() == "default" ? inheritedMuteOn() : peerMute() == "unmuted" || (!stories && settings.muteUntil <= settings.now)
+func currentMuteOn() = peerMute() == "default" ? inheritedMuteOn() : peerMute() == "unmuted" || (!stories && (expired || settings.muteUntil <= settings.now))
+func timedMute() = !stories && settings.mute == "muted" && settings.muteUntil < 2147483646 && !currentMuteOn()
 func startMute() = isNew && peerMute() == "default" ? (inheritedMuteOn() ? "off" : "on") : ""
 func pendingMute() = mute != "" ? mute : startMute()
-func muteOn() {
+func muteChoice() {
     let pending = pendingMute()
-    return pending != "" ? pending == "on" : currentMuteOn()
+    return pending != "" ? pending : currentMuteOn() ? "on" : timedMute() ? "until" : "off"
 }
+func muteOn() = muteChoice() == "on"
 func previewsOn() {
     let setting = stories ? settings.hideSender : settings.displayPreviews
     let inherited = stories ? settings.categoryHideSender != "hide" : settings.categoryDisplayPreviews
@@ -53,6 +58,9 @@ func canAdd() = count(settings.cloud) < settings.maxSaved
 
 on change(slot) {
     if slot == "settings" && settings.ready {
+        expiry.cancel()
+        expired = false
+        if timedMute() { expiry = after(settings.muteUntil - settings.now) { expired = true } }
         if awaitingUpload && any(settings.cloud, file => file.id == sound) { awaitingUpload = false }
         let label = tones.exceptionDefaultTitle(settings)
         toneRows = [
@@ -119,7 +127,9 @@ on primary() {
 }
 
 on select(id) {
-    if id == "alwaysOn" || id == "alwaysOff" { mute = id == "alwaysOn" ? "on" : "off" } else { previews = id == "previewOn" ? "on" : "off" }
+    if id == "mutedUntil" { mute = "" }
+    else if id == "alwaysOn" || id == "alwaysOff" { mute = id == "alwaysOn" ? "on" : "off" }
+    else { previews = id == "previewOn" ? "on" : "off" }
 }
 
 func hideRemove() = isNew || chat.automatic == true
@@ -129,7 +139,9 @@ FillPage(bottom: 0, ready: settings.ready, sections: [
     ["hidden": hideRemove(), "rows": [["kind": "remove", "id": "remove", "title": l10n("NotificationSettings.Exceptions.Remove")]]],
     ["gap": hideRemove() ? 10 : sectionGap, "header": stories ? l10n("NotificationSettings.Exception.StoriesHeader") : l10n("NotificationSettings.Exception.NotificationsHeader"), "rows": [
         ["kind": "check", "id": "alwaysOn", "title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "on": muteOn(), "event": "select"],
-        ["kind": "check", "id": "alwaysOff", "title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "on": !muteOn(), "event": "select"]
+        ["kind": "check", "id": "alwaysOff", "title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "on": muteChoice() == "off", "event": "select"],
+        ["kind": "check", "id": "mutedUntil", "hidden": !timedMute(), "on": muteChoice() == "until", "event": "select",
+         "title": timedMute() ? l10n("NotificationSettings.Exceptions.MutedUntil", dates.mediumDateIn(settings.muteUntil, settings.now, nil, nil)) : ""]
     ]],
     ["hidden": !muteOn(), "header": stories ? l10n("NotificationSettings.Exception.AuthorNameHeader") : l10n("NotificationSettings.Exception.PreviewHeader"), "rows": [
         ["kind": "check", "id": "previewOn", "title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "on": previewsOn(), "event": "select"],
