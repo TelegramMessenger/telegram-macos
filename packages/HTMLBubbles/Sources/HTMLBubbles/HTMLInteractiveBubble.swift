@@ -99,10 +99,6 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         state.twidgetNeedsUpdate()
     }
 
-    public static func hasSelection(in responder: LoomFocusTarget?) -> Bool {
-        (responder as? LoomView)?.hostedTextSelection?.hasSelection() == true
-    }
-
     public var isHTMLBubbleVisible: Bool { view.isWidgetExposed }
 
     var widgetHostView: LoomView { view }

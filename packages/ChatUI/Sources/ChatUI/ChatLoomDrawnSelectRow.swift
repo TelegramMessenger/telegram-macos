@@ -46,12 +46,10 @@ extension ChatLoomDrawnRowChrome {
 final class ChatLoomDrawnSelectRow {
     let target: ChatLoomDrawnRowTarget
     private weak var root: LoomView?
-    private weak var host: ChatLoomHistoryList?
 
-    init(target: ChatLoomDrawnRowTarget, root: LoomView, host: ChatLoomHistoryList?) {
+    init(target: ChatLoomDrawnRowTarget, root: LoomView) {
         self.target = target
         self.root = root
-        self.host = host
     }
 
     private func local(windowPoint: NSPoint) -> CGPoint? {
@@ -90,19 +88,6 @@ final class ChatLoomDrawnSelectRow {
             target.actions.selectMessage(in: target.item, selected: select)
         }
     }
-
-    func canStartTextSelecting() -> Bool {
-        target.body != nil
-    }
-
-    func selectTextAllowsDoubleAction(windowPoint: NSPoint) -> Bool {
-        guard let point = local(windowPoint: windowPoint) else { return false }
-        return target.allowsDoubleAction(at: point, host: host)
-    }
-
-    func selectTextRestoreFocus(in window: HandlerWindow) {
-        if !selectManager.isEmpty { window.makeFirstResponder(selectManager.focus) }
-    }
 }
 
 extension ChatLoomDrawnTextSelection {
@@ -122,7 +107,7 @@ extension ChatLoomHistoryListHost {
     func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow? {
         guard let item = model.optionalItem(at: row), list.interaction.native != nil, let root = list.loomView,
               let target = list.drawnTarget(for: item) else { return nil }
-        return ChatLoomDrawnSelectRow(target: target, root: root, host: list)
+        return ChatLoomDrawnSelectRow(target: target, root: root)
     }
 
     func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
