@@ -30,6 +30,8 @@ state username = ["text": "", "premium": false, "available": false, "issue": nil
 state usernameCheck = nil from peers.botUsername(botLookup(botUsername, premium, configuredEndings), premium)
 state submitting = false
 state submittedName = ""
+state submittedUsername = nil
+state visible = true
 state finished = false
 state suggested = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -120,6 +122,9 @@ func footerText(issue) {
     return premiumLink(issue) ? replace(text, "]()", "](premium)") : text
 }
 
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+
 on appear() {
     if suggested == nil { suggested = [botName, botUsername] }
     if managerId == "" && managerUsername != "" {
@@ -129,6 +134,11 @@ on appear() {
 }
 
 on input(id, text) {
+    if submitting {
+        botName = submittedName
+        botUsername = submittedUsername.text
+        return
+    }
     if id == "bot_name" { botName = text }
     if id == "bot_username" {
         botUsername = usernames.typed(text)
@@ -141,7 +151,7 @@ on change(slot) {
     if slot == "manager" && managerUsername == "" && manager != nil {
         managerUsername = (manager.username ?? "") != "" ? manager.username : (manager.title ?? "")
     }
-    if slot == "usernameCheck" || slot == "configuredEndings" || slot == "premium" { username = reviewedUsername() }
+    if !submitting && (slot == "usernameCheck" || slot == "configuredEndings" || slot == "premium") { username = reviewedUsername() }
     button = buttonRecord()
 }
 
@@ -150,23 +160,27 @@ on submit(id) {
 }
 
 on primary() {
+    if !visible || finished { return }
     if !submitting && nameTooLong() {
         ui.shake("bot_name")
     } else if canCreate() {
-        submitting = true
         submittedName = botName
+        submittedUsername = botCandidate(botUsername, premium, configuredEndings)
+        submitting = true
         button = buttonRecord()
         try {
-            let candidate = botCandidate(botUsername, premium, configuredEndings)
-            let peerId = await peers.createBot(managerId, botName, candidate.full, viaDeeplink)
+            let peerId = await peers.createBot(managerId, submittedName, submittedUsername.full, viaDeeplink)
+            if !visible || finished { return }
             finished = true
             ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", submittedName))
             if openAutomatically { navigate.chat(peerId) }
             ui.done(peerId)
         } catch error {
-            if error != "cancelled" && !finished {
+            if visible && !finished {
                 submitting = false
+                username = reviewedUsername()
                 button = buttonRecord()
+                if error == "cancelled" || error.kind == "cancelled" { return }
                 if error == "limitExceeded" {
                     if premium {
                         ui.alert(l10n("CreateBot.LimitReachedPremium", premiumLimit ?? 40))
@@ -175,9 +189,8 @@ on primary() {
                     }
                 } else {
                     let code = error.code ?? error
-                    let review = botCandidate(botUsername, premium, configuredEndings)
-                    let issue = contains(["taken", "suffixNotAllowed", "premiumRequired", "suffixLimit"], code) ? usernameIssue([...review, "availability": code, "suffixLimit": error.limit]) : nil
-                    if error.kind != "cancelled" { ui.info(issueText(issue, false)) }
+                    let issue = contains(["taken", "suffixNotAllowed", "premiumRequired", "suffixLimit"], code) ? usernameIssue([...submittedUsername, "availability": code, "suffixLimit": error.limit]) : nil
+                    ui.info((issue == nil ? "" : "@" + submittedUsername.full + "\n\n") + issueText(issue, false))
                 }
             }
         }
@@ -200,7 +213,7 @@ on close() {
 InfoColumn(bottom: 20, blocks: [
     ["kind": "hero"],
     ["kind": "section", "gap": sectionGap, "section": ["header": l10n("CreateBot.BotNameHeader"), "rows": [
-        ["kind": "input", "id": "bot_name", "value": $botName, "placeholder": l10n("CreateBot.BotNamePlaceholder"), "limit": 64, "counter": true]]]],
+        ["kind": "name", "id": "bot_name"]]]],
     ["kind": "section", "gap": sectionGap, "section": ["header": l10n("CreateBot.BotUsernameHeader"), "rows": [["kind": "username", "id": "bot_username"]],
         "footer": footerText(username.issue), "footerId": "username-footer", "footerColor": username.error ? "red" : "listGray", "plain": username.error && !premiumLink(username.issue)]]
 ]) {
@@ -221,6 +234,10 @@ InfoColumn(bottom: 20, blocks: [
         }.fillWidth()
     }
     slot row(r) {
-        InputRow(text: $botUsername, id: "bot_username", limit: 128, prefix: "@", suffix: botSuffix(botUsername, configuredEndings))
+        if r.kind == "name" {
+            InputRow(text: $botName, id: "bot_name", placeholder: l10n("CreateBot.BotNamePlaceholder"), limit: 64, counter: true).busy(submitting)
+        } else {
+            InputRow(text: $botUsername, id: "bot_username", limit: 128, prefix: "@", suffix: botSuffix(botUsername, submitting ? submittedUsername.endings : configuredEndings)).busy(submitting)
+        }
     }
 }
