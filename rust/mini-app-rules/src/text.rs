@@ -30,22 +30,39 @@ pub fn script_string(value: &str) -> String {
 }
 
 fn quoted(value: &str, serialized: bool) -> String {
+    const BLOCK: usize = 16;
+    let may_need_escape = |byte: u8| (byte < 0x20) | (byte == b'"') | (byte == b'\\') | (byte == b'/') | (byte == 0xe2);
+    let is_clean = |block: &&[u8; BLOCK]| !block.iter().fold(false, |any, &byte| any | may_need_escape(byte));
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
-    for character in value.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '/' if serialized => out.push_str("\\/"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{2028}' if !serialized => out.push_str("\\u2028"),
-            '\u{2029}' if !serialized => out.push_str("\\u2029"),
-            '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", u32::from(character))),
-            _ => out.push(character),
+    let mut at = 0;
+    while at < value.len() {
+        let mut clean = at + BLOCK * value.as_bytes()[at..].as_chunks::<BLOCK>().0.iter().take_while(is_clean).count();
+        while !value.is_char_boundary(clean) {
+            clean -= 1;
+        }
+        out.push_str(&value[at..clean]);
+        let blocks = value.as_bytes()[clean..].as_chunks::<BLOCK>().0;
+        let dense = blocks.iter().take_while(|block| !is_clean(block)).count();
+        at = value.len().min(clean + BLOCK * dense.max(1));
+        while !value.is_char_boundary(at) {
+            at += 1;
+        }
+        for character in value[clean..at].chars() {
+            match character {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '/' if serialized => out.push_str("\\/"),
+                '\u{8}' => out.push_str("\\b"),
+                '\u{c}' => out.push_str("\\f"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                '\u{2028}' if !serialized => out.push_str("\\u2028"),
+                '\u{2029}' if !serialized => out.push_str("\\u2029"),
+                '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", u32::from(character))),
+                _ => out.push(character),
+            }
         }
     }
     out.push('"');
