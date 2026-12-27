@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20083 | Legend | 899 | 140 | 3574 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19728 | Legend | 273 | 142 | 4877 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19753 | Legend | 274 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -57,12 +57,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@amrual](https://github.com/amrual) | 5309 | Legend | 88 | 19 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
-| 11 | [@shttrkk](https://github.com/shttrkk) | 3987 | Legend | 92 | 33 | 433 |
+| 11 | [@shttrkk](https://github.com/shttrkk) | 3997 | Legend | 93 | 33 | 433 |
 | 12 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 13 | [@adirov](https://github.com/adirov) | 3768 | Legend | 62 | 33 | 413 |
 | 14 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 3588 | Legend | 92 | 28 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 3591 | Legend | 93 | 28 | 57 |
 | 17 | [@null00x](https://github.com/null00x) | 3331 | Legend | 62 | 26 | 651 |
 | 18 | [@vezmenov](https://github.com/vezmenov) | 3292 | Legend | 99 | 15 | 154 |
 | 19 | [@Zebatuq](https://github.com/Zebatuq) | 2932 | Legend | 76 | 16 | 30 |
