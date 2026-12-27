@@ -25,6 +25,23 @@ test "fullscreen and picture in picture keep their native actions" {
     expectCall("ui.publish", args: [["closePip"]])
 }
 
+test "unmuting restores the latest volume in the viewer and picture in picture" {
+    handle("playerSample", args: [["volume": 0.2], [:]])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0]])
+    handle("playerSample", args: [["volume": 0], [:]])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.2]])
+
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("playerSample", args: [["volume": 0.4], [:]])
+    tap("pipVolumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0]], count: 2)
+    handle("playerSample", args: [["volume": 0], [:]])
+    tap("pipVolumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.4]])
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])

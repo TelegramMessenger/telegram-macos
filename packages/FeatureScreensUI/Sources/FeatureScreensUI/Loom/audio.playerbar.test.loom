@@ -186,6 +186,19 @@ test "compact voice and video omit the slider and restore it on return to music"
     expect(element("progress").exists && geometry.thickness == 6)
 }
 
+test "the full-size player restores the previous volume after muting" {
+    set(compact: false)
+    handle("size", args: [624, 0])
+    set(player: ["track": ["title": "Track", "canRepeat": true, "volume": 0.25], "timeline": ["duration": 120]])
+    handle("playerUpdated")
+    tap("volume")
+    expectCall("audioPlayer.setVolume", args: [0])
+    set(player: [...player, "track": [...player.track, "volume": 0]])
+    handle("playerUpdated")
+    tap("volume")
+    expectCall("audioPlayer.setVolume", args: [0.25])
+}
+
 test "volume dropdown holds narrow transport until exit, wheel updates level and mute restores it" {
     set(compact: true)
     handle("size", args: [384, 0])
