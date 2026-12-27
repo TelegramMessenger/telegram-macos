@@ -633,7 +633,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         nextTransaction.swap(nil)?()
         if let unsent {
             chatInteraction.update { $0.updatedInterfaceState {
-                $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds).withUpdatedHideSendersName(unsent.hideSendersName, saveTempValue: false).withUpdatedHideCaption(unsent.hideCaptions)
+                $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds, options: unsent.forwardOptions)
             } }
         }
         guard appliedInitialHistory || chatInteraction.hasUnsavedDraft else { return }

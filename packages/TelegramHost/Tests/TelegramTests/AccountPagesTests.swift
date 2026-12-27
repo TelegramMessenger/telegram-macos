@@ -1,6 +1,12 @@
 import AppWiring
+import ChatCore
+import ChatHistoryModel
+@testable import ChatInputPanel
 @testable import ChatListUI
+import ChatModeTypes
+import ChatUI
 import FeatureNavigation
+@testable import FeatureScreensUI
 import Foundation
 import HiddenChats
 import InputDataUI
@@ -410,6 +416,54 @@ final class AccountPagesTests: AccountPageTestCase {
             if isOpen { RunLoop.main.run(until: Date(timeIntervalSinceNow: 1)) }
             XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == (isOpen ? Self.alice : Self.group) })
             LoomModals.closeAll(in: window)
+        }
+    }
+
+    func testForwardingToAnotherChatKeepsTheHiddenNamesAndAClosedPickerKeepsTheMessages() throws {
+        let context = try context, pages = context.bindings.rootNavigation(), me = context.account.peerId
+        var source: Message?, sent: [Message] = []
+        try edit { source = $0.getTopPeerMessageId(peerId: Self.alice, namespace: Namespaces.Message.Cloud).flatMap($0.getMessage) }
+        let message = try XCTUnwrap(source)
+        for (targets, hides) in [([], true), ([Self.alice], true), ([Self.bob], true), ([Self.bob], false), ([me], true), ([Self.bob, Self.alice], true), ([me], false)] {
+            let earlier = pages.controller
+            XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
+            XCTAssertTrue(Self.wait { pages.controller !== earlier && ChatController<StartContext>.binding(pages.controller).map { $0.chatInteraction.peerId == Self.alice && $0.isLoaded() } == true })
+            let chat = try XCTUnwrap(ChatController<StartContext>.binding(pages.controller)).chatInteraction
+            chat.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init(inputText: "note")).withUpdatedForwardMessageIds([message.id], options: .init()).withUpdatedForwardMessages([message]).withUpdatedHideSendersName(hides, saveTempValue: true).withUpdatedHideCaption(hides) } }
+            let before = chat.presentation.interfaceState
+            ChatInputAccessoryResolution(panel: "forward", state: chat.presentation, context: context, chatInteraction: chat).pick?("forward.another")
+            let picker = try opened("share.modal"), share = try XCTUnwrap(picker.hosts.compactMap { $0 as? ShareHost }.first).share
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+            XCTAssertTrue(chat.presentation.interfaceState.isValueEqual(to: before))
+            if !targets.isEmpty { finish(share.perform(to: targets, threadId: nil) |> `catch` { _ in .complete() }) }
+            LoomModals.closeAll(in: Self.start.window)
+            let shown = targets.count == 1 && targets != [me] ? targets[0] : Self.alice, label = "\(targets) \(hides)"
+            XCTAssertTrue(Self.wait { ChatController<StartContext>.binding(pages.controller).map { $0.chatInteraction.peerId == shown && $0.isLoaded() } == true }, label)
+            let state = try XCTUnwrap(ChatController<StartContext>.binding(pages.controller)).chatInteraction.presentation.interfaceState, waits = targets.isEmpty || shown != Self.alice || targets == [Self.alice]
+            XCTAssertEqual(state.forwardMessageIds, waits ? [message.id] : [], label)
+            XCTAssertEqual(state.forwardOptions, waits ? before.forwardOptions : .init(), label)
+            XCTAssertEqual(chat.presentation.interfaceState.forwardMessageIds.isEmpty, !targets.isEmpty && targets != [Self.alice], label)
+            XCTAssertEqual(chat.presentation.interfaceState.inputState.inputText, "note", label)
+            for target in waits ? [] : targets {
+                try edit { transaction in
+                    sent = []
+                    transaction.withAllMessages(peerId: target, namespace: Namespaces.Message.Local) { sent.append($0); return true }
+                }
+                XCTAssertEqual(try XCTUnwrap(sent.max { $0.id < $1.id }, label).forwardInfo == nil, hides, label)
+            }
+        }
+        let openTopic = ShareUIHooks.openForumTopic
+        defer { ShareUIHooks.openForumTopic = openTopic }
+        for opens in [false, true] {
+            var options = ChatForwardOptions(), carried: ChatForwardOptions?, steps: [Bool] = []
+            options.hideNames = true
+            ShareUIHooks.openForumTopic = { _, _, _, action, _, _ in
+                if case let .forward(_, given, _, _)? = action { carried = given }
+                return .single(opens)
+            }
+            finish(ForwardMessagesObject(context, messages: [message], options: options, chosen: { steps.append($0) }).perform(to: [Self.bob], threadId: 7) |> `catch` { _ in .complete() })
+            XCTAssertEqual(carried, options)
+            XCTAssertEqual(steps, opens ? [true] : [true, false])
         }
     }
 
