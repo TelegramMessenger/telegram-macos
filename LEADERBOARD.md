@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20023 | Legend | 896 | 140 | 3574 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19703 | Legend | 272 | 142 | 4877 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19728 | Legend | 273 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3588 | Legend | 92 | 28 | 57 |
 | 17 | [@null00x](https://github.com/null00x) | 3293 | Legend | 61 | 26 | 651 |
 | 18 | [@vezmenov](https://github.com/vezmenov) | 3282 | Legend | 98 | 15 | 154 |
-| 19 | [@Zebatuq](https://github.com/Zebatuq) | 2907 | Legend | 75 | 16 | 30 |
+| 19 | [@Zebatuq](https://github.com/Zebatuq) | 2932 | Legend | 76 | 16 | 30 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 22 | [@korolevpavel](https://github.com/korolevpavel) | 2489 | Legend | 126 | 6 | 214 |
@@ -113,11 +113,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
 | 65 | [@ivan-magda](https://github.com/ivan-magda) | 675 | Legend | 24 | 2 | – |
 | 66 | [@RealMidnightman](https://github.com/RealMidnightman) | 666 | Legend | 15 | 8 | – |
-| 67 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 68 | [@tempalov](https://github.com/tempalov) | 633 | Legend | 13 | 5 | – |
-| 69 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
-| 70 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
-| 71 | [@Kapuletti27](https://github.com/Kapuletti27) | 626 | Legend | 19 | 3 | – |
+| 67 | [@Kapuletti27](https://github.com/Kapuletti27) | 651 | Legend | 20 | 3 | – |
+| 68 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 69 | [@tempalov](https://github.com/tempalov) | 633 | Legend | 13 | 5 | – |
+| 70 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
+| 71 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
 | 72 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 73 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 74 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
