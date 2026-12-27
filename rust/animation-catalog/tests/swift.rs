@@ -55,3 +55,17 @@ fn extension_default_and_file_size_limit() {
     let oversized = valid.replace("2097152", "2097153");
     assert!(read(oversized.as_bytes()).unwrap().downloads.is_empty());
 }
+
+#[test]
+fn only_one_leading_byte_order_mark_is_allowed() {
+    let source = include_str!("swift.txt").split_once('\t').unwrap().0;
+    let original = read(source.as_bytes()).unwrap();
+    assert_eq!(read(format!("\u{feff}{source}").as_bytes()), Some(original));
+    assert!(read(format!("\u{feff}\u{feff}{source}").as_bytes()).is_none());
+    for name in ["n\0ews", "n\u{feff}ews", r"n\ufEfFews", r"n\\uFEFFews", r"\u006e\ufeffews"] {
+        assert!(read(source.replace("news", name).as_bytes()).is_none(), "{name}");
+    }
+    for (name, expected) in [(r"n\u0065ws", "news"), (r"n\\u", r"n\u"), (r"n\\UFEFF", r"n\UFEFF"), ("雪", "雪")] {
+        assert_eq!(read(source.replace("news", name).as_bytes()).unwrap().username, expected);
+    }
+}

@@ -23,8 +23,13 @@ pub struct Catalog {
 pub fn read(bytes: &[u8]) -> Option<Catalog> {
     let source = str::from_utf8(bytes).ok()?;
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    if source.contains(['\0', '\u{feff}'])
-        || source.split("\\u").skip(1).any(|s| s.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("feff")))
+    if source.contains('\0')
+        || source.contains('\u{feff}')
+        || source
+            .split('\\')
+            .skip(1)
+            .filter_map(|s| s.strip_prefix('u')?.get(..4))
+            .any(|hex| hex.eq_ignore_ascii_case("feff"))
     {
         return None;
     }
