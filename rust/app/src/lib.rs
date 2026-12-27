@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod album_grid;
 mod blur;
 mod call_pixels;
 mod frame_pixels;
