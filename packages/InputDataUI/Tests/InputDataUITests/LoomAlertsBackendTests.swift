@@ -55,13 +55,18 @@ final class LoomAlertsBackendTests: XCTestCase {
     func testAToastWithNothingToPressLetsTheMouseThrough() throws {
         let window = UITestBootstrap.window(420, 420), content = try XCTUnwrap(window.contentView), page = LoomHostView(frame: content.bounds), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
-        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { look in LoomUIEnvironment { LoomUIContext(theme: look.colors.isDark ? .dark : .light, localize: { $0 }) } })
         content.addSubview(page)
         for pressable in [false, true] {
             let close = try XCTUnwrap(LoomAlertsBackend.presentToast(ToastRequest(text: "Copied to Clipboard", callback: pressable ? { _ in } : nil), for: window))
             XCTAssertEqual(content.hitTest(CGPoint(x: content.bounds.midX, y: content.bounds.midY)) === page, !pressable, "pressable: \(pressable)")
-            close()
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+            close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
         }
+        defer { LoomSkinHost.official = false; LoomModals.closeAll(in: window) }
+        (LoomSkinHost.official, _, _) = (true, LoomModals.darkStages.add(window), LoomAlertsBackend.presentToast(ToastRequest(text: "Copied to Clipboard"), for: window))
+        LoomAppUI.ask("Delete this story?", for: window)
+        let boxes = LoomModals.controllers(in: window).compactMap { $0 as? LoomScreenModal }, question = try XCTUnwrap(boxes.last)
+        XCTAssertEqual(boxes.map { $0.presentation != nil }, [false, true])
+        XCTAssertEqual([question.screen.loomView?.theme.isDark, ModalChromeState.context(controller: question, interactions: nil).theme.isDark], [true, true])
     }
 }

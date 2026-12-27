@@ -1325,7 +1325,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let slot = meta["popoverBackgroundState"]?.asString, (loomView?.runtime.value(of: slot) ?? pending[slot])?.asString == "clear" { return .clear }
         guard isPopoverScreen else { return super.popoverBackgroundColor }
         guard let token = meta["popoverBackground"]?.asString else { return .clear }
-        return PlatformColor(environment.context.theme.color(nil, default: token)).cgColor
+        return PlatformColor(overridden(environment.context).theme.color(nil, default: token)).cgColor
     }
     open override func firstResponder() -> LoomFocusTarget? {
         if let navigationSession { return navigationSession.firstResponder() }
@@ -1379,7 +1379,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private func styled(_ base: LoomUIContext) -> LoomUIContext {
         LoomSkinHost.apply(overridden(base), id: source.id, document: document, origin: origin)
     }
-    private func overridden(_ base: LoomUIContext) -> LoomUIContext {
+    func overridden(_ base: LoomUIContext) -> LoomUIContext {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }

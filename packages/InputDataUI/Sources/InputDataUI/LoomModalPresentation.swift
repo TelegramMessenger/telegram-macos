@@ -97,11 +97,10 @@ public extension LoomScreens {
             return true
         }
         let standalone = !(controller is LoomNavigationHost) || controller.chromePlacement != nil
-        for modal in LoomDocumentModal.presented where replacesSameClass ?? standalone {
-            if overlayPresentation == nil, modal.overlayPresentation == nil, let presented = modal.content as? ModalPresentable, ObjectIdentifier(type(of: presented)) == ObjectIdentifier(type(of: controller)), presented.shouldCloseAllTheSameModals {
-                modal.close()
-            }
+        for modal in LoomDocumentModal.presented where (replacesSameClass ?? standalone) && overlayPresentation == nil && modal.overlayPresentation == nil {
+            if let presented = modal.content as? ModalPresentable, type(of: presented) == type(of: controller), presented.shouldCloseAllTheSameModals { modal.close() }
         }
+        if !style.overlay, let box = controller as? LoomScreenModal, box.presentation == nil, let look = LoomModals.look(over: window) { (box.presentation, box.screen.presentationOverride) = (look, look) }
         let modal = LoomDocumentModal(controller: controller, for: window, animated: style.animated, isOverlay: style.overlay, animationType: style.motion, source: source, morphRegion: morphRegion)
         if let overlayPresentation {
             modal.attachment = overlayPresentation
@@ -146,19 +145,21 @@ public enum LoomModals {
     }
     public static func metric(_ key: String, screen: String?) -> CGFloat { CGFloat(document(for: screen)?.meta[key]?.asDouble ?? 0) }
     private static var cachedContext: (theme: ObjectIdentifier, skin: Int, value: LoomUIContext)?
-    static func baseContext() -> LoomUIContext {
-        let key = (ObjectIdentifier(presentation), LoomSkinHost.generation)
+    public static let darkStages = NSHashTable<AnyObject>.weakObjects()
+    static func look(over window: PlatformWindow) -> TelegramPresentationTheme? {
+        guard LoomSkinHost.official else { return nil }
+        let boxes = controllers(in: window)
+        return (boxes.last as? LoomScreenModal)?.presentation ?? (darkStages.contains(window) || boxes.contains { darkStages.contains($0) } ? darkAppearance : nil)
+    }
+    static func baseContext(_ look: PresentationTheme) -> LoomUIContext {
+        let key = (ObjectIdentifier(look), LoomSkinHost.generation)
         if let cachedContext, cachedContext.theme == key.0, cachedContext.skin == key.1 { return cachedContext.value }
-        var context = makeContext?() ?? LoomUIContext(theme: .light, localize: { $0 })
+        let own = look === presentation ? nil : (look as? TelegramPresentationTheme).flatMap(InputDataUIHooks.loomEnvironment)?.context
+        var context = own ?? makeContext?() ?? LoomUIContext(theme: .light, localize: { $0 })
         context = LoomSkinHost.style?("modal.chrome", context, .bundled) ?? context
-        for (name, value) in ContainerLayout.evaluate("fonts", []) {
-            guard case let .record(spec) = value else { continue }
-            let size = spec.dimension("size")
-            context.theme.nativeFonts[name] = switch spec["weight"]?.asString {
-            case "medium": LoomFont.medium(size)
-            case "bold": LoomFont.bold(size)
-            default: LoomFont.normal(size)
-            }
+        for case let (name, .record(spec)) in ContainerLayout.evaluate("fonts", []) {
+            let size = spec.dimension("size"), weight = spec["weight"]?.asString
+            context.theme.nativeFonts[name] = weight == "medium" ? LoomFont.medium(size) : weight == "bold" ? LoomFont.bold(size) : LoomFont.normal(size)
         }
         cachedContext = (key.0, key.1, context)
         return context
@@ -379,19 +380,20 @@ enum ModalChromeState {
     }
     static func footerColors(_ interactions: ModalInteractions?) -> [PlatformColor?] { [interactions?.footerState.accent, interactions?.footerState.accentText] }
     static func context(controller: ModalPresentable, interactions: ModalInteractions?) -> LoomUIContext {
-        var context = LoomModals.baseContext()
+        let look = (LoomSkinHost.official ? (controller as? LoomScreenModal)?.presentation : nil) ?? presentation
+        var context = LoomModals.baseContext(look)
         let pres = controller.modalTheme
         let accent = interactions?.footerState.accent ?? pres.accent
         let badge = controller.modalHeader?.center?.badge
         let overrides: [String: PlatformColor] = [
             "text": pres.text, "secondary": pres.grayText, "accent": accent,
-            "accentText": interactions?.footerState.accentText ?? (accent == presentation.colors.accent ? presentation.colors.underSelectedColor : accent.readableInk),
+            "accentText": interactions?.footerState.accentText ?? (accent == look.colors.accent ? look.colors.underSelectedColor : accent.readableInk),
             "background": pres.background, "listBackground": pres.listBackground, "border": pres.border,
             "modalDim": controller.background, "modalContainer": controller.containerBackground,
             "modalBorder": pres.grayText.withAlphaComponent(ContainerLayout.metric("border")),
             "modalCancelFill": pres.text.withAlphaComponent(ContainerLayout.metric("cancel")),
             "modalCancelFillHighlight": pres.text.withAlphaComponent(ContainerLayout.metric("highlight")),
-            "red": presentation.colors.redUI, "modalBadge": badge?.background ?? .clear, "modalBadgeText": badge?.foreground ?? .clear,
+            "red": look.colors.redUI, "modalBadge": badge?.background ?? .clear, "modalBadgeText": badge?.foreground ?? .clear,
         ]
         for (name, color) in overrides { context.theme.colors[name] = color.cgColor }
         return context
