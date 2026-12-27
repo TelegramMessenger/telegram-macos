@@ -642,6 +642,36 @@ class TelegramPackageTests(unittest.TestCase):
                 self.assertIn(f'"{name}"', manifest, f"{folder} builds no program {name}")
                 self.assertTrue(clients, f"nothing in {folder} starts a program called {name}")
 
+    def test_packing_uses_the_current_helper_files_without_building_again(self):
+        app = package.App(HOST)
+        build = package.load(app.script)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bundles = root / ".build/helpers/bundles"
+            fonts = bundles / "Fonts_Fonts.resources"
+            shared = bundles / "Shared.bundle"
+            retired = root / ".build/helpers-build/release/Retired.bundle"
+            for path in (fonts, shared, retired):
+                path.mkdir(parents=True)
+            (retired / "old").touch()
+            (fonts / "math.otf").write_bytes(b"font")
+            (shared / "helper").write_bytes(b"page")
+            grammars = root / "grammars.dat"
+            with patch.object(package, "load", return_value=build), patch.object(build, "PACKAGE", root), \
+                    patch.object(build, "GRAMMARS", grammars), patch.object(build, "build_helpers") as rebuild:
+                for name in ("first", "next"):
+                    grammars.write_text(name)
+                    output = root / name
+                    (output / shared.name).mkdir(parents=True)
+                    (output / shared.name / "app").touch()
+                    app.copy_helper_files(output)
+                    rebuild.assert_not_called()
+                    expected = {"Shared.bundle/app": b"", "Shared.bundle/helper": b"page", "grammars.dat": name.encode()}
+                    if name == "first":
+                        expected["Fonts_Fonts.resources/math.otf"] = b"font"
+                        shutil.rmtree(fonts)
+                    self.assertEqual({file.relative_to(output).as_posix(): file.read_bytes() for file in output.rglob("*") if file.is_file()}, expected)
+
     def test_every_file_the_description_names_is_there(self):
         app = package.App(HOST)
         build = package.load(app.script)
@@ -1230,6 +1260,22 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(self.script("uninstall").stderr, "")
                 self.assertEqual(own.exists(), bool(owner))
                 own.unlink(missing_ok=True)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_takes_the_start_with_the_computer_entry_of_this_folder_and_no_other(self):
+        for folder in ("Telegram for Linux", "100% done"):
+            for owner in (None, "/opt/Telegram"):
+                with self.subTest(folder=folder, owner=owner):
+                    self.installed(folder)
+                    own = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\nExec=\"{owner or self.output}/Telegram\" --hidden\n")
+                    other = self.put("config/autostart/telegramdesktop.desktop", "[Desktop Entry]\nTryExec=telegram-desktop\nExec=telegram-desktop -autostart\n")
+                    self.assertEqual(self.script("uninstall").stderr, "")
+                    self.assertEqual((own.exists(), other.exists()), (bool(owner), True))
+                    own.unlink(missing_ok=True)
+
+    def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
+        source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
+        self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
 
     def test_the_list_of_entries_to_remove_holds_every_entry_the_app_writes(self):
         sources = "".join(path.read_text() for path in (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux").glob("*.swift"))

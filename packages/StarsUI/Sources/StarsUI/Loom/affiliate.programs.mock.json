@@ -115,6 +115,32 @@
         "onlyDemo": true
       }
     },
+    "waiting": {
+      "libraries": {
+        "peers.affiliatePrograms": {
+          "value": null
+        }
+      }
+    },
+    "loading": {
+      "libraries": {
+        "peers.affiliatePrograms": {
+          "value": {
+            "connected": [],
+            "suggested": {
+              "profitability": [],
+              "date": [],
+              "revenue": []
+            },
+            "more": {
+              "profitability": true,
+              "date": true,
+              "revenue": true
+            }
+          }
+        }
+      }
+    },
     "none": {
       "libraries": {
         "peers.affiliatePrograms": {

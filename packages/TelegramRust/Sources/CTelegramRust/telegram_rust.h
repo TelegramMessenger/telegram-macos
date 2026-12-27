@@ -15,6 +15,11 @@ typedef struct { uint64_t id; size_t length; uint32_t state; } TelegramRustAnswe
 bool loom_bridge_read(uint64_t id, uint8_t *_Nonnull buffer, size_t length);
 bool loom_bridge_free(uint64_t id);
 
+TELEGRAM_RUST_ANSWER(telegram_mime_load);
+TELEGRAM_RUST_ANSWER(telegram_mime_of_name);
+TELEGRAM_RUST_ANSWER(telegram_mime_of_extension);
+TELEGRAM_RUST_ANSWER(telegram_mime_icon_names);
+TELEGRAM_RUST_ANSWER(telegram_mime_extension);
 TELEGRAM_RUST_ANSWER(telegram_neural_cloud);
 TELEGRAM_RUST_ANSWER(telegram_neural_frame);
 TELEGRAM_RUST_ANSWER(telegram_neural_mask);
@@ -415,5 +420,8 @@ TELEGRAM_RUST_ANSWER(telegram_notification_call);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_open);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_copy);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
+TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
+TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
+TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
 
 #endif

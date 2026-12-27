@@ -854,6 +854,11 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 }
                 push_event(&mut out, ev);
             }
+            41 => {
+                let event = r.str()?;
+                if !r.rest.is_empty() { return None; }
+                out.push(u8::from(security::works_while_hidden(event)));
+            }
             _ => return None,
         }
         Some(out)

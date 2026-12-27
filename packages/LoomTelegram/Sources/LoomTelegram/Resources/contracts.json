@@ -467,7 +467,7 @@
       "sample": "color: \"#F1F1F1\""
     },
     "ListSectionBand": {
-      "family": "settings", "version": 1, "protected": true,
+      "family": "list", "version": 1, "protected": true,
       "summary": "The surface around a section break or its note. A break after a visible footer may join that footer. Keep the first gap clear.",
       "parameters": ["part"],
       "allowedValues": {"part": ["first", "divider", "afterFooter", "footer", "flatFooter"]},

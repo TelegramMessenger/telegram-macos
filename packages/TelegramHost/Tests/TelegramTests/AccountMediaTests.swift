@@ -552,9 +552,14 @@ final class AccountMediaTests: XCTestCase {
 
     func testAPatternWallpaperIsDrawnFromItsSVG() throws {
         try needs("ImageDecodeService", "DocumentFastService")
-        let pattern = LocalFileMediaResource(fileId: 12), scale = System.backingScale
-        box.storeResourceData(pattern.id, data: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8), synchronous: true)
-        XCTAssertEqual(picture(CachedPatternWallpaperMaskRepresentation(), of: pattern), CGSize(width: 400 * scale, height: 800 * scale))
+        let usual = System.backingScale
+        defer { System.updateScaleFactor(usual) }
+        for (id, scale, drawn) in [(12, usual, usual), (13, 0.85, 1), (14, 3.5, 3)] as [(Int64, CGFloat, CGFloat)] {
+            let pattern = LocalFileMediaResource(fileId: id)
+            System.updateScaleFactor(scale)
+            box.storeResourceData(pattern.id, data: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8), synchronous: true)
+            XCTAssertEqual(picture(CachedPatternWallpaperMaskRepresentation(), of: pattern), CGSize(width: 400 * drawn, height: 800 * drawn))
+        }
     }
 
     func testAStickerPictureIsMadeWithoutAFolderOutsideTheAccounts() throws {

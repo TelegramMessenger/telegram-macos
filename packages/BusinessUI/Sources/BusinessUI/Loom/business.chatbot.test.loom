@@ -138,3 +138,13 @@ test "a pasted link searches for the bot in it" {
     set(username: "helper")
     expect(searchQuery() == "helper")
 }
+
+test "chats the bot is limited to have no chat types among the exceptions" {
+    scenario("connected")
+    set(cfg: [...cfg, "access": "all", "exclude": ["contacts", "100"]])
+    expectCall("business.recipients", args: [["contacts", "100"]], count: 1)
+    handle("access", args: ["selected"])
+    expectCall("business.recipients", args: [["100"]], count: 1)
+    handle("access", args: ["all"])
+    expect(cfg.exclude == ["contacts", "100"])
+}

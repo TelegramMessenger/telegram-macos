@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use telegram_headless_pictures::{
-    Color, ColorSpace, Effect, Image, Picture, Rect, Renderer, Transform, convert, missing, unbounded,
+    Color, ColorSpace, Effect, Image, Picture, Rect, Renderer, Transform, average_color, convert, missing, unbounded,
 };
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -55,6 +55,18 @@ fn colors_keep_transparent_p3_channels() {
 }
 
 #[test]
+fn a_full_size_bitmap_draw_preserves_valid_pixels_and_checks_the_input_length() {
+    let stored = [[0, 0, 0, 0], [1, 38, 17, 41], [99, 80, 31, 255]];
+    let source = picture(3, 1, &stored);
+    assert_pixels(PLAIN, &source, source.extent(), &stored);
+    assert_pixels(PLAIN, &source, Rect::new(1.0, 0.0, 1.0, 1.0), &stored[1..2]);
+    let short = picture(3, 1, &stored[..2]);
+    assert!(PLAIN.image(&short, short.extent()).is_none());
+    let long = picture(2, 1, &stored);
+    assert!(PLAIN.image(&long, long.extent()).is_none());
+}
+
+#[test]
 fn pictures_keep_their_geometry() {
     let picture = flat(4, 2, RED);
     assert_eq!(picture.extent(), Rect::new(0.0, 0.0, 4.0, 2.0));
@@ -65,6 +77,22 @@ fn pictures_keep_their_geometry() {
     let color = Picture::color(Color { space: ColorSpace::Srgb, components: [0.0, 0.0, 0.0, 1.0] });
     assert_eq!(color.extent(), unbounded());
     assert_eq!(color.cropped(picture.extent()).composited(&picture).extent(), picture.extent());
+}
+
+#[test]
+fn almost_singular_transforms_match_foundations_inversion_limit() {
+    let picture = flat(2, 2, RED);
+    let limit = 2.22045e-16_f64;
+    for sign in [-1.0, 1.0] {
+        for scale in [1e-300, limit] {
+            let collapsed = picture.transformed(moved(1.0, sign * scale, 0.0, 0.0));
+            assert_eq!(collapsed.extent(), missing());
+            assert!(!is_drawn(&collapsed));
+        }
+        let narrow = picture.transformed(moved(1.0, sign * limit.next_up(), 0.0, 0.0));
+        assert_ne!(narrow.extent(), missing());
+        assert!(is_drawn(&narrow));
+    }
 }
 
 #[test]
@@ -85,6 +113,36 @@ fn rows_start_at_the_top_and_coordinates_at_the_bottom() {
     let turned = picture.transformed(Transform { m11: 0.0, m12: 1.0, m21: -1.0, m22: 0.0, x: 0.0, y: 0.0 });
     assert_eq!(turned.extent(), Rect::new(-3.0, 0.0, 3.0, 2.0));
     assert_pixels(PLAIN, &turned, turned.extent(), &[GREEN, YELLOW, CYAN, RED, BLUE, MAGENTA]);
+}
+
+#[test]
+fn enhancement_reads_the_original_sample_across_integer_shifts() {
+    let source = picture(2, 1, &[[60, 71, 52, 212], [117, 97, 249, 68]]);
+    let shifted = source.transformed(moved(1.0, 1.0, 2.0, -3.0));
+    for input in [source, shifted] {
+        let enhanced = input.enhancer().unwrap().enhance(&input);
+        assert_pixels(LINEAR, &enhanced, input.extent(), &[[37, 69, 8, 212], [68; 4]]);
+    }
+    assert!(picture(2, 1, &[RED]).enhancer().is_none());
+    assert!(picture(2, 1, &[RED, GREEN, BLUE]).enhancer().is_none());
+    assert!(picture(1, 1, &[[112, 0, 173, 0]]).enhancer().is_none());
+}
+
+#[test]
+fn enhancement_renders_samples_that_need_conversion_or_resampling() {
+    let pixels = [[60, 71, 52, 212], [117, 97, 249, 68]];
+    let source = picture(2, 1, &pixels);
+    let shifted = source.transformed(moved(1.0, 1.0, 0.5, 0.0));
+    let enhanced = shifted.enhancer().unwrap().enhance(&shifted);
+    assert_pixels(LINEAR, &enhanced, Rect::new(0.0, 0.0, 3.0, 1.0), &[[44, 75, 14, 212], [108, 112, 105, 140], [0; 4]]);
+    let p3 = Picture::image(Image {
+        width: 2,
+        height: 1,
+        space: ColorSpace::DisplayP3,
+        pixels: Cow::Borrowed(pixels.as_flattened()),
+    });
+    let enhanced = p3.enhancer().unwrap().enhance(&p3);
+    assert_pixels(LINEAR, &enhanced, p3.extent(), &[[30, 71, 4, 212], [68; 4]]);
 }
 
 #[test]
@@ -231,4 +289,20 @@ fn converted_pixels_keep_their_alpha() {
     assert!(!convert(&mut pixels, ColorSpace::Srgb, ColorSpace::Other(3)));
     assert!(!convert(&mut pixels[1..], ColorSpace::Srgb, ColorSpace::DisplayP3));
     assert_eq!(pixels, before);
+}
+
+#[test]
+fn repeated_colors_use_the_whole_rgba_pixel_in_both_directions() {
+    let source =
+        [[0, 0, 0, 0], [255, 0, 8, 0], [1, 0, 1, 1], [92, 40, 17, 127], [92, 40, 17, 255], [255, 255, 255, 255]];
+    let runs =
+        |pixels: &[[u8; 4]]| pixels.iter().flat_map(|pixel| std::iter::repeat_n(*pixel, 23_001)).collect::<Vec<_>>();
+    for (from, to) in [(ColorSpace::Srgb, ColorSpace::DisplayP3), (ColorSpace::DisplayP3, ColorSpace::Srgb)] {
+        let mut single = source;
+        assert!(convert(single.as_flattened_mut(), from, to));
+        let mut repeated = runs(&source);
+        assert_eq!(average_color(repeated.as_flattened(), from, to), average_color(single.as_flattened(), to, to));
+        assert!(convert(repeated.as_flattened_mut(), from, to));
+        assert_eq!(repeated, runs(&single));
+    }
 }

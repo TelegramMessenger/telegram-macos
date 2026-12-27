@@ -40,5 +40,5 @@ on primary() {
 
 FormPage(sections: [
     ["header": l10n(initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info"), "error": error != "" ? error : nil, "rows": [
-        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.QuickReply.Add.Placeholder"), "limit": 40]]]
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.QuickReply.Add.Placeholder"), "limit": 32]]]
 ])

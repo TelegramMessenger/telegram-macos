@@ -255,3 +255,16 @@ test "the group name clears the photo by the gap of the creation box" {
     expect((element("photo").frame.x == 34 && element("photo").frame.width == 52) || (element("photo").frame.x == 24 && element("photo").frame.width == 72))
     expect(element("name").frame.x == element("photo").frame.x + (element("photo").frame.x == 34 ? 62 : 99))
 }
+
+test "a suggested name leaves out the people who don't fit, so the group can be created" {
+    set(name: "", requiresUsername: false, options: ["ready": true, "requiresUsername": false, "prefix": "", "channels": []])
+    set(suggestedMembers: [["user": ["firstName": "Alexandria Konstantinopolskaya of the Northern Mountains"]], ["user": ["firstName": "Maximiliano Fernandez de la Vega y Santiago"]], ["user": ["firstName": "Christopher Montgomery Wellington the Third"]]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Alexandria Konstantinopolskaya of the Northern Mountains & Maximiliano Fernandez de la Vega y Santiago" && opened == name)
+    handle("done")
+    expectCall("peers.createGroup", count: 1)
+}
+
+test "two people whose names don't fit together get no suggested name" {
+    expect(suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Alexandria Konstantinopolskaya of the Northern Mountains and Sea"]) == "" && suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Lin"]) == "Alexandria Konstantinopolskaya of the Northern Mountains and Sea & Lin")
+}

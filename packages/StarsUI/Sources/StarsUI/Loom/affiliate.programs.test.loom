@@ -30,3 +30,21 @@ test "leaving a connected program confirms first" {
     handle("leaveConfirmed")
     expectCall("peers.leaveAffiliateProgram", args: ["", "https://t.me/weatherbot?start=_tgr_a"], count: 1)
 }
+
+test "programs that are still loading aren't called empty" {
+    scenario("loading")
+    expect(element("loading").exists)
+    expect(!element("empty").exists)
+}
+
+test "a page without an answer yet shows that it loads" {
+    scenario("waiting")
+    expect(element("loading").exists)
+    expect(!element("empty").exists)
+}
+
+test "a loaded list without programs says so" {
+    scenario("none")
+    expect(!element("loading").exists)
+    expect(element("empty").exists)
+}

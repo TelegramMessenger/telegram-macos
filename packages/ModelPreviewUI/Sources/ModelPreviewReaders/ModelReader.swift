@@ -3,22 +3,15 @@ import LoomModelPayload
 import TelegramRust
 
 public enum ModelReader {
-    public static let formats: Set<String> = ["usdz", "usd", "usda", "usdc", "obj", "stl", "ply"]
+    private static let codes: [String: UInt64] = ["obj": 0, "stl": 1, "ply": 2, "usdz": 3, "usd": 4, "usda": 5, "usdc": 6]
+    public static let formats = Set(codes.keys)
 
     public static func payload(from data: Data, format: String, limits: ModelPreviewLimits = .standard,
                                resources: ModelReaderResources = ModelReaderResources()) throws -> ModelPreviewPayload {
-        guard formats.contains(format) else { throw ModelReaderError.unsupportedFormat }
+        guard let code = codes[format] else { throw ModelReaderError.unsupportedFormat }
         guard Int64(data.count) <= limits.maxFileSize else { throw ModelReaderError.tooLarge }
         guard !data.isEmpty else { throw ModelReaderError.emptyModel }
-        switch format {
-        case "obj": return try rustPayload(data: data, format: 0, limits: limits, resources: resources)
-        case "stl": return try rustPayload(data: data, format: 1, limits: limits, resources: resources)
-        case "ply": return try rustPayload(data: data, format: 2, limits: limits, resources: resources)
-        default:
-            let bytes = [UInt8](data)
-            let assembly = ModelAssembly(limits: limits, resources: resources)
-            return try USDReader.payload(bytes, assembly: assembly)
-        }
+        return try rustPayload(data: data, format: code, limits: limits, resources: resources)
     }
 
     private static func rustPayload(data: Data, format: UInt64, limits: ModelPreviewLimits, resources: ModelReaderResources) throws -> ModelPreviewPayload {

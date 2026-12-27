@@ -85,16 +85,14 @@ func databaseKeyDatabases(rootPath: String, accountsMetadata: Bool = false) -> D
     var roots: [(URL, Bool)] = [(URL(fileURLWithPath: root, isDirectory: true), true)]
     while !roots.isEmpty {
         let (directory, isProfileRoot) = roots.removeFirst()
-        guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [], errorHandler: { _, error in
-            if !databaseKeyIsMissingFileError(error) {
-                complete = false
-            }
-            return true
-        }) else {
-            complete = false
+        let entries: [URL]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        } catch {
+            complete = complete && databaseKeyIsMissingFileError(error)
             continue
         }
-        while let url = enumerator.nextObject() as? URL {
+        for url in entries {
             let name = url.lastPathComponent
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if values?.isSymbolicLink == true {
@@ -114,13 +112,9 @@ func databaseKeyDatabases(rootPath: String, accountsMetadata: Bool = false) -> D
             if values?.isDirectory == true {
                 if PlatformFiles.kind(url) == .other {
                     complete = false
-                    enumerator.skipDescendants()
-                } else if isProfileRoot && enumerator.level == 1 && (name == accountsMetadataDirectoryName && !accountsMetadata || name == databaseKeySystemLibraryDirectoryName || name.hasPrefix(localWipeLeftoverPrefix)) {
-                    enumerator.skipDescendants()
-                } else if name == databaseKeyExportDirectoryName {
-                    enumerator.skipDescendants()
+                } else if name == databaseKeyExportDirectoryName || isProfileRoot && (name == accountsMetadataDirectoryName && !accountsMetadata || name == databaseKeySystemLibraryDirectoryName || name.hasPrefix(localWipeLeftoverPrefix)) {
+                    continue
                 } else if name == "media" && url.deletingLastPathComponent().lastPathComponent == "postbox" {
-                    enumerator.skipDescendants()
                     for storage in ["storage", "cache-storage"] {
                         let storageURL = url.appendingPathComponent(storage, isDirectory: true)
                         switch PlatformFiles.kind(storageURL) {
@@ -129,6 +123,8 @@ func databaseKeyDatabases(rootPath: String, accountsMetadata: Bool = false) -> D
                         case .file, .other: complete = false
                         }
                     }
+                } else {
+                    roots.append((url, false))
                 }
                 continue
             }

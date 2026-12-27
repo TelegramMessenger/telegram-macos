@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
+telegram-linux-mime = { path = "../linux-mime" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
 telegram-image-blur = { path = "../image-blur" }

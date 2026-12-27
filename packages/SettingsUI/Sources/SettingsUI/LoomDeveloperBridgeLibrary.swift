@@ -531,7 +531,7 @@ final class LoomDeveloperBridgeLibrary {
     private func openFolder(_ request: DeveloperRequest, ticket: UUID) throws {
         guard let workspace else { throw Self.closed }
         guard folderRequest == nil, pairing == nil else { throw DeveloperBridgeError("busy", "A user decision is already pending.") }
-        guard let path = request.params["path"], path.hasPrefix("/") else { throw DeveloperBridgeError("invalid_path", "Supply an absolute folder path.") }
+        guard let path = request.params["path"], PlatformShareMessage.isAbsolutePath(path) else { throw DeveloperBridgeError("invalid_path", "Supply an absolute folder path.") }
         let url = try workspace.projects.toolFolder(URL(fileURLWithPath: path, isDirectory: true))
         folderRequest = ticket
         cancelFolder = try workspace.chooseToolFolder(url) { [weak self, weak workspace] selected in
