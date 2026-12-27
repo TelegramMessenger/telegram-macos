@@ -123,6 +123,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-folder-badges"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-formulas"
 version = "0.1.0"
 dependencies = [
