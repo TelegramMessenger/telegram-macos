@@ -99,6 +99,10 @@ def check(packages):
     for system in systems:
         if systems.count(system) > 1:
             sys.exit(f"there is more than one package for {system}")
+    names = [package["path"].name for package in packages]
+    for name in names:
+        if names.count(name) > 1:
+            sys.exit(f"there is more than one package named {name}; use distinct names for the published archives")
 
 
 def signer(*arguments):
