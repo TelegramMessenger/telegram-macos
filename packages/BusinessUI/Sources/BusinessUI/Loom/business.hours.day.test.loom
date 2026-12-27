@@ -70,3 +70,10 @@ test "a closing time before the opening time is on the next day" {
     handle("picked", args: [1080, 120])
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 1080, "to": 1560]]]], count: 1)
 }
+
+test "moving an overnight shift to the day keeps it within the day" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 1320, "to": 1560]]])
+    handle("edit", args: [0])
+    handle("picked", args: [60, 120])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 60, "to": 120]]]], count: 1)
+}

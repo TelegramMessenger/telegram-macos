@@ -20,7 +20,7 @@ state cfg = ["ready": false, "bot": nil, "meUrlPrefix": "", "categoryIds": [], "
 state username = ""
 state found = nil from peers.searchBots(searchQuery())
 state includeRows = [] from business.recipients(cfg.access == "selected" ? cfg.include : [])
-state excludeRows = [] from business.recipients(cfg.exclude)
+state excludeRows = [] from business.recipients(cfg.access == "selected" ? filter(cfg.exclude, id => !contains(businessCategoryNames, id)) : cfg.exclude)
 state includePeers = [] from peers.get(chatsOf(includeRows).peers)
 state excludePeers = [] from peers.get(chatsOf(excludeRows).peers)
 state picking = nil

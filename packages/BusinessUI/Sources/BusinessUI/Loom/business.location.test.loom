@@ -99,3 +99,15 @@ test "closing the map without a point leaves the map off" {
     expectCall("ui.pickLocation", args: ["picked", nil, nil], count: 2)
     expect(!onMap() && !changed && !element("preview").exists)
 }
+
+test "a pin without an address asks for the address" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    handle("picked", args: [41.3, 69.2])
+    set(address: "")
+    handle("edited")
+    expect(onMap() && changed)
+    handle("done")
+    expectCall("ui.shake", args: ["address"], count: 1)
+    expectCall("business.setLocation", count: 0)
+}
