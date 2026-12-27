@@ -341,3 +341,19 @@ test "formatting a supplied comment asks before closing until the formatting is 
     handle("close")
     expectCall("ui.done", args: [false], count: 1)
 }
+
+test "a forward sends to the chat that is tapped, and Select starts a choice of several with a comment" {
+    set(isForward: true, multipleSelection: false)
+    expect(!element("heading").exists || element("peer:400").frame.height == 56)
+    tap("peer:400")
+    expectCall("share.selectRecipient", count: 1)
+    set(submitting: false)
+    handle("rowMenu", args: ["peer:400"])
+    expect(multipleSelection && count(tokens) == 1 && tokens[0].id == "400")
+    expect(element("comment").exists && element("sendButton").exists)
+}
+
+test "sharing keeps its own recipients and adds no forward heading" {
+    expect(!element("heading").exists)
+    expect(count(where(shareCells(), "list", true)) == 0)
+}

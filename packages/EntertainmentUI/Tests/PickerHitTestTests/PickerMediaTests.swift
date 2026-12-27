@@ -3,10 +3,10 @@ import XCTest
 
 final class PickerMediaTests: XCTestCase {
     func testGridSourcesAndPinnedSelection() {
-        typealias Source = StickerGridSource<String, Int, Bool>
+        typealias Source = StickerGridSource<String, Bool>
         var requests = [String]()
         func media(_ key: String) -> Source? {
-            Source.media(key, categories: ["42": 7]) { kind, section, id in
+            Source.media(key) { kind, section, id in
                 requests.append([kind, section, id].joined(separator: "/"))
                 return (kind == "c" ? "cell" : nil, kind == "t" ? 3 : nil, true)
             }
@@ -14,7 +14,7 @@ final class PickerMediaTests: XCTestCase {
         let key = stickerCellPrefix + "saved:9"
         XCTAssertNil(media("other:c:saved:9"))
         XCTAssertNil(media(stickerCellPrefix + "saved"))
-        guard case .category(7)? = media("stickerPanel:g:42:1"),
+        guard case .category(42)? = media("stickerPanel:g:42:1"),
               case .file("menu")? = Source.action(key, menu: (key, .file("menu")), visible: "live", media: media(key)),
               case .file("live")? = Source.action(key, menu: ("other", .file("menu")), visible: "live", media: media(key)),
               case .file("cell")? = Source.action(key, menu: nil, visible: nil, media: media(key)),

@@ -300,15 +300,12 @@ private extension SkinSource {
             guard let files = try? JSONDecoder().decode([String: String].self, from: data) else {
                 throw LoomCompileRefusal("Supply the skin folder files by relative path.")
             }
-            return try bounded(LoomSkinFolder.data(LoomSkinFolder.package(files)))
+            return try bounded(LoomSkinFolder.packed(files))
         }
         if fields["export"] == "folder" {
-            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw LoomCompileRefusal("Supply a source-only .tgskin object.")
-            }
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
-            return try bounded(encoder.encode(LoomSkinFolder.files(object)))
+            return try bounded(encoder.encode(LoomSkinFolder.files(data)))
         }
         var root: [String: Any]
         if data.isEmpty, let id = fields["skin"], fields["brief"] != nil || fields["template"] != nil {

@@ -117,9 +117,9 @@ final class WindowsWindowWatchTests: XCTestCase {
     }
 
     #if os(Windows)
-    private func makeWindow() throws -> HWND {
+    private func makeWindow(_ surface: Int32 = 0) throws -> HWND {
         let name = Array("STATIC".utf16) + [0]
-        return try XCTUnwrap(CreateWindowExW(DWORD(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE), name, nil,
+        return try XCTUnwrap(CreateWindowExW(DWORD(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | surface), name, nil,
                                            WS_POPUP | DWORD(WS_MINIMIZEBOX), -32000, -32000, 50, 50,
                                            nil, nil, nil, nil))
     }
@@ -263,13 +263,15 @@ final class WindowsWindowWatchTests: XCTestCase {
         defer { XCTAssertTrue(CloseDesktop(desktop)) }
         guard SetThreadDesktop(desktop) else { throw XCTSkip("Test thread already owns windows") }
         defer { XCTAssertTrue(SetThreadDesktop(original)) }
-        let lower = try makeWindow()
-        defer { DestroyWindow(lower) }
-        let cover = try makeWindow()
-        defer { if IsWindow(cover) { DestroyWindow(cover) } }
-        let flags = UINT(SWP_NOACTIVATE | SWP_SHOWWINDOW)
-        XCTAssertTrue(SetWindowPos(lower, nil, 10, 10, 80, 80, flags))
-        try run(lower, cover, flags)
+        for surface in [0, WS_EX_NOREDIRECTIONBITMAP] {
+            let lower = try makeWindow(surface)
+            defer { DestroyWindow(lower) }
+            let cover = try makeWindow()
+            defer { if IsWindow(cover) { DestroyWindow(cover) } }
+            let flags = UINT(SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            XCTAssertTrue(SetWindowPos(lower, nil, 10, 10, 80, 80, flags))
+            try run(lower, cover, flags)
+        }
     }
 
     func testCoveringAndUncoveringWithAnotherWindow() throws {

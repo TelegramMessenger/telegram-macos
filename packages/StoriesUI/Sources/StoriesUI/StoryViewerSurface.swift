@@ -2157,7 +2157,7 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             guard interactions.presentation.mediaCall == nil else { journey?.discard(); return }
 
-            let updated = pickedFiles(urls)
+            let updated = pickedFiles(urls) { [context] in LoomAppUI.infoAbove($0, for: context.hostWindow) }
             guard !updated.isEmpty else { journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles); return }
             if updated.count < urls.count { journey?.blocked(.missingFiles) }
             journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
@@ -2267,24 +2267,7 @@ public enum StoryViewerLoomLibrary {
                 journey?.restrict(to: origin)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                guard !result.isEmpty else {
-                    journey?.fail(.emptySelection)
-                    return
-                }
-                var rejectedSize: Int64?
-                let accepted = result.filter { path in
-                    guard let size = fileSize(path) else { return false }
-                    let allowed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                    if !allowed { rejectedSize = size }
-                    return allowed
-                }
-                if accepted.isEmpty {
-                    journey?.fail(rejectedSize == nil ? .fileUnavailable : .sizeLimit)
-                    AppActions.perform(.featureShowFileLimit, context, rejectedSize)
-                } else {
-                    if accepted.count < result.count { journey?.blocked(rejectedSize == nil ? .fileUnavailable : .sizeLimit) }
-                    chatSession.showPreviewSender(accepted.map(URL.init(fileURLWithPath:)), asMedia, nil, analyticsContext: origin, journey: journey)
-                }
+                chatSession.showSelectedFiles(result, asMedia: asMedia, analyticsContext: origin, journey: journey)
             })
         }
     }

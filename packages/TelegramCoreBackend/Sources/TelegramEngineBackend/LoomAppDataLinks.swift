@@ -5,36 +5,6 @@ import SwiftSignalKit
 import TelegramCore
 
 extension LoomAppDataAccountBackend {
-    package func joinInvite(_ hash: String, _ call: LoomCall) {
-        let presentation = hooks.analytics(call), held = presentation()
-        var replied = false
-        let reply: (Value) -> Void = { value in
-            let delivery = presentation()
-            withExtendedLifetime((held, delivery)) {
-                guard !replied else { return }
-                replied = true
-                call.reply(value)
-            }
-        }
-        call.waiveTimeout()
-        call.onCancel((engine.peers.joinChatInteractively(with: hash) |> take(1) |> deliverOnMainQueue).start(next: { result in
-            switch result {
-            case let .joined(peer): reply(.record(["status": "joined", "peer": peer.map { .peerKey($0.id) } ?? .null]))
-            case let .webView(webView): reply(.record(["status": "webView", "webView": .record(["bot": .peerKey(webView.botPeer.id), "url": .optionalString(webView.url),
-                    "queryId": .string(String(webView.queryId)), "peer": webView.peerId.map { .peerKey($0) } ?? .null])]))
-            }
-        }, error: { error in
-            let status: String = switch error {
-            case .requestSent: "requestSent"
-            case .tooMuchJoined: "tooMuchJoined"
-            case .tooMuchUsers: "tooMuchUsers"
-            case .flood: "flood"
-            case .generic: "generic"
-            }
-            reply(.record(["status": .string(status)]))
-        }, completed: { reply(.record(["status": "empty"])) }).dispose)
-    }
-
     public static func connectProxy(_ server: ProxyServerSettings, accountManager: AccountManager<TelegramAccountManagerTypes>) {
         _ = updateProxySettingsInteractively(accountManager: accountManager) { current in
             ProxySettings(enabled: true, servers: current.servers.contains(server) ? current.servers : current.servers + [server], activeServer: server, useForCalls: current.useForCalls)

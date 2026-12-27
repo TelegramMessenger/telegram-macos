@@ -1,5 +1,6 @@
 use crate::{larger, smaller};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
@@ -22,7 +23,8 @@ pub struct Rows {
     pub(crate) heights: Vec<f64>,
     pub(crate) offsets: Vec<f64>,
     total_height: f64,
-    indices: HashMap<u64, usize>,
+    first_lookup: OnceLock<(u64, Option<usize>)>,
+    indices: OnceLock<HashMap<u64, usize>>,
 }
 
 impl Rows {
@@ -31,8 +33,7 @@ impl Rows {
         if ids.len() != heights.len() {
             return None;
         }
-        let indices = ids.iter().enumerate().map(|(index, &id)| (id, index)).collect();
-        Some(Self { ids, heights, offsets, total_height, indices })
+        Some(Self { ids, heights, offsets, total_height, ..Self::default() })
     }
 
     pub fn len(&self) -> usize {
@@ -51,12 +52,17 @@ impl Rows {
         self.offsets.len() == self.ids.len()
     }
 
-    pub(crate) fn height_of(&self, id: u64) -> Option<f64> {
-        self.indices.get(&id).map(|&index| self.heights[index])
+    fn index(&self, id: u64) -> Option<usize> {
+        let &(first, index) = self.first_lookup.get_or_init(|| (id, self.ids.iter().rposition(|&item| item == id)));
+        if id == first {
+            return index;
+        }
+        let indices = self.indices.get_or_init(|| self.ids.iter().enumerate().map(|(i, &id)| (id, i)).collect());
+        indices.get(&id).copied()
     }
 
     pub(crate) fn place(&self, id: u64) -> Option<(usize, f64)> {
-        let &index = self.indices.get(&id)?;
+        let index = self.index(id)?;
         self.offsets.get(index).map(|&top| (index, top))
     }
 

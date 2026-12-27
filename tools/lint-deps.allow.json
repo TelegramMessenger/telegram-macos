@@ -611,5 +611,6 @@
   "AIAssistantUI -> TelegramRust": "Duck render wire framing, encoding and decoding run in the crate duck-wire in the one Rust library of the app",
   "DocumentImportCore -> TelegramRust": "Portable subject cutout runs in the crate subject-cutout in the one Rust library of the app",
   "ExportArchive -> TelegramRust": "Encrypted web export runs in the crate export-archive in the one Rust library of the app",
-  "NewsRules -> TelegramRust": "Sticky avatar placement and feed diffing run in the crates news-avatars and news-changes in the one Rust library of the app"
+  "NewsRules -> TelegramRust": "Sticky avatar placement and feed diffing run in the crates news-avatars and news-changes in the one Rust library of the app",
+  "CurrencyFormat -> TelegramRust": "Prices are written by the crate currency-format in the one Rust library of the app"
 }

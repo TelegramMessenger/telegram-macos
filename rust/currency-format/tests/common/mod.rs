@@ -6,7 +6,7 @@ pub fn answer(line: &str) -> String {
     match word() {
         "P" => {
             let code = word();
-            let entry = currency(if code == "-" { "" } else { code }).unwrap();
+            let entry = currency(if code == "-" { "" } else { code });
             let amount = word().parse().unwrap();
             let trim = word() == "1";
             let value = f64::from_bits(u64::from_str_radix(word(), 16).unwrap());

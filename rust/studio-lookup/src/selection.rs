@@ -52,11 +52,11 @@ pub struct Lookup<'a> {
     providers: [usize; 2],
 }
 
-#[derive(Clone, Copy)]
 struct Candidate<'a> {
     entry: &'a Entry<'a>,
     score: f64,
     parts: &'a [f64],
+    base: f64,
 }
 
 impl<'a> Lookup<'a> {
@@ -100,7 +100,7 @@ impl<'a> Lookup<'a> {
                 }
             }
         }
-        let mut candidates = Vec::new();
+        let mut pools = [const { Vec::new() }; Other as usize + 1];
         let mut documents = Vec::new();
         let mut best = 0.0_f64;
         for hit in hits.iter().take(400) {
@@ -117,16 +117,23 @@ impl<'a> Lookup<'a> {
                         return Err(Refusal::InvalidScore);
                     }
                     best = best.max(hit.score);
-                    candidates.push(Candidate { entry, score: hit.score, parts: hit.parts });
+                    pools[entry.bucket as usize].push(Candidate {
+                        entry,
+                        score: hit.score,
+                        parts: hit.parts,
+                        base: 0.0,
+                    });
                 }
                 _ => {}
             }
         }
         let mut needed = Ids::default();
+        let mut strongest = Vec::<f64>::new();
+        let mut weights = Vec::new();
         for (bucket, limit) in [(Data, 5), (Image, 1), (Point, 2), (Starter, 1), (Other, 2)] {
-            let mut pool = Vec::new();
+            let pool = &mut pools[bucket as usize];
             let mut top = 0.0_f64;
-            for mut c in candidates.iter().copied().filter(|c| c.entry.bucket == bucket) {
+            for c in pool.iter_mut() {
                 if bucket == Point {
                     let mut bonus = 0.0;
                     let ids = c.entry.provides;
@@ -142,24 +149,28 @@ impl<'a> Lookup<'a> {
                     }
                 }
                 top = top.max(c.score);
-                pool.push(c);
             }
             pool.retain(|c| c.score >= top * 0.35 && c.score >= best * 0.15);
             if pool.is_empty() {
                 continue;
             }
-            let mut strongest = vec![0.0_f64; terms.len()];
-            for c in &pool {
+            strongest.clear();
+            strongest.resize(terms.len(), 0.0);
+            for c in pool.iter_mut() {
+                let mut sum = 0.0;
                 for (s, &part) in strongest.iter_mut().zip(c.parts) {
                     *s = s.max(part);
+                    sum += part;
                 }
+                c.base = c.score - sum;
             }
-            let mut weights = vec![1.0; terms.len()];
+            weights.clear();
+            weights.resize(terms.len(), 1.0);
             for picked in 0..limit.min(pool.len()) {
                 let mut index = 0;
                 let mut maximum = f64::NEG_INFINITY;
                 for (i, c) in pool.iter().enumerate() {
-                    let mut value = c.score - c.parts.iter().fold(0.0, |sum, part| sum + part);
+                    let mut value = c.base;
                     for (&part, &weight) in c.parts.iter().zip(&weights) {
                         value += part * weight;
                     }

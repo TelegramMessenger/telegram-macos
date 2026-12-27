@@ -13,6 +13,9 @@ def sources():
     return "\n".join((UI / "Sources/AvatarEditorUI/FrameSequence" / (f+".swift")).read_text() for f in files) + "\n"
 
 DRIVER = r'''
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 func bits(_ v: Double?) -> String { v.map { $0.isNaN ? "n" : String($0.bitPattern, radix:16) } ?? "-" }
 func geometry(_ g: EditedAvatarVideoGeometry?) -> String {
     guard let g else { return "-" }

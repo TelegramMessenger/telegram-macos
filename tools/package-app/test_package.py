@@ -752,10 +752,10 @@ class TelegramPackageTests(unittest.TestCase):
                         self.assertEqual(Path(variables["TELEGRAM_ENGINE"]), engine)
                         self.assertEqual(Path(variables["LOOM_HOST_LIBRARY"]), build.LIBRARY)
                         self.assertEqual(bash.call_args_list, [call("../rust/app/build.sh")] if system == "Darwin" else [])
-                        copies = [call(build.WINDOW / "Cargo.lock", build.WINDOW_WITH_APP.with_name("Cargo.lock"))]
+                        expected = [call(build.WINDOW / "Cargo.lock", build.WINDOW_WITH_APP.with_name("Cargo.lock"))]
                         if system == "Windows":
-                            copies.append(call(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib"))
-                        self.assertEqual(copy.call_args_list, copies)
+                            expected.append(call(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib"))
+                        self.assertEqual(copy.call_args_list, expected)
 
 
 class WindowsPackageTests(unittest.TestCase):
