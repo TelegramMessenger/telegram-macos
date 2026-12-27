@@ -133,8 +133,8 @@ test "member events distinguish self and other members and preserve link slots" 
     handle("memberChange", args: [["adding": false, "author": "Ada", "authorId": "3", "members": [
         ["id": "1", "index": 0, "available": true], ["id": "2", "index": 1, "available": false],
         ["id": "4", "index": 2, "available": true]
-    ]]])
-    expect(state("output").text == "Ada removed ")
+    ], "names": "Bea, Cy"]])
+    expect(state("output").text == "Ada removed Bea, Cy")
     expect(state("output").members == [["index": 0, "leading": "", "trailing": ", "], ["index": 2, "leading": " ", "trailing": ""]])
 }
 
