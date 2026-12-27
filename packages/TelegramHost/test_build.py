@@ -115,6 +115,30 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_unchanged_programs_stay_in_place_and_same_size_edits_are_repaired(self):
+        self.shared_windows_build()
+        film = self.output / "FilmService.exe"
+        before = film.stat()
+        content = film.read_bytes()
+        film.write_bytes(b"x" * len(content))
+        os.utime(film, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+            build.place_helpers(self.output, self.ready)
+            self.assertEqual(film.read_bytes(), content)
+            build.place_helpers(self.output, self.ready)
+            programs = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).suffix == ".exe"]
+            self.assertEqual(programs, [film])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_restore_execute_permission_on_an_unchanged_helper(self):
+        self.helpers()
+        cached = self.ready / "FilmService/FilmService"
+        cached.chmod(0o755)
+        film = self.output / "FilmService"
+        film.chmod(0o644)
+        build.place_helpers(self.output, self.ready)
+        self.assertTrue(os.access(film, os.X_OK))
+
     def test_a_screen_builds_no_helper(self):
         self.helpers()
         self.write("packages/Screens/Sources/Screens/page.loom", "two")
