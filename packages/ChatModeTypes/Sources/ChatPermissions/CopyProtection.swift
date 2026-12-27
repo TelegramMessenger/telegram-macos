@@ -34,7 +34,7 @@ public extension TelegramEngine {
 
     func markingCopyProtected(_ messages: [Message]) -> Signal<[Message], NoError> {
         copyProtectedChats(Set(messages.map(\.id.peerId))) |> map { chats in
-            messages.map { chats.contains($0.id.peerId) ? $0.withUpdatedFlags($0.flags.union(.CopyProtected)) : $0 }
+            messages.map { chats.contains($0.id.peerId) || $0.containsSecretMedia ? $0.withUpdatedFlags($0.flags.union(.CopyProtected)) : $0 }
         }
     }
 }
