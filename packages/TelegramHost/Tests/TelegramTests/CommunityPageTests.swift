@@ -77,10 +77,7 @@ final class CommunityPageTests: AccountPageTestCase {
 
         let page = try XCTUnwrap(LoomScreens.controller("chatlist.community", context: context, state: ["communityId": key(id)]) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(origin: .zero, size: TelegramStart.size))
-        XCTAssertTrue(Self.wait {
-            guard case let .record(data)? = page.loomView?.runtime.value(of: "data") else { return false }
-            return data["items"]?.asList?.count == chats.count
-        })
+        XCTAssertTrue(Self.wait { if case let .record(data)? = page.loomView?.runtime.value(of: "data") { data["items"]?.asList?.count == chats.count } else { false } })
         return page
     }
 
@@ -119,7 +116,7 @@ final class CommunityPageTests: AccountPageTestCase {
     }
 
     func testTheChatsTheTopicsAndTheFoundMessagesOfACommunityOpen() throws {
-        let page = try community([], chats: [Self.friend, Self.bob, Self.topics]), bob = key(Self.bob).text
+        let page = try community([], chats: [Self.friend, Self.bob, Self.topics]), bob = key(Self.bob).text, context = try XCTUnwrap(Self.context)
         var log: [String] = []
         AppActions.register(.chatOpen) { _, chat in log.append("chat \(chat.location.peerId.toInt64())") }
         AppActions.register(.chatFocusMessage) { _, input in
@@ -127,7 +124,7 @@ final class CommunityPageTests: AccountPageTestCase {
             return true
         }
         AppActions.register(.chatFocusOrInvokeTopic) { _, input in
-            log.append("topic \(input.1) at \(input.3?.id ?? 0)")
+            log.append("topic \(input.1) at \(input.3?.id ?? 0)\(input.4.map { " \($0)" } ?? "")")
             return true
         }
         AppActions.register(.chatShowHashtagSearchMessages) { _, input in log.append("\(input.0) \(input.1)") }
@@ -137,6 +134,10 @@ final class CommunityPageTests: AccountPageTestCase {
                              "loading": false, "completed": true])
         for id in [901, 902] { page.handle("searchResult", [.string("message-\(bob)-0-\(id)")]) }
         XCTAssertEqual(log, ["chat " + bob, "message 901 in " + bob, "topic 5 at 902"])
+
+        _ = value(context.account.postbox.transaction { [post = message(902, in: Self.topics, thread: PeerId(5), "", at: 1)] in _ = $0.addMessages([post], location: .UpperHistoryBlock) })
+        execute(inapp: .followResolvedName(link: "", username: "_private_7770302", postId: 902, forceProfile: false, context: context, action: .openMedia(75), callback: { _, _, _, _ in }), window: Self.window)
+        XCTAssertTrue(Self.wait { log.last == "topic 5 at 902 openMedia(Optional(75))" })
 
         page.handle("open", [key(Self.topics)])
         XCTAssertTrue(Self.wait { chatListBinding(Self.pages?.controller)?.mode == .forum(Self.topics, true, false) })
