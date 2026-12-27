@@ -1,5 +1,6 @@
 import AppWiring
 import AuthUI
+import ChatHistoryModel
 import ChatListUI
 import ChatUI
 import ContentDigest
@@ -257,6 +258,7 @@ final class StartApp {
         let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
         main?.saveChat(until: deadline)
         chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
+        PendingChatRemovals.commitAll()
         for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
             written.enter()
             queue.async { queue.justDispatch { written.leave() } }
