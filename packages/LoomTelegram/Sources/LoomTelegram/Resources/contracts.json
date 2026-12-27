@@ -3183,6 +3183,13 @@
       "events": {"sliderScrub": [3], "sliderChange": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"progress\", position: 0.4, kind: \"seek\""
     },
+    "VideoPlayerBar": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
+      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\""],
+      "events": {"sliderScrub": [3], "sliderChange": [2], "videoControl": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 510, position: 0.4, elapsed: \"00:01\", remaining: \"00:02\", volume: 0.8"
+    },
     "MediaPlayerBar": {
       "family": "media", "version": 1, "protected": false,
       "summary": "The floating dark blurred bar of a media player around caller content (buttons, clocks, seek bar); the caller sizes and places it.",
