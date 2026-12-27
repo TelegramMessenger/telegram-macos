@@ -45,6 +45,125 @@ pub struct Correction {
     pub unmuted: i64,
 }
 
+#[derive(Clone, Copy, Default)]
+struct PeerMasks {
+    associated: u8,
+    included: u8,
+    excluded: u8,
+    pinned: u8,
+}
+
+impl PeerMasks {
+    fn direct(self) -> u8 {
+        self.included | self.excluded | self.pinned
+    }
+}
+
+pub fn corrections(peers: &[Peer<'_>], folders: &[Folder<'_>]) -> Vec<Correction> {
+    const WIDTH: usize = u8::BITS as usize;
+    if folders.is_empty() {
+        return Vec::new();
+    }
+    let dense = |folder: &Folder<'_>| {
+        folder.included.len() + folder.excluded.len() + folder.pinned.len()
+            >= peers.len().div_ceil(2)
+    };
+    if !folders.chunks(WIDTH).all(|batch| batch.iter().any(dense)) {
+        return sparse_corrections(peers, folders);
+    }
+    let mut rules = vec![PeerMasks::default(); peers.len()];
+    let mut results: Vec<_> = (0..folders.len()).map(|_| Correction::default()).collect();
+    for (batch, deltas) in folders.chunks(WIDTH).zip(results.chunks_mut(WIDTH)) {
+        let mut categories = [0; Tag::Other as usize + 1];
+        let mut include_archived = 0;
+        let mut include_muted = 0;
+        for (f, folder) in batch.iter().enumerate() {
+            let bit = 1u8 << f;
+            for (slot, &on) in categories.iter_mut().zip(&folder.categories) {
+                if on {
+                    *slot |= bit;
+                }
+            }
+            if !folder.exclude_archived {
+                include_archived |= bit;
+            }
+            if !folder.exclude_muted {
+                include_muted |= bit;
+            }
+            for &i in folder.included {
+                if let Some(rule) = rules.get_mut(i) {
+                    rule.included |= bit;
+                }
+            }
+            for &i in folder.excluded {
+                if let Some(rule) = rules.get_mut(i) {
+                    rule.excluded |= bit;
+                }
+            }
+            for &i in folder.pinned {
+                if let Some(rule) = rules.get_mut(i) {
+                    rule.pinned |= bit;
+                }
+            }
+        }
+
+        for (i, peer) in peers.iter().enumerate() {
+            let direct = rules[i].direct();
+            if direct != 0 {
+                for &secret in peer.secret_chats {
+                    if let Some(chat) = rules.get_mut(secret) {
+                        chat.associated |= direct;
+                    }
+                }
+            }
+        }
+
+        for (i, (peer, own)) in peers.iter().zip(&rules).enumerate() {
+            let Some(chat) = &peer.unread else { continue };
+            let listed = own.direct() | own.associated;
+            if listed == 0 {
+                continue;
+            }
+            let in_group = match chat.group {
+                Group::Root => listed,
+                Group::Archive => listed & include_archived,
+                Group::Other => 0,
+            };
+            let counted = if chat.in_totals {
+                let total = in_group & categories[chat.tag as usize];
+                if chat.muted {
+                    total & include_muted
+                } else {
+                    total
+                }
+            } else {
+                0
+            };
+            let source = rules
+                .get(peer.owner.unwrap_or(i))
+                .copied()
+                .unwrap_or_default();
+            let applies = in_group & !source.pinned;
+            let included = applies & source.included;
+            let excluded = applies & source.excluded;
+            let shown = own.pinned | ((counted | included) & !excluded);
+            let mut changed = counted ^ shown;
+            while changed != 0 {
+                let index = changed.trailing_zeros();
+                let delta = &mut deltas[index as usize];
+                let add = if shown & (1 << index) != 0 { 1 } else { -1 };
+                delta.count += add;
+                if chat.in_totals && !chat.muted {
+                    delta.unmuted += add;
+                }
+                changed &= changed - 1;
+            }
+        }
+        rules.fill(PeerMasks::default());
+    }
+    results
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Rule {
     Unseen,
@@ -54,7 +173,7 @@ enum Rule {
     Pinned,
 }
 
-pub fn corrections(peers: &[Peer<'_>], folders: &[Folder<'_>]) -> Vec<Correction> {
+fn sparse_corrections(peers: &[Peer<'_>], folders: &[Folder<'_>]) -> Vec<Correction> {
     let mut rules = vec![Rule::Unseen; peers.len()];
     let mut listed = Vec::new();
     let mut results = Vec::with_capacity(folders.len());
