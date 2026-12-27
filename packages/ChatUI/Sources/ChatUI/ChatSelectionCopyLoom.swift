@@ -26,12 +26,14 @@ struct ChatSelectionCopyHeader {
         }
     }
 
+    let message: Message
     private let author: String
     private let forwardAuthor: String?
     private let timestamp: TimeInterval?
     private let reply: Reply?
 
     init(_ message: Message, timeDifference: TimeInterval, threadId: Int64?, cachedData: CachedPeerData? = nil) {
+        self.message = message
         author = message.effectiveAuthor?.displayTitle ?? ""
         forwardAuthor = message.forwardInfo?.authorTitle
         timestamp = message.timestamp == scheduleWhenOnlineTimestamp ? nil : TimeInterval(message.timestamp) - timeDifference

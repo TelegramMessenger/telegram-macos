@@ -129,6 +129,13 @@ struct ChatLoomDrawnRowTarget {
         text.selectable && selectables.contains { $0.layout === text.layout }
     }
 
+    var copyHeader: ChatSelectionCopyHeader? {
+        let interaction = item.chatInteraction
+        return item.message.map {
+            ChatSelectionCopyHeader($0, timeDifference: item.context.timeDifference, threadId: interaction.chatLocation.threadId, cachedData: interaction.presentation.cachedData)
+        }
+    }
+
     func selectableIndex(_ layout: ChatDrawnSelectableText) -> Int {
         selectables.firstIndex { $0.layout === layout } ?? 0
     }
@@ -862,7 +869,7 @@ final class ChatLoomDrawnRowNative {
     private func select(_ range: NSRange, in layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget) {
         selectManager.removeAll()
         layout.selectedRange.range = range
-        selectManager.add(range: range, layout: layout, header: nil, stableId: target.item.stableId, index: target.selectableIndex(layout))
+        selectManager.add(range: range, layout: layout, copyHeader: target.copyHeader, stableId: target.item.stableId, index: target.selectableIndex(layout))
     }
 
     private func registerSelection(_ layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget, root: LoomView) {
