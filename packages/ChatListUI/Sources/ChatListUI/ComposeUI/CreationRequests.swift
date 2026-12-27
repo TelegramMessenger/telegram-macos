@@ -25,15 +25,18 @@ extension CreationPhoto: LoomPageBackend {
                 guard !username.isEmpty else { return .single(id) }
                 return peers.updateAddressName(domain: .peer(id), name: username) |> map { _ in id } |> `catch` { _ in .single(id) }
             }
-        case let .createGroup(title, ids, ttl, username, forum, true):
-            let members = ids.compactMap { backend.peerId($0.text) }, name = username.isEmpty ? nil : username, categories = context.peerChannelMemberCategoriesContextsManager
-            created = peers.createSupergroup(title: title, description: nil, username: name, isForum: forum) |> mapError(Self.failure) |> beforeNext { id in
+        case let .createGroup(title, ids, timer, username, forum, supergroup):
+            let members = ids.compactMap { backend.peerId($0.text) }, period = timer.asInt.flatMap(Int32.init(exactly:))
+            guard supergroup else {
+                created = peers.createGroup(title: title, peerIds: members, ttlPeriod: period) |> mapError(Self.failure)
+                |> mapToSignal { result -> Signal<PeerId, Value> in result.map { .single($0.peerId) } ?? .fail("failed") }
+                break
+            }
+            let name = username.isEmpty ? nil : username, categories = context.peerChannelMemberCategoriesContextsManager
+            created = peers.createSupergroup(title: title, description: nil, username: name, isForum: forum, ttlPeriod: period) |> mapError(Self.failure) |> beforeNext { id in
                 if let name { _ = peers.updateAddressName(domain: .peer(id), name: name).startStandalone() }
                 if !members.isEmpty { _ = categories.addMembersAllowPartial(peerId: id, memberIds: members).startStandalone() }
             }
-        case let .createGroup(title, ids, ttl, _, _, false):
-            let group = peers.createGroup(title: title, peerIds: ids.compactMap { backend.peerId($0.text) }, ttlPeriod: ttl.asInt.flatMap(Int32.init(exactly:)))
-            created = group |> mapError(Self.failure) |> mapToSignal { result -> Signal<PeerId, Value> in result.map { .single($0.peerId) } ?? .fail("failed") }
         default: return false
         }
         call.complete(created |> then(.fail("failed")) |> take(1), value: { .peerKey($0) }, error: { $0 })
