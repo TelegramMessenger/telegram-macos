@@ -138,3 +138,9 @@ scenario "restriction" {
         chat: ["banned": ["until": 2147483647, "personal": true]]
     )
 }
+
+scenario "addFails" {
+    width(350)
+    height(520)
+    library("stickers.installSet", ["error": "pack"])
+}
