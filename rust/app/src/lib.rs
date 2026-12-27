@@ -16,6 +16,7 @@ mod export_archive;
 mod export_text;
 mod folder_badges;
 mod frame_pixels;
+mod gift_pattern;
 mod html_preview;
 mod images;
 mod jpeg_writer;
