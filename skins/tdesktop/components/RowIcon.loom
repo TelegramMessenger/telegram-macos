@@ -61,7 +61,7 @@ component RowIcon(name, tile = "") {
             ZStack {
                 ZStack {
                     ZStack {}.frame(width: 10, height: 2).background("white").cornerRadius(1)
-                    ZStack {}.frame(width: 2, height: 10).background("white").cornerRadius(1)
+                    if tile != "remove" { ZStack {}.frame(width: 2, height: 10).background("white").cornerRadius(1) }
                 }.frame(width: 20, height: 20).background("accent").cornerRadius(10)
             }.frame(width: 24, height: 24).offset(x: -4).margin(trailing: 14).accessibility(role: "none")
         } else if startsWith(name, "icon.device.") {
