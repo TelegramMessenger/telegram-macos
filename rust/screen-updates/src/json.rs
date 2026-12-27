@@ -59,6 +59,14 @@ impl<'a> Value<'a> {
         self.reader().number()
     }
 
+    pub fn integer(self) -> Option<i64> {
+        self.reader().take_while(|b| matches!(b, b'0'..=b'9' | b'-' | b'.' | b'e' | b'E' | b'+')).parse().ok()
+    }
+
+    pub fn is_null(self) -> bool {
+        self.reader().byte() == Some(b'n')
+    }
+
     pub fn flag(self) -> Option<bool> {
         match self.reader().byte()? {
             b't' => Some(true),
