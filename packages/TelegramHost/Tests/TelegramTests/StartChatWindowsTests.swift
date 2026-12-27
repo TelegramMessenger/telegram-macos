@@ -1,5 +1,4 @@
 @testable import AppWiring
-import BuildConfig
 import ChatListUI
 import ChatModeTypes
 import ChatUI
@@ -7,9 +6,10 @@ import Foundation
 import InputDataUI
 import LoomCompiler
 import LoomDesktop
-import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import Postbox
+import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,7 +23,7 @@ final class ShownWindows: LoomWindowPresenter {
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
     func place(_: LoomPresentedWindow, _: CGRect) {}
     func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
-    func setTitle(_: LoomPresentedWindow, _: String) {}
+    func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
 }
 
 final class StartChatWindowsTests: XCTestCase {
@@ -63,6 +63,8 @@ final class StartChatWindowsTests: XCTestCase {
         }
         XCTAssertEqual(own.bindings.rootNavigation().view.frame.size, CGSize(width: 500, height: 600))
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
+        start.window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: start.window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
+        XCTAssertTrue(start.window.isVisible)
 
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 
