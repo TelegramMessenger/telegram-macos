@@ -20,6 +20,13 @@ pub struct Image {
 }
 
 #[derive(Clone, Copy)]
+pub struct Sheets {
+    pub layers: usize,
+    pub veils: usize,
+    pub made: usize,
+}
+
+#[derive(Clone, Copy)]
 struct Area {
     left: usize,
     right: usize,
@@ -52,12 +59,27 @@ pub struct Sheet {
     depth: usize,
     values: Vec<u8>,
     area: Area,
-    _hold: Option<Hold>,
+    number: usize,
+    hold: Option<Hold>,
 }
 
 impl Sheet {
     fn new(width: usize, height: usize, depth: usize, hold: Option<Hold>) -> Self {
-        Self { depth, values: vec![0; width * height * depth], area: Area::NONE, _hold: hold }
+        Self { depth, values: vec![0; width * height * depth], area: Area::NONE, number: 0, hold }
+    }
+
+    pub fn number(&self) -> usize {
+        self.number
+    }
+
+    fn clear(&mut self, width: usize) {
+        for row in self.area.rows() {
+            let columns = self.area.columns();
+            let range = row * width + columns.start..row * width + columns.end;
+            self.values[range.start * self.depth..range.end * self.depth].fill(0);
+        }
+        self.area = Area::NONE;
+        self.number = 0;
     }
 }
 
@@ -70,6 +92,8 @@ pub struct Canvas {
     top: Sheet,
     layers: Vec<Sheet>,
     spare: Vec<Sheet>,
+    made: usize,
+    veils: usize,
     colors: Vec<Color>,
 }
 
@@ -90,6 +114,8 @@ impl Canvas {
             top: Sheet::new(width, height, 4, None),
             layers: Vec::new(),
             spare: Vec::new(),
+            made: 0,
+            veils: 0,
             colors: Vec::new(),
         })
     }
@@ -101,7 +127,7 @@ impl Canvas {
         }
         let hold = self.budget.hold(count * 4)?;
         let mut tile = Self::new(size.map(|side| side as f64), Limits { work: 0, bytes: 0 }).ok()?;
-        tile.top._hold = Some(hold);
+        tile.top.hold = Some(hold);
         std::mem::swap(&mut self.budget, &mut tile.budget);
         Some(tile)
     }
@@ -113,7 +139,7 @@ impl Canvas {
         }
         let room_for_texture = self.budget.hold(tile.top.values.len())?;
         drop(room_for_texture);
-        Some(TilePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top._hold? })
+        Some(TilePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top.hold? })
     }
 
     pub fn image(self) -> Result<Image, Error> {
@@ -265,6 +291,8 @@ impl Canvas {
         let is_allowed = self.budget.allows(1 + sheet.area.count() * 2 / PIXELS_PER_WORK);
         let mut result = if is_allowed { self.sheet(1) } else { None };
         if let Some(result) = &mut result {
+            self.veils += 1;
+            result.number = self.veils;
             result.area = sheet.area;
             for row in sheet.area.rows() {
                 let start = row * self.width;
@@ -289,23 +317,43 @@ impl Canvas {
         result
     }
 
-    pub fn release(&mut self, mut sheet: Sheet) {
-        for row in sheet.area.rows() {
-            let columns = sheet.area.columns();
-            let range = row * self.width + columns.start..row * self.width + columns.end;
-            sheet.values[range.start * sheet.depth..range.end * sheet.depth].fill(0);
-        }
-        sheet.area = Area::NONE;
+    pub fn release(&mut self, sheet: Sheet) {
         self.spare.push(sheet);
+    }
+
+    pub fn sheets(&self) -> Sheets {
+        let count = |depth| self.spare.iter().filter(|sheet| sheet.depth == depth).count();
+        Sheets { layers: count(4), veils: count(1), made: self.made }
+    }
+
+    pub fn veil_again(&mut self, number: usize) -> Option<Sheet> {
+        let index = self.spare.iter().position(|sheet| sheet.number == number)?;
+        let mut holds = self.spare.iter().filter(|sheet| sheet.depth == 1).map(|sheet| &sheet.hold);
+        let first = holds.next()?;
+        holds.all(|hold| Hold::share_a_room(hold, first)).then(|| self.spare.remove(index))
+    }
+
+    fn spare(&mut self, depth: usize) -> Option<Sheet> {
+        let is_fit = |sheet: &Sheet| sheet.depth == depth;
+        let last = self.spare.iter().rposition(is_fit)?;
+        let oldest = if depth == 1 { self.spare.iter().position(is_fit)? } else { last };
+        self.spare.swap(oldest, last);
+        let mut sheet = self.spare.remove(last);
+        if oldest != last {
+            std::mem::swap(&mut sheet.hold, &mut self.spare[oldest].hold);
+        }
+        sheet.clear(self.width);
+        Some(sheet)
     }
 
     fn sheet(&mut self, depth: usize) -> Option<Sheet> {
         if !self.budget.allows(PIXELS_PER_WORK) {
             return None;
         }
-        if let Some(index) = self.spare.iter().rposition(|sheet| sheet.depth == depth) {
-            return Some(self.spare.remove(index));
+        if let Some(sheet) = self.spare(depth) {
+            return Some(sheet);
         }
+        self.made += 1;
         let count = self.width * self.height * depth;
         if !self.budget.has_room(count) {
             self.spare.clear();

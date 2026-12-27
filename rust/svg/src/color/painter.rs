@@ -4,6 +4,8 @@ use super::canvas::{Canvas, Image, Sheet};
 use super::clip_shape::ClipShape;
 use super::frame::Frame;
 use super::geometry::trace;
+use super::gradient::KeptStops;
+use super::kept::Kept;
 use super::look::Look;
 use super::marker::{self, Context};
 use super::paint::{Paint, Reference};
@@ -36,6 +38,8 @@ pub struct Painter<'a> {
     dashes: Lines,
     pieces: Contours,
     tiles: HashMap<TileKey, Rc<TilePixels>>,
+    pub(super) stops: HashMap<usize, KeptStops>,
+    pub(super) kept: Kept,
 }
 
 #[derive(Clone)]
@@ -48,7 +52,7 @@ pub struct Spot<'a> {
     opacity: f32,
     is_clip: bool,
     is_masked: bool,
-    veil: Option<Rc<Sheet>>,
+    pub(super) veil: Option<Rc<Sheet>>,
     pub(super) depth: usize,
     pub(super) context: Option<Rc<Context<'a>>>,
 }
@@ -136,10 +140,17 @@ impl<'a> Painter<'a> {
             dashes: Lines::new(),
             pieces: Contours::new(),
             tiles: HashMap::new(),
+            stops: HashMap::new(),
+            kept: Kept::default(),
         }
     }
 
-    pub(super) fn path_contains(&self, spot: &Spot, index: usize) -> bool {
+    pub(super) fn path_contains(&mut self, spot: &Spot, index: usize) -> bool {
+        self.kept.asks(index);
+        self.is_above(spot, index)
+    }
+
+    pub(super) fn is_above(&self, spot: &Spot, index: usize) -> bool {
         self.path[..spot.depth].contains(&index)
     }
 
@@ -150,6 +161,7 @@ impl<'a> Painter<'a> {
         view: [f32; 2],
         user: &Spot,
     ) -> Option<Rc<TilePixels>> {
+        self.kept.has_tiles = true;
         if let Some(texture) = self.tiles.get(&key) {
             return Some(Rc::clone(texture));
         }
@@ -372,7 +384,7 @@ impl<'a> Painter<'a> {
         self.canvas.end_as_veil(true, veil)
     }
 
-    fn mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
+    pub(super) fn draw_mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
         if self.path_contains(user, target) {
             return None;
         }
@@ -573,11 +585,13 @@ impl<'a> Painter<'a> {
     fn children(&mut self, spot: &Spot) -> Vec<usize> {
         let tree = self.tree;
         let path = &self.path[..spot.depth];
+        let kept = &mut self.kept;
         let index = path[spot.depth - 1];
         let kind_of = |index: usize| tree.elements()[index].kind;
         match kind_of(index) {
             Kind::Use => {
                 let is_drawn = |&target: &usize| {
+                    kept.asks(target);
                     !path.contains(&target) && (kind_of(target).is_drawn() || kind_of(target) == Kind::Symbol)
                 };
                 return tree.link(index).filter(is_drawn).into_iter().collect();

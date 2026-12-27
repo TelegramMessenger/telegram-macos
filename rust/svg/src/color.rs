@@ -5,6 +5,7 @@ mod clip_shape;
 mod frame;
 mod geometry;
 mod gradient;
+mod kept;
 mod letters;
 mod look;
 mod marker;

@@ -5,6 +5,7 @@ use super::tint::Tint;
 use crate::number::{larger, smaller};
 use path_raster::Point;
 use std::ops::Range;
+use std::rc::Rc;
 
 const TINY: f64 = 1e-12;
 
@@ -39,7 +40,7 @@ pub enum Form {
 }
 
 pub struct Ramp {
-    stops: Vec<Stop>,
+    stops: Rc<[Stop]>,
     spread: Spread,
     opacity: f32,
     origin: Point,
@@ -66,7 +67,7 @@ fn step(from: Point, to: Point) -> Point {
 }
 
 impl Ramp {
-    pub fn new(form: Form, stops: Vec<Stop>, spread: Spread, opacity: f32, matrix: &Affine) -> Option<Self> {
+    pub fn new(form: Form, stops: Rc<[Stop]>, spread: Spread, opacity: f32, matrix: &Affine) -> Option<Self> {
         let Affine { across, down, origin } = matrix.inverse()?;
         let origin = [0, 1].map(|axis| origin[axis] + (across[axis] + down[axis]) / 2.0);
         let (start, way, circle) = match form {
