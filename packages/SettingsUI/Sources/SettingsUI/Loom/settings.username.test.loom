@@ -26,12 +26,21 @@ test "a refused name says why" {
     expect(failText(current()) == "This username is already taken." && failColor(current()) == "red")
 }
 
-test "a failed activation puts the toggle back" {
+test "a failed activation puts the toggle back and says so" {
     scenario("toggleFails")
     tap("lovelace")
     handle("toggleConfirmed", args: [])
     expectCall("peers.setUsernameActive", count: 1)
     expect(pending.lovelace == nil)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a refused order of the usernames goes back and says so" {
+    scenario("reorderFails")
+    handle("reordered", args: [1, 0])
+    expectCall("peers.reorderUsernames", count: 1)
+    expect(usernames.items[0].username == "ada" && usernames.items[1].username == "ada_l")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "a username changed elsewhere replaces an untouched name" {
