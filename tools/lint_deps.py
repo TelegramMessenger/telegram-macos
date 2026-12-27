@@ -14,7 +14,7 @@ from lint_deps_manifest import Call, ManifestError, SList, evaluate
 from xcode_project import OpenStepPlistError, loads
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
-FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
+FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings", "TelegramRust")
 UMBRELLAS = ("SharedCore",)
 STANDALONE = ("LoomTelegram",)
 SHARED_COMPONENTS = ("InputView", "InlineStickerLayer")
