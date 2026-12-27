@@ -187,6 +187,6 @@ func giftAuthor(_ id: PeerId?, _ context: any AccountContextProtocol, _ show: @e
 func previewGiftUpgrade(_ gift: StarGift.Gift, _ context: any AccountContextProtocol, _ call: LoomCall, _ show: @escaping (StarGiftUpgradePreview) -> Void) {
     call.complete(context.engine.payments.starGiftUpgradePreview(giftId: gift.id), value: { traits in
         if let traits { show(traits) }
-        return .null
+        return .bool(traits != nil)
     })
 }

@@ -421,7 +421,12 @@ on link(url) {
     if url == "previewUpgrade" {
         if !previewing {
             previewing = true
-            try { await gifts.previewUpgrade() } catch err { }
+            try {
+                let shown = await gifts.previewUpgrade()
+                if shown == false { ui.info(l10n("UnknownError")) }
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
             previewing = false
         }
     } else if url == "auctionInfo" {
