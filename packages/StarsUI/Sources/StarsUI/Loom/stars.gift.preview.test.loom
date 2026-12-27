@@ -235,3 +235,11 @@ test "a typed message counts as unsaved until the gift is on its way" {
     handle("input", args: ["message", "", []])
     expect(!hasDraft())
 }
+
+test "Learn More says when the upgrade preview did not load" {
+    scenario("previewFailed")
+    handle("link", args: ["previewUpgrade"])
+    advance(25)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(state("previewing") == false)
+}
