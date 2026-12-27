@@ -64,6 +64,11 @@ func personalChannelTitle(channel) {
 
 func profileBar() = ["hidden": layout == 1, "title": "Navigation.Done", "enabled": canSave, "loading": submitted != nil]
 
+func updateSaveButton() {
+    canSave = data != nil && data.uploadProgress == nil && submitted == nil
+    bar = profileBar()
+}
+
 func dayStart(year, month, day) {
     let y = month > 2 ? year : year - 1
     let days = floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1
@@ -111,8 +116,7 @@ on change(name) {
         if fields != data {
             let old = data
             data = fields
-            canSave = data != nil && submitted == nil
-            bar = profileBar()
+            updateSaveButton()
             if data != nil {
                 let follows = !initialized || layout == 1
                 firstName = follows ? data.firstName : profileName(firstName, old.firstName, data.firstName)
@@ -171,23 +175,20 @@ on done() {
             let aboutChanged = data.aboutKnown ? about != data.about : aboutEdited
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
-                canSave = false
-                bar = profileBar()
+                updateSaveButton()
                 try {
                     await account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil)
                     let unchanged = firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
                     ui.success(1.5)
-                    if unchanged && visible {
+                    if unchanged && visible && data.uploadProgress == nil {
                         ui.done()
                     } else {
                         submitted = nil
-                        canSave = data != nil
-                        bar = profileBar()
+                        updateSaveButton()
                     }
                 } catch err {
                     submitted = nil
-                    canSave = data != nil
-                    bar = profileBar()
+                    updateSaveButton()
                     if err != "cancelled" { ui.alert(l10n("UnknownError")) }
                 }
             } else {
