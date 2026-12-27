@@ -38,11 +38,11 @@ public final class AppNotifications: PlatformNotificationsDelegate {
     }
 
     public func whenAuthorized(_ deliver: @escaping () -> Void) {
-        Platform.current.notifications.authorizationStatus { [weak self] status in
-            guard self != nil else { return }
+        Platform.current.notifications.authorizationStatus { [weak self, locks = DeliveredNotifications.locks] status in
+            guard self != nil, locks == DeliveredNotifications.locks else { return }
             switch status {
             case .authorized: deliver()
-            case .notDetermined: Platform.current.notifications.requestAuthorization { if $0 { deliver() } }
+            case .notDetermined: Platform.current.notifications.requestAuthorization { if $0, locks == DeliveredNotifications.locks { deliver() } }
             default: break
             }
         }
@@ -53,7 +53,8 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         guard let sound = notification.soundName, sound != PlatformNotificationRequest.defaultSoundName, notifications.isSupported else {
             return notifications.post(notification, completion: nil)
         }
-        notifications.soundsEnabled { [host] enabled in
+        notifications.soundsEnabled { [host, locks = DeliveredNotifications.locks] enabled in
+            guard locks == DeliveredNotifications.locks else { return }
             var notification = notification
             notification.soundName = enabled ? host.sound(sound) : nil
             notifications.post(notification, completion: nil)

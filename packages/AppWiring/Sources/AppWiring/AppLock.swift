@@ -119,6 +119,7 @@ public final class AppLock {
         var value = state
         change(&value)
         if value.isLocked, !state.isLocked { MediaBoxPlaintextLeaseStore.shared.purgeAll() }
+        if value.isPasscodeLocked, !state.isPasscodeLocked { DeliveredNotifications.lock() }
         host?.willChange(value)
         state = value
         host?.didChange()
