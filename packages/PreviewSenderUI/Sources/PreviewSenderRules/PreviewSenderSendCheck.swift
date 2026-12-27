@@ -45,8 +45,8 @@ public struct PreviewSenderSendCheck {
         return .banned(first.text, items: bans.map(\.item), boosts: enough)
     }
 
-    public func payment(price: Int64?, balance: Int64?) -> (messages: Int, stars: Int, isCovered: Bool)? {
-        let messages = count + (sendsTextApart ? 1 : 0)
+    public func payment(price: Int64?, balance: Int64?, commentParts: Int = 1) -> (messages: Int, stars: Int, isCovered: Bool)? {
+        let messages = count + (sendsTextApart ? commentParts : 0)
         guard messages > 0, let price, let balance else { return nil }
         let stars = Int(price * Int64(messages))
         return (messages, stars, balance >= stars)
