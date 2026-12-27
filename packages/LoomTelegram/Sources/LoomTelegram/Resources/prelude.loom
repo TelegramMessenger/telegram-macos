@@ -1137,7 +1137,8 @@ component PageDots(count, page, width, height, on = "white", off = "#ffffff80", 
     let start = count <= 7 ? 0 : max(0, min(page - 3, count - 7))
     ZStack(alignment: .topLeading) {
         for i in range(max(0, start - 3), min(count, start + n + 3)) key i {
-            Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>").color(i == page ? on : off).rasterize(true).hardEdges().padding((15 - 6) / 2).frame(width: 15, height: 15).offset(x: (i - start) * 12).opacity(i >= start && i < start + n ? 1 : 0).animation(duration: 0.2, curve: "easeInOut", appear: "pixelSteps").onTap { emit("page", id, i) }.accessibility(l10n("VoiceOver.Common.PageOf", i + 1, count), role: i >= start && i < start + n ? "button" : "none", value: i == page ? "1" : "0")
+            let edge = min(start > 0 ? i - start : n, start + n < count ? start + n - 1 - i : n)
+            Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>").color(i == page ? on : off).rasterize(true).hardEdges().padding((15 - 6) / 2).frame(width: 15, height: 15).scale(i == page ? 1.35 : edge < 1 ? 0.5 : edge == 1 ? 0.75 : 1).offset(x: (i - start) * 12).opacity(i >= start && i < start + n ? 1 : 0).animation(duration: 0.3, curve: "easeInOut", appear: "pixelSteps").onTap { emit("page", id, i) }.accessibility(l10n("VoiceOver.Common.PageOf", i + 1, count), role: i >= start && i < start + n ? "button" : "none", value: i == page ? "1" : "0")
         }
     }.frame(width: n * 12 + 15, height: 15).clip().offset(x: (width - (n * 12 + 15) + 12) / 2, y: height - 23)
 }
