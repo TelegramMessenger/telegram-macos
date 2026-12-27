@@ -198,6 +198,7 @@ The integer keys in `style.tokens` follow these ranges.
 | emojiPanelHeightRatio | 30–100 | Popover height as a percent of the space above the emoji button, less 20 points; without it the popover is the window height less 250 |
 | emojiPanelOverhang | −40–80 | How far the popover's right edge passes the emoji button's right edge; without it the popover's right edge is 5 points past the text field |
 | emojiPanelGap | −40–40 | Space between the top of the emoji button and the bottom of the popover, 17 by default |
+| emojiSidebarInset | 0–16 | Top, bottom and trailing margin of the docked emoji, sticker and GIF panel, 8 by default. |
 | emojiPanelReveal | 0–1 | Reveal the emoji, sticker and GIF panel from the bottom right (1) or use the default spring zoom (0). |
 | historyInset | 0–32 | Message history margin on the leading side (and on the trailing side of outgoing bubbles), 13 by default |
 | bubbleMaxWidth | 320–600 | Widest text column of a message bubble, 450 by default |

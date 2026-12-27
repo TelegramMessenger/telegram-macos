@@ -155,6 +155,7 @@
     "emojiPanelOverhang": 36,
     "emojiPanelGap": 13,
     "emojiPanelReveal": 1,
+    "emojiSidebarInset": 0,
     "topicColumnWidth": 64,
     "historyInset": 10,
     "bubbleMaxWidth": 430,
