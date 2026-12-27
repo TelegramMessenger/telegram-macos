@@ -8,17 +8,17 @@ component PeerGiftsCollectionChip(chip, selected, ink, fill, addEmoji) {
             Text {
                 Span("🤡").emoji(emoji).color(color)
                 Span("  " + label).color(color)
-            }.font(size: 14, weight: .semibold).color(color).lineLimit(1)
-                .padding(h: 9, v: 2)
+            }.font(size: 13, weight: .semibold).color(color).lineLimit(1)
+                .padding(h: 8, v: 2)
                 .background(selected ? "card" : "clear")
                 .cornerRadius(999, curve: "continuous")
         } else {
-            TintedLabel(text: label, font: 14, ink: color, weight: "semibold").lineLimit(1)
-                .padding(h: 9, v: 2)
+            TintedLabel(text: label, font: 13, ink: color, weight: "semibold").lineLimit(1)
+                .padding(h: 8, v: 2)
                 .background(selected ? "card" : "clear")
                 .cornerRadius(999, curve: "continuous")
         }
-    }.padding(h: 2).justify(.center).frame(height: 38).pixelCenter("round")
+    }.padding(h: 1).justify(.center).frame(height: 38).pixelCenter("round")
         .pressOpacity(1)
         .accessibility(label, role: chip.kind == "add" ? "button" : "radioButton", value: chip.kind == "add" ? nil : selected)
         .id(chipId)
