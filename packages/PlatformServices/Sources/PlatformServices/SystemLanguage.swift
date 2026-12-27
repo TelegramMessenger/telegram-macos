@@ -29,43 +29,41 @@ public struct SystemLanguage: Equatable {
         #endif
     }
 
-    public static var formats: Locale {
-        #if os(Windows) || os(Linux) || os(Android)
-        current.locale
-        #else
-        Locale.current
-        #endif
-    }
+    #if os(Windows) || os(Linux) || os(Android)
+    public static var formats: Locale { current.locale }
+    public static var preferredLanguages: [String] { current.languages }
+    public static func compare(_ first: String, _ second: String) -> ComparisonResult { current.compare(first, second) }
+    #else
+    public static var formats: Locale { Locale.current }
+    public static var preferredLanguages: [String] { Locale.preferredLanguages }
+    public static func compare(_ first: String, _ second: String) -> ComparisonResult { first.localizedStandardCompare(second) }
+    #endif
 
-    public static var preferredLanguages: [String] {
-        #if os(Windows) || os(Linux) || os(Android)
-        current.languages
-        #else
-        Locale.preferredLanguages
-        #endif
-    }
+    public static var phoneRegion: String? { current.phoneRegion ?? formats.regionCode }
 
     public let languages: [String]
     public let identifier: String
     public let formatsIdentifier: String
     public let locale: Locale
+    public let phoneRegion: String?
 
     public var code: String { String(identifier.prefix { $0 != "-" }) }
     public var regionalIdentifier: String { Self.region(identifier) == nil ? formatsIdentifier : identifier }
 
-    public init(preferred names: [String], formats: String = "", hours: String = "") {
+    public init(preferred names: [String], formats: String = "", hours: String = "", phone: String = "") {
         let tags = names.compactMap(Self.tag), language = tags.first
         languages = tags.isEmpty ? ["en"] : tags.enumerated().filter { tags.firstIndex(of: $1) == $0 }.map(\.element)
         identifier = language ?? "en"
         formatsIdentifier = Self.tag(formats).flatMap(Self.region).map { Self.language(language ?? "en", in: $0) } ?? identifier
         locale = Locale(identifier: hours.isEmpty ? formatsIdentifier : formatsIdentifier + "@hours=" + hours)
+        phoneRegion = Self.tag(phone).flatMap(Self.region)
     }
 
     public init(environment: [String: String]) {
         func value(_ category: String) -> String { ["LC_ALL", category, "LANG"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "" }
         let messages = value("LC_MESSAGES")
         let wanted = Self.tag(messages) == nil ? [] : (environment["LANGUAGE"] ?? "").split(separator: ":").map(String.init)
-        self.init(preferred: wanted + [messages], formats: value("LC_TIME"))
+        self.init(preferred: wanted + [messages], formats: value("LC_TIME"), phone: ["LC_ALL", "LC_TELEPHONE"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "")
     }
 
     public static func string(from date: Date, dateStyle: DateFormatter.Style, timeStyle: DateFormatter.Style = .none, locale: Locale = formats) -> String {
@@ -79,14 +77,6 @@ public struct SystemLanguage: Equatable {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
         #else
         bytes.formatted(.byteCount(style: .file).locale(locale)).replacingOccurrences(of: "kB", with: "KB")
-        #endif
-    }
-
-    public static func compare(_ first: String, _ second: String) -> ComparisonResult {
-        #if os(Windows) || os(Linux) || os(Android)
-        current.compare(first, second)
-        #else
-        first.localizedStandardCompare(second)
         #endif
     }
 
