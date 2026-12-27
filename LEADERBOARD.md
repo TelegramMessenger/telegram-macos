@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18511 | Legend | 243 | 134 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18143 | Legend | 841 | 135 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18256 | Legend | 843 | 136 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10074 | Legend | 150 | 82 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -59,16 +59,16 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
-| 13 | [@adirov](https://github.com/adirov) | 3643 | Legend | 58 | 32 | 413 |
-| 14 | [@shttrkk](https://github.com/shttrkk) | 3574 | Legend | 86 | 28 | 433 |
+| 13 | [@shttrkk](https://github.com/shttrkk) | 3649 | Legend | 87 | 29 | 433 |
+| 14 | [@adirov](https://github.com/adirov) | 3643 | Legend | 58 | 32 | 413 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3483 | Legend | 107 | 34 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3265 | Legend | 84 | 25 | 57 |
-| 17 | [@vezmenov](https://github.com/vezmenov) | 3093 | Legend | 90 | 15 | 154 |
+| 17 | [@vezmenov](https://github.com/vezmenov) | 3108 | Legend | 91 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 20 | [@null00x](https://github.com/null00x) | 2536 | Legend | 45 | 21 | 651 |
-| 21 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
-| 22 | [@Zebatuq](https://github.com/Zebatuq) | 2456 | Legend | 66 | 11 | 30 |
+| 21 | [@Zebatuq](https://github.com/Zebatuq) | 2531 | Legend | 67 | 12 | 30 |
+| 22 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
 | 24 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
@@ -83,9 +83,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@TinyFrontier](https://github.com/TinyFrontier) | 1572 | Legend | 25 | 15 | – |
 | 35 | [@farmneft](https://github.com/farmneft) | 1474 | Legend | 56 | 21 | 346 |
 | 36 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 37 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
-| 38 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
-| 39 | [@waitmyhomie](https://github.com/waitmyhomie) | 1411 | Legend | 36 | 6 | 299 |
+| 37 | [@waitmyhomie](https://github.com/waitmyhomie) | 1449 | Legend | 37 | 6 | 299 |
+| 38 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
+| 39 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 40 | [@TheStalin1](https://github.com/TheStalin1) | 1343 | Legend | 100 | 3 | 58 |
 | 41 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 42 | [@lickovan2](https://github.com/lickovan2) | 1202 | Legend | 31 | 10 | – |
@@ -97,9 +97,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@v0id-core](https://github.com/v0id-core) | 1069 | Legend | 55 | 6 | 16 |
 | 49 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 50 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 51 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
-| 52 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 53 | [@VolokhMike](https://github.com/VolokhMike) | 946 | Legend | 14 | 7 | 231 |
+| 51 | [@VolokhMike](https://github.com/VolokhMike) | 1021 | Legend | 15 | 8 | 231 |
+| 52 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
+| 53 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 54 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 55 | [@jettsba](https://github.com/jettsba) | 854 | Legend | 25 | 3 | 75 |
 | 56 | [@gulldan](https://github.com/gulldan) | 839 | Legend | 10 | 8 | 188 |
@@ -167,12 +167,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 118 | [@07MAXQ](https://github.com/07MAXQ) | 207 | Regular | 14 | 0 | – |
 | 119 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 120 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 121 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 122 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 123 | [@Danechka17](https://github.com/Danechka17) | 164 | Regular | 15 | 0 | 3 |
-| 124 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
-| 125 | [@Plausha2267](https://github.com/Plausha2267) | 160 | Regular | 5 | 2 | – |
-| 126 | [@Mnilax](https://github.com/Mnilax) | 158 | Regular | 11 | 0 | – |
+| 121 | [@Mnilax](https://github.com/Mnilax) | 173 | Regular | 12 | 0 | – |
+| 122 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 123 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
+| 124 | [@Danechka17](https://github.com/Danechka17) | 164 | Regular | 15 | 0 | 3 |
+| 125 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
+| 126 | [@Plausha2267](https://github.com/Plausha2267) | 160 | Regular | 5 | 2 | – |
 | 127 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 157 | Regular | 19 | 0 | 6 |
 | 128 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
 | 129 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
