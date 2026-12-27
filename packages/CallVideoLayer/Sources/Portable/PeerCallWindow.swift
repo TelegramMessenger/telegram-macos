@@ -14,6 +14,13 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     private var exitedFullScreen: (() -> Void)?
     private var unzoomed: CGRect?
 
+    fileprivate convenience init(_ rect: CGRect, minimum: CGSize) {
+        self.init(size: rect.size)
+        orderOut(nil)
+        setFrame(rect, display: false)
+        (minSize, root.background) = (minimum, PlatformColor.black.cgColor)
+    }
+
     var fullScreen: Signal<Bool, NoError> { full.get() }
     var unoccluded: Signal<Bool, NoError> { exposure }
 
@@ -26,13 +33,9 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     }
 
     func performZoom(_ sender: Any?) {
-        if let previous = unzoomed {
-            unzoomed = nil
-            setFrame(previous, display: true)
-        } else if let screen = visibleScreenFrame {
-            unzoomed = frame
-            setFrame(screen, display: true)
-        }
+        guard let next = unzoomed ?? visibleScreenFrame else { return }
+        unzoomed = unzoomed == nil ? frame : nil
+        setFrame(next, display: true)
     }
 
     func styleForCall() { isPinned = false }
@@ -107,18 +110,12 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
 }
 
 public func screenCallWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow {
-    let window = PortableCallWindow(size: rect.size)
-    window.orderOut(nil)
-    window.setFrame(rect, display: false)
-    (window.name, window.minSize) = (name, minimum)
+    let window = PortableCallWindow(rect, minimum: minimum)
+    window.name = name
     return window
 }
 
 public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {
     let visible = (Platform.current.screens.main ?? Platform.current.screens.primary)?.visibleFrame ?? CGRect(origin: .zero, size: size)
-    let window = PortableCallWindow(size: size)
-    window.orderOut(nil)
-    window.setFrame(CallWindowGeometry.centred(size, in: visible) { $0.rounded(.down) }, display: false)
-    window.minSize = size
-    return window
+    return PortableCallWindow(CallWindowGeometry.centred(size, in: visible) { $0.rounded(.down) }, minimum: size)
 }
