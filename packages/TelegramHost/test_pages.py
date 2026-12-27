@@ -34,8 +34,8 @@ class Code:
         return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
 
 
-def shown(name, count=2, silent=(), missing=()):
-    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": ["A"] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+def shown(name, count=2, silent=(), missing=(), text="A"):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
 
 
 class PagesTests(unittest.TestCase):
@@ -360,6 +360,26 @@ final class Other {
         self.assertEqual(attempts, {"day": 2, "night": 2})
         self.assertIn("| `a` (day) | yes | one text: “A” |  |  | `ui.missing` | error failed to refresh |", report)
         self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
+
+    def test_retry_keeps_missing_functions_and_mac_text_without_reopening_matching_pages(self):
+        def start(program, batch):
+            attempts[program.theme] += 1
+            first = program.theme == "day" and attempts["day"] == 1
+            if first:
+                event = shown("a", 1, missing=["app.row", "gift.open"], text="Open Finder")
+            else:
+                event = shown("a", 0 if attempts[program.theme] < total and program.theme == "day" else 1)
+            return program.follow(None, Pipe("page-opens a", event, "page-closed a", "page-end"), batch)
+
+        for system, total in (("linux", 2), ("win32", 3)):
+            with self.subTest(system=system), patch.object(sys, "platform", system):
+                attempts = {"day": 0, "night": 0}
+                report = self.page_report("a", start)
+                self.assertEqual(attempts, {"day": total, "night": total})
+                self.assertIn("| `gift.open` | only in the Mac app: `Install.swift` | 1: `a` |", report)
+                self.assertIn("| Open Finder | 1: `a` |", report)
+                self.assertIn("| `a` (day) | yes | one text: “A” | `gift.open` | `app.row` |  |  |", report)
+                self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
 
     def test_three_attempts_keep_unique_actions_and_the_first_four_sorted_errors(self):
         attempts = iter(("b", "c", "a"))

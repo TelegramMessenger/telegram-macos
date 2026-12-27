@@ -340,10 +340,21 @@ def diagnostics(page):
     return page["actions"], page["log"].errors if page["end"] != "crashes" else set()
 
 
+def missing_functions(page):
+    return page.get("previous_missing", set()).union(page.get("missing", ()))
+
+
+def mac_texts(page):
+    return page.get("previous_mac", set()).union(text for text in page.get("texts", ()) if MAC.search(text))
+
+
 def merge_results(results, incoming):
     for name, page in incoming.items():
         if name in results:
-            actions, errors = diagnostics(results[name])
+            previous = results[name]
+            page["previous_missing"] = missing_functions(previous)
+            page["previous_mac"] = mac_texts(previous)
+            actions, errors = diagnostics(previous)
             current_actions, current_errors = diagnostics(page)
             page["diagnostics"] = actions | current_actions, set(sorted(errors | current_errors)[:PageLog.limit])
         results[name] = page
@@ -351,7 +362,7 @@ def merge_results(results, incoming):
 
 def row(page, header, source, code, locate=None):
     actions, errors = diagnostics(page)
-    places = {name: (locate or code.place)(name)[0] for name in page.get("missing", [])}
+    places = {name: (locate or code.place)(name)[0] for name in missing_functions(page)}
     given = sorted(name for name, place in places.items() if place == "caller")
     return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(actions), sorted(errors)
 
@@ -377,7 +388,7 @@ def table(pages, sources, runs, facts, code):
     separate, mac = False, defaultdict(set)
     for name, header in pages.items():
         rows = {theme: row(results[name], header, sources.get(name, ""), code, locate) for theme, results in runs.items()}
-        for text in {text for results in runs.values() for text in results[name].get("texts", []) if MAC.search(text)}:
+        for text in {text for results in runs.values() for text in mac_texts(results[name])}:
             mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
         separate |= not same
