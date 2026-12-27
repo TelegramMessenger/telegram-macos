@@ -185,7 +185,7 @@ public struct ChatTextSpans {
             string += clown
             cursor = item.upper
         }
-        string += text.substring(from: cursor)
+        string += text.substring(with: NSRange(location: cursor, length: length - cursor))
         let remapped = rest.map { entity -> MessageTextEntity in
             let lower = mapped(min(max(0, entity.range.lowerBound), length))
             let upper = max(lower, mapped(min(max(0, entity.range.upperBound), length)))
