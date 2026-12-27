@@ -4,6 +4,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 use std::ops::Range;
 
+pub mod outgoing;
+
 const LF: u16 = 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
