@@ -73,7 +73,7 @@ public final class DevicesContext {
             self?.update()
         }
         
-        outputChanges = NotificationCenter.default.observe([AudioNotification.audioOutputDeviceDidChange, .mixStereo].map(\.notificationName)) { [weak self] in
+        outputChanges = NotificationCenter.default.observe([AudioNotification.audioOutputDeviceDidChange.notificationName]) { [weak self] in
             self?.update()
         }
 

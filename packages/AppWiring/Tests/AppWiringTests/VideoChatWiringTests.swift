@@ -96,4 +96,11 @@ final class VideoChatWiringTests: WiringTestCase {
         context.hooks.joinConference(info, .link(slug: "team"))
         waitUntil("The question for the call of the link") { questions == [nil] }
     }
+
+    func testTheDevicesContextIsDroppedWhenTheLastCallIsGone() throws {
+        let shared = try XCTUnwrap(account().sharedContext as? WiredShared)
+        let first = shared.devicesContext
+        shared.dropCrossCall()
+        XCTAssertTrue(shared.devicesContext !== first)
+    }
 }
