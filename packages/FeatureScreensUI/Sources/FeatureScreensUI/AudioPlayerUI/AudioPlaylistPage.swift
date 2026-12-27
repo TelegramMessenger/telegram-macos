@@ -15,12 +15,11 @@ import TelegramMediaResources
 import TelegramUtils
 
 final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
-    private struct Request: Equatable { let index: MessageIndex, upper: Bool }
     private let context: any AccountContextProtocol, player: APController
     private let chat: MessageIndex?, profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?, movablePeer: PeerReference?
-    private let location = ValuePromise<Request>(ignoreRepeated: true)
+    private let location = ValuePromise<MessageIndex>(ignoreRepeated: true)
     private var earlier: MessageIndex?, later: MessageIndex?
-    private var messages: [String: Message] = [:], files: [String: TelegramMediaFile] = [:]
+    private var messages: [String: (message: Message, original: MessageIndex)] = [:], files: [String: TelegramMediaFile] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let player: APController = arguments.native("player") else { return nil }
@@ -35,14 +34,6 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     static func profileKey(_ file: TelegramMediaFile) -> String { "\(file.fileId.namespace)_\(file.fileId.id)" }
-    static func savedReference(_ song: APSongItem) -> FileMediaReference? {
-        switch song.entry {
-        case let .song(message): return audioMessageFile(message).map { .message(message: MessageReference(message), media: $0) }
-        case let .savedMusic(reference, _): return reference
-        case .single: return nil
-        }
-    }
-
     private func image(_ reference: FileMediaReference, scale: CGFloat) -> LoomMessageImages.Source {
         let file = reference.media
         let preview: TelegramMediaImageRepresentation
@@ -71,13 +62,12 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         libraries.bind.audioPlayer.playback { [context, player] emit in AudioPlaybackObserver(player, peerId: context.peerId, update: { emit($0) }, completed: { _ in emit(.null) }).detach }
         let images = LoomImagePipeline()
         LoomMessageImages.register(images, prefix: "playlist-artwork:") { [weak self, context] name, scale in
-            guard let message = self?.messages[String(name.dropFirst("playlist-artwork:".count))], let file = audioMessageFile(message), let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
+            guard let message = self?.messages[String(name.dropFirst("playlist-artwork:".count))]?.message, let file = audioMessageFile(message), let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
             return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: message, resource: resource), scale: scale))
         }
         LoomMessageImages.register(images, prefix: "playlist-cover:") { [weak self, player] name, scale in
-            guard let song = player.currentSong else { return .single(nil) }
-            if case .savedMusic = song.entry { return .single(nil) }
-            guard let resource = song.coverResource, name == "playlist-cover:\(resource.id.stringRepresentation)", let reference = Self.savedReference(song) ?? song.coverFileMediaReference else { return .single(nil) }
+            guard let song = player.currentSong, case .song = song.entry else { return .single(nil) }
+            guard let resource = song.coverResource, name == "playlist-cover:\(resource.id.stringRepresentation)", let reference = song.fileReference else { return .single(nil) }
             return .single(self?.image(reference, scale: scale))
         }
         LoomMessageImages.register(images, prefix: "profile-artwork:") { [weak self, player] name, scale in
@@ -97,7 +87,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
 
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("audioPlaylist") { self } }
 
-    private func file(_ id: String) -> TelegramMediaFile? { files[id] ?? messages[id].flatMap(audioMessageFile) }
+    private func file(_ id: String) -> TelegramMediaFile? { files[id] ?? (messages[id]?.message).flatMap(audioMessageFile) }
 
     private func reference(_ id: String) -> FileMediaReference? {
         guard let profile, let file = file(id) ?? (Self.profileKey(profile.selected) == id ? profile.selected : nil) else { return nil }
@@ -112,17 +102,12 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
                 return {}
             }
             let filter = player.messageFilter
-            location.set(Request(index: chat, upper: true))
-            return (location.get() |> mapToSignal { [context] page in
-                let index = MessageHistoryAnchorIndex.message(page.index)
-                return chatHistoryViewForLocation(.Navigation(index: index, anchorIndex: index, count: 50, side: page.upper ? .upper : .lower), context: context, chatLocation: .peer(chat.id.peerId),
-                                                  fixedCombinedReadStates: nil, tag: .tag(.music), additionalData: [], chatLocationInput: player.chatLocationInput)
-            } |> deliverOnMainQueue).start(next: { [weak self] history in
+            location.set(chat)
+            return (location.get() |> mapToSignal { index in
+                let anchor = MessageHistoryAnchorIndex.message(index)
+                return player.account.viewTracker.aroundMessageHistoryViewForLocation(player.chatLocationInput, index: anchor, anchorIndex: anchor, count: 50, fixedCombinedReadStates: nil, tag: .tag(.music), orderStatistics: [], additionalData: [])
+            } |> deliverOnMainQueue).start(next: { [weak self] view, _, _ in
                 guard let self else { return }
-                guard case let .HistoryView(view, _, _, _) = history else {
-                    (earlier, later) = (nil, nil)
-                    return update(queue([], anchor: ""))
-                }
                 (earlier, later) = (view.earlierId, view.laterId)
                 update(queue(view.entries.map(\.message).filter { filter?($0) ?? true }, anchor: anchor))
             }).dispose
@@ -139,12 +124,17 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
 
     private func queue(_ items: [Message], anchor: String) -> Value {
         messages.removeAll(keepingCapacity: true)
-        return queue(expandSharedMusicMessages(items).compactMap { message in
-            guard let file = message.media.first as? TelegramMediaFile else { return nil }
-            let id = LoomMediaImages.key(message.id)
-            if messages[id] == nil { messages[id] = message }
-            return track(file, id: id, message: message)
-        }, mode: "chat", title: "", anchor: anchor)
+        var rows: [Value] = []
+        for original in items {
+            let entries = original.media.isEmpty ? expandSharedMusicMessages([original]) : [original]
+            for message in entries {
+                guard let file = message.media.first as? TelegramMediaFile else { continue }
+                let id = LoomMediaImages.key(message.id)
+                if messages[id] == nil { messages[id] = (message, MessageIndex(original)) }
+                rows.append(track(file, id: id, message: message))
+            }
+        }
+        return queue(rows, mode: "chat", title: "", anchor: anchor)
     }
 
     private func track(_ file: TelegramMediaFile, id: String, message: Message? = nil) -> Value {
@@ -163,13 +153,16 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         switch request.fields {
         case .audioPlaylistScrollToTrack(let top, let id, let rowHeight): scroll(call.origin as? LoomView, to: id, top: top, rowHeight: rowHeight)
-        case .audioPlaylistPlay(let id): if let file = file(id) { _ = player.playOrPause(profileFileId: file.fileId) }
+        case .audioPlaylistPlay(let id):
+            if let row = messages[id], player.account === context.account, APController.current(context) === player {
+                player.playFromPlaylist(row.message, original: row.original)
+            } else if let file = files[id] { _ = player.playOrPause(profileFileId: file.fileId) }
         case .audioPlaylistSearchArtist(let artist): (player.context.mainShell ?? context.mainShell)?.focusSearch(animated: true, text: artist)
         case .audioPlaylistPage(let direction):
             if chat == nil { if direction == "bottom" { profile?.music.loadMore() } }
-            else if let index = direction == "top" ? later : earlier { location.set(Request(index: index, upper: direction == "top")) }
+            else if let index = direction == "top" ? later : earlier { location.set(index) }
         case .audioPlaylistSetSaved(let id, let add, let fromRow):
-            let playing = player.currentSong.flatMap(Self.savedReference).flatMap { String($0.media.fileId.id) == id ? $0 : nil }
+            let playing = player.currentSong?.fileReference.flatMap { String($0.media.fileId.id) == id ? $0 : nil }
             guard let reference = fromRow ? reference(id) ?? file(id).map({ .standalone(media: $0) }) : playing else { return }
             if let music = profile?.music { _ = add ? music.addMusic(file: reference).start() : music.removeMusic(file: reference).start() }
             else { _ = add ? context.engine.peers.addSavedMusic(file: reference).start() : context.engine.peers.removeSavedMusic(file: reference).start() }

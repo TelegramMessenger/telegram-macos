@@ -20,7 +20,7 @@ struct APPlayback {
         let resource: MediaResourceId
     }
     enum Event {
-        case start, cleanup, playlist([Track], preferred: Int?, updated: Bool)
+        case start, cleanup, playlist([Track], preferred: Int?, updated: Bool, selecting: Bool = false)
         case select(Int), play, pause, step(forward: Bool), ended, stop, complete, closed
         case authorized(UUID, Bool, MediaPlayerStatus?), order(APPlaybackState.OrderState), cycleRepeat(oneFirst: Bool), rate(Double), volume(Float)
         case status(MediaPlayerStatus), seek(Double), tick(MediaPlayerStatus, Double), fetching(Float), fetched
@@ -87,7 +87,7 @@ struct APPlayback {
         return effects + [.bind, .authorize(request)]
     }
 
-    private mutating func replace(_ list: [Track], preferred: Int?, updated: Bool, request: UUID, choice: Int) -> [Effect] {
+    private mutating func replace(_ list: [Track], preferred: Int?, updated: Bool, selecting: Bool, request: UUID, choice: Int) -> [Effect] {
         let previous = tracks
         tracks = list
         if !started {
@@ -99,6 +99,7 @@ struct APPlayback {
         }
         let ids = Set(list.map(\.id))
         played.removeAll { !ids.contains($0) }
+        if selecting, let preferred, list.indices.contains(preferred) { return select(preferred, request) }
         guard let current else { return [] }
         let old = previous[current]
         if let index = list.firstIndex(where: { $0.id == old.id }) {
@@ -141,9 +142,9 @@ struct APPlayback {
         case .cleanup:
             subscription = nil
             return [.unsubscribe] + (phase == .completing ? [] : stop(request)) + [.close]
-        case let .playlist(list, preferred, updated):
+        case let .playlist(list, preferred, updated, selecting):
             let ready = !started || kind == .profile
-            let effects = replace(list, preferred: preferred, updated: updated, request: request, choice: choice)
+            let effects = replace(list, preferred: preferred, updated: updated, selecting: selecting, request: request, choice: choice)
             return ready && kind != .single ? effects + [.ready] : effects
         case let .select(index):
             guard tracks.indices.contains(index) else { return nil }
