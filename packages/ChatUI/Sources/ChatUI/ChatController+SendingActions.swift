@@ -804,7 +804,8 @@ extension ChatController {
 
         chatInteraction.sendLocation = { [weak self] coordinate, venue in
             let media = TelegramMediaMap(latitude: coordinate.latitude, longitude: coordinate.longitude, heading: nil, accuracyRadius: nil, venue: venue, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil)
-            self?.chatInteraction.sendMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+            self?.chatInteraction.sendMedias([media], ChatTextInputState(), false, nil, false, self?.chatInteraction.locationSchedule, false, nil, false)
+            self?.chatInteraction.locationSchedule = nil
         }
 
         chatInteraction.sendMessageShortcut = { item in if let id = item.id { context.engine.accountData.sendMessageShortcut(peerId: peerId, id: id) } }

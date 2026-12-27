@@ -49,9 +49,11 @@ extension ChatInteraction: ChatInteractionProtocol {
 
 extension ChatInteraction {
     public func sendPaidMedias(_ medias: [Media], _ caption: ChatTextInputState = ChatTextInputState(), silent: Bool = false, sent: @escaping () -> Void = {}) {
-        let send: () -> Void = { [weak self] in self?.sendMedias(medias, caption, medias.count > 1, nil, silent, nil, false, nil, false) }
-        guard medias.allSatisfy({ peer?.canSendMessage(mode.isThreadMode, media: $0, threadData: presentation.threadInfo, cachedData: presentation.cachedData) != false }) else { return send() }
-        confirmChatPaidMessages(self, count: medias.count, analyticsContext: captureAnalyticsContext(), invoke: { send(); sent() })
+        let send: (Schedule?) -> Void = { [weak self] in self?.sendMedias(medias, caption, medias.count > 1, nil, silent, $0, false, nil, false) }
+        guard medias.allSatisfy({ peer?.canSendMessage(mode.isThreadMode, media: $0, threadData: presentation.threadInfo, cachedData: presentation.cachedData) != false }) else { return send(nil) }
+        confirmChatPaidMessages(self, count: medias.count, analyticsContext: captureAnalyticsContext(), invoke: { [weak self] in
+            self?.withScheduleDate { schedule in send(schedule); sent() }
+        })
     }
 
     public var photoStickerSender: ((String) -> Void)? {
@@ -76,7 +78,14 @@ extension ChatInteraction: LocationChatInteraction {
 
     public func confirmLocationSend(analyticsContext: AnalyticsContext, _ invoke: @escaping () -> Void) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-        origin.withPresentation { confirmChatPaidMessages(self, count: 1, analyticsContext: origin, invoke: invoke) }
+        origin.withPresentation {
+            confirmChatPaidMessages(self, count: 1, analyticsContext: origin, invoke: { [weak self] in
+                self?.withScheduleDate { schedule in
+                    self?.locationSchedule = schedule
+                    invoke()
+                }
+            })
+        }
     }
 }
 
