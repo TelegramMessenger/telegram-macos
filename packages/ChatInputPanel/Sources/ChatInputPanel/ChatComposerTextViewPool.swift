@@ -6,14 +6,13 @@ import PlatformServices
 enum ChatComposerTextViewPool {
     private static var spare: (view: ChatInputTextView, theme: TelegramPresentationTheme)?
     private static var refillScheduled = false
-    private static let spareSize = NSMakeSize(100, 50)
 
     static func take(size: NSSize) -> ChatInputTextView? {
-        defer { scheduleRefill() }
-        guard let current = spare else { return nil }
-        spare = nil
-        guard current.theme === theme, current.view.scrollView.frame.size == size else { return nil }
-        return current.view
+        defer {
+            spare = nil
+            scheduleRefill()
+        }
+        return spare.flatMap { $0.theme === theme && $0.view.scrollView.frame.size == size ? $0.view : nil }
     }
 
     private static func scheduleRefill() {
@@ -23,7 +22,7 @@ enum ChatComposerTextViewPool {
             refillScheduled = false
             guard spare == nil else { return }
             guard Platform.current.input.pressedMouseButtons == 0 else { return scheduleRefill() }
-            spare = (ChatInputTextView(frame: NSRect(origin: .zero, size: spareSize)), theme)
+            spare = (ChatInputTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 50)), theme)
         }
     }
 }
