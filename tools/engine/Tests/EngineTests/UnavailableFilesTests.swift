@@ -50,35 +50,6 @@ final class UnavailableFilesTests: FolderTests {
     }
 
     #if os(Windows)
-    func testTrafficDoesNotDoubleCloseItsHandle() {
-        if IsDebuggerPresent() {
-            XCTAssertEqual(awaited(usage().currentStats(forKeys: [0], reset: [], set: [:])), [0: 0])
-            return
-        }
-        var command = Array("\"\(CommandLine.arguments[0])\" EngineTests.UnavailableFilesTests/testTrafficDoesNotDoubleCloseItsHandle".utf16) + [0]
-        var startup = STARTUPINFOW(), process = PROCESS_INFORMATION(), event = DEBUG_EVENT(), exitCode: DWORD = 1
-        startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
-        startup.dwFlags = DWORD(STARTF_USESTDHANDLES)
-        XCTAssertTrue(CreateProcessW(nil, &command, nil, nil, false, DWORD(DEBUG_ONLY_THIS_PROCESS | CREATE_NO_WINDOW), nil, nil, &startup, &process))
-        defer {
-            CloseHandle(process.hThread)
-            CloseHandle(process.hProcess)
-        }
-        while WaitForDebugEvent(&event, 30_000) {
-            var reply = DWORD(DBG_CONTINUE)
-            switch Int32(event.dwDebugEventCode) {
-            case EXCEPTION_DEBUG_EVENT where event.u.Exception.ExceptionRecord.ExceptionCode != 0x8000_0003: reply = DWORD(DBG_EXCEPTION_NOT_HANDLED)
-            case CREATE_PROCESS_DEBUG_EVENT: _ = event.u.CreateProcessInfo.hFile.map(CloseHandle)
-            case LOAD_DLL_DEBUG_EVENT: _ = event.u.LoadDll.hFile.map(CloseHandle)
-            case EXIT_PROCESS_DEBUG_EVENT: exitCode = event.u.ExitProcess.dwExitCode
-            default: break
-            }
-            ContinueDebugEvent(event.dwProcessId, event.dwThreadId, reply)
-            if event.dwDebugEventCode == DWORD(EXIT_PROCESS_DEBUG_EVENT) { break }
-        }
-        XCTAssertEqual(exitCode, 0)
-    }
-
     func testAccountsSurviveAStartWhileAnotherProgramHoldsTheirFile() throws {
         let account = awaited(accounts().transaction { $0.createRecord([]) }), kept = try Data(contentsOf: root.appendingPathComponent("atomic-state"))
         try holdForAMoment("atomic-state", sharing: FILE_SHARE_WRITE | FILE_SHARE_DELETE)

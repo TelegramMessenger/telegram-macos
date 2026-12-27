@@ -877,8 +877,8 @@ component ForumLayoutPreview(mode) {
     }.frame(width: 100, height: 110).border(forumPreviewInk, 1).cornerRadius(10).clip().accessibility(role: "none")
 }
 component LanguagePackList(placeholder, focused, filled, savedCount, resultCount, recentMatches) {
-    if savedCount > 0 {
-        Card { VStack(spacing: 0) { slot recent(false) {} }.fillWidth() }
+    if recentMatches > 0 {
+        Card { VStack(spacing: 0) { slot recent(true) {} }.fillWidth() }
         if resultCount > 0 || filled { SectionGap() }
     }
     if resultCount > 0 || filled {
@@ -887,7 +887,7 @@ component LanguagePackList(placeholder, focused, filled, savedCount, resultCount
             if resultCount > 0 { slot results() {} }
         }
     }
-    if resultCount == 0 && filled { EmptyState().padding(top: 51) }
+    if resultCount == 0 && recentMatches == 0 && filled { EmptyState().padding(top: 51) }
 }
 
 component FlatSettingsRow(id, height = 39, enabled = true) {
@@ -933,4 +933,14 @@ component DesktopSwitch(on, enabled = true) {
         Rect().frame(width: 28, height: 14).background(on ? "#40A7E3|#5288C1" : "#999999|#6C7883").cornerRadius(7).margin(leading: 3, top: 3)
         Circle().frame(width: 18, height: 18).background(.card).border(on ? "#40A7E3|#5288C1" : "#999999|#6C7883", 2).margin(leading: on ? 15 : 1, top: 1)
     }.frame(width: 34, height: 20).opacity(enabled ? 1 : 0.5).animation(duration: 0.12, curve: "linear").accessibility(role: "checkBox", value: on)
+}
+component CreatePhotoNameFrame() {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Spacer().frame(width: 62)
+            slot nameField() {}
+        }.pixelCenter().padding(top: 11, bottom: 13, trailing: 20).frame(minHeight: 74).fillWidth()
+        slot counter() {}
+        ZStack { slot photoPicker(52) {} }.offset(y: 12)
+    }.padding(h: rowInset).fillWidth()
 }

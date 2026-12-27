@@ -4,7 +4,7 @@ import PackageDescription
 
 let loopTargets: [Target] = [
     .target(name: "GIFTiming", path: "GIFTiming"),
-    .target(name: "VideoTrimCore", path: "VideoTrimCore"),
+    .target(name: "VideoTrimCore", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "VideoTrimCore"),
     .testTarget(name: "VideoTrimCoreTests", dependencies: ["VideoTrimCore"]),
     .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
     .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
@@ -42,7 +42,7 @@ let media: Target = .target(
         .product(name: "LoomUI", package: "Loom"),
     ] + ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "InputDataUI", "LockdownMode", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + macMedia,
     path: "Sources")
-let mediaPackages: [Package.Dependency] = ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "HLSPlayback", "InputDataUI", "LockdownMode", "Loom", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
+let mediaPackages: [Package.Dependency] = ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "HLSPlayback", "InputDataUI", "LockdownMode", "Loom", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
 
 let inlineRules: [Target.Dependency] = [.product(name: "SharedCore", package: "SharedCore")] + loom
 let package: Package
@@ -119,6 +119,6 @@ package = Package(
     ] + (hasEngine ? [.library(name: "TelegramMedia", targets: ["TelegramMedia"])] : [.library(name: "MediaPlaybackControls", targets: ["MediaPlaybackControls"])]),
     dependencies: hasEngine
         ? mediaPackages + [.package(name: "Strings", path: "../Strings"), .package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings")]
-        : [.package(name: "PlatformServices", path: "../PlatformServices")],
+        : [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: loopTargets + (hasEngine ? engineTargets + mediaTargets : portableTargets))
 }

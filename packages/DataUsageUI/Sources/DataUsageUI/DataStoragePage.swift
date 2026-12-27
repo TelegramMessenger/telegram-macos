@@ -81,7 +81,7 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func refreshUsage() {
-        usage.set(combineLatest(queue: .mainQueue(), context.engine.resources.collectStorageUsageStats(), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
+        usage.set(combineLatest(queue: .mainQueue(), context.engine.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
             let wifi = [network.generic.wifi, network.image.wifi, network.video.wifi, network.audio.wifi, network.file.wifi]
             let usage = (storage: storage.totalStats.categories.values.reduce(0) { $0 + $1.size }, network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
             Self.lastUsage[id] = usage

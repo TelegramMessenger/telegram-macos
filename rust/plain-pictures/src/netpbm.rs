@@ -100,7 +100,7 @@ impl<'a> NetpbmPicture<'a> {
             let text = Text { bytes: self.bytes, place: self.offset };
             let offsets = text.row_offsets(self.width * self.channels(), self.height, is_cancelled)?;
             if !offsets.is_empty() {
-                return drawn([self.size(), target], true, is_cancelled, shrink, start, |reader, part, y| {
+                return drawn(sizes, true, is_cancelled, shrink, start, |reader, part, y| {
                     if y == part.rows().start {
                         reader.text.place = offsets[y];
                         reader.samples = Samples::default();

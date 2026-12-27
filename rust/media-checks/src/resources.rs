@@ -22,10 +22,19 @@ impl StreamBudgetCore {
         if !admits(audio, self.count, self.audio_count, self.maximum, self.reserved_for_audio) {
             return false;
         }
-        self.count = self.count.saturating_add(1);
-        if audio {
-            self.audio_count = self.audio_count.saturating_add(1);
-        }
+        let Some(next_count) = self.count.checked_add(1) else {
+            return false;
+        };
+        let next_audio = if audio {
+            let Some(next) = self.audio_count.checked_add(1) else {
+                return false;
+            };
+            next
+        } else {
+            self.audio_count
+        };
+        self.count = next_count;
+        self.audio_count = next_audio;
         true
     }
 
@@ -319,8 +328,8 @@ impl SurfaceBudgetCore {
         (charged, unused)
     }
 
-    fn output_growth(&self, slot: Option<usize>, output: Option<i64>, headroom: Option<i64>) -> i128 {
-        self.output_charge_of(slot, output, headroom).0 - self.output_charge_of(slot, None, None).0
+    fn bounded(value: i128) -> Option<i64> {
+        (value >= 0).then(|| i64::try_from(value).ok()).flatten()
     }
 
     fn update_output(&mut self, slot: usize, output: Option<i64>, headroom: Option<i64>) -> bool {
@@ -338,8 +347,9 @@ impl SurfaceBudgetCore {
                 self.owners[slot].headroom = 0;
             }
         }
-        self.bytes = (i128::from(self.bytes) + next_charged - prev_charged) as i64;
-        self.pending_bytes = (i128::from(self.pending_bytes) + next_unused - prev_unused) as i64;
+        self.bytes = (i128::from(self.bytes) + next_charged - prev_charged).clamp(0, i128::from(i64::MAX)) as i64;
+        self.pending_bytes =
+            (i128::from(self.pending_bytes) + next_unused - prev_unused).clamp(0, i128::from(i64::MAX)) as i64;
         next_charged < prev_charged
     }
 
@@ -353,8 +363,23 @@ impl SurfaceBudgetCore {
     ) -> (bool, bool) {
         let existing = self.find_owner(owner);
         let delta_work = i128::from(bytes) - i128::from(previous);
-        let growth = delta_work + self.output_growth(existing, None, output_headroom);
+        let (prev_charged, prev_unused) = self.output_charge_of(existing, None, None);
+        let (next_charged, next_unused) = match output_headroom {
+            Some(oh) => self.output_charge_of(existing, None, Some(oh)),
+            None => (prev_charged, prev_unused),
+        };
+        let growth = delta_work + (next_charged - prev_charged);
         let room = i128::from(self.maximum_bytes) - i128::from(self.bytes);
+        let pending = existing.map_or(0, |s| self.owners[s].pending_working);
+        let updated_128 = i128::from(bytes).min(i128::from(pending) + delta_work.max(0));
+        let next_bytes_128 = i128::from(self.bytes) + growth;
+        let next_pending_128 =
+            i128::from(self.pending_bytes) + (updated_128 - i128::from(pending)) + (next_unused - prev_unused);
+        let (Some(updated), Some(next_bytes), Some(next_pending)) =
+            (Self::bounded(updated_128), Self::bounded(next_bytes_128), Self::bounded(next_pending_128))
+        else {
+            return (false, false);
+        };
         if growth > room || !self.fits_resident_memory(growth.max(0), resident_bytes()) {
             return (false, false);
         }
@@ -362,19 +387,21 @@ impl SurfaceBudgetCore {
             Some(s) => s,
             None => self.ensure_owner(owner),
         };
-        let pending = self.owners[slot].pending_working;
-        let updated = i128::from(bytes).min(i128::from(pending) + delta_work.max(0)) as i64;
-        self.pending_bytes = (i128::from(self.pending_bytes) + i128::from(updated) - i128::from(pending)) as i64;
         self.owners[slot].pending_working = updated;
         self.owners[slot].working = bytes;
         self.owners[slot].has_working = true;
-        self.bytes = (i128::from(self.bytes) + delta_work) as i64;
-        let mut notify = growth < 0;
         if let Some(oh) = output_headroom {
-            if self.update_output(slot, None, Some(oh)) {
-                notify = true;
+            if oh > 0 {
+                self.owners[slot].has_headroom = true;
+                self.owners[slot].headroom = oh;
+            } else {
+                self.owners[slot].has_headroom = false;
+                self.owners[slot].headroom = 0;
             }
         }
+        self.bytes = next_bytes;
+        self.pending_bytes = next_pending;
+        let notify = growth < 0 || next_charged < prev_charged;
         (true, notify)
     }
 
@@ -475,8 +502,16 @@ impl SurfaceBudgetCore {
         let Some(next_output) = current.checked_add(bytes) else {
             return false;
         };
-        let growth = self.output_growth(existing, Some(next_output), None);
+        let (prev_charged, prev_unused) = self.output_charge_of(existing, None, None);
+        let (next_charged, next_unused) = self.output_charge_of(existing, Some(next_output), None);
+        let growth = next_charged - prev_charged;
         let room = i128::from(self.maximum_bytes) - i128::from(self.bytes);
+        let (Some(next_bytes), Some(next_pending)) = (
+            Self::bounded(i128::from(self.bytes) + growth),
+            Self::bounded(i128::from(self.pending_bytes) + i128::from(bytes) + (next_unused - prev_unused)),
+        ) else {
+            return false;
+        };
         if growth > room || !self.fits_resident_memory(growth, resident_bytes()) {
             return false;
         }
@@ -486,8 +521,9 @@ impl SurfaceBudgetCore {
         };
         self.owners[slot].pending_surface = bytes;
         self.owners[slot].has_pending_surface = true;
-        self.pending_bytes = (i128::from(self.pending_bytes) + i128::from(bytes)) as i64;
-        self.update_output(slot, Some(next_output), None);
+        self.owners[slot].output = next_output;
+        self.bytes = next_bytes;
+        self.pending_bytes = next_pending;
         true
     }
 
@@ -501,9 +537,14 @@ impl SurfaceBudgetCore {
         let bytes = self.owners[slot].pending_surface;
         self.owners[slot].pending_surface = 0;
         self.owners[slot].has_pending_surface = false;
-        self.pending_bytes -= bytes;
         let current = self.owners[slot].output;
-        self.update_output(slot, Some(current - bytes), None);
+        let next_output = current.saturating_sub(bytes);
+        let (prev_charged, prev_unused) = self.output_charge_of(Some(slot), None, None);
+        let (next_charged, next_unused) = self.output_charge_of(Some(slot), Some(next_output), None);
+        self.owners[slot].output = next_output;
+        self.bytes = (i128::from(self.bytes) + next_charged - prev_charged).clamp(0, i128::from(i64::MAX)) as i64;
+        self.pending_bytes = (i128::from(self.pending_bytes) - i128::from(bytes) + next_unused - prev_unused)
+            .clamp(0, i128::from(i64::MAX)) as i64;
         self.maybe_reclaim_owner(slot);
         (Some(bytes), true)
     }
@@ -550,9 +591,20 @@ impl SurfaceBudgetCore {
         let Some(next_output) = current.checked_add(bytes) else {
             return (false, notify);
         };
-        let growth = self.output_growth(existing, Some(next_output), None);
+        let (prev_charged, prev_unused) = self.output_charge_of(existing, None, None);
+        let (next_charged, next_unused) = self.output_charge_of(existing, Some(next_output), None);
+        let growth = next_charged - prev_charged;
         let surface_count = existing.map_or(0, |s| self.owners[s].surface_count);
+        let surface_bytes = existing.map_or(0, |s| self.owners[s].surface_bytes);
         let room = i128::from(self.maximum_bytes) - i128::from(self.bytes);
+        let (Some(next_surface_count), Some(next_surface_bytes), Some(next_bytes), Some(next_pending)) = (
+            surface_count.checked_add(1),
+            surface_bytes.checked_add(bytes),
+            Self::bounded(i128::from(self.bytes) + growth),
+            Self::bounded(i128::from(self.pending_bytes) + (next_unused - prev_unused)),
+        ) else {
+            return (false, notify);
+        };
         if surface_count >= self.maximum_surfaces_per_owner
             || growth > room
             || (allocation.is_none() && !self.fits_resident_memory(growth, resident_bytes()))
@@ -566,9 +618,11 @@ impl SurfaceBudgetCore {
         let head = self.owners[slot].surface_head;
         let node_idx = self.alloc_surface(SurfaceNode { surface, bytes, leases: 1, next: head });
         self.owners[slot].surface_head = node_idx;
-        self.owners[slot].surface_count += 1;
-        self.owners[slot].surface_bytes += bytes;
-        self.update_output(slot, Some(next_output), None);
+        self.owners[slot].surface_count = next_surface_count;
+        self.owners[slot].surface_bytes = next_surface_bytes;
+        self.owners[slot].output = next_output;
+        self.bytes = next_bytes;
+        self.pending_bytes = next_pending;
         (true, notify)
     }
 

@@ -13,5 +13,5 @@ const CASES: &[(&str, &[u8])] = &[
 
 #[test]
 fn patterned_illustrations_match_swift() {
-    painted::compare(CASES, include_str!("patterns/answers.txt"));
+    painted::compare(CASES, include_str!("patterns/answers.txt"), [48.0, 256.0, 768.0]);
 }

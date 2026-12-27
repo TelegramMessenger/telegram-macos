@@ -154,7 +154,8 @@ public struct TIFFPicture: RowPicture {
         let copies: Int
         switch compression {
         case .none: copies = isReversed ? 1 : 0
-        case .lzw, .packBits: copies = 1
+        case .packBits: copies = 1
+        case .lzw: copies = 2
         case .ccittRLE, .group3, .group4, .ccittRLEW, .deflate, .oldDeflate: copies = 3
         case .jpeg: copies = 5
         }

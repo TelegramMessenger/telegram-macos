@@ -127,7 +127,8 @@ fn distinct_texts(value: Value) -> Option<BTreeMap<String, String>> {
             continue;
         }
         let text = value.text()?;
-        if names.insert(canonical(&key).into_owned()) {
+        let name = if key.is_ascii() { key.clone() } else { canonical(&key).into_owned().into() };
+        if names.insert(name) {
             if texts.len() == MAX_STRINGS {
                 return None;
             }

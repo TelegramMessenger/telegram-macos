@@ -24,6 +24,66 @@ pub fn encode(width: i64, height: i64, pixels: &[u8], quality: f32, layout: Layo
     encode_rows(width, height, quality, layout, |lines| pixels.get(lines.start * stride..lines.end * stride))
 }
 
+pub struct Encoder {
+    width: usize,
+    height: usize,
+    layout: Layout,
+    tables: [[u8; 64]; 2],
+    quant: [Quantizer; 2],
+    scans: Scans,
+    next_row: usize,
+}
+
+impl Encoder {
+    pub fn new(width: i64, height: i64, quality: f32, layout: Layout) -> Option<Self> {
+        if !fits(width, height) || !quality.is_finite() {
+            return None;
+        }
+        let percent = (quality * 100.).clamp(1., 100.) as u32;
+        let tables = quantization(percent);
+        let quant = tables.map(Quantizer::new);
+        let (width, height) = (width as usize, height as usize);
+        Some(Self { width, height, layout, tables, quant, scans: Scans::new(width), next_row: 0 })
+    }
+
+    pub fn add_strip(&mut self, bytes: &[u8]) -> bool {
+        if self.next_row >= self.height {
+            return false;
+        }
+        let end = (self.next_row + 16).min(self.height);
+        let Some(expected) = (end - self.next_row).checked_mul(self.width).and_then(|n| n.checked_mul(4)) else {
+            return false;
+        };
+        if bytes.len() != expected {
+            return false;
+        }
+        let pixels = bytes.as_chunks::<4>().0;
+        match self.layout {
+            Layout::Bgrx => self.scans.strip::<false>(pixels, self.width, &self.quant),
+            Layout::PremultipliedRgba => self.scans.strip::<true>(pixels, self.width, &self.quant),
+        }
+        self.next_row = end;
+        true
+    }
+
+    pub fn finish(self) -> Option<Vec<u8>> {
+        if self.next_row != self.height {
+            return None;
+        }
+        let mut file = header();
+        for (id, table) in self.tables.iter().enumerate() {
+            let mut data = [0; 65];
+            data[0] = id as u8;
+            data[1..].copy_from_slice(&ordered(table));
+            segment(&mut file, 0xdb, &data);
+        }
+        frame(&mut file, self.width, self.height, true);
+        self.scans.write(&mut file);
+        file.extend_from_slice(&[255, 217]);
+        Some(file)
+    }
+}
+
 pub fn encode_rows<B: AsRef<[u8]>>(
     width: i64,
     height: i64,
@@ -31,38 +91,16 @@ pub fn encode_rows<B: AsRef<[u8]>>(
     layout: Layout,
     mut rows: impl FnMut(Range<usize>) -> Option<B>,
 ) -> Option<Vec<u8>> {
-    if !fits(width, height) || !quality.is_finite() {
-        return None;
-    }
-    let percent = (quality * 100.).clamp(1., 100.) as u32;
-    let tables = quantization(percent);
-    let quant = tables.map(Quantizer::new);
-    let (w, h) = (width as usize, height as usize);
-    let mut scans = Scans::new(w);
+    let mut encoder = Encoder::new(width, height, quality, layout)?;
+    let h = encoder.height;
     for y in (0..h).step_by(16) {
         let end = (y + 16).min(h);
         let bytes = rows(y..end)?;
-        let bytes = bytes.as_ref();
-        if bytes.len() != (end - y) * w * 4 {
+        if !encoder.add_strip(bytes.as_ref()) {
             return None;
         }
-        let pixels = bytes.as_chunks::<4>().0;
-        match layout {
-            Layout::Bgrx => scans.strip::<false>(pixels, w, &quant),
-            Layout::PremultipliedRgba => scans.strip::<true>(pixels, w, &quant),
-        }
     }
-    let mut file = header();
-    for (id, table) in tables.iter().enumerate() {
-        let mut data = [0; 65];
-        data[0] = id as u8;
-        data[1..].copy_from_slice(&ordered(table));
-        segment(&mut file, 0xdb, &data);
-    }
-    frame(&mut file, w, h, true);
-    scans.write(&mut file);
-    file.extend_from_slice(&[255, 217]);
-    Some(file)
+    encoder.finish()
 }
 
 struct Scans {

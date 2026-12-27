@@ -98,9 +98,19 @@ impl<'a> Bitmap<'a> {
 
     pub fn premultiplied_rgba(&self) -> Vec<u8> {
         let mut output = vec![0; self.width * self.height * 4];
-        let work = self.pixels.len();
-        paint_bands(&mut output, self.width * 4, work, |row, band| self.paint(row, band));
+        let _ = self.paint_into(&mut output);
         output
+    }
+
+    pub fn paint_into(&self, output: &mut [u8]) -> bool {
+        let Some(expected) = self.width.checked_mul(self.height).and_then(|n| n.checked_mul(4)) else {
+            return false;
+        };
+        if output.len() != expected {
+            return false;
+        }
+        paint_bands(output, self.width * 4, self.pixels.len(), |row, band| self.paint(row, band));
+        true
     }
 
     pub fn paint(&self, first_row: usize, output: &mut [u8]) {

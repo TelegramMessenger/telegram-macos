@@ -55,17 +55,46 @@ impl<'a> Measured<'a> {
 }
 
 pub fn reveal(lines: &[Line<'_>], budgets: &[i64]) -> Vec<Reveal> {
-    if budgets.is_empty() {
+    let Some((&first, &last)) = budgets.first().zip(budgets.last()) else {
         return Vec::new();
-    }
-    let measured: Vec<_> = lines.iter().map(Measured::new).collect();
-    budgets
-        .iter()
-        .map(|&budget| {
-            let mut result = Reveal::default();
-            let mut count_left = budget as f64;
+    };
+    let backwards = first > last && budgets.is_sorted_by(|a, b| a >= b);
+    let ordered = (backwards || budgets.is_sorted()) && on_grid(first.max(last) as f64);
+    let mut lines = lines.iter().map(Measured::new).peekable();
+    let mut suffix = Vec::new();
+    let mut complete = Reveal::default();
+    let mut consumed = 0.0;
+    let mut frames: Vec<_> = (0..budgets.len())
+        .map(|i| {
+            let budget = budgets[if backwards { budgets.len() - 1 - i } else { i }];
+            let mut count_left = budget as f64 - consumed;
+            while count_left > 0.0 {
+                let Some(m) = lines.peek() else { break };
+                if !ordered || !m.exact || m.width < 0.0 || !on_grid(m.width) {
+                    suffix.extend(lines.by_ref());
+                    break;
+                }
+                if m.width > count_left {
+                    break;
+                }
+                let n = match m.line.content {
+                    Content::Characters(chars) => chars.len(),
+                    Content::Unmeasured { length, .. } => length as usize,
+                };
+                complete.count = complete.count.saturating_add(n);
+                complete.width = complete.width.max(m.line.visual_right);
+                complete.height = complete.height.max(m.line.bottom);
+                count_left -= m.width;
+                consumed += m.width;
+                lines.next();
+            }
+            let mut result = Reveal { ..complete };
+            if count_left <= 0.0 {
+                return result;
+            }
             let mut size_left = count_left;
-            for m in &measured {
+            let measured = lines.peek().map_or(suffix.as_slice(), std::slice::from_ref);
+            for m in measured {
                 if count_left <= 0.0 && size_left <= 0.0 {
                     break;
                 }
@@ -131,5 +160,9 @@ pub fn reveal(lines: &[Line<'_>], budgets: &[i64]) -> Vec<Reveal> {
             }
             result
         })
-        .collect()
+        .collect();
+    if backwards {
+        frames.reverse();
+    }
+    frames
 }

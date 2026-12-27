@@ -4,12 +4,14 @@ const MOST_ITEMS: usize = 1 << 20;
 const MOST_MADE: usize = 1 << 24;
 const LONGEST_NAME: usize = 128;
 const DEEPEST: usize = 64;
+const FREE_LOOK: usize = 64;
 
 pub struct Lexer<'a> {
     bytes: Bytes<'a>,
     references: bool,
     pub at: usize,
     pub made: usize,
+    pub(crate) looked: usize,
     most: usize,
 }
 
@@ -18,6 +20,9 @@ pub fn space(b: u8) -> bool {
 }
 pub fn delimiter(b: u8) -> bool {
     matches!(b, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
+}
+pub(crate) fn beyond_free(looked: usize) -> usize {
+    if looked > FREE_LOOK { looked } else { 0 }
 }
 fn boundary(b: u8) -> bool {
     space(b) || delimiter(b)
@@ -38,7 +43,7 @@ impl<'a> Lexer<'a> {
     }
 
     pub fn from_bytes(bytes: Bytes<'a>, references: bool) -> Self {
-        Self { bytes, references, at: 0, made: 0, most: 0 }
+        Self { bytes, references, at: 0, made: 0, looked: 0, most: 0 }
     }
 
     pub(crate) fn at(bytes: &'a [u8], at: usize, references: bool) -> Self {
@@ -161,6 +166,7 @@ impl<'a> Lexer<'a> {
                     return Object::Reference(Reference { number: value as usize, generation });
                 }
             }
+            self.looked += beyond_free(self.at - saved);
             self.at = saved;
         }
         Object::Number(if negative { -value } else { value })
@@ -310,7 +316,12 @@ impl<'a> Lexer<'a> {
                     return Some(Object::Dictionary(Dict::new(pairs)));
                 }
                 Some(_) => continue,
-                None => pairs.push((key, value)),
+                None => {
+                    if pairs.len() >= MOST_ITEMS {
+                        return None;
+                    }
+                    pairs.push((key, value))
+                }
             }
         }
         (!pairs.is_empty()).then(|| Object::Dictionary(Dict::new(pairs)))

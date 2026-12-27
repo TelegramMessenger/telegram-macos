@@ -3,7 +3,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 const MAGIC: u64 = 0x3141_5926_5359;
-const WORTH_THREADS: usize = 16 << 20;
+const WORTH_THREADS: usize = 2 << 20;
 const MOST_THREADS: usize = 4;
 const MOST_STARTS: usize = 1 << 16;
 

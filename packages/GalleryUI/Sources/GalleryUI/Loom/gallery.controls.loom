@@ -135,7 +135,9 @@ func author() = [
     "name": shortName(authorTitle()), "title": authorTitle(), "avatar": authorPeer().avatar ?? "",
     "date": authorPeer() == nil ? "" : authorDate(data.author)
 ]
-func tools() = ["zoom": shown.zoom, "zoomIn": canZoomIn(), "zoomOut": canZoomOut(), "rotate": shown.rotate, "save": shown.fastSave, "share": canShare(), "more": !ad()]
+func stripWidth() = count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selectedKey == nil ? 0 : 40)) : 0
+func tools() = ["width": viewWidth, "stripWidth": stripWidth(),
+    "zoom": shown.zoom, "zoomIn": canZoomIn(), "zoomOut": canZoomOut(), "rotate": shown.rotate, "save": shown.fastSave, "share": canShare(), "more": !ad()]
 
 func actionRow(id, title, icon) = ["id": id, "title": title, "icon": icon]
 func attachedStickersRow() = actionRow("attachedStickers", l10n("Gallery.Context.AttachedStickers"), "menu_view_sticker_set")
@@ -278,7 +280,7 @@ component Thumbs() {
                 }
             }.fillWidth().frame(height: 80).layoutDirection(.leftToRight)
         }.fillWidth().frame(height: 80).clip()
-    }.frame(width: count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selectedKey == nil ? 0 : 40)) : 0, height: 80)
+    }.frame(width: stripWidth(), height: 80)
         .animation(duration: strip.animated ? 0.2 : 0, curve: "easeOut")
 }
 

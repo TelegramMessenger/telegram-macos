@@ -24,6 +24,7 @@
     }
   },
   "scenarios": {
+    "narrow": {"width": 720, "state": {"viewWidth": 720}},
     "hoverName": {"state": {"hover": "name"}},
     "hoverDate": {"state": {"hover": "date"}},
     "noDate": {

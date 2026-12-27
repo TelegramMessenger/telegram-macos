@@ -1,5 +1,6 @@
 import ui
 import text
+import navigate
 import "./chatlist.header-button.view.loom"
 import "./chatlist.header-plan.loom"
 import "./chatlist.moves.loom"
@@ -14,7 +15,7 @@ state stories = ["shown": false, "count": -1, "progress": 1, "height": 0, "offse
 state title = ["text": "", "status": false, "statusKey": "", "statusWidth": 0, "statusHeight": 0]
 state swipe = -1
 state forum = ["title": "", "status": "", "controlsInset": 0]
-state facts = ["connecting": false, "proxy": false, "retina": false, "forum": false, "folders": false]
+state facts = ["connecting": false, "proxy": false, "retina": false, "forum": false, "folders": false, "passcode": false]
 state bottom = [:]
 state dockMove = ""
 state move = ""
@@ -24,6 +25,8 @@ on configure(s) { panels = headerPanels(s) }
 on composeMenu(m) { ui.menu("composeMenuPick", composeItems(m)) }
 
 on composeMenuPick(id) { emit("composeMenuSelection", id) }
+
+on lockMenuPick(id) { navigate.passcode() }
 
 func lowered(r, dy) = [r[0], r[1] + dy, r[2], r[3]]
 
@@ -48,6 +51,14 @@ component HeaderButton(kind, r, alpha, menu = false, minimised = false, appear =
             .transition(kind == "apps" ? "none" : kind == "proxy" ? "fade" : appear + "|fade")
             .onTap { emit("activate", kind) }
     }
+}
+
+component HeaderLock(r) {
+    let p = ["kind": "lock"]
+    ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-lock", retina: facts.retina)
+        .margin(leading: r[0], top: r[1]).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("fade")
+        .onTap { emit("activate", "lock") }
+        .onMenu { ui.menu("lockMenuPick", [["title": l10n("PrivacySettings.Desktop.Passcode"), "id": "passcode", "icon": "menu_lock"]]) }
 }
 
 component HeaderStatus() {
@@ -141,6 +152,9 @@ ZStack(alignment: .topLeading) {
     let inner = p.oneRow ? floor((field[3] - 30) / 2) : 0
     let lock = !p.oneRow || p.searching ? 0 : (p.proxy ? 30 : 0) + (p.apps ? 30 : 0)
     let reserve = p.oneRow && stories.shown && !p.searching ? min(76, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
+    let locks = p.oneRow && !p.searching && facts.passcode == true
+    let fieldEnd = field[0] + field[2] - lock
+    let stripStart = p.oneRow ? fieldEnd - 66 + max(0, 3 - stories.count) * 12 : heading.strip
     if p.rail || p.topicBar {
         Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
     }
@@ -155,11 +169,10 @@ ZStack(alignment: .topLeading) {
     }
     let fadeStories = p.fadeStories && fraction == 0
     if stories.shown && progress > 0 && (!p.oneRow || !p.searching) {
-        let stripX = p.oneRow ? field[0] + field[2] - 66 - lock + max(0, 3 - stories.count) * 12 : heading.strip
         let collapsedY = f.search[1] + inner
         let expandedY = p.storiesBelow ? p.navigation + 5 : collapsedY
         let stripY = p.oneRow ? collapsedY + (expandedY - collapsedY) * fraction : 10 + fraction * 40
-        let x = stripX * (1 - fraction)
+        let x = stripStart * (1 - fraction)
         let bounds = [x, stripY, p.oneRow ? w - x : w, stories.height]
         Slot(name: "chatlist.header.stories", r: bounds, alpha: progress)
             .transition(fadeStories ? "fade/0.2/linear|fade/0.2/linear" : "fade").id("header-stories")
@@ -168,7 +181,7 @@ ZStack(alignment: .topLeading) {
         Slot(name: "chatlist.header.folders", r: [0, height - folderStripHeight(), w, folderStripHeight()]).transition("fade").id("header-folders")
     }
     if !p.fadeStories {
-        let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock), 30] : field
+        let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock - (locks ? 36 : 0)), 30] : field
         Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
     }
     if p.forumTitle && facts.forum && progress < 1 {
@@ -208,6 +221,10 @@ ZStack(alignment: .topLeading) {
         }
         if (p.compose ?? "") != "" && (p.inlineCompose || progress > 0) {
             HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true, appear: "fade")
+        }
+        if locks {
+            let end = stories.shown ? stripStart + (fieldEnd - stripStart) * fraction : fieldEnd
+            HeaderLock(r: [end - 33, field[1] + inner])
         }
         if p.proxy && progress > 0 && !(p.oneRow && p.searching) {
             HeaderButton(kind: "proxy", r: p.oneRow ? lowered(f.proxy, shift) : f.proxy, alpha: progress)

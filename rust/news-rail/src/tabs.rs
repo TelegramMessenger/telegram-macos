@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-/// The offset of each tab of the feed while the person goes from one to another.
 #[derive(Clone, Debug)]
 pub struct Tabs {
     is_pending: bool,

@@ -291,8 +291,8 @@
     "settings.logout": {"kind": "modal", "width": 364, "dim": "#0000007F"},
     "settings.personalchannel": {"kind": "modal", "width": 364, "dim": "#0000007F"},
     "webapp.sharemessage": {"kind": "modal", "width": 320, "dim": "#0000007F"},
-    "group.create": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
-    "channel.create": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
+    "group.create": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
+    "channel.create": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "contacts.list": {"kind": "modal", "width": 364, "height": 594, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "calls.recent": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"}
   },

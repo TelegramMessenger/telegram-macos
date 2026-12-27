@@ -58,7 +58,7 @@ impl Export<'_> {
         let shared = Shared {
             keys: self.keys,
             export_id: self.export_id,
-            sync: self.settings.sync,
+            sync: self.settings.sync.clone(),
             chunks: Queue::new(),
             is_stopped: AtomicBool::new(false),
         };

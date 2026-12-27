@@ -74,11 +74,12 @@ impl FontSource for () {
 pub struct Fonts<'a> {
     source: &'a dyn FontSource,
     cache: HashMap<Style, Rc<[Fallback<'a>]>>,
+    pub(crate) text_only: bool,
 }
 
 impl<'a> Fonts<'a> {
     pub fn new(source: &'a dyn FontSource) -> Self {
-        Self { source, cache: HashMap::new() }
+        Self { source, cache: HashMap::new(), text_only: false }
     }
 
     fn get(&mut self, style: Style) -> Rc<[Fallback<'a>]> {
@@ -344,9 +345,19 @@ impl<'a> Font<'a> {
         let resources = file.dictionary(dict.get("Resources"));
         let procedures = file.dictionary(dict.get("CharProcs")).unwrap_or_default();
         let unicode = file.stream(dict.get("ToUnicode")).and_then(|stream| CharacterMap::read(&stream, file));
+        let coding = file.resolve(dict.get("Encoding"));
+        let simple = (!keyed).then(|| Metrics::simple(dict, &desc, painted, file));
+        let unread = fonts.text_only
+            && simple
+                .as_ref()
+                .is_none_or(|simple| !simple.widths.is_empty() && Self::names_without_program(&coding, &name, file));
         let mut embedded = None;
         for key in ["FontFile2", "FontFile3", "FontFile"] {
-            if let Some(bytes) = file.stream(desc.get(key)).and_then(|s| file.data(&s))
+            if unread {
+                if desc.get(key).is_some() {
+                    embedded = Some(Program::System(Rc::default()));
+                }
+            } else if let Some(bytes) = file.stream(desc.get(key)).and_then(|s| file.data(&s))
                 && let Some(program) = Program::read(bytes, &mut file.budget)
             {
                 embedded = Some(program);
@@ -375,7 +386,6 @@ impl<'a> Font<'a> {
             let choice = Style::select(&lower, flags);
             Program::System(fonts.get(choice))
         });
-        let coding = file.resolve(dict.get("Encoding"));
         let encoding = if keyed {
             file.stream(Some(&coding))
                 .and_then(|stream| CharacterMap::read(&stream, file))
@@ -384,11 +394,7 @@ impl<'a> Font<'a> {
             names.read(&coding, &program, file);
             CharacterMap::default()
         };
-        let metrics = if keyed {
-            Metrics::keyed(&inner, encoding.is_vertical, file)
-        } else {
-            Metrics::simple(dict, &desc, painted, file)
-        };
+        let metrics = simple.unwrap_or_else(|| Metrics::keyed(&inner, encoding.is_vertical, file));
         let glyphs = if keyed {
             file.stream(inner.get("CIDToGIDMap")).and_then(|s| file.data(&s)).map(|bytes| {
                 file.budget.charge(bytes.len().min(65536), 16);
@@ -424,6 +430,21 @@ impl<'a> Font<'a> {
             outline_count: 0,
             _hold: file.budget.hold(memory)?,
         })
+    }
+
+    fn names_without_program(coding: &Object<'a>, name: &Option<Bytes<'a>>, file: &mut File<'a>) -> bool {
+        if name.as_ref().is_some_and(|name| {
+            let name = name.text().to_lowercase();
+            name.contains("symbol") || name.contains("dingbats")
+        }) {
+            return false;
+        }
+        let details = if coding.name().is_none() { file.dictionary(Some(coding)) } else { None };
+        let base = details.and_then(|details| file.name(details.get("BaseEncoding")));
+        matches!(
+            coding.name().or_else(|| base.as_ref().map(Bytes::text)),
+            Some("WinAnsiEncoding" | "MacRomanEncoding" | "StandardEncoding")
+        )
     }
 
     fn translated(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {

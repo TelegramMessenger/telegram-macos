@@ -123,7 +123,6 @@ def linux_problems(tools, libraries):
 
 
 def windows_link_problems(root):
-    # Source archives and non-Git fixtures have no index to inspect.
     if not (root / ".git").exists():
         return []
     def git(*args):
@@ -142,7 +141,6 @@ def windows_link_problems(root):
         meta, name = entry.split(b"\t", 1)
         _, oid, stage = meta.split()
         name = os.fsdecode(name)
-        # Tests are not built by default; InlineStickersShare generates this source on Windows.
         if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/") or name == "packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift":
             continue
         path = root / name

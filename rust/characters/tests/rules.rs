@@ -1,4 +1,4 @@
-use telegram_characters::{canonical, cluster_end, is_same, joins_the_last, joins_the_next};
+use telegram_characters::{canonical, cluster_end, combining_class, is_same, joins_the_last, joins_the_next};
 
 #[test]
 fn texts_that_look_the_same_are_the_same() {
@@ -33,6 +33,29 @@ fn marks_are_sorted_between_their_letters() {
 }
 
 #[test]
+fn long_texts_are_taken_apart_letter_by_letter() {
+    let mut seed = 1u32;
+    let mut below = |limit: usize| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 16) as usize % limit
+    };
+    let letters: Vec<char> =
+        "a z éộǖёй“\u{2014}你が각가🎉\u{301}\u{323}\u{327}\u{345}\u{5B0}\u{2FA1D}\u{E0101}\u{10FFFF}".chars().collect();
+    for _ in 0..20_000 {
+        let (count, kinds) = (below(40), 1 + below(letters.len()));
+        let text: String = (0..count).map(|_| letters[letters.len() - 1 - below(kinds)]).collect();
+        let mut parts: Vec<char> = Vec::new();
+        for letter in text.chars() {
+            parts.extend(canonical(letter.encode_utf8(&mut [0; 4])).chars());
+        }
+        for marks in parts.chunk_by_mut(|left, right| combining_class(*left) != 0 && combining_class(*right) != 0) {
+            marks.sort_by_key(|mark| combining_class(*mark));
+        }
+        assert_eq!(canonical(&text), parts.into_iter().collect::<String>(), "{text:?}");
+    }
+}
+
+#[test]
 fn a_character_can_hold_many_letters_of_unicode() {
     for text in ["\r\n", "e\u{301}", "👨‍👩‍👧", "🇰🇿", "각", "\u{600}1", "क्ष"] {
         assert_eq!(cluster_end(text, 0), text.len(), "{text:?}");
@@ -43,4 +66,16 @@ fn a_character_can_hold_many_letters_of_unicode() {
     assert!(
         joins_the_last('\u{301}') && joins_the_last('\u{200D}') && joins_the_last('\u{903}') && !joins_the_last('a')
     );
+}
+
+#[test]
+fn ascii_pairs_next_to_accented_letters() {
+    let text = "ab\r\ne\u{301}x";
+    assert_eq!(cluster_end(text, 0), 1);
+    assert_eq!(cluster_end(text, 1), 2);
+    assert_eq!(cluster_end(text, 2), 4);
+    assert_eq!(cluster_end(text, 4), 7);
+    assert!(!is_same(text, "ac\r\néx"));
+    assert!(is_same(text, "ab\r\néx"));
+    assert_eq!(telegram_characters::composed(text), "ab\r\néx");
 }

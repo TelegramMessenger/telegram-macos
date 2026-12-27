@@ -131,8 +131,8 @@ final class ChatInputAccessoryResolution {
             let defaultLarge: Bool?
             if case let .Loaded(content) = page.content { defaultLarge = content.isMediaLargeByDefault }
             else { defaultLarge = nil }
-            menu = ["kind": "link", "below": .bool(interface.linkBelowMessage),
-                    "sizeOverride": interface.largeMedia.map(Value.bool) ?? .null, "defaultLarge": defaultLarge.map(Value.bool) ?? .null]
+            menu = ["kind": "link", "below": .bool(interface.effectiveLinkBelowMessage),
+                    "sizeOverride": interface.effectiveLargeMedia.map(Value.bool) ?? .null, "defaultLarge": defaultLarge.map(Value.bool) ?? .null]
             pick = { id in
                 switch id {
                 case "link.above", "link.below": update { $0.withUpdatedLinkBelowMessage(id == "link.below") }
@@ -154,7 +154,7 @@ final class ChatInputAccessoryResolution {
                 case "edit.invert": update { $0.updatedEditState { $0?.withUpdatedInvertMedia(!edit.invertMedia) } }
                 case "edit.removeMedia" where edit.addedMedia:
                     update { $0.updatedEditState { value in
-                        value.map { .init(message: $0.message.withUpdatedMedia([]), disableUrlPreview: $0.disableUrlPreview) }
+                        value.map { .init(message: $0.message.withUpdatedMedia([]), disableUrlPreview: $0.disableUrlPreview, linkBelowMessage: $0.linkBelowMessage, largeMedia: $0.largeMedia) }
                     } }
                 default: break
                 }

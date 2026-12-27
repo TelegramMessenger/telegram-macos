@@ -43,21 +43,27 @@ impl<const LINES: usize> Coverage<LINES> {
 
     pub fn rows(&mut self) -> Rows<'_, LINES> {
         self.tracks.start();
-        Rows { coverage: self }
+        Rows { coverage: self, repeated: 0..0 }
     }
 }
 
 #[derive(Debug)]
 pub struct Rows<'a, const LINES: usize> {
     coverage: &'a mut Coverage<LINES>,
+    repeated: std::ops::Range<usize>,
 }
 
 impl<const LINES: usize> Rows<'_, LINES> {
     pub fn next_row(&mut self) -> Option<Row<'_>> {
         let Coverage { chains, tracks, sheet } = &mut *self.coverage;
+        if let Some(row) = self.repeated.next() {
+            return Some(sheet.row(row));
+        }
         loop {
             let row = tracks.next_row(chains)?;
+            let repeated = tracks.repeated_rows(chains);
             if sheet.fill(tracks, chains, row) {
+                self.repeated = repeated;
                 return Some(sheet.row(row));
             }
         }

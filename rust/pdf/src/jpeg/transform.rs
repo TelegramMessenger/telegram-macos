@@ -1,7 +1,9 @@
-use super::{Block, Grid, Jpeg};
+use super::{Block, Grid};
+use crate::function::truncated;
 use std::sync::LazyLock;
 
 type Wave = [f32; 8];
+type Tile = [[u8; 8]; 8];
 
 static WAVES: LazyLock<[Wave; 8]> = LazyLock::new(|| {
     std::array::from_fn(|i| {
@@ -11,24 +13,23 @@ static WAVES: LazyLock<[Wave; 8]> = LazyLock::new(|| {
 });
 
 fn sample(x: f32) -> u8 {
-    ((x + 128.0) + 0.5) as u8
+    truncated((x + 128.0) + 0.5)
 }
 
-fn samples(block: &Block, scale: &[f32; 64]) -> [[u8; 8]; 8] {
-    if block[1..].iter().all(|&x| x == 0) {
+fn tile(block: &Block, scale: &[f32; 64], waves: &[Wave; 8]) -> Tile {
+    if block[1..].iter().fold(0, |all, &x| all | x) == 0 {
         let value = (block[0] as f32 * scale[0] / 8.0 + 128.0).round() as u8;
         return [[value; 8]; 8];
     }
-    let waves = &*WAVES;
     let mut rows = [[0.0f32; 8]; 8];
     for ((source, table), down) in block.as_chunks::<8>().0.iter().zip(scale.as_chunks::<8>().0).zip(waves) {
-        if source.iter().all(|&x| x == 0) {
+        if source.iter().fold(0, |all, &x| all | x) == 0 {
             continue;
         }
         let mut sum = [0.0; 8];
         for i in 0..8 {
-            let amplitude = source[i] as f32 * table[i];
-            if amplitude != 0.0 {
+            if source[i] != 0 {
+                let amplitude = source[i] as f32 * table[i];
                 for (x, w) in sum.iter_mut().zip(waves[i]) {
                     *x += amplitude * w;
                 }
@@ -40,92 +41,114 @@ fn samples(block: &Block, scale: &[f32; 64]) -> [[u8; 8]; 8] {
             }
         }
     }
-    rows.map(|row| row.map(sample))
+    let mut tile = [[0; 8]; 8];
+    for (to, from) in tile.as_flattened_mut().iter_mut().zip(rows.as_flattened()) {
+        *to = sample(*from);
+    }
+    tile
 }
 
-fn store<const CHANNELS: usize>(output: &mut [u8], src: &[u8; 8], channel: usize, twice: bool) {
-    if twice {
-        for (pixel, &level) in output.as_chunks_mut::<CHANNELS>().0.iter_mut().zip(src.iter().flat_map(|s| [s, s])) {
-            pixel[channel] = level;
+pub(super) struct Drawing<'a> {
+    pub width: usize,
+    pub columns: usize,
+    pub max: Grid,
+    pub planes: Vec<(Grid, &'a [f32; 64])>,
+    pub mixed: bool,
+}
+
+impl Drawing<'_> {
+    pub(super) fn rows<'a>(&self, blocks: &'a mut [Vec<Block>]) -> Vec<Vec<&'a mut [Block]>> {
+        let mut planes: Vec<_> = self
+            .planes
+            .iter()
+            .zip(blocks)
+            .map(|((factor, _), blocks)| blocks.chunks_exact_mut(self.columns * factor.count()))
+            .collect();
+        std::iter::from_fn(|| planes.iter_mut().map(Iterator::next).collect()).collect()
+    }
+
+    pub(super) fn strip(&self, blocks: Vec<&mut [Block]>, output: &mut [u8]) {
+        let waves = &*WAVES;
+        let planes: Vec<Vec<u8>> = self
+            .planes
+            .iter()
+            .zip(blocks)
+            .map(|(&(factor, scale), blocks)| {
+                let columns = self.columns * factor.x;
+                let mut plane = vec![0; columns * factor.y * 64];
+                for (out, line) in plane.chunks_exact_mut(columns * 64).zip(blocks.chunks_exact_mut(columns)) {
+                    for (column, block) in line.iter_mut().enumerate() {
+                        for (y, samples) in tile(block, scale, waves).iter().enumerate() {
+                            out[y * columns * 8 + column * 8..][..8].copy_from_slice(samples);
+                        }
+                        block.fill(0);
+                    }
+                }
+                plane
+            })
+            .collect();
+        let count = planes.len();
+        let mut lines = vec![vec![0; self.width]; count];
+        for (y, out) in output.chunks_exact_mut(self.width * count).enumerate() {
+            for ((line, plane), &(factor, _)) in lines.iter_mut().zip(&planes).zip(&self.planes) {
+                let row = &plane[y * factor.y / self.max.y * self.columns * factor.x * 8..];
+                spread(row, line, factor.x, self.max.x);
+            }
+            match lines.as_mut_slice() {
+                [levels] => out.copy_from_slice(levels),
+                [first, second, third] => {
+                    if self.mixed {
+                        mix(first, second, third, 0);
+                    }
+                    for (((pixel, &a), &b), &c) in
+                        out.as_chunks_mut::<3>().0.iter_mut().zip(&*first).zip(&*second).zip(&*third)
+                    {
+                        *pixel = [a, b, c];
+                    }
+                }
+                [first, second, third, fourth] => {
+                    if self.mixed {
+                        mix(first, second, third, 255);
+                    }
+                    let inks = first.iter().zip(&*second).zip(&*third).zip(&*fourth);
+                    for (pixel, (((&a, &b), &c), &d)) in out.as_chunks_mut::<4>().0.iter_mut().zip(inks) {
+                        *pixel = [a, b, c, d];
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn spread(row: &[u8], line: &mut [u8], factor: usize, max: usize) {
+    if factor == max {
+        line.copy_from_slice(&row[..line.len()]);
+    } else if factor * 2 == max {
+        let (pairs, last) = line.as_chunks_mut::<2>();
+        for (pair, &level) in pairs.iter_mut().zip(row) {
+            *pair = [level; 2];
+        }
+        if let [level] = last {
+            *level = row[pairs.len()];
         }
     } else {
-        for (pixel, &level) in output.as_chunks_mut::<CHANNELS>().0.iter_mut().zip(src) {
-            pixel[channel] = level;
+        for (x, level) in line.iter_mut().enumerate() {
+            *level = row[x * factor / max];
         }
     }
 }
 
-impl Jpeg {
-    pub(super) fn put(
-        &mut self,
-        channel: usize,
-        max: Grid,
-        factor: Grid,
-        block: Grid,
-        values: &Block,
-        scale: &[f32; 64],
-    ) {
-        let bounds = |i: usize, max: usize, step: usize| {
-            if step == max {
-                (i * 8, i * 8 + 8)
-            } else if step * 2 == max {
-                (i * 16, i * 16 + 16)
-            } else {
-                ((i * 8 * max).div_ceil(step), ((i + 1) * 8 * max).div_ceil(step))
-            }
-        };
-        let (start, right) = bounds(block.x, max.x, factor.x);
-        let (top, bottom) = bounds(block.y, max.y, factor.y);
-        if start >= self.width || top >= self.height {
-            return;
-        }
-        let end = self.width.min(right);
-        let bottom = self.height.min(bottom);
-        let tile = samples(values, scale);
-        for y in top..bottom {
-            let src = if factor.y == max.y {
-                &tile[y % 8]
-            } else if factor.y * 2 == max.y {
-                &tile[(y / 2) % 8]
-            } else {
-                &tile[y * factor.y / max.y % 8]
-            };
-            let index = (y * self.width + start) * self.components;
-            let out = &mut self.samples[index..index + (end - start) * self.components];
-            let twice = max.x == factor.x * 2;
-            if max.x == factor.x || twice {
-                match self.components {
-                    1 => out.copy_from_slice(&src[..out.len()]),
-                    3 => store::<3>(out, src, channel, twice),
-                    _ => store::<4>(out, src, channel, twice),
-                }
-            } else {
-                for (x, pixel) in (start..end).zip(out.chunks_exact_mut(self.components)) {
-                    pixel[channel] = src[x * factor.x / max.x % 8];
-                }
-            }
-        }
-    }
-
-    pub(super) fn mix(&mut self) {
-        if self.components == 4 {
-            mix::<4>(&mut self.samples);
-        } else {
-            mix::<3>(&mut self.samples);
-        }
-    }
-}
-
-fn mix<const N: usize>(samples: &mut [u8]) {
-    for pixel in samples.as_chunks_mut::<N>().0 {
-        let light = ((pixel[0] as i32) << 16) + 32768;
-        let blue = pixel[1] as i32 - 128;
-        let red = pixel[2] as i32 - 128;
-        let inverted = if N == 4 { 255 } else { 0 };
-        let clamp = |v: i32| ((v >> 16).clamp(0, 255) as u8) ^ inverted;
-        pixel[0] = clamp(light + 91881 * red);
-        pixel[1] = clamp(light - 22554 * blue - 46802 * red);
-        pixel[2] = clamp(light + 116130 * blue);
+fn mix(first: &mut [u8], second: &mut [u8], third: &mut [u8], inverted: u8) {
+    for ((first, second), third) in first.iter_mut().zip(second).zip(third) {
+        let light = i16::from(*first);
+        let blue = i16::from(*second) - 128;
+        let red = i16::from(*third) - 128;
+        let share = |blues: i32, reds: i32| ((i32::from(blue) * blues + i32::from(red) * reds + 32768) >> 16) as i16;
+        let level = |value: i16| value.clamp(0, 255) as u8 ^ inverted;
+        *first = level(light + red + share(0, 26345));
+        *second = level(light - red + share(-22554, 18734));
+        *third = level(light + 2 * blue + share(-14942, 0));
     }
 }
 
@@ -136,5 +159,17 @@ fn shifted_samples_round_like_swift_on_both_sides_of_every_half() {
         for x in [boundary.next_down(), boundary, boundary.next_up()] {
             assert_eq!(sample(x), (x + 128.0).round() as u8);
         }
+    }
+}
+
+#[test]
+fn mixed_colors_keep_the_exact_fixed_point_sums() {
+    for color in 0..1 << 24 {
+        let [light, blue, red, _] = i32::to_le_bytes(color);
+        let (level, b, r) = (((light as i32) << 16) + 32768, blue as i32 - 128, red as i32 - 128);
+        let [mut first, mut second, mut third] = [[light], [blue], [red]];
+        mix(&mut first, &mut second, &mut third, 0);
+        let sums = [level + 91881 * r, level - 22554 * b - 46802 * r, level + 116130 * b];
+        assert_eq!([first[0], second[0], third[0]], sums.map(|sum| (sum >> 16).clamp(0, 255) as u8));
     }
 }

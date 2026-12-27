@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <filter id="glow" filterUnits="userSpaceOnUse" x="35" y="20" width="300" height="192" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="2.7 4.1" result="halo"/>
+        <feOffset in="halo" dx="1.25" dy="2.5" result="light"/>
+        <feMerge><feMergeNode in="light"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#24263e"/>
+    <path d="M28 50 Q172 139 353 25" stroke="#758190" fill="none" stroke-width="3"/>
+    <g filter="url(#glow)">
+      <rect x="64" y="70" width="42" height="78" rx="18" fill="#edb56d" opacity=".8"/>
+      <rect x="128" y="95" width="46" height="83" rx="21" fill="#da7790" opacity=".75"/>
+      <rect x="204" y="91" width="44" height="73" rx="20" fill="#86c7b1" opacity=".78"/>
+      <rect x="270" y="68" width="39" height="76" rx="17" fill="#ded09a" opacity=".83"/>
+      <path d="M36 200Q181 222 345 188" stroke="#e4cca5" fill="none" stroke-width="3" opacity=".63"/>
+    </g>
+</svg>

@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum PlatformPhotoJPEG {
     public enum Layout {
@@ -7,67 +8,138 @@ public enum PlatformPhotoJPEG {
     }
 
     public static func fits(width: Int, height: Int) -> Bool {
-        (1 ... 65_500).contains(width) && (1 ... 65_500).contains(height) && (width * 4 + 15) / 16 * 16 <= Int(Int32.max) / height
+        var input = [UInt8]()
+        input.reserveCapacity(16)
+        PlatformJPEG.appendU64(&input, UInt64(bitPattern: Int64(width)))
+        PlatformJPEG.appendU64(&input, UInt64(bitPattern: Int64(height)))
+        var none: [UInt8] = []
+        return telegram_jpeg_photo_fits(0, input, input.count, &none, 0) == TELEGRAM_RUST_DONE
     }
 
     public static func encode(width: Int, height: Int, quality: Float, layout: Layout, rows: (Range<Int>) -> [UInt8]) -> Data? {
         guard fits(width: width, height: height), quality.isFinite else { return nil }
-        let percent = Int(max(1, min(100, quality * 100)))
-        let tables = JPEGEncodingTables(quality: Double(percent) / 100)
-        let across = (width + 15) / 16, down = (height + 15) / 16
-        var luma = PhotoJPEGPlane(columns: (width + 7) / 8, rows: (height + 7) / 8, table: tables.luminance)
-        var blue = PhotoJPEGPlane(columns: across, rows: down, table: tables.chrominance)
-        var red = PhotoJPEGPlane(columns: across, rows: down, table: tables.chrominance)
-        var strip = PhotoJPEGStrip(width: width, across: across, layout: layout)
-        var buffer = PhotoJPEGScan.buffer(columns: luma.columns)
-        var low = PhotoJPEGScan(), high = low, second = low, third = low
-        var blueFirst = low, blueSecond = low, redFirst = low, redSecond = low
-        for row in 0 ..< down {
-            let lines = row * 16 ..< min(row * 16 + 16, height)
+        var header = [UInt8]()
+        header.reserveCapacity(24)
+        PlatformJPEG.appendU64(&header, UInt64(bitPattern: Int64(width)))
+        PlatformJPEG.appendU64(&header, UInt64(bitPattern: Int64(height)))
+        PlatformJPEG.appendU32(&header, quality.bitPattern)
+        PlatformJPEG.appendU32(&header, layout == .bgrx ? 0 : 1)
+        guard let session = telegram_jpeg_photo_start(0, header, header.count).object else { return nil }
+        defer { _ = loom_bridge_free(session) }
+        var none: [UInt8] = []
+        for top in stride(from: 0, to: height, by: 16) {
+            let lines = top ..< min(top + 16, height)
             let bytes = rows(lines)
-            guard bytes.count == lines.count * width * 4 else { return nil }
-            strip.read(bytes, lines: lines.count)
-            for part in 0 ... (lines.count - 1) / 8 {
-                luma.transform(strip.luma, stride: across * 2, start: part * across * 16, lines: lines.count - part * 8, row: row * 2 + part)
-                low.addCoefficients(of: luma, from: 1, through: 5, shift: 2, buffer: &buffer)
-                high.addCoefficients(of: luma, from: 6, through: 63, shift: 2, buffer: &buffer)
-                second.refineCoefficients(of: luma, from: 1, through: 63, shift: 1, buffer: &buffer)
-                third.refineCoefficients(of: luma, from: 1, through: 63, shift: 0, buffer: &buffer)
-            }
-            blue.transform(strip.blue, stride: across, start: 0, lines: (lines.count + 1) / 2, row: row)
-            blueFirst.addCoefficients(of: blue, from: 1, through: 63, shift: 1, buffer: &buffer)
-            blueSecond.refineCoefficients(of: blue, from: 1, through: 63, shift: 0, buffer: &buffer)
-            red.transform(strip.red, stride: across, start: 0, lines: (lines.count + 1) / 2, row: row)
-            redFirst.addCoefficients(of: red, from: 1, through: 63, shift: 1, buffer: &buffer)
-            redSecond.refineCoefficients(of: red, from: 1, through: 63, shift: 0, buffer: &buffer)
+            guard bytes.count == lines.count * width * 4,
+                  telegram_jpeg_photo_add(session, bytes, bytes.count, &none, 0) == TELEGRAM_RUST_DONE else { return nil }
         }
+        return telegram_jpeg_photo_finish(session, [], 0).bytes.map(Data.init)
+    }
+}
 
-        var file = Data.jpegHeader
-        file.appendJPEGSegment(0xdb, [0] + tables.luminance)
-        file.appendJPEGSegment(0xdb, [1] + tables.chrominance)
-        file.appendJPEGSegment(0xc2, [8] + imageWord(height) + imageWord(width) + [3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
-        func write(_ scan: inout PhotoJPEGScan, _ header: [UInt8], tables: [(source: Int, id: UInt8)]) {
-            scan.flushRun()
-            let codes = tables.map { scan.table($0.source, id: $0.id) }
-            for code in codes { file.appendJPEGSegment(0xc4, code.definition) }
-            file.appendJPEGSegment(0xda, header)
-            scan.write(codes, to: &file)
+struct PhotoJPEGPlane {
+    let columns: Int
+    let rows: Int
+
+    init(columns: Int, rows: Int, table: [UInt8]) {
+        self.columns = columns
+        self.rows = rows
+    }
+}
+
+struct PhotoJPEGScan {
+    struct Table {
+        let definition: [UInt8]
+        let payload: [UInt8]
+    }
+
+    private var blocks = 0
+    private var isRefinement = false
+    private var first = 1
+    private var last = 63
+    private var shift = 0
+
+    static func buffer(columns: Int) -> [UInt32] { [] }
+
+    mutating func addCoefficients(of plane: PhotoJPEGPlane, from first: Int, through last: Int, shift: Int, buffer: inout [UInt32]) {
+        (blocks, isRefinement, self.first, self.last, self.shift) = (plane.columns * plane.rows, false, first, last, shift)
+    }
+
+    mutating func refineCoefficients(of plane: PhotoJPEGPlane, from first: Int, through last: Int, shift: Int, buffer: inout [UInt32]) {
+        (blocks, isRefinement, self.first, self.last, self.shift) = (plane.columns * plane.rows, true, first, last, shift)
+    }
+
+    mutating func flushRun() {}
+
+    func table(_ source: Int, id: UInt8) -> Table {
+        var input = [UInt8]()
+        input.reserveCapacity(24)
+        for value in [UInt32(blocks), isRefinement ? 1 : 0, UInt32(first), UInt32(last), UInt32(shift), UInt32(id)] {
+            PlatformJPEG.appendU32(&input, value)
         }
-        var averages = PhotoJPEGScan()
-        averages.addAverages(luma: luma, blue: blue, red: red, buffer: &buffer)
-        write(&averages, [3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], tables: [(0, 0), (1, 1)])
-        write(&low, [1, 1, 0, 1, 5, 2], tables: [(0, 0x10)])
-        write(&redFirst, [1, 3, 1, 1, 63, 1], tables: [(0, 0x11)])
-        write(&blueFirst, [1, 2, 1, 1, 63, 1], tables: [(0, 0x11)])
-        write(&high, [1, 1, 0, 6, 63, 2], tables: [(0, 0x10)])
-        write(&second, [1, 1, 0, 1, 63, 0x21], tables: [(0, 0x10)])
-        averages = PhotoJPEGScan()
-        averages.refineAverages(luma: luma, blue: blue, red: red, buffer: &buffer)
-        write(&averages, [3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10], tables: [])
-        write(&redSecond, [1, 3, 1, 1, 63, 0x10], tables: [(0, 0x11)])
-        write(&blueSecond, [1, 2, 1, 1, 63, 0x10], tables: [(0, 0x11)])
-        write(&third, [1, 1, 0, 1, 63, 0x10], tables: [(0, 0x10)])
-        file.append(contentsOf: [0xff, 0xd9])
-        return file
+        guard let raw = telegram_jpeg_empty_scan(0, input, input.count).bytes, raw.count >= 4 else {
+            return Table(definition: [], payload: [])
+        }
+        let defLen = Int(UInt32(raw[0]) | UInt32(raw[1]) << 8 | UInt32(raw[2]) << 16 | UInt32(raw[3]) << 24)
+        guard 4 + defLen <= raw.count else { return Table(definition: [], payload: []) }
+        return Table(definition: Array(raw[4 ..< 4 + defLen]), payload: Array(raw[(4 + defLen)...]))
+    }
+
+    static func table(_ counts: [Int], id: UInt8) -> Table {
+        var input = [UInt8]()
+        input.reserveCapacity(counts.count * 8)
+        for count in counts { PlatformJPEG.appendU64(&input, UInt64(max(0, count))) }
+        let definition = telegram_jpeg_huffman(UInt64(id), input, input.count).bytes ?? []
+        return Table(definition: definition, payload: [])
+    }
+
+    mutating func write(_ tables: [Table], to file: inout Data) {
+        if let first = tables.first { file.append(contentsOf: first.payload) }
+    }
+}
+
+private final class JPEGWriterHandle {
+    let id: UInt64
+
+    init(_ id: UInt64) { self.id = id }
+
+    deinit { _ = loom_bridge_free(id) }
+}
+
+struct JPEGScanWriter {
+    private let handle: JPEGWriterHandle?
+
+    init(capacity: Int) {
+        handle = telegram_jpeg_writer_open(UInt64(max(0, capacity)), [], 0).object.map(JPEGWriterHandle.init)
+    }
+
+    @discardableResult
+    mutating func put(_ code: UInt32, bits: UInt32, length: UInt64) -> Bool {
+        guard let id = handle?.id else { return false }
+        var input = [UInt8]()
+        input.reserveCapacity(12)
+        PlatformJPEG.appendU32(&input, code)
+        PlatformJPEG.appendU32(&input, bits)
+        PlatformJPEG.appendU32(&input, UInt32(truncatingIfNeeded: length))
+        var full: [UInt8] = [0]
+        guard telegram_jpeg_writer_put(id, input, input.count, &full, 1) == TELEGRAM_RUST_DONE else { return false }
+        return full[0] != 0
+    }
+
+    mutating func move(to file: inout Data) {
+        take(mode: 0, to: &file)
+    }
+
+    mutating func finish(to file: inout Data) {
+        take(mode: 1, to: &file)
+    }
+
+    private func take(mode: UInt64, to file: inout Data) {
+        guard let id = handle?.id else { return }
+        var input = [UInt8]()
+        PlatformJPEG.appendU64(&input, id)
+        if let drained = telegram_jpeg_writer_take(mode, input, input.count).bytes {
+            file.append(contentsOf: drained)
+        }
     }
 }

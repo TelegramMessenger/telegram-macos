@@ -5,7 +5,6 @@ mod encoding;
 mod finder;
 mod grid;
 mod message;
-mod parts;
 mod picture;
 mod projection;
 mod version;
@@ -13,7 +12,7 @@ mod version;
 pub use correction::Correction;
 pub use encoding::Encoding;
 pub use message::QrMessage;
-pub use picture::QrPicture;
+pub use picture::{QrPicture, QrPixels};
 pub use version::QrVersion;
 
 const MAXIMUM_CODES: usize = 64;
@@ -106,10 +105,14 @@ pub fn codes_in_rgba(pixels: &[u8], width: usize, height: usize) -> Vec<QrCode> 
 
 pub fn codes_in_rgba_strided(pixels: &[u8], width: usize, height: usize, row_bytes: usize) -> Vec<QrCode> {
     let levels = QrPicture::levels_from_rgba_strided(pixels, width, height, row_bytes);
+    codes_in(&levels, width, height)
+}
+
+fn codes_in(levels: &[QrPicture], width: usize, height: usize) -> Vec<QrCode> {
     if levels.is_empty() {
         return Vec::new();
     }
-    let patterns = finder::finder_patterns_in(&levels);
+    let patterns = finder::finder_patterns_in(levels);
     let groups = finder::corner_groups(&patterns);
     let mut work = MAXIMUM_WORK;
     let mut grids: Vec<grid::Grid> = Vec::new();
@@ -125,7 +128,7 @@ pub fn codes_in_rgba_strided(pixels: &[u8], width: usize, height: usize, row_byt
             continue;
         }
         work -= 1000;
-        let Some(grid) = grid::Grid::new(corners, &levels) else {
+        let Some(grid) = grid::Grid::new(corners, levels) else {
             continue;
         };
         let size = grid.version().size() as i64;

@@ -2,8 +2,8 @@ func flag(bits, place) = floor(bits / place) % 2 == 1
 func allows(condition) = condition ? "invoke" : "reject"
 
 func historyWindow(hasWindow, outsideText) = allows(hasWindow && !outsideText)
-func historyUp(allowed, command, empty, normal) =
-    !allowed || command || !empty ? "reject" : (normal ? "tryEdit" : "scroll")
+func historyUp(allowed, command, empty, normal, replying) =
+    !allowed || command || !empty ? "reject" : (normal && !replying ? "tryEdit" : "scroll")
 func historyScroll(allowed, empty) = !allowed ? "reject" : (empty ? "scroll" : "propagate")
 func replyStep(allowed, editing, empty, up) =
     !allowed || editing || !empty ? "reject" : (up ? "replyPrevious" : "replyNext")
@@ -19,7 +19,7 @@ func swipeRow(messageRow, serviceRow, sharable, hasMessage) =
 
 state routes = [
     "historyWindow": map(range(4), bits => historyWindow(flag(bits, 1), flag(bits, 2))),
-    "historyUp": map(range(16), bits => historyUp(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
+    "historyUp": map(range(32), bits => historyUp(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8), flag(bits, 16))),
     "editResult": ["scroll", "invoke"],
     "historyScroll": map(range(4), bits => historyScroll(flag(bits, 1), flag(bits, 2))),
     "replyStep": map(range(16), bits => replyStep(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),

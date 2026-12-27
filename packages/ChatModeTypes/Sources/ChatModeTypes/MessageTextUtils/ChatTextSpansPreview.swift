@@ -40,8 +40,8 @@ extension ChatTextSpans {
         let font = LoomFont.normal(.text)
         let length = preview.length
         let source = preview.text as NSString
-        var styled: [(range: Range<Int>, apply: (inout Style) -> Void)] = []
-        var icons: [(range: Range<Int>, apply: (inout Style) -> Void)] = []
+        var styled = StyleMarks()
+        var icons: [(Range<Int>, Int32)] = []
         var emojis: [Emoji] = []
         var inks: [String: PlatformColor] = [:]
         for mark in preview.marks {
@@ -51,30 +51,31 @@ extension ChatTextSpans {
             switch mark.style {
             case .peer where color == nil:
                 inks["peer"] = theme.chatList.peerTextColor
-                styled.append((offsets, { $0.ink = "peer" }))
+                styled.add(offsets, ink: "peer")
             case .draft where color == nil:
                 inks["draft"] = theme.colors.redUI
-                styled.append((offsets, { $0.ink = "draft" }))
+                styled.add(offsets, ink: "draft")
             case .italic where keepsFaces:
-                styled.append((offsets, { $0.face = .italic }))
+                styled.add(offsets, flags: 128)
             case .mono where keepsFaces:
-                styled.append((offsets, { $0.face = .mono }))
+                styled.add(offsets, flags: 192)
             case .strike:
-                styled.append((offsets, { $0.strike = true }))
+                styled.add(offsets, flags: 4)
             case let .emoji(fileId, original, file):
                 let index = emojis.count
                 emojis.append(Emoji(range: range, fileId: fileId, file: file, text: original))
-                styled.append((offsets, { $0.emoji = index }))
+                styled.add(offsets, emoji: Int32(index))
             case let .icon(name):
                 let icon = ChatListPreviewText.iconEmoji(name)
                 let index = emojis.count
                 emojis.append(Emoji(range: range, fileId: icon.fileId, file: icon.file, text: source.substring(with: range)))
-                icons.append((offsets, { $0 = Style(); $0.emoji = index }))
+                icons.append((offsets, Int32(index)))
             case .service, .peer, .draft, .italic, .mono:
                 continue
             }
         }
-        let runs = Self.runs(styled + icons)
+        for (offsets, index) in icons { styled.add(offsets, flags: 32, emoji: index) }
+        let runs = styled.runs()
         let faces = LoomCoreTextBackend.NativeFaces(bold: font, italic: .italic(.text), boldItalic: font, mono: .code(.text), inks: inks.mapValues(\.cgColor))
         self.init(runs.isEmpty ? LoomParsedSpans(plain: preview.text) : LoomParsedSpans(LoomRichText(string: preview.text, runs: runs)),
                   color: color ?? theme.chatList.grayTextColor, font: font, faces: faces)

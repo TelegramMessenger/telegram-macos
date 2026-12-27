@@ -75,6 +75,7 @@ fn swift_reader() {
             .map(|&(width, blank, ref items)| Line {
                 width,
                 blank,
+                rejected: false,
                 items,
             })
             .collect();
@@ -160,4 +161,43 @@ fn swift_reader() {
             "{input}"
         );
     }
+}
+
+#[test]
+fn a_rejected_attempt_only_leaves_its_extra_descent() {
+    let text = Text {
+        ascent: 16.,
+        descent: -4.,
+        spacing_factor: 1.,
+        scale: 1.,
+        width: 100.,
+        true_line_box: false,
+        fit_natural_width: false,
+        anchor_only: false,
+        script: ScriptMetrics::default(),
+    };
+    let button = [Item::Button {
+        x: 90.,
+        width: 30.,
+        height: 40.,
+        baseline: 0.,
+        ascent: 10.,
+        descent: 30.,
+    }];
+    let image = [Item::Image {
+        x: 0.,
+        width: 30.,
+        height: 30.,
+    }];
+    let line = |rejected, items| Line {
+        width: 50.,
+        blank: false,
+        rejected,
+        items,
+    };
+    let alone = text.layout(&[line(false, &image)]);
+    let retried = text.layout(&[line(true, &button), line(false, &image)]);
+    assert_eq!((alone.lines[0].y, alone.height), (1., 14.));
+    assert_eq!((retried.lines[0].y, retried.height), (13., 26.));
+    assert_eq!((retried.lines.len(), retried.items), (1, alone.items));
 }

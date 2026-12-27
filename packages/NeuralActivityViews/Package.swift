@@ -18,13 +18,14 @@ let package = Package(
     products: portableOnly ? [] : [
         .library(name: "NeuralActivityViews", targets: ["NeuralActivityViews"]),
     ],
-    dependencies: portableOnly ? [] : [
+    dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")] + (portableOnly ? [] : [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
-    ] + platform,
+    ] + platform),
     targets: [
         .target(
             name: "NeuralActivityMotion",
+            dependencies: [.product(name: "TelegramRust", package: "TelegramRust")],
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),
             ]),

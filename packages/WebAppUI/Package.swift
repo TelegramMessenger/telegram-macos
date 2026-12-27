@@ -15,12 +15,12 @@ package = Package(
     products: [
         .library(name: "BrowserFind", targets: ["BrowserFind"]),
     ],
-    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")],
+    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings"), .package(path: "../TelegramRust")],
     targets: [
         .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/Portable"),
         .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/Portable"),
         .target(name: "BrowserFind", path: "BrowserFind"),
-        .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
+        .target(name: "MiniAppSecurity", dependencies: ["PlatformServices", "TelegramRust"]),
         .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
@@ -46,11 +46,11 @@ package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"), .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + (portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]),
     targets: [
         .target(name: "BrowserFind", path: "BrowserFind"),
-        .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
+        .target(name: "MiniAppSecurity", dependencies: ["PlatformServices", "TelegramRust"]),
         .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .target(name: "WebAppState", dependencies: ["MiniAppSecurity", "PlatformServices", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
         .testTarget(name: "WebAppStateTests", dependencies: ["WebAppState", .product(name: "AccountTestSupport", package: "TelegramContext"), "MiniAppSecurity", "PlatformServices", .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
