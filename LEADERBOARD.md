@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18133 | Legend | 236 | 130 | 4877 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17737 | Legend | 830 | 132 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9876 | Legend | 146 | 80 | 2382 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9951 | Legend | 147 | 81 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7517 | Legend | 189 | 46 | 1923 |
