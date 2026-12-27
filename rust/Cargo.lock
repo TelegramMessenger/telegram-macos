@@ -326,6 +326,13 @@ name = "telegram-sticker-frames"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-store-codec"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-svg"
 version = "0.1.0"
 dependencies = [
