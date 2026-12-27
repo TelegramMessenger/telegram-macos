@@ -757,6 +757,10 @@ name = "telegram-proxy-rules"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-qr-placement"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
 
