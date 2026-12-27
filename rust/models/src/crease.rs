@@ -53,6 +53,13 @@ impl Adjacency {
         for vertex in vertices {
             let (start, end) = self.window(vertex);
             let window = &self.faces_of[start..end];
+            if window.iter().enumerate().all(|(i, &place)| {
+                let face = faces[place as usize];
+                window[..=i].iter().all(|&other| dot(face, faces[other as usize]) >= THRESHOLD)
+            }) {
+                groups[start - base..end - base].fill(0);
+                continue;
+            }
             seen.clear();
             for (offset, place) in window.iter().enumerate() {
                 let normal = vertex_normal(window, faces, faces[*place as usize]);
@@ -109,8 +116,8 @@ pub fn generate(positions: &[f32], corners: &mut [Corner], threads: usize) -> Ve
     }
     let adjacency = Adjacency { starts, faces_of };
     let mut groups = vec![NO_GROUP; adjacency.faces_of.len()];
-    let vertex_parts = parts(threads, vertex_count, WORK_PER_PART);
-    if vertex_parts > 1 {
+    let vertex_parts = parts(threads, adjacency.faces_of.len(), WORK_PER_PART / 4);
+    if vertex_parts > 1 && vertex_count > 0 {
         let per = vertex_count.div_ceil(vertex_parts).max(1);
         std::thread::scope(|scope| {
             let mut rest: &mut [u8] = &mut groups;
@@ -129,9 +136,8 @@ pub fn generate(positions: &[f32], corners: &mut [Corner], threads: usize) -> Ve
 
     filled.copy_from_slice(&adjacency.starts);
     let mut known = vec![u32::MAX; adjacency.faces_of.len()];
-    let mut normals = Vec::new();
+    let mut normals: Vec<Vec3> = Vec::new();
     let mut table = Table::new();
-    let mut found: Vec<Vec3> = Vec::new();
     for index in 0..corners.len() {
         let vertex = corners[index].position as usize;
         if index / 3 >= face_count || vertex >= vertex_count {
@@ -152,15 +158,14 @@ pub fn generate(positions: &[f32], corners: &mut [Corner], threads: usize) -> Ve
         }
         let normal = vertex_normal(&adjacency.faces_of[start..end], &faces, faces[index / 3]);
         let [x, y, z] = normal.map(|value| u64::from((value + 0.0).to_bits()));
-        let id = table.index([x << 32 | y, z, 0], found.len(), |index| found[index] == normal);
-        if id as usize == found.len() {
-            found.push(normal);
-            normals.extend_from_slice(&normal);
+        let id = table.index([x << 32 | y, z, 0], normals.len(), |index| normals[index] == normal);
+        if id as usize == normals.len() {
+            normals.push(normal);
         }
         if let Some(slot) = slot {
             known[slot] = id;
         }
         corners[index].normal = id;
     }
-    normals
+    normals.into_flattened()
 }
