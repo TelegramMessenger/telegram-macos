@@ -38,6 +38,8 @@ state editor = ["ready": false]
 state bar = ["title": "ForumTopic.Done.New", "enabled": false]
 state canSave = false
 state saving = false
+state submitted = nil
+state visible = true
 state unsaved = false from ui.unsaved(hasDraft())
 state iconAppearRun = 0
 state previousIcon = nil
@@ -60,14 +62,21 @@ func flightPath(from, box) {
 }
 
 func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
-func hasDraft() = !saving && titleKey != "" && (purpose == "create" ? name != originalName || emojiId() != originalIcon : edited())
+func fields() = ["name": name, "icon": emojiId(), "hidden": hidden]
+func creating() = saving && purpose == "create"
+func hasDraft() = saving ? submitted != nil && fields() != submitted
+    : titleKey != "" && (purpose == "create" ? name != originalName || emojiId() != originalIcon : edited())
 func infoEdited() = purpose == "create" || name != originalName || (!general && emojiId() != originalIcon)
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
 func edited() = infoEdited() || hiddenEdited()
 func savable() = typedName.title(name) != "" && edited()
 func doneBar() = ["title": purpose == "create" ? "ForumTopic.Done.New" : "ForumTopic.Done.Edit", "enabled": savable(), "loading": saving]
 func syncBar() { bar = doneBar(); canSave = savable() }
-func setSaving(active) { saving = active; bar = doneBar() }
+func setSaving(active) {
+    submitted = active ? fields() : nil
+    saving = active
+    syncBar()
+}
 func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "general" ? "general" : "letter:" + str(icon.color) + ":" + icon.title
 func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color": 0, "title": ""]
     : originalIcon != "" ? ["kind": "emoji", "fileId": originalIcon, "color": 0, "title": ""]
@@ -81,6 +90,9 @@ on syncPicker() {
 on landed(file) {
     try { await ui.request(["landed", file, 160, 120]) } catch _ {}
 }
+
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 
 on appear() {
     if titleKey == "" {
@@ -97,6 +109,7 @@ on appear() {
 }
 
 on input(id, text) {
+    if creating() { name = submitted.name; return }
     name = text
     if icon.kind == "letter" {
         if substring(icon.title, 0, 1) != substring(text, 0, 1) {
@@ -114,6 +127,7 @@ on input(id, text) {
 func pickLocked(p) = p.premium == true || (p.kind == "emoji" && p.isPremiumEmoji == true && me?.premium != true && !contains(freeTopicEmoji, p.fileId))
 
 on pick(p) {
+    if creating() { return }
     if pickLocked(p) && p.fileId != originalIcon {
         ui.toast(replace(l10n("CustomEmoji.PremiumAlert"), "]()", "](premium)"), nil, ["link": "premiumLink"])
     } else {
@@ -150,18 +164,27 @@ on done() {
         if savable() {
             setSaving(true)
             try {
-                if purpose == "create" {
-                    let thread = await peers.createForumTopic(peer, typedName.title(name), emojiId(), icon.kind == "letter" ? icon.color : nil)
-                    setSaving(false)
-                    navigate.openTopic(peer, thread)
+                let isNew = purpose == "create"
+                let title = typedName.title(submitted.name)
+                if isNew {
+                    threadId = await peers.createForumTopic(peer, title, submitted.icon, icon.kind == "letter" ? icon.color : nil)
+                    purpose = "edit"
+                    titleKey = "ForumTopic.Title.Edit"
+                    originalColor = icon.color
                 } else {
-                    await peers.editForumTopic(peer, threadId, infoEdited() ? typedName.title(name) : nil, general ? "" : emojiId(), hiddenEdited() ? hidden : nil)
-                    setSaving(false)
-                    navigate.back()
+                    await peers.editForumTopic(peer, threadId, infoEdited() ? title : nil, general ? "" : submitted.icon, hiddenEdited() ? submitted.hidden : nil)
+                }
+                originalName = submitted.name
+                originalIcon = submitted.icon
+                originalHidden = submitted.hidden
+                setSaving(false)
+                if visible && !edited() {
+                    if isNew { navigate.openTopic(peer, threadId) }
+                    else { navigate.back() }
                 }
             } catch err {
                 setSaving(false)
-                if err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
+                if visible && err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
             }
         } else if edited() {
             ui.shake("name")
@@ -178,6 +201,7 @@ ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     HStack(spacing: 0) {
                         InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true)
+                            .busy(creating())
                     }.padding(leading: 32).fillWidth()
                     ZStack {
                         if previousIcon != nil {
@@ -209,7 +233,7 @@ ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
                         Surface(role: "card", shape: "card") {
-                            Media("forumTopic:picker").fillWidth().fillHeight().onChange { emit("pick", newValue) }
+                            Media("forumTopic:picker").fillWidth().fillHeight().busy(creating()).onChange { emit("pick", newValue) }
                         }.clip().fillWidth().fillHeight()
                     }.padding(leading: pageInset, bottom: sectionGap, trailing: pageInset).fillWidth().fillHeight()
                 }.frame(maxWidth: 640).alignSelf(.center).fillHeight()

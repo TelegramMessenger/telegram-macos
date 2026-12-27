@@ -4,6 +4,9 @@
   "libraries": {"app.now": {"value": 1700000000}},
   "scenarios": {
     "emoji": {"state": {"purpose": "edit", "threadId": "7", "name": "Design", "originalName": "Design", "originalIcon": "88"}},
-    "general": {"state": {"purpose": "edit", "threadId": "1", "name": "General", "originalName": "General", "general": true}}
+    "general": {"state": {"purpose": "edit", "threadId": "1", "name": "General", "originalName": "General", "general": true}},
+    "slowEdit": {"libraries": {"peers.editForumTopic": {"value": true, "delayMs": 500}}},
+    "retryEdit": {"libraries": {"peers.editForumTopic": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": true}]}}},
+    "retryCreate": {"libraries": {"peers.createForumTopic": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": "9", "delayMs": 500}]}}}
   }
 }
