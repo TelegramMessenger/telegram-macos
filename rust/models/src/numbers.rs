@@ -77,7 +77,11 @@ const DOUBLE: Format =
     Format { quiet: 0x7ff8_0000_0000_0000, sign: 0x8000_0000_0000_0000, infinity: 0x7ff0_0000_0000_0000 };
 
 fn parse_text(text: &[u8], format: &Format, parse_decimal: fn(&str) -> Option<u64>) -> Option<u64> {
-    let text = &text[..text.iter().position(|byte| *byte == 0).unwrap_or(text.len())];
+    let text = match text.iter().position(|byte| *byte == 0) {
+        Some(end) if cfg!(target_vendor = "apple") => &text[..end],
+        Some(_) => return None,
+        None => text,
+    };
     let (negative, rest) = match text.first() {
         Some(b'-') => (true, &text[1..]),
         Some(b'+') => (false, &text[1..]),

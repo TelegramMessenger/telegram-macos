@@ -75,7 +75,8 @@ fn the_answers_of_swift_are_reproduced() {
             Ok(payload) => fingerprint(&payload.encode()),
             Err(error) => format!("!{}", error.name()),
         };
-        assert_eq!(answer, fields[4], "{line}");
+        let (apple, others) = fields[4].split_once('|').unwrap_or((fields[4], fields[4]));
+        assert_eq!(answer, if cfg!(target_vendor = "apple") { apple } else { others }, "{line}");
         checked += 1;
     }
     assert!(checked > 100);
