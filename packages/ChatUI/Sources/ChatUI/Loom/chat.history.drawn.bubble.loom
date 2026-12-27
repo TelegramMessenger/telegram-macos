@@ -12,9 +12,10 @@ component BubbleBackdrop(b, m = null) {
 func deliveryCheckScale(ins, previous, key) = !ins && previous && !previous[key] ? [0.1, 1] : []
 
 component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil, now = 0) {
+    let selected = x != nil && x.ck != nil && x.ck.s == true
     ZStack(alignment: .topLeading) {
         if !b.list && !b.hosted && !(b.x5 && b.x5[0].k == "tornBackdrop") {
-            BubblePaint(b: b, m: upd, fk: fk, selected: x != nil && x.ck != nil && x.ck.s == true)
+            BubblePaint(b: b, m: upd, fk: fk, selected: selected)
         } else if !b.list {
             if b.x5 && b.x5[0].k == "tornBackdrop" {
                 TornBubble(b: b, cut: b.x5[0], m: upd)
@@ -56,13 +57,13 @@ component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil
             }
         }
         ZStack(alignment: .topLeading) {
-            MessageMetaText(spans: b.time, x: b.dx, y: b.dy, motion: upd)
+            MessageMetaText(spans: b.time, x: b.dx, y: b.dy, motion: upd, selected: selected, out: b.out == true)
             if b.lead || b.state || b.read {
                 for p in slice(b.lead ?? [], 0, 8) key p.k {
                     if p.n {
                         Icon(name: p.n).frame(width: p.w, height: p.h).offset(x: b.ex + p.x, y: b.ey + p.y).animation(upd)
                     } else {
-                        MessageMetaText(spans: p.s, x: b.ex + p.x, y: b.ey + p.y, motion: upd)
+                        MessageMetaText(spans: p.s, x: b.ex + p.x, y: b.ey + p.y, motion: upd, selected: selected, out: b.out == true)
                     }
                 }
                 if b.state {

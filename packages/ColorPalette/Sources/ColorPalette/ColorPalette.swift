@@ -188,7 +188,7 @@ public enum PaletteColor: Int, CaseIterable, CodingKey {
 
     fileprivate var keepsAlpha: Bool {
         switch self {
-        case .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant:
+        case .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant, .selectMessage, .selectMessageBubble:
             return true
         default:
             return false

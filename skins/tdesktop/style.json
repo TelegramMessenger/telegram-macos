@@ -223,6 +223,7 @@
     "buttonPressScale": 0,
     "tooltipPadH": 5,
     "tooltipPadV": 2,
+    "servicePill": 1,
     "servicePillHorizontalInset": 12,
     "forwardHeaderAccent": 1,
     "reactionFileTint": 1,

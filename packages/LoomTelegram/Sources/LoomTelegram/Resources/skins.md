@@ -204,6 +204,7 @@ The integer keys in `style.tokens` follow these ranges.
 | historyInset | 0–32 | Message history margin on the leading side (and on the trailing side of outgoing bubbles), 13 by default |
 | bubbleMaxWidth | 320–600 | Widest text column of a message bubble, 450 by default |
 | avatarColumn | 28–56 | Space the author's userpic reserves before a bubble, 36 by default |
+| servicePill | 0–1 | 1 keeps the pill behind service messages and light text on dates when the chat has no wallpaper or one plain color. 0 by default |
 | servicePillHorizontalInset | 4–20 | Space before and after the text of date pills and the comments separator in the message history, 8 by default |
 | dateRowHeight | 24–48 | Height of a date separator row in the message history and of the floating date, 30 by default |
 | datePillBottomInset | 0–20 | Padding below the date text. Defaults to the vertical service text inset. |

@@ -1,0 +1,4 @@
+component MessageMetaText(spans, x, y, motion, selected = false, out = false) {
+    let ink = out ? "#56B2A6|#FFFFFF" : "#6A9CC5|#FFFFFF"
+    Text(spans: selected ? map(spans, s => ["text": s.text, "color": ink, "size": 13]) : spans).offset(x: x, y: y).animation(motion).contentTransition("textMorph")
+}

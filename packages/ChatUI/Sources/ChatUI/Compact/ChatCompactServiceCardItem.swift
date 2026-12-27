@@ -101,7 +101,7 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
     var messages: [Message] { firstMessage.map { [$0] } ?? [] }
     var context: any AccountContextProtocol { chatInteraction.interactionContext }
     var renderType: ChatItemRenderType { entry.renderType }
-    var isBubbled: Bool { renderType == .bubble && presentation.wallpaper.wallpaper != .none }
+    var isBubbled: Bool { renderType == .bubble && presentation.showsServicePill }
     var isSelectedMessage: Bool { firstMessage.map { chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false }
     var shouldBlurService: Bool { !context.isLite(.blur) && presentation.shouldBlurService }
     var verticalOffset: CGFloat { entry.additionalData.monoforumState == .vertical ? ChatHistoryMetrics.current.serviceVerticalTopicOffset : 0 }

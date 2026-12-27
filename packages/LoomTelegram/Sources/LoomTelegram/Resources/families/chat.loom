@@ -1479,7 +1479,9 @@ component AudioDurationPill(a, v) {
         if v.unread {
             Circle().fill("emptyChatServiceText").frame(width: 6, height: 6)
         }
-    }.padding(h: 6)
+    }.padding(h: 6).frame(height: a.pph)
+        .backdrop(a.pbl ? ["material": "window", "tint": "#00000040|#00000080"] : nil)
+        .background(a.pbl ? nil : "emptyChatService").cornerRadius(a.pph / 2)
 }
 component ViewOnceBadge(background, foreground, cutout) {
     let disk = "M30 15 C30 23.284 23.284 30 15 30 C6.716 30 0 23.284 0 15 C0 6.716 6.716 0 15 0 C23.284 0 30 6.716 30 15 Z"
@@ -1551,11 +1553,7 @@ component RoundVideoPlayer(a, v, ins = 0, m = null) {
                 ViewOnceBadge(background: a.tbg, foreground: a.tfg, cutout: false).offset(x: (a.cw - 40) / 2 + 25, y: a.ch / 2)
             }
         }
-        if a.pbl {
-            AudioDurationPill(a: a, v: v).frame(height: a.pph).backdrop(material: "window", tint: "#00000040|#00000080").cornerRadius(a.pph / 2).offset(x: a.px, y: a.ch - a.pph)
-        } else {
-            AudioDurationPill(a: a, v: v).frame(height: a.pph).background("emptyChatService").cornerRadius(a.pph / 2).offset(x: a.px, y: a.ch - a.pph)
-        }
+        AudioDurationPill(a: a, v: v).offset(x: a.px, y: a.ch - a.pph)
         TranscribeButton(a: a, m: m)
     }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy).animation(m)
 }
@@ -3191,8 +3189,12 @@ component SwipeFocusRing(f, h, timing) {
         .keyframes(opacity: timing.opacity, times: timing.times, duration: timing.duration, curve: "linear", restart: f.n, since: f.s)
 }
 component PollVoterAvatar(e) {
+    let x = e.w / 2 - e.step
+    let y = e.h / 2
+    let r = y + 1
+    let k = r * 0.552284
     Image(e.n).contentMode("stretch").frame(width: e.w, height: e.h)
-        .mask(path: "M0 0H16V16H0Z M2 8C2 3.02944 -2.02944 -1 -7 -1C-11.97056 -1 -16 3.02944 -16 8C-16 12.97056 -11.97056 17 -7 17C-2.02944 17 2 12.97056 2 8Z", fillRule: "evenOdd")
+        .mask(path: "M0 0H\(e.w)V\(e.h)H0Z M\(x + r) \(y)C\(x + r) \(y - k) \(x + k) \(y - r) \(x) \(y - r)C\(x - k) \(y - r) \(x - r) \(y - k) \(x - r) \(y)C\(x - r) \(y + k) \(x - k) \(y + r) \(x) \(y + r)C\(x + k) \(y + r) \(x + r) \(y + k) \(x + r) \(y)Z", fillRule: "evenOdd")
         .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
 }
 component PollSpoilerCover(e) {
@@ -4163,7 +4165,7 @@ component TranscriptText(p, motion) {
         Text(spans: p.s).contentTransition("textMorph").offset(x: p.x, y: p.y).animation(motion)
     }
 }
-component MessageMetaText(spans, x, y, motion) {
+component MessageMetaText(spans, x, y, motion, selected = false, out = false) {
     Text(spans: spans).offset(x: x, y: y).animation(motion).contentTransition("textMorph")
 }
 component RichImage(e) {
