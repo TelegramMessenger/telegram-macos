@@ -1,11 +1,15 @@
-pub fn double(text: &str) -> Option<f64> {
-    let text = text.split_once('\0').map_or(text, |(start, _)| start);
+pub fn double(text: &str, apple: bool) -> Option<f64> {
+    let text = match text.split_once('\0') {
+        Some((start, _)) if apple => start,
+        Some(_) => return None,
+        None => text,
+    };
     let (negative, body) = match text.as_bytes().first() {
         Some(b'-') => (true, &text[1..]),
         Some(b'+') => (false, &text[1..]),
         _ => (false, text),
     };
-    let value = match body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+    let value = match body.strip_prefix("0x") {
         Some(digits) => hexadecimal(digits)?,
         None if body.starts_with(['+', '-']) => return None,
         None => body.parse().ok()?,

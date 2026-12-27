@@ -189,7 +189,7 @@ impl Parser<'_> {
             is_whole = whole.is_some();
             values.push(match whole {
                 Some(value) => value,
-                None => super::number(&self.value(depth)?)?,
+                None => super::number(&self.value(depth)?, self.apple)?,
             });
             self.space();
         }
