@@ -677,6 +677,13 @@ name = "telegram-news-rail"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-notification-store"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-page-tables"
 version = "0.1.0"
 
