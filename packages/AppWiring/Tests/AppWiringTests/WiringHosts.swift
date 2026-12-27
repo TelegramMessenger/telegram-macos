@@ -9,6 +9,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
@@ -82,26 +83,6 @@ final class PictureSource: LoomImageSource {
     func deliver(_ image: LoomPixelImage?, final: Bool) { update?(image, final) }
 }
 
-final class WiredPanels: PlatformFilePanels {
-    final class Panel: PlatformPanel { func cancel() {} }
-    var answer: URL?
-    var willSave: () -> Void = {}
-    private(set) var opened: [PlatformOpenPanelRequest] = [], saved: [String] = []
-
-    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        opened.append(request)
-        completion(answer.map { .chosen([$0]) } ?? .cancelled)
-        return Panel()
-    }
-
-    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        saved.append(request.nameFieldStringValue)
-        willSave()
-        completion(answer.map { .chosen($0) } ?? .cancelled)
-        return Panel()
-    }
-}
-
 final class WiredPasteboard: PlatformPasteboard {
     private let memory = MemoryPasteboard()
     private(set) var pictures: [PlatformImage] = []
@@ -138,7 +119,7 @@ private let englishTexts: Void = {
 }()
 
 class WiringTestCase: XCTestCase {
-    let window = PortableWindow(size: CGSize(width: 900, height: 640)), panels = WiredPanels(), pasteboard = WiredPasteboard()
+    let window = PortableWindow(size: CGSize(width: 900, height: 640)), panels = StandInPanels(), pasteboard = WiredPasteboard()
     private(set) lazy var navigation = LoomNavigationHost(LoomScreenHost(frame: CGRect(x: 0, y: 0, width: 520, height: 640)), window)
     private(set) lazy var environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     private(set) lazy var libraries: LoomLibraries = {

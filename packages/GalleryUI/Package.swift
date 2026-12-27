@@ -102,7 +102,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "UITestSupport", package: "TelegramUtils"),
+            .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "InputDataUI", package: "InputDataUI"),
