@@ -1,31 +1,12 @@
 import Foundation
-import Strings
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 
-public struct FetchManagerLocationEntryId: ValueEquatable, Hashable {
+public struct FetchManagerLocationEntryId: Hashable {
     public let location: FetchManagerLocation
     public let resourceId: MediaResourceId
     public let locationKey: FetchManagerLocationKey
-    
-    public func isValueEqual(to rhs: FetchManagerLocationEntryId) -> Bool {
-        if self.location != rhs.location {
-            return false
-        }
-        if self.resourceId != rhs.resourceId {
-            return false
-        }
-        if self.locationKey != rhs.locationKey {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(self.resourceId.hashValue)
-        hasher.combine(self.locationKey)
-    }
 }
 
 private final class FetchManagerLocationEntry {
@@ -39,7 +20,7 @@ private final class FetchManagerLocationEntry {
     let references = Bag<FetchManagerPriority>()
     let ranges = Bag<IndexSet>()
     var elevatedPriorityReferenceCount: Int32 = 0
-    var userInitiatedPriorityIndices: [Int32] = []
+    var userInitiatedPriority: Int32?
     var isPaused: Bool = false
     
     var combinedRanges: IndexSet {
@@ -56,7 +37,7 @@ private final class FetchManagerLocationEntry {
     
     var priorityKey: FetchManagerPriorityKey? {
         if !self.references.isEmpty || self.userInitiated {
-            return FetchManagerPriorityKey(locationKey: self.id.locationKey, hasElevatedPriority: self.elevatedPriorityReferenceCount > 0, userInitiatedPriority: userInitiatedPriorityIndices.last, topReference: self.references.copyItems().max())
+            return FetchManagerPriorityKey(locationKey: self.id.locationKey, hasElevatedPriority: self.elevatedPriorityReferenceCount > 0, userInitiatedPriority: self.userInitiatedPriority, topReference: self.references.copyItems().max())
         } else {
             return nil
         }
@@ -319,10 +300,7 @@ private final class FetchManagerCategoryContext {
                     
                     let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
-                    if ranges.rangeView.first == 0 ..< 2 * 1024 * 1024, ranges.rangeView.count == 2 {
-                        entryFinished(topEntryId, true)
-                    } else if ranges.isEmpty {
-                    } else {
+                    if !ranges.isEmpty {
                         activeContext.disposable = (self.fetch(entry, ranges: ranges)
                         |> deliverOnMainQueue).start(next: { _ in
                             entryFinished(topEntryId, true)
@@ -577,10 +555,7 @@ public final class FetchManagerImpl: FetchManager {
                         }
                         assignedRangeIndex = entry.ranges.add(ranges)
                         if userInitiated && !wasPaused {
-                            let userInitiatedIndex = strongSelf.takeNextUserInitiatedIndex()
-                            entry.userInitiatedPriorityIndices.removeAll()
-                            entry.userInitiatedPriorityIndices.append(userInitiatedIndex)
-                            entry.userInitiatedPriorityIndices.sort()
+                            entry.userInitiatedPriority = strongSelf.takeNextUserInitiatedIndex()
                         }
                     })
                 })

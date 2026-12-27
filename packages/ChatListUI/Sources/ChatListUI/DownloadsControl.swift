@@ -74,8 +74,6 @@ public final class DownloadsSummary {
         switch entry.id.locationKey {
         case let .messageId(messageId):
             return messageId
-        default:
-            return nil
         }
     }
 

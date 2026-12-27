@@ -1069,7 +1069,7 @@ public class ChatListRowItem: ChatListRow {
             let playSound: (PeerMessageSound) -> Void = { tone in
                 let effectiveTone = tone == .default ? appTone : tone
                 guard effectiveTone != .default && effectiveTone != .none else { return }
-                _ = fileNameForNotificationSound(postbox: context.account.postbox, sound: effectiveTone, defaultSound: nil, list: savedSounds).start(next: { resource in
+                _ = fileNameForNotificationSound(postbox: context.account.postbox, sound: effectiveTone, list: savedSounds).start(next: { resource in
                     if let resource { SoundEffectPlay.play(postbox: context.account.postbox, resource: resource) }
                 })
             }
