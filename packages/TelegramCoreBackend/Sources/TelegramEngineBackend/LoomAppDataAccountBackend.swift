@@ -269,7 +269,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .dialogRows {
             return hooks.dialogs(call)?.observe { emit(LoomAppDataUpdate($0)) } ?? {}
         }
-        if case let .premiumBoarding(source) = requestRead.fields { return observePremiumBoarding(.record(source), call: call, emit: emit) }
         if read == .crafting, let source = hooks.crafting(call) { return crafting(source, emit) }
         if read == .giftCatalog, let origin = call.origin, let assets = hooks.giftCatalog(call) { return catalog(ObjectIdentifier(origin), assets, emit) }
         if case let .giftVariants(id) = requestRead.fields {
@@ -1299,7 +1298,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let shown = peers.compactMap { $0 }.filter { $0.id == me || visibility.isVisible($0.id) }
                 return LoomAppDataUpdate(.list(shown.map { records.peer($0, presence: nil) }), native: shown.map { $0._asPeer() })
             }
-        case .limitUsage(let inputKind, let inputGroup): return limitUsage(inputKind, group: inputGroup.asInt ?? 0)
         case .messageFee(let inputId): return visiblePeer(inputId, messageFee)
         case .affiliatePrograms(let inputId, let inputDemo): return visiblePeer(inputId) { affiliatePrograms($0, demo: inputDemo, records) }
         case .affiliateProgram(let inputId, let inputBotId):
@@ -1845,8 +1843,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             default: break
             }
         case .rateCall: rateCall(requestAction)
-        case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
-        case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
         case .deleteStyle: deleteStyle(requestAction, call)
         case .twoStepConfiguration, .twoStepCheck, .twoStepConfirmEmail, .twoStepDisable, .twoStepAbort, .twoStepRecoveryCode, .twoStepRecover,
              .twoStepReset, .twoStepDeclineReset, .twoStepForgetNew, .twoStepHoldPassword, .twoStepMatchPassword, .twoStepSetPassword, .twoStepSetEmail:
