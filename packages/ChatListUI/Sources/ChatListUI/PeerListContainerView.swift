@@ -189,7 +189,7 @@ public final class PeerListPane: LoomScreenLibrary {
     }
 
     private func skinDidChange() {
-        page?.handle("skinChanged", [LoomSkinHost.chatTokens])
+        page?.handle("skinChanged", [LoomSkinHost.chatTokens, .bool(LoomSkinHost.presents("contacts.list"))])
         if let environment { searchView.attach(environment) }
         guard let state, let arguments else { return }
         updateState(state, arguments: arguments, animated: false)
