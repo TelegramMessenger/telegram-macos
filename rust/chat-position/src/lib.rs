@@ -22,6 +22,7 @@ mod pages;
 pub mod placement;
 pub mod row_geometry;
 pub mod rows;
+pub mod scroll_target;
 pub mod snapshot;
 pub mod timers;
 pub mod transaction;
@@ -47,6 +48,9 @@ pub use mode::{HoldKind, ModeKind, ModeSummary};
 pub use placement::{EdgeClamp, FocusRect, PinTarget, Placement, PlacementFrame, PlacementResult};
 pub use row_geometry::{RowGeometry, RowHit};
 pub use rows::{HistoryOrder, RowFlags, RowKey, RowSpec};
+pub use scroll_target::{
+    AskedPosition, MessageKey, MessageOrder, ResolvedScroll, ScrollAnchor, ScrollTarget, ViewRow, resolve_scroll,
+};
 pub use snapshot::Snapshot;
 pub use timers::{TimerKind, TimerRequest};
 pub use transaction::{
