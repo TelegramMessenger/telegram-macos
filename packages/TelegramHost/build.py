@@ -112,9 +112,18 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
     return True
 
 
+def executable(program):
+    return SYSTEM != "Linux" or os.access(program, os.X_OK)
+
+
+def check_executable(program):
+    if not executable(program):
+        sys.exit(f"Cannot execute the helper just built: {program}")
+
+
 def forget_older(program):
     libraries = [file for pattern in ("*/build", "*/build/*") for file in (ROOT / "core-xprojects").glob(f"{pattern}/{stamp.NAME}")]
-    if program.is_file() and any(library.stat().st_mtime > program.stat().st_mtime for library in libraries):
+    if program.is_file() and (not executable(program) or any(library.stat().st_mtime > program.stat().st_mtime for library in libraries)):
         program.unlink()
 
 
@@ -195,19 +204,29 @@ def fingerprints(sources=None):
 
 
 def is_ready(folder, name, known):
-    return bool(known) and stamp.saved(folder) == [known] and (folder / PROGRAM(name)).is_file()
+    program = folder / PROGRAM(name)
+    return bool(known) and stamp.saved(folder) == [known] and program.is_file() and executable(program)
+
+
+def helpers_can_run(ready, output):
+    if SYSTEM != "Linux":
+        return True
+    return all(program.is_file() and executable(program) for names in HELPERS.values() for name in names
+               for program in (ready / name / name, output / name))
 
 
 def build_helper(package, name, ready, jobs):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
     built = products("release", "--scratch-path", shared, cwd=folder)
-    forget_older(built / PROGRAM(name))
+    program = built / PROGRAM(name)
+    forget_older(program)
     with short_folder(shared) as short:
         run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder)
+    check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)
     stamp.begin(ready)
-    shutil.copy2(built / PROGRAM(name), ready)
+    check_executable(shutil.copy2(program, ready))
     return built
 
 
@@ -472,7 +491,7 @@ def main():
     helpers, last = scratch / "helpers", scratch / "last-build.json"
     if not options.test:
         before = inputs(options, engine, scratch)
-        if program := unchanged.program(last, before):
+        if (program := unchanged.program(last, before)) and helpers_can_run(helpers, Path(program).parent):
             print(f"Nothing changed since the last build\n{program}")
             return
     last.unlink(missing_ok=True)

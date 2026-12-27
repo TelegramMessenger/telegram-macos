@@ -94,7 +94,10 @@ class BuildTests(unittest.TestCase):
             return f"{folder}\n"
         name = command[command.index("--product") + 1]
         folder.mkdir(exist_ok=True)
-        (folder / build.PROGRAM(name)).write_text(f"{name} {len(self.built)}")
+        program = folder / build.PROGRAM(name)
+        program.write_text(f"{name} {len(self.built)}")
+        if build.SYSTEM == "Linux":
+            program.chmod(0o755)
         self.built.append(name)
 
     def helpers(self):
@@ -584,6 +587,70 @@ class BuildTests(unittest.TestCase):
     def test_an_unchanged_app_still_needs_the_ready_helpers(self):
         self.check_ready_programs()
 
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_only_app_rejects_a_cached_helper_that_cannot_run(self):
+        self.build_program()
+        self.assertEqual(self.build_program("--only-app"), [])
+        cached = self.ready / "FilmService/FilmService"
+        cached.chmod(0o644)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertFalse((self.ready.parent / "last-build.json").exists())
+        self.assertTrue(os.access(self.output / "FilmService", os.X_OK))
+        self.assertEqual(self.build_program(), ["cargo", "FilmService"])
+        self.assertTrue(os.access(cached, os.X_OK))
+        self.assertEqual(self.build_program("--only-app"), [])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_a_matching_build_record_still_needs_runnable_helpers(self):
+        self.build_program()
+        installed = self.output / "FilmService"
+        cached = self.ready / "FilmService/FilmService"
+        product = self.root / "packages/Films/bin/FilmService"
+        run = build.run
+
+        def relink(*command, **options):
+            if "--product" in command:
+                self.assertFalse(product.exists())
+            return run(*command, **options)
+
+        with patch.object(build.unchanged, "program", return_value=str(self.output / "Telegram")):
+            installed.chmod(0o644)
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertTrue(os.access(installed, os.X_OK))
+            cached.chmod(0o644)
+            product.chmod(0o644)
+            with patch.object(build, "run", relink):
+                self.assertEqual(self.build_program(), ["cargo", "FilmService"])
+        self.assertTrue(os.access(installed, os.X_OK))
+        self.assertEqual(self.build_program(), [])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_a_build_without_execute_permission_keeps_the_installed_helper(self):
+        self.build_program()
+        installed = self.output / "FilmService"
+        product = self.root / "packages/Films/bin/FilmService"
+        before = installed.read_bytes()
+        (self.ready / "FilmService/FilmService").chmod(0o644)
+        run = build.run
+
+        def build_without_permission(*command, **options):
+            result = run(*command, **options)
+            if "--product" in command:
+                product.chmod(0o644)
+            return result
+
+        with patch.object(build, "run", build_without_permission), patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+            with self.assertRaisesRegex(SystemExit, "FilmService"):
+                self.build_program()
+            self.assertFalse(any(call.args[0] == product for call in copy.call_args_list))
+        self.assertTrue((self.ready / "FilmService" / stamp.NAME).is_file())
+        self.assertEqual(self.built, ["cargo", "FilmService"])
+        self.assertFalse((self.ready.parent / "last-build.json").exists())
+        self.assertEqual(installed.read_bytes(), before)
+        self.assertTrue(os.access(installed, os.X_OK))
+
     def test_an_unchanged_windows_app_still_needs_the_ready_helpers(self):
         self.shared_windows_build()
         self.check_ready_programs()
@@ -970,7 +1037,7 @@ class ResourceStagingTests(unittest.TestCase):
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
                 LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, HELPERS={}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
         return printed.getvalue().splitlines()[-1]
 
