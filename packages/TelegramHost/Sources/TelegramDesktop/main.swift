@@ -78,7 +78,7 @@ do {
 
 do {
     #if os(macOS)
-    Platform.install(MacPlatform(input: WindowInput.start()))
+    Platform.install(MacPlatform(input: WindowInput.start(), portableWindows: true))
     windowButtons = CGPoint(x: 19, y: 19)
     #elseif os(Linux)
     LinuxServices.install(options: StartServices.options())
