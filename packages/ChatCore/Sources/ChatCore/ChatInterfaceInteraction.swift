@@ -1284,17 +1284,15 @@ public final class ChatInteraction {
             clearInitialAction()
         case let .inputText(text, behavior):
             guard !includeAuto || behavior == .automatic else { return }
-            update { $0.withUpdatedEffectiveInputState(text) }
+            update { $0.updatedInterfaceState { $0.withUpdatedDraft(text) } }
             clearInitialAction()
         case let .files(list, behavior):
             guard !includeAuto || behavior == .automatic else { return }
             showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil)
             clearInitialAction()
-        case let .forward(messageIds, inputState, _):
+        case let .forward(messageIds, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState {
-                    $0.withUpdatedForwardMessageIds(messageIds).withUpdatedInputState(inputState ?? $0.inputState)
-                }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds).withUpdatedDraft(comment) }.withoutInitialAction()
             }
         case let .reply(subject, _):
             update(animated: animated) {
