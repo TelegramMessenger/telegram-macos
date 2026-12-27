@@ -23,3 +23,24 @@ fn tops_left_over_from_removed_rows_do_not_panic() {
     let landing = switch.landing(&after, &[Some(1), Some(2), Some(3)], Some(anchor), &frame);
     assert_eq!(landing.build, landing.top..landing.top + frame.height);
 }
+
+#[test]
+fn mode_changes_use_the_last_occurrence_even_when_it_is_not_placed() {
+    let rows = Rows::new(vec![7, 3, 7, 3], vec![20.0, 5.0, 40.0, 30.0], vec![0.0, 20.0, 25.0], 95.0).unwrap();
+    for first in [7, 3, 0] {
+        let copy = rows.clone();
+        let find = |id| ModeAnchor::of(&copy, id, 40.0, 0.0, true, 5.0);
+        let initial = find(first);
+        for id in [0, 7, 3, 7] {
+            let result = find(id);
+            if id == 7 {
+                let anchor = result.unwrap();
+                assert_eq!(anchor.screen_top, Some(20.0));
+                assert_eq!(anchor.fraction, 0.5);
+            } else {
+                assert!(result.is_none());
+            }
+        }
+        assert_eq!(find(first), initial);
+    }
+}
