@@ -142,6 +142,12 @@ on earlier() {
 }
 on appear() { peerTitle = eventName(chat, false) }
 on willAppear() { recentActions.restoreAudio() }
+on willDisappear() {
+    if loadingFilters {
+        time.cancelAwaits()
+        loadingFilters = false
+    }
+}
 on appearance() { if !awaitingLatest { deliverMessages() } }
 on peerMediaRowHover(key, hovering) { chromeHover = hovering ? key : chromeHover == key ? -1 : chromeHover }
 
@@ -179,10 +185,10 @@ on open(id) {
         loadingFilters = true
         try {
             await recentActions.openFilters(selection)
-            loadingFilters = false
         } catch err {
-            if err != "cancelled" { loadingFilters = false }
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        loadingFilters = false
     } else if id == "info" {
         await ui.ask(["title": l10n("Channel.EventLog.Alert.Header"), "text": l10n("Channel.EventLog.Alert.Info"), "single": true])
     }
