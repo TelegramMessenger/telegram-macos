@@ -169,7 +169,7 @@ extension ChatController {
                 return
             }
 
-            let invertMediaAttribute = state.invertMedia ? InvertMediaMessageAttribute() : nil
+            let invertMediaAttribute = state.invertMedia && urlPreview == nil ? InvertMediaMessageAttribute() : nil
 
             let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
             if atDate == nil {
