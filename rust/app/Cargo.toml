@@ -36,6 +36,7 @@ telegram-clipboard-pictures = { path = "../clipboard-pictures" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
 telegram-document-records = { path = "../document-records" }
+telegram-markdown-article = { path = "../markdown-article" }
 telegram-media-checks = { path = "../media-checks" }
 telegram-media-mix = { path = "../media-mix" }
 telegram-pdf = { path = "../pdf" }

@@ -38,7 +38,8 @@ let package = Package(
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
-            .product(name: "PlatformServices", package: "PlatformServices")
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "TelegramRust", package: "TelegramRust")
         ], exclude: [onAndroid ? "Mac" : "Portable"], linkerSettings: [.linkedFramework("AppKit", .when(platforms: [.macOS])), .linkedFramework("IOSurface", .when(platforms: [.macOS]))]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),

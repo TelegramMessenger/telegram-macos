@@ -1,18 +1,20 @@
-import DocumentRecords
+import Colors
+import DocumentXPC
 import Foundation
+import InstantPageCore
 import Postbox
 import TelegramCore
 import TelegramMediaResources
 import XCTest
-@testable import InstantPageCore
+@testable import InstantPageRendering
 
+@available(macOS 12.0, *)
 final class MarkdownArticleTests: XCTestCase {
     private typealias Component = DocumentMarkdownText.Component
     private typealias Part = (text: String, components: [Component], inline: DocumentMarkdownText.InlineStyle, link: String?, image: String?, alternate: String?)
 
     private let url = URL(fileURLWithPath: "/tmp/guide.md")
     private let paragraph = Component(identity: 1, kind: 0)
-    private let drawn = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 
     private func part(_ text: String, _ components: [Component], _ inline: DocumentMarkdownText.InlineStyle = [], link: String? = nil, image: String? = nil, alternate: String? = nil) -> Part {
         (text, components, inline, link, image, alternate)
@@ -27,11 +29,21 @@ final class MarkdownArticleTests: XCTestCase {
         return DocumentMarkdownText(text: parts.map(\.text).joined(), runs: runs)
     }
 
-    private func article(_ parts: [Part], formulas: [MarkdownFormulaDescriptor] = [], stored: @escaping (Data) -> Void = { _ in }, size: @escaping (Data) -> CGSize? = { _ in nil }, link: ((String) -> String?)? = nil) -> InstantPage? {
-        markdownArticle(from: markdown(parts), formulas: formulas, documentURL: url, images: MarkdownArticleImages(store: { stored($1) }, size: size), link: link)
+    private func read(_ markdown: DocumentMarkdownText, formulas: [DocumentPreparedMarkdown.Formula] = [], link: ((String) -> String?)? = nil) -> MarkdownArticle? {
+        DocumentWire.encode(DocumentPreparedMarkdown(markdown: markdown, formulas: formulas)).flatMap { DocumentMarkdownArticle(message: $0) }
+            .flatMap { MarkdownArticle.read($0, documentURL: url, link: link) }
+    }
+
+    private func article(_ parts: [Part], formulas: [DocumentPreparedMarkdown.Formula] = [], link: ((String) -> String?)? = nil) -> InstantPage? {
+        read(markdown(parts), formulas: formulas, link: link)?.page
     }
 
     private func blocks(_ parts: [Part]) -> [InstantPageBlock]? { article(parts)?.blocks }
+
+    private func formula(_ index: Int, block: Bool = false, size: CGSize?) -> DocumentPreparedMarkdown.Formula {
+        let raster = size.map { DocumentFormulaRaster(image: DocumentImagePreview(data: Data(repeating: UInt8(index), count: 8 * index), width: 2, height: index, size: $0), fontSize: 20, ascent: 3, descent: 1) }
+        return .init(placeholder: "TGMDMATH\(index)TGMD", latex: "x^\(index)", block: block, raster: raster)
+    }
 
     private func cell(_ text: RichText, header: Bool = false, _ alignment: TableHorizontalAlignment = .left) -> InstantPageTableCell {
         InstantPageTableCell(text: text, header: header, alignment: alignment, verticalAlignment: .top, colspan: 1, rowspan: 1)
@@ -69,13 +81,6 @@ final class MarkdownArticleTests: XCTestCase {
         for tag in ["<br>", "<br/>", "<br />", " <BR/> "] {
             XCTAssertEqual(blocks([part("a", [paragraph]), part(tag, [paragraph], .inlineHTML), part(" ", [paragraph], .softBreak), part("b", [paragraph])]), [.paragraph(.plain("a\nb"))], tag)
         }
-    }
-
-    func testALinkedImageInsideTextKeepsItsLink() {
-        let image = RichText.image(id: MediaId(namespace: Namespaces.Media.CloudImage, id: 1), dimensions: PixelDimensions(width: 18, height: 18))
-        XCTAssertEqual(blocks([part("see ", [paragraph]), part("\u{fffc}", [paragraph], link: "https://example.com", image: "https://example.com/a.png")]), [
-            .paragraph(.concat([.plain("see "), .url(text: image, url: "https://example.com", webpageId: nil)])),
-        ])
     }
 
     func testTheLastNewlineOfCodeIsDroppedEvenWhenTwoRunsHoldIt() {
@@ -123,76 +128,44 @@ final class MarkdownArticleTests: XCTestCase {
         ])
     }
 
-    func testLinksPassTheFilterAndAnchorsStayInTheDocument() {
-        let parts = [part("a", [paragraph], link: "https://example.com/a"), part("b", [paragraph], link: "file:///tmp/guide.md#intro"), part("c", [paragraph], link: "https://blocked.example")]
-        XCTAssertEqual(article(parts, link: { $0.contains("blocked") ? nil : $0 })?.blocks, [.paragraph(.concat([
-            .url(text: .plain("a"), url: "https://example.com/a", webpageId: nil), .url(text: .plain("b"), url: "#intro", webpageId: nil), .plain("c"),
+    func testLinksPassTheFilterAndRefusedOnesBecomeWords() {
+        let parts = [part("a", [paragraph], link: "https://example.com/a"), part("b", [paragraph], link: "tg://resolve?domain=b"), part("c", [paragraph], link: "https://blocked.example"), part("d", [paragraph])]
+        XCTAssertEqual(article(parts, link: { $0.contains("blocked") ? nil : $0 == "https://example.com/a" ? "shown" : $0 })?.blocks, [.paragraph(.concat([
+            .url(text: .plain("a"), url: "shown", webpageId: nil), .url(text: .plain("b"), url: "tg://resolve?domain=b", webpageId: nil), .plain("cd"),
         ]))])
-        XCTAssertEqual(article([parts[1]], link: { $0 == "#intro" ? nil : $0 })?.blocks, [.paragraph(.plain("b"))])
-        XCTAssertEqual(article([parts[0]], link: { _ in "shown" })?.blocks, [.paragraph(.url(text: .plain("a"), url: "shown", webpageId: nil))])
+        XCTAssertEqual(article(parts, link: { _ in nil })?.blocks, [.paragraph(.plain("abcd"))])
+        XCTAssertNil(article([part("b", [paragraph], link: "file:///tmp/guide.md#intro")]))
     }
 
-    func testImagesStandAloneOrInsideText() throws {
-        let page = try XCTUnwrap(article([
-            part("\u{fffc}", [paragraph], link: "https://example.com", image: "//example.com/a.png", alternate: "cat"),
-            part("see ", [Component(identity: 2, kind: 0)]), part("\u{fffc}", [Component(identity: 2, kind: 0)], image: "https://example.com/b.png"),
-            part("\u{fffc}", [Component(identity: 3, kind: 0)], image: "ftp://example.com/c.png"),
-        ]))
-        let first = MediaId(namespace: Namespaces.Media.CloudImage, id: 1), second = MediaId(namespace: Namespaces.Media.CloudImage, id: 2)
-        XCTAssertEqual(page.blocks, [
-            .image(id: first, caption: InstantPageCaption(text: .plain("cat"), credit: .empty), url: "https://example.com", webpageId: nil, spoiler: false),
-            .paragraph(.concat([.plain("see "), .image(id: second, dimensions: PixelDimensions(width: 18, height: 18))])), .paragraph(.plain("\u{fffc}")),
-        ])
-        let resources = [first, second].map { ((page.media[$0]?._asMedia() as? TelegramMediaImage)?.representations.first?.resource as? InstantPageExternalMediaResource)?.url }
-        XCTAssertEqual(resources, ["https://example.com/a.png", "https://example.com/b.png"])
+    func testDocumentsWithPicturesAreRefused() {
+        for image in ["https://example.com/a.png", "data:image/png;base64,aGVsbG8="] { XCTAssertNil(article([part("a", [paragraph]), part("\u{fffc}", [paragraph], image: image)])) }
     }
 
-    func testDataImagesAreMeasuredBoundedAndStored() throws {
-        var stored: [Data] = []
-        func page(_ image: String, _ size: CGSize?) -> InstantPage? { article([part("\u{fffc}", [paragraph], image: image)], stored: { stored.append($0) }, size: { _ in size }) }
-        let id = MediaId(namespace: Namespaces.Media.LocalImage, id: 1)
-        let good = try XCTUnwrap(page("data:image/png;base64,aGVsbG8=", CGSize(width: 4000, height: 3000)))
-        XCTAssertEqual(good.blocks, [.image(id: id, caption: InstantPageCaption(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: false)])
-        XCTAssertEqual((good.media[id]?._asMedia() as? TelegramMediaImage)?.representations.first?.dimensions, PixelDimensions(width: 4000, height: 3000))
-        XCTAssertEqual(page("data:text/plain,a%20b", CGSize(width: 1, height: 1))?.media.count, 1)
-        XCTAssertEqual(stored, [Data("hello".utf8), Data("a b".utf8)])
-        XCTAssertEqual(page("data:image/png;base64,aGVsbG8=", CGSize(width: 4000, height: 3001))?.media.count, 0)
-        XCTAssertEqual(page("data:image/png;base64,aGVsbG8=", nil)?.media.count, 0)
-        XCTAssertEqual(stored.count, 2)
-    }
-
-    func testFormulasAreDrawnOnceAndFallBackToTheirText() {
-        var draws = 0
-        let image = drawn
-        func formula(_ index: Int, block: Bool, drawn: Bool) -> MarkdownFormulaDescriptor {
-            MarkdownFormulaDescriptor(placeholder: "TGMDMATH\(index)TGMD", latex: "x^\(index)", block: block) {
-                draws += 1
-                return drawn ? MarkdownFormulaDrawing(size: CGSize(width: 10.2, height: 5)) { _ in image } : nil
-            }
-        }
+    func testFormulasAreDrawnOnceAndFallBackToTheirText() throws {
         let id = MediaId(namespace: Namespaces.Media.LocalImage, id: 1), second = MediaId(namespace: Namespaces.Media.LocalImage, id: 2)
         let inline = RichText.image(id: id, dimensions: PixelDimensions(width: 11, height: 5))
-        let page = article([
+        let page = try XCTUnwrap(article([
             part("🦆 TGMDMATH1TGMD, TGMDMATH1TGMD TGMDMATH9TGMD", [paragraph]), part("TGMDMATH2TGMD", [Component(identity: 2, kind: 0)]), part("TGMDMATH3TGMD", [Component(identity: 3, kind: 0)]),
-        ], formulas: [formula(1, block: false, drawn: true), formula(2, block: true, drawn: true), formula(3, block: true, drawn: false)])
-        XCTAssertEqual(page?.blocks, [
+        ], formulas: [formula(1, size: CGSize(width: 10.2, height: 5)), formula(2, block: true, size: CGSize(width: 20, height: 5)), formula(3, block: true, size: nil), formula(4, size: CGSize(width: 1, height: 5))]))
+        XCTAssertEqual(page.blocks, [
             .paragraph(.concat([.plain("🦆 "), inline, .plain(", "), inline, .plain(" TGMDMATH9TGMD")])),
             .image(id: second, caption: InstantPageCaption(text: .empty, credit: .empty), url: nil, webpageId: nil, spoiler: false), .paragraph(.plain("x^3")),
         ])
-        XCTAssertEqual(page?.media.count, 2)
-        XCTAssertEqual(draws, 4)
+        XCTAssertEqual(page.media.count, 2)
+        for (id, latex, width) in [(id, "x^1", 10.2), (second, "x^2", 20)] {
+            let media = try XCTUnwrap(page.media[id]?._asMedia() as? InstantPageFormulaMedia)
+            XCTAssertEqual(media.latex, latex)
+            XCTAssertEqual(try XCTUnwrap(media.attachment(fontSize: 20, textColor: PlatformColor(red: 0, green: 0, blue: 0))).rendered.size.width, width * 1.12, accuracy: 0.001)
+        }
     }
 
     func testLimitsRefuseTheWholeArticle() {
         func listed(_ depth: Int) -> [Component] { [Component(identity: 1, kind: 0)] + (0 ..< depth).flatMap { [Component(identity: $0 * 2 + 2, kind: 4, value: 1), Component(identity: $0 * 2 + 3, kind: 3)] } }
         XCTAssertNotNil(blocks([part("a", listed(42))]))
         XCTAssertNil(blocks([part("a", listed(43))]))
-        let images = { (count: Int) in (0 ..< count).map { self.part("\u{fffc}", [Component(identity: $0 + 1, kind: 0)], image: "https://example.com/\($0)") } }
-        XCTAssertEqual(article(images(100))?.media.count, 100)
-        XCTAssertNil(article(images(101)))
-        let local = part("\u{fffc}", [Component(identity: 101, kind: 0)], image: "data:text/plain,a")
-        XCTAssertEqual(article(images(99) + [local], size: { _ in CGSize(width: 1, height: 1) })?.media.count, 100)
-        XCTAssertNil(article(images(100) + [local], size: { _ in CGSize(width: 1, height: 1) }))
+        let drawn = { (count: Int) in self.article((1 ... count).map { self.part("TGMDMATH\($0)TGMD", [Component(identity: $0, kind: 0)]) }, formulas: (1 ... count).map { self.formula($0, size: CGSize(width: 1, height: 5)) }) }
+        XCTAssertEqual(drawn(100)?.media.count, 100)
+        XCTAssertNil(drawn(101))
         let tags = { (count: Int) in (0 ..< count).map { _ in self.part("<u>", [self.paragraph], .inlineHTML) } + [self.part("a", [self.paragraph])] }
         XCTAssertNotNil(article(tags(32)))
         XCTAssertNil(article(tags(33)))
@@ -230,7 +203,7 @@ final class MarkdownArticleTests: XCTestCase {
     func testRecordsWithBrokenRangesAreRefused() {
         func page(_ text: String, _ ranges: [(Int, Int)]) -> InstantPage? {
             let runs = ranges.map { DocumentMarkdownText.Run(location: $0.0, length: $0.1, components: [paragraph], inline: 0, link: nil, image: nil, alternate: nil) }
-            return markdownArticle(from: DocumentMarkdownText(text: text, runs: runs), formulas: [], documentURL: url, images: MarkdownArticleImages(store: { _, _ in }, size: { _ in nil }))
+            return read(DocumentMarkdownText(text: text, runs: runs))?.page
         }
         XCTAssertEqual(page("ab", [(0, 1), (1, 1)])?.blocks, [.paragraph(.plain("ab"))])
         for ranges in [[(0, 1)], [(0, 3)], [(1, 1)], [(0, 2), (1, 1)], [(0, Int.max)], [(0, -1), (0, 2)]] { XCTAssertNil(page("ab", ranges)) }
@@ -241,8 +214,8 @@ final class MarkdownArticleTests: XCTestCase {
         func webpage(_ parts: [Part], _ name: String?) throws -> TelegramMediaWebpageLoadedContent? {
             let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [],
                                          immediateThumbnailData: nil, mimeType: "text/markdown", size: nil, attributes: name.map { [.FileName(fileName: $0)] } ?? [], alternativeRepresentations: [])
-            let page = markdownWebpage(article: try XCTUnwrap(article(parts)), file: file, fileURL: url)
-            XCTAssertEqual(page.webpageId, markdownWebpageId(fileId: file.fileId))
+            let page = try XCTUnwrap(read(markdown(parts))).webpage(file: file, fileURL: url)
+            XCTAssertEqual(page.webpageId, MediaId(namespace: Namespaces.Media.LocalWebpage, id: file.fileId.id))
             guard case let .Loaded(content) = page.content else { return nil }
             return content
         }
@@ -251,5 +224,55 @@ final class MarkdownArticleTests: XCTestCase {
         XCTAssertEqual([titled?.title, titled?.text, titled?.url], ["Title", "item", url.absoluteString])
         XCTAssertEqual(try webpage([part("text", [paragraph])], "notes.md")?.title, "notes")
         XCTAssertEqual(try webpage([part("text", [paragraph])], nil)?.title, "guide")
+    }
+
+    func testEachMarkdownFileHasItsOwnPageId() {
+        let ids = [1, 2, 1].map { MarkdownArticle.webpageId(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: $0)) }
+        XCTAssertNotEqual(ids[0], ids[1])
+        XCTAssertEqual(ids[0], ids[2])
+        XCTAssertEqual(ids[0].namespace, Namespaces.Media.LocalWebpage)
+    }
+
+    private func anchors(_ headings: [String]) -> [String] {
+        (blocks(headings.enumerated().map { part($1, [Component(identity: $0 + 1, kind: 1, value: 2)]) }) ?? []).compactMap { if case let .anchor(name) = $0 { return name } else { return nil } }
+    }
+
+    func testAnchorsKeepTheLettersOfTheHeading() {
+        XCTAssertEqual(anchors(["Настройка", "Ёлка", "Café", "Über uns", "日本語", "हिन्दी"]).map { Array($0.unicodeScalars) },
+                       ["настройка", "ёлка", "café", "über-uns", "日本語", "हिन्दी"].map { Array($0.unicodeScalars) })
+    }
+
+    func testAnchorsReplaceEverySpaceAndDropPunctuation() {
+        XCTAssertEqual(anchors(["Build & Run", "my_function()", "Q&A", "What's new?", "v1.2 — beta", "pre-release", "C++"]),
+                       ["build--run", "my_function", "qa", "whats-new", "v12--beta", "pre-release", "c"])
+        XCTAssertEqual(anchors(["🚀 Getting started", "🚀", "..."]), ["-getting-started"])
+    }
+
+    func testRepeatedHeadingsStayUnique() {
+        XCTAssertEqual(anchors(["Usage", "Usage", "Usage"]), ["usage", "usage-1", "usage-2"])
+        XCTAssertEqual(anchors(["Step", "Step 1", "Step", "Step"]), ["step", "step-1", "step-2", "step-3"])
+        XCTAssertEqual(anchors(["Step", "Step", "Step 1"]), ["step", "step-1", "step-1-1"])
+    }
+
+    func testACheckboxReplacesOnlyAStandaloneMarker() {
+        let place = [Component(identity: 3, kind: 11), Component(identity: 2, kind: 10, value: 1), Component(identity: 1, kind: 8, columns: [0])]
+        func words(_ runs: [(String, DocumentMarkdownText.InlineStyle)], link: String? = nil) -> RichText? {
+            guard case let .table(_, rows, _, _, _)? = article(runs.map { part($0.0, place, $0.1, link: link) }, link: { _ in nil })?.blocks.first else { return nil }
+            return rows.first?.cells.first?.text
+        }
+        XCTAssertEqual(words([("[]", [])]), .plain("\u{2610}"))
+        XCTAssertEqual(words([("[x] done", [])]), .plain("\u{2611} done"))
+        XCTAssertEqual(words([("[x] done", [])], link: "https://blocked.example"), .plain("\u{2611} done"))
+        XCTAssertEqual(words([("[ ] ", []), ("todo", .stronglyEmphasized)]), .concat([.plain("\u{2610} "), .bold(.plain("todo"))]))
+        XCTAssertEqual(words([("[]byte", [])]), .plain("[]byte"))
+        XCTAssertEqual(words([("[X]-axis", [])]), .plain("[X]-axis"))
+        XCTAssertEqual(words([("[]", []), ("Node", .emphasized)]), .concat([.plain("[]"), .italic(.plain("Node"))]))
+    }
+
+    func testAMarkerLeavesTheStyleOfTheRestOfTheItem() {
+        let item = [Component(identity: 3, kind: 0), Component(identity: 2, kind: 4, value: 1), Component(identity: 1, kind: 3)]
+        XCTAssertEqual(blocks([part("[ ] one", item, .stronglyEmphasized, link: "https://example.com")]), [
+            .list(items: [.text(.url(text: .bold(.plain("one")), url: "https://example.com", webpageId: nil), markdownTaskListUncheckedNumber, false)], ordered: false),
+        ])
     }
 }

@@ -206,6 +206,7 @@ TELEGRAM_RUST_ANSWER(telegram_document_records_cards);
 TELEGRAM_RUST_ANSWER(telegram_document_records_crop);
 TELEGRAM_RUST_FILL(telegram_document_records_safe_link);
 TELEGRAM_RUST_FILL(telegram_document_records_plain_link);
+TELEGRAM_RUST_ANSWER(telegram_markdown_article);
 TelegramRustAnswer telegram_media_surface_budget_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_media_surface_budget_op(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_media_valid_planes(uint64_t id, const void *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);

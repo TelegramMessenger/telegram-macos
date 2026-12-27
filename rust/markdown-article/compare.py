@@ -451,8 +451,6 @@ try Data(output.bytes).write(to: URL(fileURLWithPath: arguments[3]))
 
 
 def swift_text(path, revision):
-    if revision is None:
-        return (repository / path).read_text(encoding="utf-8")
     return git("show", f"{revision}:{path}")
 
 
@@ -461,8 +459,6 @@ def git(*command):
 
 
 def swift_files(folder, revision):
-    if revision is None:
-        return [path.relative_to(repository).as_posix() for path in (repository / folder).glob("*.swift")]
     return git("ls-tree", "--name-only", revision, folder + "/").splitlines()
 
 
@@ -534,7 +530,7 @@ def print_times(swift, rust, path, names):
 def main():
     parser = argparse.ArgumentParser(description="Compare the Swift articles of Markdown documents with the Rust ones")
     parser.add_argument("out", type=Path, help="folder for the programs and the messages")
-    parser.add_argument("--revision", help="commit that still has the Swift code")
+    parser.add_argument("--revision", default="83dd0ecd6d4d21f105f88aa4f98d2d1c79ab909e", help="commit that still has the Swift code")
     parser.add_argument("--seed", type=int, default=2)
     parser.add_argument("--share", type=int, default=2, help="how many times 12,000 random messages")
     parser.add_argument("--time", type=Path, nargs="+", default=[], help="Markdown documents to compare and to measure")
