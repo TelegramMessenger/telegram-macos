@@ -121,10 +121,11 @@ public struct LoomPluginContribution: Hashable {
     public let title: String
     public let widgetSize: LoomPluginWidgetSize?
     public let symbolName: String?
+    public let ownsHeader: Bool
 
     package init(pluginID: String, entry: LoomPluginManifest.Entry) {
         self.pluginID = pluginID; entryID = entry.id; point = entry.point
-        title = entry.title; widgetSize = entry.size; symbolName = entry.tabSymbolName
+        title = entry.title; widgetSize = entry.size; symbolName = entry.tabSymbolName; ownsHeader = entry.drawsOwnHeader
     }
 }
 

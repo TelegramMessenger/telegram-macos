@@ -34,6 +34,52 @@ test "an unmuted peer update shows previews without changing what Done saves" {
     expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""])
 }
 
+test "Done leaves a timed mute and its sound alone" {
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 3700, "now": 100, "tone": "modern.1", "cloud": []])
+    handle("change", args: ["settings"])
+    expect(element("mutedUntil").exists && startsWith(element("mutedUntil").text, "Muted until "))
+    expect(muteChoice() == "until")
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", ""])
+}
+
+test "Always Off replaces the timed mute even if it expires before Done" {
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 102, "now": 100, "cloud": []])
+    handle("change", args: ["settings"])
+    tap("alwaysOff")
+    expect(muteChoice() == "off")
+    advance(2000)
+    expect(!element("mutedUntil").exists && muteChoice() == "off")
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "off", "", ""])
+}
+
+test "the deadline undoes a pending choice and Always On ends the mute" {
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 3700, "now": 100, "cloud": []])
+    handle("change", args: ["settings"])
+    tap("alwaysOff")
+    tap("mutedUntil")
+    expect(muteChoice() == "until" && pendingMute() == "" && previews == "")
+    tap("alwaysOn")
+    expect(muteChoice() == "on" && element("previewOn").exists)
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "on", "", ""])
+}
+
+test "the check follows a changed deadline and never expires a permanent mute" {
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 101, "now": 100, "cloud": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 102, "now": 100, "cloud": []])
+    handle("change", args: ["settings"])
+    advance(1000)
+    expect(element("mutedUntil").exists)
+    advance(1000)
+    expect(!element("mutedUntil").exists && muteChoice() == "on" && element("previewOn").exists)
+    set(settings: ["ready": true, "mute": "muted", "muteUntil": 2147483646, "now": 102, "cloud": []])
+    handle("change", args: ["settings"])
+    expect(!element("mutedUntil").exists && muteChoice() == "off")
+}
+
 test "a pending Always Off choice survives a peer update" {
     set(peer: "42", settings: ["ready": true, "mute": "unmuted", "tone": "default", "cloud": [], "maxSaved": 2])
     handle("change", args: ["settings"])

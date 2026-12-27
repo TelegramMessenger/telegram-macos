@@ -335,7 +335,8 @@ class SaveTests(FolderTests):
     def test_recorded_sections_stay_byte_for_byte(self):
         self.put("base/Sources/one.swift", b"zero\n" + NUMBERS)
         self.put("tree/Sources/one.swift", b"zero\n" + CHANGED)
-        self.assertEqual(self.save(self.ONE), self.ONE)
+        with patch.object(Path, "replace", side_effect=AssertionError("unchanged patch was replaced")):
+            self.assertEqual(self.save(self.ONE), self.ONE)
         self.assertEqual(self.save(self.ONE.replace(b"\n", b"\r\n")), self.ONE)
 
     def test_new_edits_are_recorded_and_undone_ones_dropped(self):
@@ -441,6 +442,19 @@ class EngineTests(FolderTests):
         self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
+
+    def test_restaging_preserves_the_package_and_manifest_dates_until_the_manifest_changes(self):
+        self.stage(*self.NAMES)
+        output = self.root / "out"
+        package = output / "Package.swift"
+        for path in (package, output):
+            os.utime(path, (1, 1))
+        self.stage(*self.NAMES)
+        self.assertEqual(package.stat().st_mtime, 1)
+        self.assertEqual(output.stat().st_mtime, 1)
+        with patch.object(stage, "SERVICES", self.root / "other"):
+            self.stage(*self.NAMES)
+            self.assertEqual(package.read_bytes(), stage.manifest().encode())
 
     def test_restaging_a_hardlinked_copy_preserves_the_original_stage(self):
         recorded = self.put("engine.patch")
@@ -629,6 +643,9 @@ class SchemeTests(FolderTests):
         self.assertNotIn("--jobs", self.commands[-1])
         (self.root / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")).unlink()
         self.commands.clear()
+        self.assertEqual((self.generate(jobs=2) / "Api.swift").read_bytes(), b"api")
+        self.assertEqual(self.commands, [])
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
         self.generate(jobs=2)
         self.assertEqual(len(self.commands), 2)
         for command in self.commands:

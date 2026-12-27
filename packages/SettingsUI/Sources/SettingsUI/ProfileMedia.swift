@@ -327,7 +327,9 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
                     self.setUpload(Upload(progress: CGFloat(progress), image: self.currentUpload?.image, stage: self.currentUpload?.stage ?? "photo"))
                 }
             }, error: { [weak self] _ in
-                if isCurrent() { self?.setUpload(nil) }
+                guard isCurrent(), let self else { return }
+                self.setUpload(nil)
+                LoomAppUI.toast(L.unscoped.unknownError, for: self.context.window)
             }, completed: { [weak self] in
                 if isCurrent() { self?.setUpload(nil) }
             })

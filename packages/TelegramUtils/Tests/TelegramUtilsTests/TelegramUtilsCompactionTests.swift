@@ -10,35 +10,33 @@ import XCTest
 
 final class TelegramUtilsCompactionTests: XCTestCase {
     private func makeUser(_ id: Int64, first: String? = "A", last: String? = nil, username: String? = nil, flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
-        TelegramUser(
-            id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)),
-            accessHash: nil, firstName: first, lastName: last, username: username, phone: nil, photo: [],
-            botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil,
-            restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-            subscriberCount: nil, verificationIconFileId: nil
-        )
+        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last, username: username, phone: nil, photo: [],
+                     botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil,
+                     backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func makeFile(_ id: Int64, mime: String = "video/webm", attrs: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
-        TelegramMediaFile(
-            fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id),
-            partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [],
-            videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil,
-            attributes: attrs, alternativeRepresentations: []
-        )
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [],
+                          videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil, attributes: attrs, alternativeRepresentations: [])
     }
 
     private func makeMessage(_ id: Int32, peerId: PeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1)), namespace: MessageId.Namespace = Namespaces.Message.Cloud, stableVersion: UInt32 = 1, text: String = "hi", attrs: [MessageAttribute] = [], media: [Media] = [], peers: SimpleDictionary<PeerId, Peer> = SimpleDictionary(), assoc: SimpleDictionary<MessageId, Message> = SimpleDictionary()) -> Message {
-        Message(
-            stableId: UInt32(id), stableVersion: stableVersion,
-            id: MessageId(peerId: peerId, namespace: namespace, id: id),
-            globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 100,
-            flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
-            author: nil, text: text, attributes: attrs, media: media, peers: peers,
-            associatedMessages: assoc, associatedMessageIds: [], associatedMedia: [:],
-            associatedThreadInfo: nil, associatedStories: [:]
-        )
+        Message(stableId: UInt32(id), stableVersion: stableVersion, id: MessageId(peerId: peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+                timestamp: 100, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: text, attributes: attrs, media: media, peers: peers,
+                associatedMessages: assoc, associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
+    func testOnlyTheOwnChangesOfTheReactionsAreLaidOverWhatAnotherAdminChanged() {
+        func settings(_ allowed: String?, _ maximum: Int32? = 7, _ paid: Bool? = true) -> PeerReactionSettings {
+            .init(allowedReactions: allowed.map { $0.isEmpty ? .empty : .limited($0.map { .builtin(String($0)) }) } ?? .all, maxReactionCount: maximum, starsAllowed: paid)
+        }
+        func sent(_ own: PeerReactionSettings, _ now: PeerReactionSettings) -> PeerReactionSettings { own.laid(over: now, since: settings("👍👎")) }
+        XCTAssertEqual(sent(settings("👍👎"), settings("👍🔥", 3, false)), settings("👍🔥", 3, false))
+        XCTAssertEqual(sent(settings("👍🎉", 2), settings("👍👎🔥", 3, false)), settings("👍🔥🎉", 2, false))
+        XCTAssertEqual(sent(settings("👎👍"), settings("👍👎")), settings("👎👍"))
+        XCTAssertEqual(sent(settings("👎", nil, nil), settings("👍")), settings("", nil, nil))
+        XCTAssertEqual(sent(settings(nil), settings("👍🔥")), settings(nil))
+        XCTAssertEqual(sent(settings("👍", 7, false), settings(nil)), settings("👍", 7, false))
     }
 
     func testParticipantComparison() {
@@ -52,9 +50,7 @@ final class TelegramUtilsCompactionTests: XCTestCase {
     }
 
     func testCachedResourceRepresentations() {
-        let sizeA = CGSize(width: 40, height: 60), sizeB = CGSize(width: 80, height: 60)
-        let f1 = makeFile(11), f2 = makeFile(22)
-        let slot = SlotMachineValue(rawValue: 1)
+        let sizeA = CGSize(width: 40, height: 60), sizeB = CGSize(width: 80, height: 60), f1 = makeFile(11), f2 = makeFile(22), slot = SlotMachineValue(rawValue: 1)
 
         let reps: [(CachedMediaResourceRepresentation, CachedMediaResourceRepresentation, CachedMediaResourceRepresentation, String)] = [
             (CachedStickerAJpegRepresentation(size: nil), CachedStickerAJpegRepresentation(size: nil), CachedStickerAJpegRepresentation(size: sizeA), "sticker-v3-png"),

@@ -618,7 +618,7 @@
             "args": [
               {
                 "text": false,
-                "typed": false,
+                "textCount": 0,
                 "forwardCount": 0,
                 "boosts": 0
               },
@@ -813,7 +813,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0
               },
@@ -1008,7 +1008,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0
               },
@@ -1245,7 +1245,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0,
                 "edit": true,
@@ -1484,7 +1484,7 @@
             "args": [
               {
                 "text": false,
-                "typed": false,
+                "textCount": 0,
                 "forwardCount": 0,
                 "boosts": 0,
                 "draft": true
@@ -1706,7 +1706,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0
               },
@@ -1931,7 +1931,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0,
                 "stars": 250
@@ -2127,7 +2127,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0,
                 "timeout": 642
@@ -2323,7 +2323,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 3,
                 "timeout": 642
@@ -2519,7 +2519,7 @@
             "args": [
               {
                 "text": false,
-                "typed": false,
+                "textCount": 0,
                 "forwardCount": 0,
                 "boosts": 0,
                 "canStop": true
@@ -2715,7 +2715,7 @@
             "args": [
               {
                 "text": false,
-                "typed": false,
+                "textCount": 0,
                 "forwardCount": 0,
                 "boosts": 0,
                 "request": {
@@ -2915,7 +2915,7 @@
             "args": [
               {
                 "text": false,
-                "typed": false,
+                "textCount": 0,
                 "forwardCount": 0,
                 "boosts": 0
               },
@@ -3136,7 +3136,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0
               },
@@ -3373,7 +3373,7 @@
             "args": [
               {
                 "text": true,
-                "typed": true,
+                "textCount": 1,
                 "forwardCount": 0,
                 "boosts": 0
               },

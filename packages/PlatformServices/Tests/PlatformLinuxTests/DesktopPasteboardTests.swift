@@ -35,6 +35,8 @@ final class DesktopPasteboardTests: XCTestCase {
             (["text/plain": Data([0xFF, 0xFE, 0x41, 0x00])], "A"),
             (["UTF8_STRING": Data("end\0".utf8)], "end"),
             (["text/plain;charset=utf-8": Data([0xC3]), "text/plain": Data("next".utf8)], "next"),
+            (["text/plain;format=flowed;charset=utf-16le": Data([65, 0])], "A"),
+            (["text/plain;charset=iso-8859-1;format=flowed": Data([0xE9])], "é"),
             (["text/plain": Data()], ""),
             (["image/png": Data("png".utf8)], nil),
             ([:], nil),

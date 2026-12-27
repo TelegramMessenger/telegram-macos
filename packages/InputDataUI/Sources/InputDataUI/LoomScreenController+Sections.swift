@@ -194,7 +194,7 @@ public final class ScreenSections {
         send("visible", nil, animated)
         window = pager.view.window as? HandlerWindow
         window?.set(.Tab, nil, with: pager.view, priority: .high) { [weak self, weak page] event in
-            guard let self, let window, LoomModals.recordsKey(event, for: pager.view), !window.hasTextResponder || page.map({ window.hasFocus(in: $0.view) }) == true else { return .rejected }
+            guard let self, let window, LoomModals.recordsKey(event, for: pager.view), page.map({ window.hasFocus(in: $0.view) }) == true || !window.hasTextResponder && window.contentHost.map(window.hasFocus(in:)) != true else { return .rejected }
             send("tab", nil, true); return .invoked
         }
         window?.set(.scroll, with: pager.view, priority: .modal) { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }

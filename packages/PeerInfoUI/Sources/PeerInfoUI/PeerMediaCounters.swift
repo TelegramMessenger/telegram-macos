@@ -7,13 +7,13 @@ import ChatHistoryModel
 import PeerInfoRules
 import TelegramLinks
 
-func peerMediaCounters(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, splitMedia: Bool) -> Signal<[Int32: Int32], NoError> {
+func peerMediaCounters(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?, splitMedia: Bool) -> Signal<[Int32: Int32], NoError> {
     let plan = owner.queryPlan(), engine = context.engine
     func total(_ list: StoryListContext?) -> Signal<Int32, NoError> {
         guard let list else { return .single(0) }
         return list.state |> map { Int32($0.totalCount) }
     }
-    let storiesCount = total(plan.needsStories ? storyListContext : nil)
+    let storiesCount = total(plan.needsStories ? storyListContext() : nil)
     let archiveStoriesCount = total(archiveStoryListContext)
     let commonGroupsCount: Signal<Int32, NoError> = plan.needsCommonGroups
         ? (combineLatest(engine.data.subscribe(EngineItem.Peer.CommonGroupCount(id: peerId)) |> map { Int32($0 ?? 0) }, visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { $1 ?? $0 })

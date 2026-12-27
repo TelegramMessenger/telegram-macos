@@ -108,9 +108,8 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
             if channel.hasPermission(.banMembers) {
                 let flags: TelegramChatBannedRightsFlags = selection["banFully"]?.isTruthy == true ? [.banReadMessages] :
                     TelegramChatBannedRightsFlags(rawValue: Int32(truncatingIfNeeded: selection["bans"]?.asInt ?? 0))
-                for member in allPeers.intersection(ids("ban")) {
-                    run(account.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: group, memberId: member, bannedRights: .init(flags: flags, untilDate: Int32.max)))
-                }
+                let members = Array(allPeers.intersection(ids("ban")))
+                if !members.isEmpty { run(account.setRights(.init(flags: flags, untilDate: Int32.max), of: members, in: group)) }
             }
             if selection["delete"]?.isTruthy == true, !messageIds.isEmpty {
                 run(engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: .forEveryone))

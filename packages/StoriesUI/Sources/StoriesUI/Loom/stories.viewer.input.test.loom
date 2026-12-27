@@ -530,13 +530,13 @@ test "reply reaction sits in the like button and hides the like glyph" {
     expect(element("reply.likeLayer.5").frame.width == 50 && element("reply.likeLayer.5").frame.height == 50)
 }
 
-test "appear slides the bar up from 40 pt on the morph position spring" {
+test "opening the viewer slides the bar up, from 40 pt on the morph position spring" {
     expect(state("appearMotion").y == [])
-    handle("appear")
+    handle("animateAppearing")
     expect(state("appearMotion").key == 1 && count(state("appearMotion").y) == 50)
     expect(state("appearMotion").y[0] == 40 && state("appearMotion").y[49] == 0)
     expect(state("appearMotion").y[1] > 39.4 && state("appearMotion").y[1] < 39.5)
-    handle("appear")
+    handle("animateAppearing")
     expect(state("appearMotion").key == 2)
 }
 

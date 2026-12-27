@@ -21,7 +21,7 @@ final class LoomKeyRecordingTests: XCTestCase {
         func tab() -> Int { UITestBootstrap.press(.Tab, "\t", in: window); return sections.pager.selectedIndex }
         page.view.addSubview(view)
         for host in [page.view, band.view] { window.contentView?.addSubview(host) }
-        sections.appear(false, on: page); XCTAssertEqual(tab(), 1)
+        sections.appear(false, on: page); XCTAssertEqual(tab(), 1); XCTAssertTrue(window.makeFirstResponder(band.view)); XCTAssertEqual(tab(), 1, "a control outside the page keeps Tab")
         XCTAssertFalse(LoomModals.recordsKey(key(other), for: view))
         band.focus(); XCTAssertEqual(tab(), 1)
         page.view.addSubview(band.view); band.focus(); XCTAssertEqual(tab(), 2)

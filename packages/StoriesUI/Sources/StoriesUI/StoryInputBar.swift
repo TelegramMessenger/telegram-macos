@@ -227,7 +227,7 @@ final class StoryInputBar {
     }
 
     func animateAppearing() {
-        _ = screen.handle("appear", [])
+        _ = screen.handle("animateAppearing", [])
     }
 
     private func refresh(animated: Bool, state: StoryInteraction.State? = nil) {

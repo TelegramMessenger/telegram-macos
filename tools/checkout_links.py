@@ -1,10 +1,53 @@
+import io
 import os
 from pathlib import Path
 import re
 import subprocess
 
 
-def checkout_links(root, *, include_submodules=False, index_root=None):
+def relative_source(path, relative):
+    if not relative or relative.startswith(("/", "\\")) or re.search(r"[:\x00\r\n]", relative):
+        return None
+    return os.path.realpath(os.path.join(os.path.dirname(path), relative))
+
+
+def materialized_copies(index_root, pending, links, packages_root):
+    # Resolve index targets in one batch for regular Swift files in place of
+    # links. A checkout with native links needs no additional Git command.
+    if not pending:
+        return
+    ids = list(dict.fromkeys(oid for _, oid, _ in pending))
+    try:
+        blobs = io.BytesIO(subprocess.check_output(
+            ["git", "cat-file", "--batch"], cwd=index_root,
+            input=b"".join(oid + b"\n" for oid in ids)))
+    except (OSError, subprocess.CalledProcessError):
+        return
+    targets = {}
+    for oid in ids:
+        header = blobs.readline().split()
+        if len(header) == 3:
+            data = blobs.read(int(header[2]))
+            blobs.read(1)
+            if header[:2] == [oid, b"blob"]:
+                targets[oid] = data
+    linked = {Path(os.path.realpath(path)) for path in links}
+    for path, oid, relative in pending:
+        try:
+            stored = targets[oid]
+            if stored == relative.encode("utf-8"):
+                continue
+            source = relative_source(path, stored.decode("utf-8"))
+            if (source is not None and source.startswith(packages_root + os.sep)
+                    and os.path.realpath(path).startswith(packages_root + os.sep)
+                    and Path(source) not in linked and os.path.isfile(source)
+                    and Path(path).read_bytes() == Path(source).read_bytes()):
+                yield path
+        except (KeyError, OSError, UnicodeError):
+            continue
+
+
+def checkout_links(root, *, include_submodules=False, index_root=None, recognize_materialized=False):
     if index_root is None and not os.path.exists(os.path.join(root, ".git")):
         return {}
     try:
@@ -13,11 +56,12 @@ def checkout_links(root, *, include_submodules=False, index_root=None):
         raise ValueError(f"cannot identify source links: {error}") from error
     packages_root = os.path.realpath(os.path.join(root, "packages"))
     submodules = os.path.join(os.path.realpath(root), "submodules")
-    links = {}
+    links, pending = {}, []
     for entry in index.split(b"\0"):
         if not entry.startswith(b"120000 "):
             continue
-        path = os.path.normpath(os.path.join(root, os.fsdecode(entry.split(b"\t", 1)[1])))
+        header, name = entry.split(b"\t", 1)
+        path = os.path.normpath(os.path.join(root, os.fsdecode(name)))
         if os.path.islink(path) or not os.path.isfile(path):
             continue
         links[path] = None
@@ -26,13 +70,16 @@ def checkout_links(root, *, include_submodules=False, index_root=None):
                 relative = file.read()
         except (OSError, UnicodeError):
             continue
-        if not relative or relative.startswith(("/", "\\")) or re.search(r"[:\x00\r\n]", relative):
-            continue
-        source = os.path.realpath(os.path.join(os.path.dirname(path), relative))
-        if source.startswith(packages_root + os.sep) and os.path.isfile(source):
+        source = relative_source(path, relative)
+        if source is not None and source.startswith(packages_root + os.sep) and os.path.isfile(source):
             links[path] = source
-        elif include_submodules and source.startswith(submodules + os.sep):
+        elif source is not None and include_submodules and source.startswith(submodules + os.sep):
             links[path] = source
+        if recognize_materialized and path.endswith(".swift") and header.endswith(b" 0"):
+            pending.append((path, header.split()[1], relative))
+
+    for path in materialized_copies(index_root or root, pending, links, packages_root):
+        del links[path]
 
     def file_id(path):
         stat = os.stat(path)

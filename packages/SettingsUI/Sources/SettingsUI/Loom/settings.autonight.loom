@@ -40,8 +40,7 @@ func themeCards() {
 on open(id) { account.setNightTheme(id) }
 on toggle(id) {
     if id == "sunrise" {
-        let on = night.schedule.kind != "sunrise"
-        if on { account.setNightMode("sunrise"); emit("locate") } else { account.setNightHours(nightStart, nightEnd) }
+        if sunrise() { account.setNightHours(nightStart, nightEnd) } else { emit("locate") }
     }
 }
 on select(id) {
@@ -66,7 +65,7 @@ on locate() {
 }
 
 func scheduled() = night.schedule != nil
-func sunrise() = night.schedule.kind == "sunrise"
+func sunrise() = locating || night.schedule.kind == "sunrise"
 
 SettingsPage(ready: night.ready, sections: [
     ["rows": [
@@ -75,14 +74,14 @@ SettingsPage(ready: night.ready, sections: [
         ["kind": "check", "id": "system", "event": "select", "title": l10n("AutoNight.Settings.SystemBased"), "on": night.system]]],
     ["header": l10n("AutoNight.Settings.SystemBasedDesc"), "gap": 0, "hidden": !night.system],
     ["hidden": !scheduled(), "footer": sunrise() ? sunText() : nil, "rows": [
-        ["kind": "switch", "id": "sunrise", "title": l10n("AutoNight.Settings.SunsetAndSunrise"), "on": sunrise()],
+        ["kind": "switch", "id": "sunrise", "title": l10n("AutoNight.Settings.SunsetAndSunrise"), "on": sunrise(), "controlled": true, "pending": locating && night.schedule.kind == "hours"],
         ["kind": "location", "id": "update", "title": l10n("AutoNight.Settings.UpdateLocation"), "value": night.schedule.geo ?? "", "hidden": !sunrise()],
         ["kind": "selector", "id": "from", "title": l10n("AutoNight.Settings.From"), "value": hour(night.schedule.from), "hidden": sunrise()],
         ["kind": "selector", "id": "to", "title": l10n("AutoNight.Settings.To"), "value": hour(night.schedule.to), "hidden": sunrise()]]],
     ["id": "themes", "header": l10n("AutoNight.Settings.PreferredTheme"), "hidden": !(scheduled() || night.system)]
 ]) {
     slot row(r) {
-        Row(id: r.id) { RowTitle(text: r.title, color: "accent"); Spacer(); RowTrailing(pending: locating) { RowValue(text: r.value).lineLimit(1).padding(leading: 16).offset(y: 1) } }
+        Row(id: r.id) { RowTitle(text: r.title, color: "accent"); Spacer(); RowTrailing(pending: locating && night.schedule.kind == "sunrise") { RowValue(text: r.value).lineLimit(1).padding(leading: 16).offset(y: 1) } }
             .onTap { emit("locate") }.busy(locating)
     }
     slot section(s) {

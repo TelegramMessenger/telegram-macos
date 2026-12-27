@@ -170,7 +170,7 @@ final class PortalFilePanelsTests: XCTestCase {
     }
 }
 
-func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String) -> String {
+func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String = { _ in "chosen" }) -> String {
     switch result {
     case let .chosen(chosen): return value(chosen)
     case .cancelled: return "cancelled"

@@ -125,6 +125,17 @@ public final class LoomPluginInterface {
             guard let self else { completion(false); return }
             self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.ReviewChanges"), primary: self.localize("Plugins.ApplyChanges"), fields: fields, done: completion)
         }
+        runtime.confirmLocalWriteWithReview = { [weak self] plugin, fields, review, completion in
+            guard let self else { completion(false); return }
+            self.presentMutationConfirmation(
+                plugin: plugin.manifest.name,
+                title: review?.title ?? self.localize("Plugins.ReviewChanges"),
+                primary: review?.action ?? self.localize("Plugins.ApplyChanges"),
+                fields: fields,
+                preview: review?.preview,
+                done: completion
+            )
+        }
         runtime.openURLAction = { [weak self] plugin, url, completion in
             guard let self else { completion(false); return }
             let fields = [TelegramWritePreviewField(label: self.localize("Plugins.Field.Host"), value: url.host ?? url.scheme ?? ""),
@@ -348,6 +359,9 @@ public final class LoomPluginInterface {
               let session = try? runtime.open(item, context: item.point == .tab ? .tab : .emptyChat),
               let surface = buildSurface(item, session: session, record: record, size: size,
                                          chromeInset: leadingInset, leading: []) else { return nil }
+        if item.point == .tab && item.ownsHeader {
+            surface.chromeBottomInset = LoomPluginChromeInsets.tabBarBottom
+        }
         return trackPage(item, surface: surface, record: record)
     }
 
@@ -1220,8 +1234,10 @@ public final class LoomPluginInterface {
     }
 
     private func presentMutationConfirmation(plugin: String, title: String, primary: String, fields: [TelegramWritePreviewField],
-                                             done: @escaping (Bool) -> Void) {
-        presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: ["primary": .string(primary)], done: done)
+                                             preview: String? = nil, done: @escaping (Bool) -> Void) {
+        var state: [String: Value] = ["primary": .string(primary)]
+        if let preview { state["preview"] = .string(preview) }
+        presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: state, done: done)
     }
 
     private func presentWriteSheet(plugin: String, title: String, fields: [TelegramWritePreviewField], height: CGFloat,

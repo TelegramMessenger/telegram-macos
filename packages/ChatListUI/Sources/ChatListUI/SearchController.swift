@@ -258,15 +258,16 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                                             pages: pages, stories: globalStorySearchState.get()) { [weak self] in self?.completePage($0) }
         let appearanceToken = Atomic(value: 0)
         let appearance = appearanceSignal |> map { ($0, appearanceToken.modify { $0 + 1 }) }
-        let stage = screen.viewOnStage |> filter { $0 } |> distinctUntilChanged
-        let items = combineLatest(stage, loomInput.get()) |> mapToSignal { _, input in
-            sources.raw(input) |> map { ($0, input) }
+        let stage = screen.viewOnStage
+        let items = combineLatest(stage |> filter { $0 } |> take(1), loomInput.get()) |> mapToSignal { _, input in
+            sources.raw(input, onStage: stage)
         }
         let updates = combineLatest(queue: prepareQueue, items, appearance, context.globalPeerHandler.get() |> distinctUntilChanged, HiddenChatsContext.context(for: context.account).visibility)
         |> map { value, appearance, location, visibility in
-            var (output, input) = value
+            var (output, page, input) = value
+            output.payload.page = page
             if case var .record(record) = output.payload.raw {
-                record["mode"] = .string(output.payload.page.rawValue)
+                record["mode"] = .string(page.rawValue)
                 record["visibility"] = ChatListSearchRaw.visibility(visibility)
                 record["appearance"] = .int(appearance.1)
                 output.payload.raw = .record(record)

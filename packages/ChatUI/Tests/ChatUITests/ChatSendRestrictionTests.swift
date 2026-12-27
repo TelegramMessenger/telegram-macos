@@ -119,6 +119,18 @@ final class ChatSendRestrictionTests: XCTestCase {
         ChatInputRootPlanner.shared.resolve("sendUpdate", [facts, [:], 0], document: nil, cache: false)["kind"]?.asString
     }
 
+    func testPaidSendCountsTextPartsAndForwards() {
+        let paid = state(channel()).withUpdatedSendPaidMessageStars(StarsAmount(value: 10, nanos: 0))
+        let full = String(repeating: "a", count: 4096)
+        for (text, parts) in [(full, 1), (full + "b", 2), (full + String(repeating: " ", count: 4096) + "b", 2)] {
+            let chat = paid.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedForwardMessageIds([message().id]) }
+            XCTAssertEqual(chat.paidTextMessageCount, parts)
+            guard case let .record(facts) = ChatInputView.sendFacts(from: chat) else { return XCTFail() }
+            XCTAssertEqual(facts["textCount"], .int(parts))
+            XCTAssertEqual(facts["forwardCount"], .int(1))
+        }
+    }
+
     func testDraftsEditingStickersAdminsAndNonMembers() {
         let draft = ChatTextInputState(inputText: "Saved draft")
         let locked = state(channel(defaults: [.banSendText])).updatedInterfaceState { $0.withUpdatedInputState(draft) }

@@ -204,15 +204,36 @@ fn compose(text: &str, result: &mut String) {
     result.push_str(&marks);
 }
 
+fn first_part(character: char) -> Option<char> {
+    let value = u32::from(character);
+    let first = if is_plain(character) {
+        character
+    } else if let Some([leading, ..]) = syllable(value) {
+        char::from_u32(leading)?
+    } else if let Ok(index) = DECOMPOSITIONS.binary_search_by_key(&value, |entry| entry.0) {
+        DECOMPOSITIONS[index].1.chars().next()?
+    } else {
+        character
+    };
+    (combining_class(first) == 0).then_some(first)
+}
+
 pub fn is_same(left: &str, right: &str) -> bool {
     if left == right {
         return true;
     }
-    if let Some((a, b)) = left.bytes().zip(right.bytes()).find(|(a, b)| a != b)
-        && a.is_ascii()
-        && b.is_ascii()
-    {
+    let Some((mut change, (a, b))) = left.bytes().zip(right.bytes()).enumerate().find(|(_, (a, b))| a != b) else {
+        return false;
+    };
+    if a.is_ascii() && b.is_ascii() {
         return false;
     }
-    canonical(left) == canonical(right)
+    while !left.is_char_boundary(change) {
+        change -= 1;
+    }
+    let first = |text: &str| text[change..].chars().next().and_then(first_part);
+    match (first(left), first(right)) {
+        (Some(a), Some(b)) => a == b && canonical(&left[change..]) == canonical(&right[change..]),
+        _ => canonical(left) == canonical(right),
+    }
 }

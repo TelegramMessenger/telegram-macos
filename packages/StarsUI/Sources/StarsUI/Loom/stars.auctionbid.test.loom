@@ -156,3 +156,18 @@ test "bid slider grabs the knob then snaps on the first drag only" {
     handle("sliderWheel", args: [0.25])
     expect(slider == 2500)
 }
+
+test "a bid with a fraction says so and waits until it is a whole number" {
+    set(custom: true, data: ["round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
+    type("customAmount", "125")
+    type("customAmount", ",")
+    type("customAmount", "5")
+    expect(state("customText") == "125,5" && state("error") == "Enter a whole number from 1 to 4000.")
+    handle("submit", args: ["customAmount"])
+    expectCall("ui.shake", args: ["customAmount"], count: 1)
+    expectCall("gifts.submitBid", count: 0)
+    handle("input", args: ["customAmount", "1 255"])
+    expect(state("customText") == "1255" && state("error") == "")
+    handle("primary")
+    expectCall("gifts.submitBid", args: [1255], count: 1)
+}

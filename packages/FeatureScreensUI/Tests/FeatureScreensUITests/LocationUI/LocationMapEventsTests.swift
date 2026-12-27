@@ -1,6 +1,4 @@
 import Foundation
-import InputDataUI
-import LoomSignalBridge
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -32,7 +30,6 @@ final class LocationMapEventsTests: XCTestCase {
     }
 
     private let map = FakeMap()
-    private var screen: LoomScreenController?
 
     override func setUp() {
         super.setUp()
@@ -40,61 +37,54 @@ final class LocationMapEventsTests: XCTestCase {
     }
 
     private func update(_ control: LocationMapView, _ source: String, theme: LoomTheme = .dark, animated: Bool = true) throws {
-        if screen == nil {
-            let document = try LoomCompiler.compile("state source = \"\"\nMedia(source).frame(width: 10, height: 10).cornerRadius(20).accessibility(\"Location\", role: \"image\").id(\"map\")")
-            screen = LoomScreens.make(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, account: nil) as? LoomScreenController
-            screen?.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 10, height: 10))
-        }
-        let view = try XCTUnwrap(screen?.loomView)
-        view.runtime.set("source", .string(source))
-        view.updateNow()
-        let element = try XCTUnwrap(view.element(id: "map"))
-        control.update(element, theme: theme, animated: animated)
+        let document = try LoomCompiler.compile("state source = \"\"\nMedia(source).cornerRadius(20).accessibility(\"Location\", role: \"image\")")
+        let runtime = LoomRuntime(document: document, initialState: ["source": .string(source)], trust: .app)
+        control.update(runtime.root, theme: theme, animated: animated)
     }
 
     private func point(_ latitude: Double, _ longitude: Double) -> PlatformCoordinate? { PlatformCoordinate(latitude: latitude, longitude: longitude) }
 
     func testVenuePinsReportPressesAndTheUserPosition() throws {
         var reported: [Value] = []
-        let venue: Value = .record(["latitude": .double(25.2), "longitude": .double(55.3)])
-        let control = try XCTUnwrap(LocationMapView(venue: venue, map: map) { reported.append($0) })
-        XCTAssertNil(LocationMapView(venue: .record(["latitude": .double(200), "longitude": .double(0)]), map: FakeMap()) { _ in })
-        XCTAssertNil(LocationMapView(venue: venue, map: nil) { _ in })
+        let control = try XCTUnwrap(LocationMapView(map: map) { reported.append($0) })
+        XCTAssertNil(LocationMapView(map: nil) { _ in })
+        try update(control, "location-preview:25.2,55.3,,0")
         XCTAssertEqual(map.pins.map(\.coordinate), [point(25.2, 55.3)])
         guard case .icon? = map.pins.first?.pin.artwork else { return XCTFail("The venue pin is an icon") }
         map.pins.first?.pin.press?()
         map.onEvent?(.regionWillChange)
         map.onEvent?(.locationDenied)
         map.onEvent?(.userLocation(try XCTUnwrap(PlatformLocationFix(latitude: 1, longitude: 2, accuracy: 5, date: Date()))))
-        XCTAssertEqual(reported, ["pin", .record(["latitude": .double(1), "longitude": .double(2)])])
+        XCTAssertEqual(reported, ["pin", "denied", .record(["latitude": .double(1), "longitude": .double(2)])])
         XCTAssertTrue(control.view === map.surface)
     }
 
     func testAVenueRequestWaitsForTheLayoutAndRunsOnce() throws {
-        let control = try XCTUnwrap(LocationMapView(venue: .record(["latitude": .double(1), "longitude": .double(1)]), map: map) { _ in })
-        try update(control, "venue-preview:1,2,0.05,0")
+        let control = try XCTUnwrap(LocationMapView(map: map) { _ in })
+        try update(control, "location-preview:1,2,,0")
         XCTAssertEqual(map.isDark, true)
         XCTAssertTrue(map.focuses.isEmpty)
         map.surface.frame.size = CGSize(width: 420, height: 560)
         map.surface.frame.size = CGSize(width: 420, height: 500)
-        try update(control, "venue-preview:1,2,0.05,0", theme: .light)
+        try update(control, "location-preview:1,2,,0", theme: .light)
         XCTAssertEqual(map.isDark, false)
-        for invalid in ["venue-preview:91,2,0.05,1", "venue-preview:1,2,2,1", "venue-preview:1,2,0.05", "venue-preview:1,x,0.05,1", ""] { try update(control, invalid) }
-        try update(control, "venue-preview:3,4,0.005,1")
+        for invalid in ["location-preview:91,2,,1", "location-preview:1,2,,1:1,2,2", "location-preview:1,2,,1:1,2", "location-preview:1,2,,1:1,x,0.05", ""] { try update(control, invalid) }
+        try update(control, "location-preview:1,2,,1:3,4,0.005")
         XCTAssertEqual(map.focuses.map(\.coordinate), [point(1, 2), point(3, 4)])
         XCTAssertEqual(map.focuses.map(\.span), [0.05, 0.005])
         XCTAssertEqual(map.focuses.map(\.animated), [false, true])
     }
 
     private func live(peer: Peer? = nil, author: @escaping (PeerId) -> Signal<Peer?, NoError> = { _ in .never() },
-                      avatar: @escaping (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, recenter: @escaping () -> Void = {}) throws -> LiveLocationMap {
-        let control = try XCTUnwrap(LiveLocationMap(peer: peer, map: map, author: author, avatar: avatar, recenter: recenter))
+                      avatar: @escaping (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, changed: @escaping (Value) -> Void = { _ in }) throws -> LocationMapView {
+        let control = try XCTUnwrap(LocationMapView(peer: peer, map: map, author: author, avatar: avatar, changed: changed))
         map.surface.frame.size = CGSize(width: 380, height: 330)
         return control
     }
 
     func testALivePinIsFollowedUntilTheUserMovesTheMap() throws {
-        let control = try live()
+        var events: [Value] = []
+        let control = try live(changed: { events.append($0) })
         try update(control, "location-preview:10,20,,0")
         try update(control, "location-preview:11,20,,0")
         map.onEvent?(.regionWillChange)
@@ -105,7 +95,8 @@ final class LocationMapEventsTests: XCTestCase {
         try update(control, "location-preview:13,20,,0")
         XCTAssertEqual(map.focuses.count, 4)
         map.onEvent?(.regionWillChange)
-        try update(control, "location-preview:14,20,,0")
+        XCTAssertEqual(events, ["pan"])
+        try update(control, "location-preview:14,20,,0:13,20,0.05")
         XCTAssertEqual(map.focuses.count, 4)
         XCTAssertEqual(map.pins.last?.coordinate, point(14, 20))
         try update(control, "location-preview:14,20,,1", animated: false)
@@ -116,9 +107,9 @@ final class LocationMapEventsTests: XCTestCase {
     }
 
     func testLiveMapsKeepTheirLabelCornersAndIgnoreInvalidPoints() throws {
-        var recentered = 0
-        let control = try live(recenter: { recentered += 1 })
-        for invalid in ["location-preview:91,2,,0", "location-preview:1,2,", "location-preview:1,2,,x", "location-preview:x,2,,0"] { try update(control, invalid) }
+        var events: [Value] = []
+        let control = try live(changed: { events.append($0) })
+        for invalid in ["location-preview:91,2,,0", "location-preview:1,2,", "location-preview:1,2,,x", "location-preview:x,2,,0", "location-preview:"] { try update(control, invalid) }
         XCTAssertTrue(map.pins.isEmpty)
         XCTAssertNil(map.isDark)
         try update(control, "location-preview:1,2,,0")
@@ -129,7 +120,7 @@ final class LocationMapEventsTests: XCTestCase {
         XCTAssertEqual(map.corners, [0, 20, 0, 0])
         XCTAssertEqual(map.pins.count, 1)
         map.pins.last?.pin.press?()
-        XCTAssertEqual(recentered, 1)
+        XCTAssertEqual(events, ["pin"])
     }
 
     private func avatarRequest() -> PlatformMapPin.AvatarLoader? {
@@ -170,6 +161,20 @@ final class LocationMapEventsTests: XCTestCase {
         request.cancel()
         images.putNext(nil)
         XCTAssertEqual(shown, 1)
+    }
+
+    func testAnotherWindowKeepsItsOwnPinAndLocationEvents() throws {
+        let other = FakeMap()
+        var events: [Value] = []
+        let first = try live(), second = try XCTUnwrap(LocationMapView(map: other) { events.append($0) })
+        try update(second, "location-preview:3,4,,0")
+        try update(first, "location-preview:5,6,,1")
+        map.onEvent?(.locationDenied)
+        other.pins.first?.pin.press?()
+        XCTAssertEqual(events, ["pin"])
+        XCTAssertEqual(other.pins.map(\.coordinate), [point(3, 4)])
+        XCTAssertEqual(map.pins.last?.coordinate, point(5, 6))
+        withExtendedLifetime(second) {}
     }
 
     func testMapEventsStopWithTheirOwner() throws {

@@ -28,6 +28,7 @@ public final class LoomPluginSurfaceView {
     var onBack: (() -> Void)?
     public private(set) var floatingChrome: LoomPluginFloatingChrome?
     public private(set) var composer: LoomPluginComposer?
+    var chromeBottomInset: CGFloat = 0
     private var laying = false
     private var sampledSlot: (slot: LoomPluginComposerSlot, frame: CGRect, at: TimeInterval, colors: LoomPluginComposerColors)?
 
@@ -107,7 +108,8 @@ public final class LoomPluginSurfaceView {
         if composer != nil { composerHost.frame = content.frame }
         if let floatingChrome {
             floatingChrome.host.frame = content.frame
-            let insets = floatingChrome.layout(width: content.bounds.width, leadingObstruction: trafficLightsEdge())
+            var insets = floatingChrome.layout(width: content.bounds.width, leadingObstruction: trafficLightsEdge())
+            insets.bottom = chromeBottomInset
             session.chromeInsetsChanged(insets)
         }
         return strip

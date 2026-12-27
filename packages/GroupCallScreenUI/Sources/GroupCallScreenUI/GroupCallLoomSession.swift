@@ -153,8 +153,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     deinit { stop() }
 
-    override func ban(_ peer: PeerId, _ member: PeerId) {
-        _ = data.peerMemberContextsManager.updateMemberBannedRights(peerId: peer, memberId: member, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).start()
+    override func ban(_ peer: PeerId, _ member: PeerId) -> Signal<Void, RemovePeerMemberError> {
+        data.peerMemberContextsManager.updateMemberBannedRights(peerId: peer, memberId: member, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0))
     }
 
     override func run(_ name: String, _ args: [Value]) {

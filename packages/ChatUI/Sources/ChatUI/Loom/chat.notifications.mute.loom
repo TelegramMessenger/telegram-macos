@@ -44,14 +44,8 @@ FormPage(sections: [["id": "durations"]]) {
         Card {
             for option, index in durations() key option.seconds {
                 if index > 0 { RowSeparator() }
-                Row(id: "option-" + index) {
-                    ListRowTitle(text: option.title).lineLimit(1)
-                    Spacer()
-                    HStack(spacing: 0) {
-                        Spacer()
-                        Icon(name: "check").opacity(duration == option.seconds ? 1 : 0)
-                    }.frame(width: 40)
-                }.onTap { if !submitted { duration = option.seconds } }
+                ChoiceRow(id: "option-" + index, title: option.title, on: duration == option.seconds, mark: "check")
+                    .onTap { if !submitted { duration = option.seconds } }
                     .accessibility(role: "radioButton", value: duration == option.seconds)
             }
         }

@@ -27,7 +27,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
     public let typeMask: UInt64
     public let kind: PlatformEventKind
     public let timestamp: TimeInterval
-    public let hostWindow: PlatformWindow?
+    public private(set) weak var hostWindow: PlatformWindow?
     public let clickCount: Int
     public let stage: Int
     public let isARepeat: Bool

@@ -2,7 +2,8 @@ import ChatPollRules
 import Foundation
 import ChatHistoryModel
 import ChatModeTypes
-import InputDataUI
+@testable import InputDataUI
+import LoomCompiler
 import InputView
 import LoomCore
 import LoomUI
@@ -166,6 +167,32 @@ extension ChatHistoryMediaModeTests {
         let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme))
         _ = item.makeSize(460, oldWidth: 0)
         return PollRow(item: item, interaction: interaction, message: message, entry: entry)
+    }
+
+    func testPollAndArticleOpenTheSelectedVenue() throws {
+        try cardContext { account, peer, _ in
+            let context = LoomMediaTestContext(account: account.account, accountManager: account.accountManager)
+            let page = "location.preview"
+            LoomScreenIndex.added[page] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: page))
+            defer { (LoomScreenIndex.added[page], OpenedGiftPage.opened) = (nil, []) }
+            func place(_ name: String) -> TelegramMediaMap {
+                TelegramMediaMap(latitude: 25.2, longitude: 55.3, heading: nil, accuracyRadius: nil, venue: MapVenue(title: name, address: "Main St", provider: nil, id: nil, type: nil))
+            }
+            let option = TelegramMediaPollOption(text: "One", entities: [], opaqueIdentifier: Data([0]), media: place("Option"), date: nil, addedBy: nil)
+            let row = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, attached: place("Poll"), options: [option]), in: context)
+            guard case let .poll(card) = row.item.card else { return XCTFail() }
+            XCTAssertTrue(row.item.activate("poll:media"))
+            XCTAssertTrue(card.openOptionMedia(Data([0]), interaction: row.interaction))
+            let article = cardMessage(chat: peer, media: []).withUpdatedText("Article")
+            let item = try XCTUnwrap(prepareRows([bubbleTestEntry(article, isRead: false)], interaction: row.interaction).first as? ChatCompactTextItem)
+            try XCTUnwrap(ChatLoomDrawnRichText.mediaConfig(item, place("Article"), .zero, 0)?.parameters as? ChatMediaMapLayoutParameters).execute()
+            let chat = bubbleTestEntry(cardMessage(chat: peer, media: [place("Chat")]), isRead: false)
+            let location = try XCTUnwrap(prepareRows([chat], interaction: row.interaction).first as? ChatCompactLocationItem)
+            XCTAssertTrue(location.activateMedia())
+            XCTAssertEqual(OpenedGiftPage.opened.map(\.state), ["Poll", "Option", "Article", "Chat"].map {
+                ["venue": ["title": .string($0), "address": "Main St", "latitude": 25.2, "longitude": 55.3]]
+            })
+        }
     }
 
     func testPollExplanationLinksToggleDescriptionAndExpandableQuote() throws {

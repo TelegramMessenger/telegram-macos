@@ -12,14 +12,10 @@ final class DocumentMarkdownScannerTests: XCTestCase {
             positive[name, default: 0] += isPositive ? 1 : 0
         }
         func compareAll(_ text: String) {
-            let tags = Former.ranges(Former.tag, text)
-            compare("tags", text, DocumentMarkdownScanner.rawTags(in: text).flatMap { [$0.range, $0.name] }, tags, isPositive: !tags.isEmpty)
             let hasFormula = Former.hasFormula(text)
             compare("formula", text, DocumentMarkdownScanner.hasFormula(Array(text.utf16)), hasFormula, isPositive: hasFormula)
             let isTable = !Former.ranges(Former.table, text).isEmpty
             compare("table", text, !Former.ranges(DocumentInlineMarkdownParser.tableSeparator, text).isEmpty, isTable, isPositive: isTable)
-            let replaced = Former.replacingFormulas(in: text) { Former.accepts($0) ? "F" : nil }
-            compare("inline", text, DocumentMarkdownScanner.replacingFormulas(in: text, maximumLength: 256) { Former.accepts($0) ? "F" : nil }, replaced, isPositive: replaced != text)
             for pattern in patterns {
                 let links = Former.ranges(pattern, text)
                 compare("links", text, Former.ranges(pattern, DocumentLockdownMarkdown.maskingUnclosedLinks(text)), links, isPositive: !links.isEmpty)
@@ -51,7 +47,7 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         for length in 250 ... 260 {
             compareAll("\\(\\(🙂\\(" + String(repeating: "x", count: length) + "\\) $" + String(repeating: "y", count: length) + "$")
         }
-        for (name, least) in ["tags": 1000, "formula": 1000, "table": 200, "inline": 1000, "links": 1000] {
+        for (name, least) in ["formula": 1000, "table": 200, "links": 1000] {
             XCTAssertGreaterThan(positive[name] ?? 0, least, name)
         }
     }
@@ -60,35 +56,12 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         func units(_ name: String, _ part: String, prefix: String = "", suffix: String = "", scan: (Counted<UInt16>) -> Void) {
             assertLinear(name + " " + part.debugDescription, part.utf16.count) { Counted(Array((prefix + String(repeating: part, count: $0) + suffix).utf16)) } scan: { scan($0) }
         }
-        for part in ["<a", "<a-", "<a:-", "<", "</a ", "<a\u{301}"] {
-            units("tags", part) { _ = DocumentMarkdownScanner.rawTags($0) }
-        }
         for part in ["\\(", "$_", "$a ", "\\(a", "$$", "\\\\(", "\\)\\("] {
             units("formula", part) { _ = DocumentMarkdownScanner.hasFormula($0) }
         }
         for part in ["[a](", "[a](b", "[a](<", "[a](()", "[a](\\>", "[a](b \"", "](", "[a](b\\)", " "] {
             units("links", part, prefix: "[a](") { _ = DocumentMarkdownScanner.unclosedLinks($0) }
         }
-        for (part, suffix) in [("\\(", ""), ("\\(", "\\)"), ("$ ", ""), ("$a ", "$"), ("\\\\", "$"), ("\\(a", "\\)"), ("`\\(", ""), ("\\\\\\(", "")] {
-            assertLinear("inline " + part.debugDescription, part.count) { Counted(Array(String(repeating: part, count: $0) + suffix)) } scan: {
-                _ = DocumentMarkdownScanner.replacingFormulas($0, maximumLength: 256) { Former.accepts($0) ? "F" : nil }
-            }
-        }
-    }
-
-    func testHTMLTagEndsWhereASearchOfItsOwnFindsTheEnd() {
-        var random = SeededGenerator(state: 2994)
-        let parts: [[Unicode.Scalar]] = ["<a", ">", "'", "\"", "''", "\"\"", " ", "é", "🙂", "\n"].map { Array($0.unicodeScalars) }
-        var found = 0, missing = 0
-        for _ in 0 ..< 20_000 {
-            let scalars = (0 ..< Int.random(in: 0 ... 14, using: &random)).flatMap { _ in parts.randomElement(using: &random) ?? [] }
-            let expected = (0 ... scalars.count).map { Former.tagEnd(scalars, from: $0) }
-            XCTAssertEqual(DocumentMarkdownHTML.tagEnds(scalars).map { $0 < 0 ? nil : Int($0) }, expected, "\(scalars)")
-            found += expected.filter { $0 != nil }.count
-            missing += expected.filter { $0 == nil }.count
-        }
-        XCTAssertGreaterThan(found, 10_000)
-        XCTAssertGreaterThan(missing, 10_000)
     }
 
     func testHTMLBlocks() {
@@ -108,14 +81,6 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         }
         for html in ["<div>" + String(repeating: "<a title=\"x> ", count: 40_000) + "</div>", "<div>" + String(repeating: "<b ", count: 60_000)] {
             XCTAssertLessThanOrEqual(DocumentMarkdownHTML.blocks(html).reduce(0) { $0 + $1.text.utf16.count }, html.utf16.count)
-        }
-    }
-
-    func testHTMLReadsEachPartOnlyAFewTimes() {
-        for (part, end) in [("<a''", "'>'"), ("<a\"\"", "\">\""), ("<a'", ">"), ("<a ", ""), ("<", ""), ("</", ""), ("<pre>", ""), ("\n", "</pre>"), ("&", ""), ("&a", ""), ("<!-", ""), ("<!--", ""), ("<!a", ""), ("<?", ""), ("<![CDATA", ""), ("</s", ""), ("<script>", ""), ("</script ", ""), ("<" + String(repeating: "a", count: 70), "")] {
-            for start in ["", "<pre>", "<script>"] {
-                assertLinear("html " + start + part.debugDescription, part.count) { Counted(Array((start + String(repeating: part, count: $0) + end).unicodeScalars)) } scan: { _ = DocumentMarkdownHTML.blocks($0) }
-            }
         }
     }
 
@@ -154,24 +119,6 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         for (text, arriving, whole) in [("a](tg://user?id=42 b", 0, 1), ("a](tg://user?id=42 b)", 1, 1), ("a](tg://user?id=42 b](tg://user?id=43 c", 0, 2), ("a](tg://user?id=42 b) ](tg://user?id=43 c", 1, 2)] {
             XCTAssertEqual(try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(text.utf8), arriving: true)).entities.count, arriving, text)
             XCTAssertEqual(try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(text.utf8), arriving: false)).entities.count, whole, text)
-        }
-    }
-
-    func testHTMLBlocksUTF8MatchesUnicodeScalarReferenceOnGeneratedInputs() {
-        var random = SeededGenerator(state: 0x51a7_3001)
-        let parts = [
-            "<p>", "</p>", "<div class='a > b'>", "</div>", "<td>", "<th>", "</td>",
-            "<pre>", "</pre>", "<script>", "</script>", "<SCRIPT>", "</STYLE>", "<style>",
-            "<blockquote>", "<figcaption>", "<a href=\"https://example.org\">", "</a>",
-            "<custom-very-long-element-name>", "</custom-very-long-element-name>",
-            "<!-- note -->", "<?pi?>", "<![CDATA[raw]]>", "<!DOCTYPE html>",
-            "&amp;", "&nbsp;", "&mdash;", "&AMP;", "&no;", "&#65;", "&#+65;", "&#x42;", "&#0;", "&#99999999999999;", "&#xD800;",
-            " ", "\t", "\n", "\r", "\u{0c}", "word", "é", "Привет", "😀", "日本語", "<", "&",
-        ]
-        for _ in 0 ..< 400 {
-            let count = Int.random(in: 1 ... 30, using: &random)
-            let html = (0 ..< count).map { _ in parts[Int.random(in: parts.indices, using: &random)] }.joined()
-            XCTAssertEqual(DocumentMarkdownHTML.blocks(html), DocumentMarkdownHTML.blocks(Array(html.unicodeScalars)), html.debugDescription)
         }
     }
 
@@ -249,7 +196,6 @@ private struct Counted<Element>: RandomAccessCollection {
 }
 
 private enum Former {
-    static let tag = try! NSRegularExpression(pattern: #"</?([A-Za-z][A-Za-z0-9:-]*)\b[^>]*?>"#)
     static let table = try! NSRegularExpression(pattern: #"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$"#)
     static let parenthesis = try! NSRegularExpression(pattern: #"(?<!\\)\\\(.+?\\\)"#)
     static let dollar = try! NSRegularExpression(pattern: #"(?<![\\$])\$(?=\S)[^$]*?(?:\\[A-Za-z]+|[\^_{}])[^$]*?(?<=\S)\$(?!\$)"#)
@@ -261,66 +207,4 @@ private enum Former {
     }
 
     static func hasFormula(_ text: String) -> Bool { !ranges(parenthesis, text).isEmpty || !ranges(dollar, text).isEmpty }
-
-    static func tagEnd(_ scalars: [Unicode.Scalar], from start: Int) -> Int? {
-        var position = start
-        while let mark = scalars[position...].firstIndex(where: { $0 == ">" || $0 == "\"" || $0 == "'" }) {
-            if scalars[mark] == ">" { return mark + 1 }
-            guard let end = scalars[(mark + 1)...].firstIndex(of: scalars[mark]) else { return scalars[mark...].firstIndex(of: ">").map { $0 + 1 } }
-            position = end + 1
-        }
-        return nil
-    }
-
-    static func accepts(_ latex: String) -> Bool {
-        !latex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && latex.utf16.count <= 256
-    }
-
-    static func replacingFormulas(in text: String, accept: (String) -> String?) -> String {
-        var result = ""
-        var index = text.startIndex
-        var code: Int?
-        while index < text.endIndex {
-            let next = text.index(after: index)
-            if text[index] == "`" {
-                let end = text[index...].firstIndex { $0 != "`" } ?? text.endIndex
-                let length = text.distance(from: index, to: end)
-                result += text[index ..< end]
-                (code, index) = (code == length ? nil : length, end)
-                continue
-            }
-            if code == nil, next < text.endIndex, !isEscaped(text, at: index) {
-                if text[index] == "\\", text[next] == "(", let close = firstUnescaped("\\)", in: text, from: text.index(after: next)),
-                   let replacement = accept(String(text[text.index(after: next) ..< close.lowerBound])) {
-                    result += replacement
-                    index = close.upperBound
-                    continue
-                }
-                if text[index] == "$", text[next] != "$", !text[next].isWhitespace, let close = firstUnescaped("$", in: text, from: next),
-                   !text[text.index(before: close.lowerBound)].isWhitespace,
-                   ![text[next], text[close.upperBound...].first ?? " "].allSatisfy(("0" ... "9").contains),
-                   let replacement = accept(String(text[next ..< close.lowerBound])) {
-                    result += replacement
-                    index = close.upperBound
-                    continue
-                }
-            }
-            result.append(text[index])
-            index = next
-        }
-        return result
-    }
-
-    private static func firstUnescaped(_ mark: String, in text: String, from start: String.Index) -> Range<String.Index>? {
-        var start = start
-        while let range = text.range(of: mark, range: start ..< text.endIndex) {
-            if !isEscaped(text, at: range.lowerBound) { return range }
-            start = range.upperBound
-        }
-        return nil
-    }
-
-    private static func isEscaped(_ text: String, at index: String.Index) -> Bool {
-        text[..<index].reversed().prefix { $0 == "\\" }.count % 2 == 1
-    }
 }

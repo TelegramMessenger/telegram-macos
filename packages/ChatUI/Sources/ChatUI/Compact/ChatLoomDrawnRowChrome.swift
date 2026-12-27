@@ -37,6 +37,7 @@ final class ChatLoomDrawnChromeAvatars: LoomLayeredImageSource {
     private var source: (any LoomPeerAvatarSource)?
     private weak var account: Account?
     private(set) var fallback: LoomImageSource?
+    private let themed = ThemedImages()
 
     func attach(fallback: LoomImageSource?) -> LoomImageSource {
         if fallback !== self { self.fallback = fallback }
@@ -85,11 +86,7 @@ final class ChatLoomDrawnChromeAvatars: LoomLayeredImageSource {
                 update(nil, false)
                 return nil
             }
-            let disposable = (ChatLoomDrawnRichImages.signal(entry.peer, message: entry.message, account: account, size: size, scale: scale,
-                                                                         font: ChatLoomDrawnRowChrome.avatarFont(size)) |> deliverOnMainQueue).start(next: { image, animated in
-                update(image, animated)
-            })
-            return LoomImageRequest { disposable.dispose() }
+            return themed.keep({ ChatLoomDrawnRichImages.signal(entry.peer, message: entry.message, account: account, size: size, scale: scale, font: ChatLoomDrawnRowChrome.avatarFont(size)) }, update: update)
         }
         guard let source else {
             update(nil, false)

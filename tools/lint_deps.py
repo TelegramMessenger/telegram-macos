@@ -243,7 +243,7 @@ class Graph:
                 self.flags |= target.defines
         self.packages_root = os.path.realpath(packages_dir)
         try:
-            self.checkout_links = checkout_links(self.root)
+            self.checkout_links = checkout_links(self.root, recognize_materialized=True)
         except ValueError as error:
             self.errors.append(str(error))
             self.checkout_links = {}

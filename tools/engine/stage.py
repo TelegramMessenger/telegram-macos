@@ -264,7 +264,8 @@ def from_shims(name):
 def save(pristine, tree):
     target = PATCH.resolve(strict=True)
     with target.open("r+b") as previous:
-        recorded = files.sections(previous.read())
+        original = previous.read()
+    recorded = files.sections(original)
     kept = []
     for name in sorted(f"{part}/{name}" for part in EDITED for name in files.listed(pristine / part) | files.listed(tree / part)):
         old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
@@ -279,11 +280,13 @@ def save(pristine, tree):
         kept.append(recorded[name])
     if target.stat().st_nlink > 1:
         sys.exit(f"{PATCH} has other hard links: cannot replace it as one file")
-    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
-        replacement = Path(scratch) / target.name
-        replacement.write_bytes(b"".join(kept))
-        shutil.copymode(target, replacement)
-        replacement.replace(target)
+    updated = b"".join(kept)
+    if updated != original:
+        with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+            replacement = Path(scratch) / target.name
+            replacement.write_bytes(updated)
+            shutil.copymode(target, replacement)
+            replacement.replace(target)
     print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
 
 
@@ -326,12 +329,15 @@ def check_tools():
 
 
 def stage(output, cache, *, jobs=None):
-    with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
+    with tempfile.TemporaryDirectory(dir=extended(cache), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
         build_engine(base, cache, jobs=jobs)
         patch(base, cache / "base")
-        write(output / "Package.swift", manifest())
+        package = extended(output / "Package.swift")
+        content = manifest().encode("utf-8")
+        if not package.is_file() or package.read_bytes() != content:
+            package.write_bytes(content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()

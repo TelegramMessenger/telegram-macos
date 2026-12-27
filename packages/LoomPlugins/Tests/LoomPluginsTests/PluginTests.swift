@@ -1087,6 +1087,29 @@ final class PluginTests: PluginExampleTestCase {
         session.cancel()
     }
 
+    func testLocalStoreReviewMetadataReachesTheConfirmationHost() throws {
+        let program = "import store\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\nText(\"Storage\")"
+        let package = try LoomPluginPackage(files: files(source: program, grants: ["store"]))
+        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
+        try install(package, into: registry)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
+        var decisions: [(Bool) -> Void] = []
+        var review: LoomStoreReview?
+        runtime.confirmLocalWriteWithReview = { _, _, metadata, done in
+            review = metadata
+            decisions.append(done)
+        }
+        XCTAssertTrue(view.handle("remove"))
+        XCTAssertTrue(waitFor { decisions.count == 1 })
+        XCTAssertEqual(review?.title, "Delete note?")
+        XCTAssertEqual(review?.action, "Delete")
+        XCTAssertEqual(review?.preview, "Trip notes")
+        decisions[0](false)
+        session.cancel()
+    }
+
     func testScheduledMutePolicyAndPluginCap32() throws {
         startPluginTestApplication()
         XCTAssertEqual(LoomPluginRegistry.maxPlugins, 32)

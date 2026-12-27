@@ -11,6 +11,7 @@ import navigate
 import stats
 import format
 import theme
+import ui
 
 state peerId = ""
 state data = ["ready": false, "loading": true, "overview": [:], "charts": [:], "posts": []] from stats.channel(peerId)
@@ -67,19 +68,33 @@ func channelGraphs(charts, loading) {
     return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
 }
 
+func showsChart(source) = data.ready && any(channelGraphs(data.charts, data.loading), graph => data.charts[graph.id].source == source)
+
 on statsChartZoom(source, x) {
     zoomRequest += 1
     let request = zoomRequest
     pendingZoom[source] = request
     try {
         let detail = await stats.chartDetail(source, x)
-        if pendingZoom[source] == request && data.charts[detail.id].source == source {
-            pendingZoom[source] = nil
+        if pendingZoom[source] != request { return }
+        pendingZoom[source] = nil
+        if data.charts[detail.id].source == source {
             chartDetails[detail.id] = ["source": source, "data": detail]
         }
-    } catch e {}
+    } catch e {
+        if pendingZoom[source] != request { return }
+        pendingZoom[source] = nil
+        if e != "cancelled" && request == zoomRequest && showsChart(source) {
+            ui.info(l10n("UnknownError"))
+        }
+    }
 }
-on statsChartZoomOut(id) { chartDetails[id] = nil }
+on willDisappear() { pendingZoom = [:] }
+on statsChartZoomOut(id) {
+    let source = data.charts[id].source
+    if source != nil { pendingZoom[source] = nil }
+    chartDetails[id] = nil
+}
 
 component ChartSection(graph, chart) {
     SectionGap()

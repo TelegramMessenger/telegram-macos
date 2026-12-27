@@ -1069,8 +1069,8 @@ public final class ChatInputView {
             "request": request, "restricted": .bool(value.textRestriction != nil), "draft": .bool(hasRichDraft),
             "timeout": value.slowMode?.timeout.map { .int(Int($0)) } ?? .null, "boostRestricted": .bool(value.restrictedByBoosts),
             "boosts": .int(Int(value.boostNeed)), "edit": .bool(value.interfaceState.editState != nil), "editing": .bool(value.state == .editing),
-            "text": .bool(!input.inputText.isEmpty), "typed": .bool(!value.interfaceState.inputState.inputText.isEmpty),
-            "forwards": .bool(!value.interfaceState.forwardMessageIds.isEmpty), "forwardCount": .int(value.interfaceState.forwardMessages.count),
+            "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount),
+            "forwards": .bool(!value.interfaceState.forwardMessageIds.isEmpty), "forwardCount": .int(value.interfaceState.forwardMessageIds.count),
             "link": .bool(value.chatMode.customChatLink != nil), "canStop": .bool(canStopIncomingStreamingMessage),
             "custom": .bool(value.chatMode.customChatContents is ChatCustomComposer), "stars": value.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         ]

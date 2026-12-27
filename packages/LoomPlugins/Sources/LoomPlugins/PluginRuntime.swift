@@ -30,6 +30,7 @@ public final class LoomPluginRuntime {
     var cancelWriteConfirmation: ((UUID) -> Void)?
     public var confirmAction: ((LoomPluginRecord, String, String, String, Bool, @escaping (Bool) -> Void) -> Void)?
     public var confirmLocalWrite: ((LoomPluginRecord, [TelegramWritePreviewField], @escaping (Bool) -> Void) -> Void)?
+    public var confirmLocalWriteWithReview: ((LoomPluginRecord, [TelegramWritePreviewField], LoomStoreReview?, @escaping (Bool) -> Void) -> Void)?
     public var openChatAction: ((LoomPluginPeer, LoomPluginMessage?) -> Bool)?
     public var openURLAction: ((LoomPluginRecord, URL, @escaping (Bool) -> Void) -> Void)?
     public var openApprovedURL: ((URL, LoomCall) -> Void)?
@@ -74,6 +75,7 @@ public final class LoomPluginRuntime {
     private weak var modalSession: LoomPluginSession?
     private struct LocalWrite {
         let fields: [TelegramWritePreviewField]
+        let review: LoomStoreReview?
         let complete: (Bool) -> Void
     }
     private weak var localWriteSession: LoomPluginSession?
@@ -619,9 +621,10 @@ public final class LoomPluginRuntime {
     }
 
     fileprivate func confirmMutation(_ session: LoomPluginSession, fields: [TelegramWritePreviewField],
-                                     complete: @escaping (Bool) -> Void) {
+                                     review: LoomStoreReview? = nil, complete: @escaping (Bool) -> Void) {
         guard available, !session.context.point.background, session.active, pendingPrompt == nil,
-              confirmLocalWrite != nil, localWrites.isEmpty || localWriteSession === session,
+              confirmLocalWriteWithReview != nil || confirmLocalWrite != nil,
+              localWrites.isEmpty || localWriteSession === session,
               localWrites.count < 8,
               (localWrites.flatMap(\.fields) + fields).reduce(0, { $0 + $1.label.utf8.count + $1.value.utf8.count }) <= 24 * 1024
         else { complete(false); return }
@@ -630,7 +633,7 @@ public final class LoomPluginRuntime {
             let generation = privacyGeneration
             DispatchQueue.main.async { [weak self] in self?.presentLocalWrites(generation: generation) }
         }
-        localWrites.append(LocalWrite(fields: fields, complete: complete))
+        localWrites.append(LocalWrite(fields: fields, review: review, complete: complete))
     }
 
     private func presentLocalWrites(generation: Int) {
@@ -639,8 +642,27 @@ public final class LoomPluginRuntime {
         let session = localWriteSession
         localWriteSession = nil
         guard let session, session.active, available, privacyGeneration == generation,
-              let plugin = registry.record(session.id), let confirmLocalWrite,
-              runPrompt({ confirmLocalWrite(plugin, writes.flatMap(\.fields), $0) }, then: { [weak session] runtime, allowed in
+              let plugin = registry.record(session.id),
+              confirmLocalWriteWithReview != nil || confirmLocalWrite != nil,
+              runPrompt({ [weak self] done in
+                  let reviews = writes.compactMap(\.review)
+                  let review: LoomStoreReview?
+                  if let first = reviews.first,
+                     reviews.allSatisfy({ $0.title == first.title && $0.action == first.action }) {
+                      let previews = reviews.compactMap(\.preview)
+                      let preview = previews.isEmpty ? nil : previews.joined(separator: "\n")
+                      review = LoomStoreReview(title: first.title, action: first.action, preview: preview)
+                  } else {
+                      review = nil
+                  }
+                  if let confirmLocalWriteWithReview = self?.confirmLocalWriteWithReview {
+                      confirmLocalWriteWithReview(plugin, writes.flatMap(\.fields), review, done)
+                  } else if let confirmLocalWrite = self?.confirmLocalWrite {
+                      confirmLocalWrite(plugin, writes.flatMap(\.fields), done)
+                  } else {
+                      done(false)
+                  }
+              }, then: { [weak session] runtime, allowed in
                   let apply = allowed && session?.active == true && runtime.available && runtime.privacyGeneration == generation
                   for write in writes { write.complete(apply) }
               }) else {
@@ -1908,6 +1930,10 @@ private final class PluginStoreSpace: LoomStoreSpace {
     func usage() -> LoomStoreUsage { authorized("store.usage", fallback: Self.emptyUsage) { space.usage() } }
 
     func apply(_ ops: [LoomStoreOp], failed: @escaping (LoomStoreError, String?) -> Void) {
+        apply(ops, review: nil, failed: failed)
+    }
+
+    func apply(_ ops: [LoomStoreOp], review: LoomStoreReview?, failed: @escaping (LoomStoreError, String?) -> Void) {
         guard let session, let owner = session.owner, session.authorize("store", "store.write") else {
             failed(.unavailable, nil)
             return
@@ -1920,7 +1946,7 @@ private final class PluginStoreSpace: LoomStoreSpace {
             space.apply(ops, failed: failed)
             return
         }
-        owner.confirmMutation(session, fields: fields) { [weak self] allowed in
+        owner.confirmMutation(session, fields: fields, review: review) { [weak self] allowed in
             guard allowed, let self, self.allowed else { failed(.unavailable, nil); return }
             self.space.apply(ops, failed: failed)
         }

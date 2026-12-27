@@ -375,16 +375,7 @@ final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
             update(nil, false)
             return nil
         }
-        let load = ChatLoomDrawnRichFetch()
-        let drawing = themed.keep { [account] in
-            load.disposable.set((Self.signal(avatar.peer, account: account, size: size, scale: scale, font: avatar.font) |> deliverOnMainQueue).start(next: { image, animated in
-                update(image, animated)
-            }))
-        }
-        return LoomImageRequest {
-            drawing.cancel()
-            load.disposable.dispose()
-        }
+        return themed.keep({ [account] in Self.signal(avatar.peer, account: account, size: size, scale: scale, font: avatar.font) }, update: update)
     }
 
     static func signal(_ peer: Peer, message: Message? = nil, account: Account, size: CGSize, scale: CGFloat,

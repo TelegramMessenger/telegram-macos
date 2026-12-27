@@ -133,9 +133,8 @@ fn normalized(format: &str) -> String {
     match charset {
         None if base == "text/uri-list" => format!("{base};charset=utf-8"),
         None => base.into(),
-        Some(value) if count == 1 && (value == "charset=utf8" || value == "charset=utf-8") => {
-            format!("{base};charset=utf-8")
-        }
+        Some("charset=utf8") if count == 1 => format!("{base};charset=utf-8"),
+        Some(value) if count == 1 && (parts.len() > 2 || value == "charset=utf-8") => format!("{base};{value}"),
         Some(_) => key,
     }
 }

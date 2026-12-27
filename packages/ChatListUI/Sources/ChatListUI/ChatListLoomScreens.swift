@@ -108,7 +108,7 @@ final class CreationPhoto: LoomBoundLibrary {
             default:
                 if case let .list(items) = value, items.count == 2, let raw = Int64(items[0].text),
                    let selection, items[1].text == LoomMediaImages.name(selection.key) {
-                    uploadAvatar(selection.data, context: context, peerId: PeerId(raw), channel: complete != nil)
+                    uploadAvatar(selection.data, context: context, peerId: PeerId(raw))
                 }
                 publish?(value)
                 if case let .list(items) = value, let raw = items.first.flatMap({ Int64($0.text) }) { context.openPrivacyLimited(PeerId(raw), missing) }
@@ -117,7 +117,7 @@ final class CreationPhoto: LoomBoundLibrary {
     }
 }
 
-private func uploadAvatar(_ data: Data, context: any AccountContextProtocol, peerId: PeerId, channel: Bool) {
+private func uploadAvatar(_ data: Data, context: any AccountContextProtocol, peerId: PeerId) {
     let engine = context.engine
     let path = NSTemporaryDirectory() + "tg_avatar_" + String(arc4random64()) + ".jpg"
     guard (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil else { return }
@@ -126,6 +126,6 @@ private func uploadAvatar(_ data: Data, context: any AccountContextProtocol, pee
         mapResourceToAvatarSizes(engine: engine, resource: resource, representations: representations)
     }) |> afterDisposed { removeFile(at: path) } |> deliverOnMainQueue
     _ = upload.startStandalone(error: { [weak context] _ in
-        if channel, let context { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }
+        if let context { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }
     })
 }

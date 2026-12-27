@@ -3,6 +3,7 @@ import ChatCore
 import ChatHistoryModel
 import Foundation; import InputDataUI; import InputTextView
 import LoomCore
+import LoomTelegram
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -49,7 +50,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
         parameters = ChatMediaMapLayoutParameters(map: map, resource: resource,
             presentation: .make(for: message, account: context.account, renderType: data.render, theme: presentation),
             automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message), execute: {
-                openLocationPreview(context: context, map: map, peer: message.effectiveAuthor, messageId: message.id)
+                openLocationPreview(context: context, map: map, message: message)
             })
         let bubbled = data.render == .bubble
         reply = ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
@@ -158,19 +159,13 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
     }
 }
 
-func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, peer: Peer?, messageId: MessageId) {
-    var native: [String: Any] = [:]
-    if let peer {
-        native["peer"] = peer
+func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, message: Message) {
+    let venue: Value = ["latitude": .double(map.latitude), "longitude": .double(map.longitude),
+                        "title": (map.venue?.title).loomValue, "address": (map.venue?.address).loomValue]
+    var state = ["venue": venue]
+    if let timeout = map.liveBroadcastingTimeout, message.media.first is TelegramMediaMap, message.id.namespace == Namespaces.Message.Cloud {
+        state["message"] = ["peerId": message.id.peerId.loomValue, "id": message.id.id.loomValue, "timeout": timeout.loomValue,
+                            "timestamp": message.timestamp.loomValue, "offset": .double(context.timeDifference)]
     }
-    LoomScreens.open(
-        "location.livepreview",
-        context: context,
-        state: [
-            "coordinate": .record(["latitude": .double(map.latitude), "longitude": .double(map.longitude)]),
-            "message": .string("\(messageId.peerId.toInt64())_\(messageId.namespace)_\(messageId.id)"),
-        ],
-        native: native,
-        presentation: .modal
-    )
+    LoomScreens.open("location.preview", context: context, state: state, native: ["peer": message.effectiveAuthor as Any])
 }

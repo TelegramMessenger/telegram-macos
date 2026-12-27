@@ -339,7 +339,7 @@ on actionError(reason, name) {
     ui.tooltip("reply.action", reason == "voice" ? l10n("Chat.SendVoice.PrivacyError", name) : l10n("Story.ListView.CannotBeShared"))
 }
 
-on appear() {
+on animateAppearing() {
     appearMotion = ["key": appearMotion.key + 1, "y": motion.springSamples(storyInputAppearRise, 0.0, storyInputAppearOmega, storyInputAppearDamping, storyInputAppearSamples, storyInputAppearDuration)]
 }
 
