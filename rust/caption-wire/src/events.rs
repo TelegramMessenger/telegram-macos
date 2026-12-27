@@ -2,6 +2,8 @@ use crate::wire::{Reader, Writer};
 use crate::{MAXIMUM_EVENT_BYTES, MAXIMUM_EVENTS, MAXIMUM_LANGUAGES_LENGTH, MAXIMUM_TEXT_BYTES, MAXIMUM_WORDS};
 use std::borrow::Cow;
 
+const WORD_OVERHEAD: usize = 13;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Word<'a> {
     pub text: Cow<'a, str>,
@@ -29,7 +31,7 @@ fn put_words(words: &[Word], writer: &mut Writer) {
 }
 
 fn read_words<'a>(reader: &mut Reader<'a>, total: &mut usize) -> Option<Vec<Word<'a>>> {
-    let words = reader.list(MAXIMUM_WORDS - *total, 13, |reader| {
+    let words = reader.list(MAXIMUM_WORDS - *total, WORD_OVERHEAD, |reader| {
         Some(Word {
             text: Cow::Borrowed(reader.string(MAXIMUM_TEXT_BYTES)?),
             start: reader.float()?,
@@ -41,8 +43,41 @@ fn read_words<'a>(reader: &mut Reader<'a>, total: &mut usize) -> Option<Vec<Word
     Some(words)
 }
 
+fn word_bytes(words: &[Word], remaining: &mut usize) -> Option<usize> {
+    *remaining = remaining.checked_sub(words.len())?;
+    let mut size = 4;
+    for word in words {
+        if word.text.len() > MAXIMUM_TEXT_BYTES || !word.start.is_finite() || !word.end.is_finite() {
+            return None;
+        }
+        size += WORD_OVERHEAD + word.text.len();
+    }
+    Some(size)
+}
+
+fn encoded_size(events: &[Event]) -> Option<usize> {
+    if events.len() > MAXIMUM_EVENTS {
+        return None;
+    }
+    let mut remaining = MAXIMUM_WORDS;
+    let mut size = 4;
+    for event in events {
+        size += 1 + match event {
+            Event::Commit(words) => word_bytes(words, &mut remaining)?,
+            Event::Partial { open, tail } => word_bytes(open, &mut remaining)? + word_bytes(tail, &mut remaining)?,
+            Event::Language(code) if code.len() <= MAXIMUM_LANGUAGES_LENGTH => 4 + code.len(),
+            Event::EndOfTurn { at, probability } if at.is_finite() && probability.is_finite() => 8,
+            _ => return None,
+        };
+        if size > MAXIMUM_EVENT_BYTES {
+            return None;
+        }
+    }
+    Some(size)
+}
+
 pub fn encode_events(events: &[Event]) -> Option<Vec<u8>> {
-    let mut writer = Writer::default();
+    let mut writer = Writer(Vec::with_capacity(encoded_size(events)?));
     writer.count(events.len());
     for event in events {
         match event {
@@ -66,8 +101,7 @@ pub fn encode_events(events: &[Event]) -> Option<Vec<u8>> {
             }
         }
     }
-    let is_valid = decode_events(&writer.0).is_some();
-    is_valid.then_some(writer.0)
+    Some(writer.0)
 }
 
 pub fn decode_events(data: &[u8]) -> Option<Vec<Event<'_>>> {

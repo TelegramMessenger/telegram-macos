@@ -40,7 +40,6 @@ extension LoomHostView: @retroactive PlatformHost {
     public var hostWindow: PlatformWindow? { window as? PlatformWindow }
     public var parentHost: PlatformHost? { superview }
     public var subhosts: [PlatformHost] { subviews }
-    public var compositingSurface: PlatformSurface? { nil }
 
     public func isWithin(_ ancestor: PlatformHost) -> Bool { (ancestor as? LoomHostView).map(isDescendant) == true }
     public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: target as? LoomHostView) }
@@ -308,15 +307,15 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         track(.closing)
     }
 
-    public override func orderFrontRegardless() { orderFront(nil) }
     public func deminiaturize(_ sender: Any?) { makeKeyAndOrderFront(sender) }
     public func performClose(_ sender: Any?) { close() }
     public func setTyping(_ typing: Bool, over main: PlatformWindow) {}
-    public func raise(by offset: CGFloat, display: Bool) { slide(by: CGSize(width: 0, height: -offset)) }
-
     public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
-    public override var canBecomeKey: Bool { _canBecomeKey }
-    public override var visibleScreenFrame: CGRect? { super.visibleScreenFrame ?? monitor.map { screenFrame($0.visibleFrame) } }
+    public override var visibleScreenFrame: CGRect? {
+        if let visible = super.visibleScreenFrame { return visible }
+        guard let screen = monitor, frame.width <= screen.frame.width + 1, frame.height <= screen.frame.height + 1 else { return nil }
+        return screenFrame(screen.visibleFrame)
+    }
 
     public func screenFrame(_ frame: CGRect) -> CGRect {
         guard let top = Platform.current.screens.primary?.frame.maxY else { return frame }
@@ -348,7 +347,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         return PlatformBlockObservation { active = false }
     }
 
-    public func replaceEditedText(of field: AnyObject, with text: String) {}
     public override var isFullScreen: Bool { super.isFullScreen ?? isShownFullScreen }
     open func setTitle(_ title: String) { self.title = title }
     public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) { root.background = background.cgColor }
@@ -383,6 +381,9 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
 private final class PortableBrowserWindow: PortableWindow, BrowserWindow {
     private var observation: PlatformObservation?
+    var staysHidden = true
+
+    override func makeKeyAndOrderFront(_ sender: Any?) { if !staysHidden { super.makeKeyAndOrderFront(sender) } }
 
     func host(_ content: LoomHost, resized: @escaping (CGSize) -> Void) {
         guard let view = Self.view(of: content) else { return }
@@ -537,15 +538,8 @@ final class PortableHosts: HostProvider {
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow { stageWindow(frame, title: title, on: screen) }
 
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow {
-        let window = stageWindow(frame, on: screen)
+        let window = parent as? PortableWindow ?? stageWindow(frame, on: screen)
         if !window.isShownFullScreen { window.toggleFullScreen(nil) }
-        var isRouting = false
-        window.router.setKey(LoomWindowRouter.anyKey, with: window, priority: .supreme) { [weak window, weak parent] event in
-            guard let window, window.isKeyWindow, !isRouting else { return .rejected }
-            isRouting = true
-            defer { isRouting = false }
-            return [window.router, parent?.router].contains { $0?.key(event, isKeyWindow: { true }) == .invoked } ? .invoked : .invokeNext
-        }
         return window
     }
 
@@ -574,6 +568,7 @@ final class PortableHosts: HostProvider {
 
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
     var controlsInset: CGFloat { 0 }
+    var flipsScreenY: Bool { true }
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
     func layOut(_ host: LoomPlatformView) {

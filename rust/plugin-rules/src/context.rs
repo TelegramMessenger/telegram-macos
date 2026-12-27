@@ -26,6 +26,25 @@ pub struct Fields<'a> {
     pub text: Option<&'a str>,
 }
 
+fn argument_prefix(text: &str) -> &str {
+    const LIMIT: usize = 1024;
+    if text.len() <= LIMIT {
+        return text;
+    }
+    let bytes = text.as_bytes();
+    if bytes[..=LIMIT].is_ascii() && !bytes[..LIMIT].contains(&b'\r') {
+        return &text[..LIMIT];
+    }
+    let mut end = 0;
+    for _ in 0..LIMIT {
+        if end == text.len() {
+            break;
+        }
+        end = cluster_end(text, end);
+    }
+    &text[..end]
+}
+
 impl<'a> Context<'a> {
     pub fn fields(&self, has_peer: bool, chats: bool, messages: bool) -> Fields<'a> {
         let mut fields = Fields {
@@ -61,16 +80,7 @@ impl<'a> Context<'a> {
                 }
                 fields.text = Some(&text[..end]);
             }
-            Self::Link(text) | Self::Command(text) => {
-                let mut end = 0;
-                for _ in 0..1024 {
-                    if end == text.len() {
-                        break;
-                    }
-                    end = cluster_end(text, end);
-                }
-                fields.text = Some(&text[..end]);
-            }
+            Self::Link(text) | Self::Command(text) => fields.text = Some(argument_prefix(text)),
             Self::Chat | Self::Widget | Self::Other => {}
         }
         fields

@@ -90,7 +90,7 @@ on primary() {
 
 FormPage(sections: [
     ["header": labeledFields ? nil : l10n("InputFormatter.Text.Header"), "rows": [
-        ["kind": "input", "id": "text", "value": $text, "placeholder": l10n("InputFormatter.Text.Placeholder"), "limit": 10000, "counter": true]]],
+        ["kind": "input", "id": "text", "value": $text, "placeholder": l10n("InputFormatter.Text.Placeholder"), "limit": 10000, "counter": true, "multiline": true]]],
     ["header": labeledFields ? nil : l10n("InputFormatter.URL.Header"), "rows": [
         ["kind": "input", "id": "url", "value": $url, "placeholder": l10n("InputFormatter.URL.Placeholder"), "limit": 10000, "counter": true]]]
 ])

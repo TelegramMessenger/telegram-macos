@@ -135,7 +135,7 @@ The integer keys in `style.tokens` follow these ranges.
 | buttonFeedback | 0–1 | Provide hover and ripple defaults for buttons without custom feedback. Defaults to 0. |
 | buttonHoverFallback | 0–1 | With buttonFeedback enabled, set to 0 to keep press ripples and use only explicitly declared hover colors. Defaults to 1. |
 | buttonPressScale | 0–1 | Set to 0 to keep controls and text at their original size on press. Hover colors and ripples still work. Defaults to 1, which honors each control’s press scale. |
-| menuConsumeOutsideClick | 0–1 | Set to 1 to dismiss menus on an outside press and consume the click. Defaults to 0 for click-through. |
+| menuConsumeOutsideClick | 0–1 | Set to 1 to dismiss menus on an outside press and consume the click. On macOS defaults to 0 (click-through); elsewhere omitting the token consumes the click; set to 0 explicitly for click-through. |
 | menuRim | 0–1 | Set to 0 to hide the menu outline while keeping the panel shadow. Defaults to 1. |
 | tooltipPadH, tooltipPadV | 2–24, 0–16 | Side and top padding of an anchored tooltip around its text (`TooltipText`), 12 and 6 by default |
 | tooltipGap, tooltipEdge | 0–24, 0–40 | Space between an anchored tooltip and its anchor, and the least space between the tooltip and the window sides, 4 and 10 by default; density doesn't scale them |
@@ -294,6 +294,7 @@ These keys sit next to `tokens` in `style`. Each one is optional. Leave a key ou
 | `scrollbar.hoverWidth` | 2–12 | Width of the indicator under the pointer and while dragged, 7 by default (or `scrollbar.width` if wider) |
 | `scrollbar.hold`, `scrollbar.fade` | 300–5000, 0–1000 | Milliseconds the indicator stays after the last scroll step and then fades out, 1000 and 300 by default |
 | `scrollbar.day`, `scrollbar.night` | colour | Indicator colour as `#RRGGBB` or `#RRGGBBAA` |
+| `accents.day`, `accents.night` | 1–12 `#RRGGBB` colours | Colours that Settings offers for each look, the own accent of the skin first. A chosen colour recolours the day or night colours of the skin whose hue is within 15 degrees of the first one, as Telegram Desktop does. Names, photos, red and green keep their colours. Without the key the first colour is the `palette` accent and the others are the built-in list |
 | `toast.fadeIn` | 0–1000 | Milliseconds the toast fades in, linear, instead of the built-in spring; 0 keeps the spring |
 | `toast.fadeOut` | 0–2000 | Milliseconds the toast fades out after its time is up, before it closes; 0 closes at once |
 | `toast.duration` | 1000–10000 | Milliseconds a toast stays before it fades out when the caller gives no time, instead of the reading time (5 to 10 seconds); success badges keep 1 second |

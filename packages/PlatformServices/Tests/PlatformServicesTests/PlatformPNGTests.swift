@@ -192,7 +192,7 @@ private func decoded(_ png: Data, width: Int, height: Int) throws -> [UInt8] {
         for column in 0 ..< stride {
             let left = column < 4 ? 0 : Int(pixels[pixels.count - 4]), above = row == 0 ? 0 : Int(pixels[pixels.count - stride])
             let corner = row == 0 || column < 4 ? 0 : Int(pixels[pixels.count - stride - 4])
-            let nearest = [left, above, corner].min { abs(left + above - corner - $0) < abs(left + above - corner - $1) } ?? 0
+            let guess = left + above - corner, nearest = [left, above, corner].min { (one: Int, other: Int) -> Bool in abs(guess - one) < abs(guess - other) } ?? 0
             let base = [0, left, above, (left + above) / 2, nearest][Int(rows[row * (stride + 1)])]
             pixels.append(rows[row * (stride + 1) + 1 + column] &+ UInt8(base))
         }

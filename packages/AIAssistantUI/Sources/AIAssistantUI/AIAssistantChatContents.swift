@@ -29,6 +29,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     static let helpCommands: Set<String> = ["/help", "/commands"]
     static let widgetAskInterval: TimeInterval = 3
     static let helpText = L.aiAssistant.chatContentsHelp
+    private static func nonEmptyJoined(_ items: [String?], _ separator: String) -> String { items.compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: separator) }
 
     static let avatarResource = LocalFileMediaResource(fileId: 9_990_777_002)
 
@@ -592,7 +593,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         if let attachment {
             title = attachment.chipLabel
         } else {
-            title = [conversation?.title ?? AIAssistantChatContents.title, conversation?.project, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")
+            title = nonEmptyJoined([conversation?.title ?? AIAssistantChatContents.title, conversation?.project, place], " • ")
         }
         return .aiAssistant(title: title, status: status)
     }
@@ -3821,7 +3822,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         if let map = media as? TelegramMediaMap, map.liveBroadcastingTimeout == nil {
             var address = map.venue?.address
             if address?.isEmpty != false, let geo = map.address {
-                address = [geo.street, geo.city, geo.state, geo.country].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
+                address = nonEmptyJoined([geo.street, geo.city, geo.state, geo.country], ", ")
             }
             return (AIAssistantRecord.Location(latitude: map.latitude, longitude: map.longitude, title: map.venue?.title, address: address), nil)
         }
@@ -3859,8 +3860,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private static func fallbackName(_ file: TelegramMediaFile) -> String {
         let ext = Platform.current.filePanels.filenameExtension(forMIMEType: file.mimeType) ?? (file.isVideo ? "mp4" : file.isMusic ? "mp3" : "bin")
         for case let .Audio(false, _, title?, performer, _) in file.attributes where !title.isEmpty {
-            let parts = [performer, title].compactMap { $0?.isEmpty == false ? $0 : nil }
-            return parts.joined(separator: " - ").replacingOccurrences(of: "/", with: "-") + "." + ext
+            return nonEmptyJoined([performer, title], " - ").replacingOccurrences(of: "/", with: "-") + "." + ext
         }
         return (file.isVideo ? "video" : file.isMusic ? "audio" : "file") + "." + ext
     }
@@ -4756,7 +4756,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 let caption = delivery.native?.change?.text ?? record.text
                 attributes.append(ChatQueuedMessageAttribute(caption: caption, token: delivery.token, hasFile: delivery.file != nil))
                 media.removeAll()
-                text = [delivery.file?.name, caption].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+                text = nonEmptyJoined([delivery.file?.name, caption], "\n")
             }
             if hidesWidget { text = AIAssistantLockdown.fallbackText(text) }
             if record.kind == .error {

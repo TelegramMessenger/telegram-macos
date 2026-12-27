@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-pub mod manipulation;
 mod geometry;
+pub mod manipulation;
 
 pub use geometry::{CanvasTransform, dense_points, mid_point, normalized_mid};
 
@@ -57,16 +57,16 @@ fn segment_steps(start: Point, control: Point, end: Point) -> usize {
 }
 
 fn segment(
-    points: &[Point],
+    point: &impl Fn(usize) -> Point,
     i: usize,
 ) -> impl DoubleEndedIterator<Item = Point> + ExactSizeIterator {
-    let control = points[i];
+    let control = point(i);
     let start = if i == 1 {
-        points[0]
+        point(0)
     } else {
-        midpoint(points[i - 1], control)
+        midpoint(point(i - 1), control)
     };
-    let end = midpoint(control, points[i + 1]);
+    let end = midpoint(control, point(i + 1));
     let steps = segment_steps(start, control, end);
     (1..steps + 1).map(move |step| {
         let t = step as f64 / steps as f64;
@@ -139,18 +139,43 @@ pub fn arrow_head(
     canvas_width: f64,
     canvas_height: f64,
 ) -> Option<[Point; 3]> {
-    if points.len() < 3 || (points.len() == 3 && segment(points, 1).len() == 2) {
+    arrow_head_by(
+        points.len(),
+        |i| points[i],
+        line_width,
+        canvas_width,
+        canvas_height,
+    )
+}
+
+pub fn arrow_head_by(
+    count: usize,
+    point: impl Fn(usize) -> Point,
+    line_width: f64,
+    canvas_width: f64,
+    canvas_height: f64,
+) -> Option<[Point; 3]> {
+    if count < 3 || (count == 3 && segment(&point, 1).len() == 2) {
         return None;
     }
-    let tip = *points.last()?;
+    let tip = point(count - 1);
     let length = (canvas_width.max(canvas_height) * 0.02)
         .max(10.0)
         .max(line_width * 3.0);
-    let samples = (1..points.len() - 1).flat_map(|i| segment(points, i));
+    let radius = length * 0.5;
+    let extent = tip[0].abs().max(tip[1].abs()) + radius;
+    let mut tail = count - 1;
+    if extent <= f64::MAX / 4.0 {
+        let inner = radius - extent * (32.0 * f64::EPSILON);
+        while tail > 0 && distance(point(tail - 1), tip) < inner {
+            tail -= 1;
+        }
+    }
+    let end = (tail + 1).min(count - 1);
+    let samples = (1..end).rev().flat_map(|i| segment(&point, i).rev());
     let origin = samples
-        .rev()
-        .chain([points[0]])
-        .find(|&p| distance(p, tip) > length * 0.5)?;
+        .chain(std::iter::once_with(|| point(0)))
+        .find(|&p| distance(p, tip) > radius)?;
     let angle = (tip[1] - origin[1]).atan2(tip[0] - origin[0]) + std::f64::consts::PI;
     let wing = |a: f64| [tip[0] + length * a.cos(), tip[1] + length * a.sin()];
     Some([wing(angle - 0.45), tip, wing(angle + 0.45)])

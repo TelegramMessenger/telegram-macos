@@ -100,7 +100,7 @@ final class StoryInputBar {
 
     func updateRecordingState(_ state: StoryInteraction.State, animated: Bool) {
         guard let arguments else { return }
-        if let recorder = state.inputRecording?.session {
+        if let recorder = state.inputRecording {
             if let recording {
                 recording.updateState(state)
             } else {

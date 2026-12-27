@@ -99,10 +99,17 @@ impl<'a> Batch<'a> {
             let Some(&(_, position)) = hits.peek() else { continue };
             let mut length = 0;
             frequencies.fill(0);
-            for word in words(&body.text) {
-                length += 1;
-                if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
-                    frequencies[i] += 1;
+            if let [(key, _)] = terms.as_slice() {
+                for word in words(&body.text) {
+                    length += 1;
+                    frequencies[0] += usize::from(word == *key);
+                }
+            } else {
+                for word in words(&body.text) {
+                    length += 1;
+                    if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
+                        frequencies[i] += 1;
+                    }
                 }
             }
             let start = matches.len();

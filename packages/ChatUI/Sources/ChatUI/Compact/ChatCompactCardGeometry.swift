@@ -130,7 +130,7 @@ extension ChatCompactCardGeometry {
     static func contact(_ card: ChatCompactContactCard, rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome, right: Row.Right, reply: ChatCompactReply? = nil, reactions: ChatReactionsLayout? = nil) -> Self? {
         let content = card.contentSize
         return Self(rowWidth: rowWidth, isIncoming: isIncoming, chrome: chrome, content: content, right: right, captionHeight: emptyCaptionHeight, reply: reply, reactions: reactions) { content, right in
-            card.phone != nil && card.phoneWidth + 50 > content.width - (right.width + Row.dateGap)
+            card.actionText != nil || (card.phone != nil && card.phoneWidth + 50 > content.width - (right.width + Row.dateGap))
         }
     }
 

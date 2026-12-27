@@ -2,10 +2,6 @@ import Foundation
 import TelegramRust
 
 package enum MiniAppEventReply {
-    package static func jsonString(_ value: String) -> String {
-        var r = miniAppCall(33) { $0.str(value) }; return r?.str() ?? "\"\""
-    }
-
     package static func encodeObject(_ object: [String: Any]) -> String {
         var w = MiniAppWireWriter(); w.u8(34)
         guard w.json(object), let bytes = telegram_mini_app_call(0, w.bytes, w.bytes.count).bytes else { return "{}" }

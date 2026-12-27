@@ -121,7 +121,7 @@ func firstBlock(m) = present([
     m.repliesAuthor != nil && !service(m)
         ? entry(m.repliesAuthor == "user" ? l10n("Chat.Context.BlockUser") : l10n("Chat.Context.BlockGroup"), "menu_restrict", "blockAuthor") : nil,
     !m.messageMenuLayout && scheduledActions(m) ? entry(l10n("Chat.Context.Scheduled.SendNow"), "menu_send_now", "sendNow") : nil,
-    !m.messageMenuLayout && scheduledActions(m) && !m.processing ? entry(l10n("Chat.Context.Scheduled.Reschedule"), "menu_schedule_message", "reschedule") : nil,
+    !m.messageMenuLayout && scheduledActions(m) && m.canReschedule && !m.processing ? entry(l10n("Chat.Context.Scheduled.Reschedule"), "menu_schedule_message", "rescheduleScheduled") : nil,
     replyItem(m, "reply"),
     m.starGift ? entry(m.incoming ? l10n("Chat.Service.SendGift", m.chatTitle) : l10n("Chat.Service.SendAnother"), "menu_gift", "sendGift") : nil,
     m.sendMoney ? entry(l10n("Chat.MessageMenuItems.SendMoney"), "menu_gram", "sendMoney") : nil,

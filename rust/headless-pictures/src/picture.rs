@@ -133,6 +133,13 @@ impl<'a> Picture<'a> {
         Self::new(area, 1, Step::RoundedRect { radius, color })
     }
 
+    pub(crate) fn original_pixels(&self, output: ColorSpace) -> Option<&[u8]> {
+        match &self.0.step {
+            Step::Image(image) if image.space == output => Some(&image.pixels),
+            _ => None,
+        }
+    }
+
     pub fn extent(&self) -> Rect {
         self.0.extent
     }
@@ -316,7 +323,24 @@ impl<'a> Picture<'a> {
         }
         let scale = least(1.0, SIDE / most(width, height));
         let sample = self.resized(most(1.0, (width * scale).round()), most(1.0, (height * scale).round()));
-        let image = Renderer { output: ColorSpace::Srgb, linear: false }.image(&sample, sample.extent())?;
+        let mut input = &sample;
+        while let Step::Moved { source, by, back } = &input.0.step
+            && by.is_shift()
+            && back.x.fract() == 0.0
+            && back.y.fract() == 0.0
+            && source.extent().width == extent.width
+            && source.extent().height == extent.height
+        {
+            input = source;
+        }
+        let rendered;
+        let image = match &input.0.step {
+            Step::Image(image) if image.space == ColorSpace::Srgb => image.as_ref(),
+            _ => {
+                rendered = Renderer { output: ColorSpace::Srgb, linear: false }.image(&sample, sample.extent())?;
+                &rendered
+            }
+        };
         let correction = Enhancement::new(&image.pixels, image.width, image.height, srgb_encode, srgb_decode)?;
         Some(Enhancer(Arc::new(correction)))
     }

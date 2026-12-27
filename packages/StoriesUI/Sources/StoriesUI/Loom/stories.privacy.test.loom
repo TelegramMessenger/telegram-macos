@@ -65,3 +65,63 @@ test "A profile story targets its channel without replacing the default posting 
     handle("send")
     expectCall("stories.post", count: 0)
 }
+
+test "Choosing people for an audience chooses that audience for this story and the next one" {
+    scenario("choosing")
+    handle("editAudience", args: ["contacts"])
+    handle("peoplePicked", args: [["alice"]])
+    expect(state("privacy").selected == "contacts" && state("audiences").contacts == ["alice"])
+    handle("editAudience", args: ["everyone"])
+    handle("peoplePicked", args: [[]])
+    expect(state("privacy").selected == "everyone" && state("audiences").everyone == [])
+    handle("editAudience", args: ["selected"])
+    handle("peoplePicked", args: [["alice", "bob"]])
+    expectCall("stories.savePostPreferences", count: 3)
+    handle("send")
+    expectCall("stories.post", args: [["sendAs": "", "selected": "selected", "audiences": ["everyone": [], "contacts": ["alice"], "friends": [], "selected": ["alice", "bob"]], "screenshots": true, "pin": true], "", [], 24, []], count: 1)
+}
+
+test "Closing the list of people and the people who never see stories leave the audience alone" {
+    scenario("choosing")
+    handle("editAudience", args: ["selected"])
+    handle("peoplePicked", args: [nil])
+    expect(state("pending") == "" && state("privacy").selected == "everyone")
+    handle("pick", args: ["blocked", []])
+    handle("peoplePicked", args: [["bob"]])
+    expectCall("stories.saveAudience", args: ["blocked", ["bob"]], count: 1)
+    expect(state("pending") == "" && state("privacy").selected == "everyone" && state("audiences").selected == [])
+}
+
+test "Close friends are the audience once they are saved" {
+    scenario("choosing")
+    handle("editAudience", args: ["friends"])
+    handle("peoplePicked", args: [["alice"]])
+    expect(state("pending") == "" && state("privacy").selected == "friends")
+    expectCall("stories.savePostPreferences", count: 1)
+}
+
+test "Close friends that were not saved leave the audience alone" {
+    scenario("refusedFriends")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("stories.savePostPreferences", count: 0)
+    expect(state("pending") == "" && state("privacy").selected == "everyone")
+}
+
+test "A story for an empty list of people asks for them, a posted one can be left to nobody" {
+    scenario("choosing")
+    set(mode: "share")
+    handle("editAudience", args: ["selected"])
+    handle("peoplePicked", args: [[]])
+    expect(state("privacy").selected == "selected")
+    handle("send")
+    expect(state("pending") == "selected")
+    handle("peoplePicked", args: [nil])
+    handle("selectAudience", args: ["friends"])
+    handle("send")
+    expect(state("pending") == "friends")
+    handle("peoplePicked", args: [nil])
+    expectCall("stories.post", count: 0)
+    set(mode: "settings")
+    handle("send")
+    expectCall("stories.post", count: 1)
+}

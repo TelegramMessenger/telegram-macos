@@ -1,6 +1,7 @@
 title "CommunityRequests.PendingRequests"
 meta presentation = "modal"
 meta button = "CommunityRequests.AddAll"
+meta buttonState = "button"
 meta cancelButton = "CommunityRequests.DeclineAll"
 meta buttonLayout = "glass"
 meta closeButton = true
@@ -18,6 +19,7 @@ import people from "telegram:people"
 
 state communityId = ""
 state data = ["hasLoadedOnce": false, "banManageLinkedPeers": false, "requests": []] from peers.communityRequests(communityId)
+state button = ["collapsed": true]
 
 func chatTitle(peer) {
     let title = peer.title
@@ -31,6 +33,10 @@ func requesterName(peer) {
     return peer.user != nil
         ? people.shortName(peer.user)
         : (title ? title : (peer == nil ? l10n("CommunityRequests.Someone") : " "))
+}
+
+on change(slot) {
+    if slot == "data" { button = ["collapsed": !loaded()] }
 }
 
 on primary() {

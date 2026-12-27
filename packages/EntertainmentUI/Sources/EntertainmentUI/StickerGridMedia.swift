@@ -206,8 +206,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
                 let chatInteraction = self?.chat.chatInteraction
                 let banned = chatInteraction.flatMap { bannedPermission(from: $0.presentationPeer, for: .banSendStickers, cachedData: $0.presentationCachedData) }
                 let bannedValue: Value = banned.map { ["until": .int(Int($0.until)), "personal": .bool($0.personal)] } ?? .null
-                let price = chatInteraction?.presentationSendPaidMessageStars?.value
-                update(["banned": bannedValue, "paidMessageStars": price.map { .int(Int($0)) } ?? .null])
+                update(["banned": bannedValue, "canSchedule": .bool(chatInteraction?.presentationCanSchedule == true)])
             }
             observeChat()
             chatUpdate?()

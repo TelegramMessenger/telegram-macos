@@ -355,6 +355,15 @@ test "search pack actions follow installation state and block pending taps" {
     expectCall("stickers.installSet", args: ["a"])
 }
 
+test "a found pack that can't be added says so and gives Add back" {
+    scenario("addFails")
+    set(query: "cat", search: ["request": "cat", "found": [["packId": "a", "title": "Cats", "count": 8, "installed": false, "items": [["id": "1", "premium": false]]]]])
+    tap("packAction.found.a")
+    advance(25)
+    expect(!element("packAction.found.a").disabled)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "Escape brings the group tab back after category search" {
     set(packs: ["installed": [], "group": ["packId": "42", "title": "Group", "avatar": "peer:42", "items": []]],
         categories: [["id": "7", "title": "Love", "icon": "stickerPanel:g:7:1", "identifiers": ["heart"], "premium": false]])
@@ -463,4 +472,11 @@ test "stickers fill the row at any width" {
     expect(gridColumns() == 5 && cellSide() == 60)
     set(width: 400)
     expect(gridColumns() == 5 && cellSide() == 70)
+}
+
+test "a sticker is scheduled only where the chat takes scheduled messages" {
+    set(chat: ["banned": nil, "canSchedule": true])
+    expect(count(where(cellMenu(["kind": "pack"], ["id": "1", "premium": false]), "id", "schedule")) == 1)
+    set(chat: ["banned": nil, "canSchedule": false])
+    expect(count(cellMenu(["kind": "pack"], ["id": "1", "premium": false])) == 1)
 }

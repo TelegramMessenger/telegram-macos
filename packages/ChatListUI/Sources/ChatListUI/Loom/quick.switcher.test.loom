@@ -171,3 +171,17 @@ test "Quick Search starts at the first match for a new query or a missing chat" 
     handle("change", args: ["list"])
     expect(highlighted == "")
 }
+
+test "Tab goes down the list and Shift+Tab goes back up" {
+    set(query: "al", list: ["ready": true, "query": "al", "recent": [], "peers": [
+        ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"], ["id": "3", "peerId": "3", "title": "Alan"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["tab", []])
+    expect(highlighted == "2")
+    handle("key", args: ["tab", ["shift"]])
+    expect(highlighted == "1")
+    handle("key", args: ["tab", ["shift"]])
+    expect(highlighted == "3")
+    handle("key", args: ["down", ["shift"]])
+    expect(highlighted == "1")
+}

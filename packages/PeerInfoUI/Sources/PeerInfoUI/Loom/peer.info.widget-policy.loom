@@ -35,8 +35,8 @@ func widgetPill(d) {
 
 func musicPill(d) {
     let size = d.colorful ? 12 : 13
-    let lead = d.title ?? "Unknown Track"
-    let tail = " - " + (d.performer ?? "Unknown Performer")
+    let lead = d.title ?? l10n("Audio.UntitledSong")
+    let tail = " - " + (d.performer ?? l10n("Audio.UnknownArtist"))
     let spans = [["text": lead, "weight": "semibold", "color": d.primary], ["text": tail, "color": d.secondary]]
     let caption = pillCaption(0, spans, size, d.width == nil ? nil : max(1, d.width - (d.compact ? 44 : 60)))
     return ["layout": d.compact ? "music" : "topicMusic", "label": lead + tail, "texts": [caption],

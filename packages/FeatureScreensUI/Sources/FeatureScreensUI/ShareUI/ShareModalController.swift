@@ -21,14 +21,20 @@ import TelegramUtils
 
 func clearChatSelection(_ navigation: LoomNavigationHost) { chatSession(navigation.controller)?.chatInteraction.update { $0.withoutSelectionState() } }
 
-func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threadId: Int64?, initialAction: ChatInitialAction, origin: AnalyticsContext?) -> Signal<Bool, NoError> {
+func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threadId: Int64?, initialAction: ChatInitialAction, origin: AnalyticsContext?, chosen: ((Bool) -> Void)?) -> Signal<Bool, NoError> {
     let navigation = context.bindings.rootNavigation()
     let ready: Signal<Bool, NoError>
-    if let threadId { ready = ShareUIHooks.openForumTopic(threadId, peer.id, context, initialAction, peer.isMonoForum, origin) |> filter { $0 } } else {
+    if let threadId {
+        var isOpened = chatSession(navigation.controller).map { $0.chatLocation.peerId == peer.id && $0.chatLocation.threadId == threadId } == true
+        chosen?(true)
+        ready = ShareUIHooks.openForumTopic(threadId, peer.id, context, initialAction, peer.isMonoForum, origin) |> filter { $0 } |> deliverOnMainQueue
+            |> beforeNext { _ in isOpened = true } |> afterDisposed { if !isOpened { chosen?(false) } }
+    } else {
         clearChatSelection(navigation)
         let authorized: Signal<Bool, NoError> = navigation.stack.contains(where: { chatSession($0)?.chatInteraction.peerId == peer.id }) ? .single(true) : AppActions.perform(.featureConfirmLockdownChatExtendedSignal, context, peer.id) ?? .single(false)
         ready = authorized |> take(1) |> deliverOnMainQueue |> mapToSignal { confirmed in
             guard confirmed else { return .single(false) }
+            chosen?(true)
             let presentation = origin?.beginPresentation(); defer { presentation?.end() }
             guard let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["action": initialAction as Any]) as? LoomScreenController else { return .complete() }
             if let origin { chatSession(chat)?.inheritAnalyticsContext(origin) }
@@ -86,7 +92,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         else if let request: ShareRequest = arguments.native("request") { share = shareObject(request, context: context, origin: arguments.native("analyticsContext")) }
         else if let picture: ShareImage = arguments.native("image") { share = ShareImageObject(context, image: picture.data, link: picture.link) }
         else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
-        else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: arguments.state["emptyOnClose"]?.isTruthy == true) }
+        else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, options: arguments.native("forwardOptions") ?? .init(), chosen: arguments.native("forwarded")) }
         else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }
         else if let prepared: PreparedInlineMessage = arguments.native("prepared") { share = ShareChatContextResult(context, preparedMessage: prepared) }
         else { return nil }
@@ -348,7 +354,6 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             recipientAction.close(); commentAssistant?.close()
             if let anchor = mentionAnchor, let view = anchor.superview as? LoomView { commentAssistant?.clearMentions(in: view, anchor: anchor, animated: false) }
             mentionAnchor?.removeFromSuperview(); mentionAnchor = nil
-            if share.emptyPerformOnClose, !success { _ = share.perform(to: [], threadId: nil).start() }
             resultCompletion?(deliveryResult ?? (success ? .dispatched : .cancelled))
             completion?(success)
         }

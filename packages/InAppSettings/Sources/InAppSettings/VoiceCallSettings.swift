@@ -4,7 +4,6 @@ import TelegramCore
 import Strings
 
 public struct PushToTalkValue : Equatable, Codable {
-    
     public struct ModifierFlag : Equatable, Codable {
         public let keyCode: UInt16
         public let flag: UInt
@@ -22,7 +21,6 @@ public struct PushToTalkValue : Equatable, Codable {
             self.keyCode = UInt16(try container.decode(Int32.self, forKey: "kc"))
             self.flag = UInt(bitPattern: Int(try container.decode(Int64.self, forKey: "f")))
         }
-        
     }
     
     public var keyCodes: [UInt16]
@@ -41,7 +39,6 @@ public struct PushToTalkValue : Equatable, Codable {
         try container.encode(self.keyCodes.map { Int32($0) }, forKey: "kc")
         try container.encode(string, forKey: "s")
         try container.encode(self.otherMouse.map { Int64($0) }, forKey: "om")
-
     }
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
@@ -58,38 +55,22 @@ public enum VoiceChatInputMode : Int32 {
     case pushToTalk = 2
 }
 
-public struct VoiceCallSettings: Codable, Equatable {
+public struct VoiceCallSettings: Codable, SettingsRecord, Equatable {
+    public enum Tooltip : Int32 { case camera = 0 }
     
-    
-    public enum Tooltip : Int32 {
-        case camera = 0
-    }
-    
-    public let audioInputDeviceId: String?
-    public let cameraInputDeviceId: String?
-    public let audioOutputDeviceId: String?
-    public let mode: VoiceChatInputMode
-    public let pushToTalk: PushToTalkValue?
-    public let pushToTalkSoundEffects: Bool
-    public let noiseSuppression: Bool
-    public let tooltips:[Tooltip]
-    public static var defaultSettings: VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: nil, cameraInputDeviceId: nil, audioOutputDeviceId: nil, mode: .none, pushToTalk: nil, pushToTalkSoundEffects: false, noiseSuppression: true, tooltips: [.camera])
-    }
-    
-    public init(audioInputDeviceId: String?, cameraInputDeviceId: String?, audioOutputDeviceId: String?, mode: VoiceChatInputMode, pushToTalk: PushToTalkValue?, pushToTalkSoundEffects: Bool, noiseSuppression: Bool, tooltips: [Tooltip]) {
-        self.audioInputDeviceId = audioInputDeviceId
-        self.cameraInputDeviceId = cameraInputDeviceId
-        self.audioOutputDeviceId = audioOutputDeviceId
-        self.pushToTalk = pushToTalk
-        self.mode = mode
-        self.pushToTalkSoundEffects = pushToTalkSoundEffects
-        self.noiseSuppression = noiseSuppression
-        self.tooltips = tooltips
-    }
-    
+    public var audioInputDeviceId: String?
+    public var cameraInputDeviceId: String?
+    public var audioOutputDeviceId: String?
+    public var mode = VoiceChatInputMode.none
+    public var pushToTalk: PushToTalkValue?
+    public var pushToTalkSoundEffects = false
+    public var noiseSuppression = true
+    public var tooltips = [Tooltip.camera]
+    public static let defaultSettings = VoiceCallSettings()
+}
+
+extension VoiceCallSettings {
     public init(from decoder: Decoder) throws {
-        
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         
         self.audioInputDeviceId = try container.decodeIfPresent(String.self, forKey: "ai")
@@ -105,64 +86,20 @@ public struct VoiceCallSettings: Codable, Equatable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         
-        if let audioInputDeviceId = audioInputDeviceId {
-            try container.encode(audioInputDeviceId, forKey: "ai")
-        } else {
-            try container.encodeNil(forKey: "ai")
+        for (value, key) in [(audioInputDeviceId, "ai"), (cameraInputDeviceId, "ci"), (audioOutputDeviceId, "ao")] as [(String?, StringCodingKey)] {
+            if let value { try container.encode(value, forKey: key) } else { try container.encodeNil(forKey: key) }
         }
-        
-        if let cameraInputDeviceId = cameraInputDeviceId {
-            try container.encode(cameraInputDeviceId, forKey: "ci")
-        } else {
-            try container.encodeNil(forKey: "ci")
-        }
-        
-        if let audioOutputDeviceId = audioOutputDeviceId {
-            try container.encode(audioOutputDeviceId, forKey: "ao")
-        } else {
-            try container.encodeNil(forKey: "ao")
-        }
-        
-        if let pushToTalk = pushToTalk {
-            try container.encode(pushToTalk, forKey: "ptt4")
-        } else {
-            try container.encodeNil(forKey: "ptt4")
-        }
+        if let pushToTalk { try container.encode(pushToTalk, forKey: "ptt4") } else { try container.encodeNil(forKey: "ptt4") }
         try container.encode(self.mode.rawValue, forKey: "m2")
-        
         try container.encode(pushToTalkSoundEffects, forKey: "se")
-        
         try container.encode(noiseSuppression, forKey: "ns")
         try container.encode(self.tooltips.map { $0.rawValue }, forKey: "tt")
-
     }
-    
-    public func withUpdatedAudioInputDeviceId(_ audioInputDeviceId: String?) -> VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: audioInputDeviceId, cameraInputDeviceId: self.cameraInputDeviceId, audioOutputDeviceId: self.audioOutputDeviceId, mode: self.mode, pushToTalk: self.pushToTalk, pushToTalkSoundEffects: self.pushToTalkSoundEffects, noiseSuppression: self.noiseSuppression, tooltips: self.tooltips)
-    }
-    public func withUpdatedCameraInputDeviceId(_ cameraInputDeviceId: String?) -> VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: self.audioInputDeviceId, cameraInputDeviceId: cameraInputDeviceId, audioOutputDeviceId: self.audioOutputDeviceId, mode: self.mode, pushToTalk: self.pushToTalk, pushToTalkSoundEffects: self.pushToTalkSoundEffects, noiseSuppression: self.noiseSuppression, tooltips: self.tooltips)
-    }
-    public func withUpdatedAudioOutputDeviceId(_ audioOutputDeviceId: String?) -> VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: self.audioInputDeviceId, cameraInputDeviceId: self.cameraInputDeviceId, audioOutputDeviceId: audioOutputDeviceId, mode: self.mode, pushToTalk: self.pushToTalk, pushToTalkSoundEffects: self.pushToTalkSoundEffects, noiseSuppression: self.noiseSuppression, tooltips: self.tooltips)
-    }
-    public func withUpdatedPushToTalk(_ pushToTalk: PushToTalkValue?) -> VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: self.audioInputDeviceId, cameraInputDeviceId: self.cameraInputDeviceId, audioOutputDeviceId: self.audioOutputDeviceId, mode: self.mode, pushToTalk: pushToTalk, pushToTalkSoundEffects: self.pushToTalkSoundEffects, noiseSuppression: self.noiseSuppression, tooltips: self.tooltips)
-    }
-    public func withUpdatedMode(_ mode: VoiceChatInputMode) -> VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: self.audioInputDeviceId, cameraInputDeviceId: self.cameraInputDeviceId, audioOutputDeviceId: self.audioOutputDeviceId, mode: mode, pushToTalk: self.pushToTalk, pushToTalkSoundEffects: self.pushToTalkSoundEffects, noiseSuppression: self.noiseSuppression, tooltips: self.tooltips)
-    }
-    
-    public func withUpdatedNoiseSuppression(_ noiseSuppression: Bool) -> VoiceCallSettings {
-        return VoiceCallSettings(audioInputDeviceId: self.audioInputDeviceId, cameraInputDeviceId: self.cameraInputDeviceId, audioOutputDeviceId: self.audioOutputDeviceId, mode: self.mode, pushToTalk: self.pushToTalk, pushToTalkSoundEffects: self.pushToTalkSoundEffects, noiseSuppression: noiseSuppression, tooltips: self.tooltips)
-    }
-
 }
 
 public func updateVoiceCallSettingsSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (VoiceCallSettings) -> VoiceCallSettings) -> Signal<Void, NoError> {
     return accountManager.updateSetting(ApplicationSharedPreferencesKeys.voiceCallSettings, default: .defaultSettings, f)
 }
-
 
 public func voiceCallSettings(_ accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<VoiceCallSettings, NoError>  {
     return accountManager.observeSetting(ApplicationSharedPreferencesKeys.voiceCallSettings, default: VoiceCallSettings.defaultSettings)

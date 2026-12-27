@@ -23,8 +23,10 @@ func entries() = directory ? map(filter(rows, row => row.id != "root"), row => [
 func sidebarRows() = !saved || profileMediaList != 1 || mediaRows == nil ? entries()
     : [["id": "saved-media", "directoryHeight": 16 + (mediaRows == [] ? 0 : 14 + 42 * count(mediaRows))]] + entries()
 
-func mediaLabel(id, total) = l10nPlural("PeerInfo.MediaList." + (id == 10 ? "Photos" : id == 11 ? "Videos" :
-    id == 1 ? "Files" : id == 3 ? "Audio" : id == 2 ? "Links" : id == 9 ? "Polls" : id == 4 ? "Voice" : "GIFs"), total)
+func mediaLabel(id, total) = id == 3 || id == 2 || id == 9
+    ? l10nPlural("PeerInfo.MediaList." + (id == 3 ? "Audio" : id == 2 ? "Links" : "Polls"), total)
+    : l10n(id == 10 ? "Stars.Transfer.Photos_other" : id == 11 ? "Stars.Transfer.Videos_other" :
+        id == 1 ? "SharedMedia.FileCount_other" : id == 4 ? "SharedMedia.VoiceCount_other" : "SharedMedia.GifCount_other", total)
 
 component SavedMediaDirectory(height) {
     VStack(spacing: 0) {
@@ -204,7 +206,7 @@ component ForumSidebarRow(chat, active, edge = false) {
             let side = directory ? 51 : (tokens.chatRowAvatar ?? 46)
             let plate = active ? "listSelection" : menuLit ? "chatListHover" : "card"
             let titleTop = directory ? 12 : (tokens.chatRowTitleTop ?? 10)
-            ChatListRowPlate(fill: plate).fillWidth().fillHeight()
+            ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress().onTap { emit("open", chat.id) }.id("row-plate-" + chat.id)
             HStack(spacing: (directory ? 75 : (tokens.chatRowTextLeading ?? 68)) - side - 10, alignment: .top) {
                 ZStack(alignment: .topLeading) {
                     if chat.topicIcon != "" { ZStack { ForumTopicIcon(chat: chat, active: active) }.frame(width: side, height: side) }

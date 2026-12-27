@@ -38,10 +38,10 @@ public final class PortableSubjectReader: DocumentSubjectReader {
     private func isCancelled() -> Bool { lock.withLock { isStopped } }
 
     public func read() throws -> Mask? {
-        if isCancelled() { throw CancellationError() }
+        if isCancelled() { throw CocoaError(.userCancelled) }
         let none: [UInt8] = []
         guard let bytes = telegram_subject_cutout_read(id, none, 0).bytes, let status = bytes.first else { return nil }
-        if status == 2 { throw CancellationError() }
+        if status == 2 { throw CocoaError(.userCancelled) }
         guard status == 1, bytes.count >= 9 else { return nil }
         func u32(_ offset: Int) -> Int {
             Int(UInt32(bytes[offset]) | (UInt32(bytes[offset + 1]) << 8) | (UInt32(bytes[offset + 2]) << 16) | (UInt32(bytes[offset + 3]) << 24))
@@ -62,7 +62,7 @@ public final class PortableSubjectReader: DocumentSubjectReader {
 
     public func pixels(of instances: IndexSet) throws -> Pixels? {
         guard hasSubjects else { return nil }
-        if isCancelled() { throw CancellationError() }
+        if isCancelled() { throw CocoaError(.userCancelled) }
         var wanted: [UInt8] = []
         wanted.reserveCapacity(instances.count * 4)
         for value in instances {
@@ -70,7 +70,7 @@ public final class PortableSubjectReader: DocumentSubjectReader {
             for shift in 0 ..< 4 { wanted.append(UInt8(truncatingIfNeeded: word >> (shift * 8))) }
         }
         return (width, height, width * 4, { [self] in
-            telegram_subject_cutout_cut(id, wanted, wanted.count).bytes.map(Data.init)
+            telegram_subject_cutout_cut(id, wanted, wanted.count).bytes.map { Data($0) }
         })
     }
 }

@@ -87,6 +87,7 @@ on confirmed(forEveryone) {
             ui.done()
         } catch err {
             clearing = false
+            if err != "cancelled" && err != "denied" { ui.info(l10n("UnknownError")) }
         }
     }
 }

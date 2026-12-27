@@ -32,7 +32,6 @@ public protocol HandlerWindow: PlatformWindow, LoomRoutedWindow {
     func orderOut(_ sender: Any?)
     @discardableResult func makeFirstResponder(_ target: LoomFocusTarget?) -> Bool
     func setTyping(_ typing: Bool, over main: PlatformWindow)
-    func raise(by offset: CGFloat, display: Bool)
     func sendEvent(_ event: PlatformInputEvent)
 }
 

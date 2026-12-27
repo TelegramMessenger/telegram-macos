@@ -198,7 +198,12 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
-def fingerprint(sources, version, name):
+def helper_environment(package):
+    # These standalone service packages don't link the combined window library.
+    return {"TELEGRAM_RUST_STANDALONE": "1"} if package in {"DocumentXPC", "TelegramXPC"} else {}
+
+
+def fingerprint(sources, version, package, name):
     try:
         manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
@@ -207,7 +212,8 @@ def fingerprint(sources, version, name):
         def read(path):
             return tracked(path, path in resources, folders.get(path, frozenset()))
 
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
+        environment = os.environ | helper_environment(package)
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
@@ -219,7 +225,7 @@ def fingerprints(sources=None):
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
         pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
-        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
+        return {key: fingerprint(result, version, *key) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -236,11 +242,12 @@ def helpers_can_run(ready, output):
 
 def build_helper(package, name, ready, jobs):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
-    built = products("release", "--scratch-path", shared, cwd=folder)
+    environment = helper_environment(package)
+    built = products("release", "--scratch-path", shared, cwd=folder, **environment)
     program = built / PROGRAM(name)
     forget_older(program)
     with short_folder(shared) as short:
-        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder)
+        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **environment)
     check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)
@@ -378,6 +385,10 @@ def place_program(source, target):
         shutil.copy2(source, target)
 
 
+def helper_files():
+    return [*resource_bundles(PACKAGE / ".build/helpers/bundles"), GRAMMARS]
+
+
 def place_helpers(output, ready):
     bundles = ready / "bundles"
     if SYSTEM == "Linux":
@@ -461,7 +472,7 @@ def build_webkit(output, jobs):
 
 
 def files(engine):
-    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
+    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), ROOT / "core-xprojects/loom-media/build/loom_media.dll"] if SYSTEM == "Windows" else [])
 
 
 def place(file, output):
@@ -483,14 +494,14 @@ def copy_plane(output):
 
 
 def native_builds(engine):
-    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", *ROOT.glob("core-xprojects/*/build")]
+    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
 
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
     return unchanged.inputs(sources, [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
-                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS])
+                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
 
 
 def main():
@@ -513,6 +524,15 @@ def main():
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
+    if SYSTEM == "Linux":
+        target = os.environ.pop("CARGO_BUILD_TARGET", "")
+        if target:
+            version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
+            host = re.search(r"^host: (\S+)$", version, re.M)
+            if not host:
+                sys.exit("Cannot determine the native Linux target from cargo -vV")
+            if target != host[1]:
+                sys.exit(f"TelegramHost builds natively on Linux: CARGO_BUILD_TARGET={target} does not match {host[1]}")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()

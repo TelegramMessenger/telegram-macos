@@ -70,6 +70,14 @@ test "chat queues use message index order while profile queues keep source order
     expect(trackQueue(nil) == nil)
 }
 
+test "a distant chat row is played by the playlist that supplied the message" {
+    set(compact: true, inlinePanel: true, anchored: true, playback: ["trackId": "42_0_321"], tracks: ["mode": "chat", "items": [
+        ["id": "42_0_41", "title": "Earlier track", "artist": "Sample", "message": 41, "timestamp": 41],
+        ["id": "42_0_42", "title": "Next track", "artist": "Sample", "message": 42, "timestamp": 42]]])
+    tap("42_0_41")
+    expectCall("audioPlaylist.play", args: ["42_0_41"], count: 1)
+}
+
 test "chat queues page older above and newer below while profile queues load more at the end" {
     set(compact: true, anchored: true, tracks: ["mode": "chat", "hasEarlier": true, "hasLater": false, "items": []])
     handle("playlistScrolled", args: [100, 0])

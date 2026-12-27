@@ -14,5 +14,9 @@
     },
     "app.now": {"value": 1765900000},
     "app.locale": {"value": {"language": "en", "dates": {"h12": true, "monthFirst": true, "separator": "/"}}}
+  },
+  "scenarios": {
+    "joinRefused": {"libraries": {"stars.fulfilSubscription": {"error": "failed", "delayMs": 20}}},
+    "joinCancelled": {"libraries": {"stars.fulfilSubscription": {"error": "cancelled", "delayMs": 20}}}
   }
 }

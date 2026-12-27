@@ -258,3 +258,14 @@ test "a gift attribute is named or given as a percentage, with its color" {
     expect(rarityInk(15) == "accent")
     expect(rarityInk("epic") == "#af52deff")
 }
+
+test "a preview that did not load keeps the receipt open and says so" {
+    scenario("previewFailed")
+    set(tx: [...tx, "buttonAction": "upgrade"])
+    handle("action")
+    advance(25)
+    expectCall("gifts.previewUpgrade", count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!upgrading)
+}

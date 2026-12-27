@@ -149,3 +149,26 @@ fn filters_count_characters_and_compare_text_as_people_read_it() {
     assert!(matches(&folder, &changed("cafe\u{301}")));
     assert!(!matches(&folder, &changed("cafe")));
 }
+
+#[test]
+fn the_earliest_event_expires_first_after_the_clock_moves_back() {
+    let (mut bus, stream) = open(3);
+    for now in [100.0, 50.0, 80.0] {
+        assert_eq!(publish(&mut bus, now).ready, [stream]);
+    }
+    for now in [110.0, 140.0, 160.0] {
+        assert!(publish(&mut bus, now - 0.001).ready.is_empty());
+        assert_eq!(publish(&mut bus, now).ready, [stream]);
+    }
+    assert_eq!(bus.counters().dropped_budget, 3);
+}
+
+#[test]
+fn a_nan_timestamp_never_expires_or_blocks_the_expiry_of_other_events() {
+    let (mut bus, stream) = open(2);
+    for now in [f64::NAN, 50.0, 110.0, f64::INFINITY] {
+        assert_eq!(publish(&mut bus, now).ready, [stream]);
+    }
+    assert!(publish(&mut bus, f64::INFINITY).ready.is_empty());
+    assert_eq!(bus.counters().dropped_budget, 1);
+}

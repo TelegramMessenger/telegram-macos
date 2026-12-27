@@ -67,12 +67,12 @@ impl Captions {
         end.saturating_sub(self.phase.into()).div_ceil(self.rate as u64) as usize
     }
 
-    pub fn convert(&mut self, sound: &[u8], output: &mut [f32]) -> Option<usize> {
+    pub fn convert(&mut self, sound: &[u8], output: &mut [[u8; 4]]) -> Option<usize> {
         let room = self.room(sound);
         let mut output = output.get_mut(..room)?;
         let (sound, _) = sound.as_chunks::<2>();
         if self.rate == OUTPUT {
-            fill(output, sound);
+            fill(output, sound, f32::to_le_bytes);
             return Some(room);
         }
         for block in sound.chunks(BLOCK) {
@@ -80,14 +80,14 @@ impl Captions {
             let (start, kept) = (self.count / self.step, self.count % self.step);
             self.count += block.len();
             let end = self.count.div_ceil(self.step);
-            fill(&mut self.block[kept..], block);
+            fill(&mut self.block[kept..], block, |sample| sample);
             for (first, line) in self.lines.chunks_exact_mut(self.line).enumerate() {
                 let frames = self.block.chunks_exact(self.step);
                 line[start..end].iter_mut().zip(frames).for_each(|(line, frame)| *line = frame[first]);
             }
             let whole = (self.count / self.step - start) * self.step;
             self.block.copy_within(whole..kept + block.len(), 0);
-            let used = if self.between.is_empty() { self.filter(now) } else { self.interpolate(now) };
+            let used = if self.between.is_empty() { self.filter(now, f32::to_le_bytes) } else { self.interpolate(now) };
             self.lines.chunks_exact_mut(self.line).for_each(|line| line.copy_within(used..end, 0));
             self.count -= used * self.step;
             output = later;
@@ -95,25 +95,25 @@ impl Captions {
         Some(room)
     }
 
-    fn filter(&self, output: &mut [f32]) -> usize {
+    fn filter<T: Copy>(&self, output: &mut [T], write: impl Fn(f32) -> T) -> usize {
         for (index, output) in output.chunks_mut(WIDTH).enumerate() {
             let lines = &self.lines[index * WIDTH..];
             let [a, b, c, d] = from_fn(|lane| sum(lines, self.pairs.iter().map(|pairs| pairs[lane])));
             let middle = part(lines, self.middle);
-            let sound: [f32; WIDTH] = from_fn(|at| a[at] + b[at] + c[at] + d[at] + middle[at] * self.weight);
+            let sound: [T; WIDTH] = from_fn(|at| write(a[at] + b[at] + c[at] + d[at] + middle[at] * self.weight));
             output.copy_from_slice(&sound[..output.len()]);
         }
         output.len()
     }
 
-    fn interpolate(&mut self, output: &mut [f32]) -> usize {
+    fn interpolate(&mut self, output: &mut [[u8; 4]]) -> usize {
         let mut between = std::mem::take(&mut self.between);
-        self.filter(&mut between[..self.count.saturating_sub(8 * self.pairs.len())]);
+        self.filter(&mut between[..self.count.saturating_sub(8 * self.pairs.len())], |sample| sample);
         let (whole, part, full) = (self.rate / OUTPUT, (self.rate % OUTPUT) as u32, OUTPUT as u32);
         let (mut base, mut phase) = (0, self.phase);
         for output in output {
             let (first, second) = (between[base], between[base + 1]);
-            *output = first + (second - first) * (phase as f32 / full as f32);
+            *output = (first + (second - first) * (phase as f32 / full as f32)).to_le_bytes();
             phase += part;
             let over = phase >= full;
             phase -= if over { full } else { 0 };
@@ -125,11 +125,11 @@ impl Captions {
     }
 }
 
-fn fill(output: &mut [f32], sound: &[[u8; 2]]) {
+fn fill<T>(output: &mut [T], sound: &[[u8; 2]], write: impl Fn(f32) -> T) {
     output
         .iter_mut()
         .zip(sound)
-        .for_each(|(output, sample)| *output = f32::from(i16::from_le_bytes(*sample)) / 32_768.);
+        .for_each(|(output, sample)| *output = write(f32::from(i16::from_le_bytes(*sample)) / 32_768.));
 }
 
 fn part(lines: &[f32], place: usize) -> &[f32; WIDTH] {

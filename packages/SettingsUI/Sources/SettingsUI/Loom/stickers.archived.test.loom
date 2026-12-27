@@ -33,3 +33,8 @@ test "a pack archived again after a confirmed removal is available again" {
     tap("pack-19")
     expectCall("navigate.url", args: ["https://t.me/addstickers/cats"])
 }
+
+test "the question before an archived pack is removed has a delete button" {
+    handle("removePack", args: ["19"])
+    expectCall("ui.confirm", args: ["removeConfirmed", nil, "This action can't be undone", "Delete", true])
+}

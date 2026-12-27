@@ -23,6 +23,6 @@ public enum PlatformPNG {
     private static func encodeBytes(width: Int, height: Int, pixels: [UInt8], compressed: Bool) -> Data? {
         guard width > 0, height > 0, width <= (16 << 20) / height, pixels.count == width * height * 4 else { return nil }
         let id = UInt64(width) | (UInt64(height) << 25) | (compressed ? (1 << 50) : 0)
-        return telegram_png_encode(id, pixels, pixels.count).bytes.map(Data.init)
+        return telegram_png_encode(id, pixels, pixels.count).bytes.map { Data($0) }
     }
 }

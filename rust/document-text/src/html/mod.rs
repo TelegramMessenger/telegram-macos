@@ -6,7 +6,7 @@ mod tree;
 
 use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, PART, SPECIAL, VOID};
 use output::Output;
-use tags::{Found, Tags};
+use tags::{Found, Tags, decoded};
 use tree::Tree;
 
 use crate::{
@@ -15,6 +15,7 @@ use crate::{
     names::{Place, reference},
     utf8,
 };
+use telegram_emoji_glyphs::is_emoji_sequence;
 
 pub mod style {
     pub const BOLD: u8 = 0x1;
@@ -147,6 +148,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             });
         }
         if tag.has(DROPPED) {
+            if let Some(alt) = tag.alt {
+                self.emoji(&decoded(alt))?;
+            }
             return Ok(end);
         }
         if element == Element::Br {
@@ -202,6 +206,21 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             },
             _ => start,
         }
+    }
+
+    fn emoji(&mut self, alt: &[u8]) -> Result<(), Refused> {
+        let Ok(alt) = str::from_utf8(alt) else { return Ok(()) };
+        if !is_emoji_sequence(alt) {
+            return Ok(());
+        }
+        let tree = &mut self.tree;
+        if tree.last().is_some_and(|tag| tag.has(GRID)) {
+            tree.leave_grid()?;
+        }
+        if tree.has_unfinished() {
+            tree.reopen()?;
+        }
+        tree.output.push(tree.style, alt.as_bytes(), true)
     }
 
     fn text(&mut self, first: u8, start: usize) -> Result<usize, Refused> {

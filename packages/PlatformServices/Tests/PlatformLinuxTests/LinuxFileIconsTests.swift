@@ -183,19 +183,17 @@ final class LinuxFileIconsTests: XCTestCase {
             try Data(icons.utf8).write(to: URL(fileURLWithPath: "\(root)/\(name)/mime/generic-icons"))
         }
         let dataDirs = "relative:\(root)/missing:\(root)/system"
-        let generic = LinuxFileIcons.genericIcons(["XDG_DATA_HOME": root + "/.local/share", "XDG_DATA_DIRS": dataDirs], home: "/none")
-        XCTAssertEqual(generic, ["application/pdf": "x-office-drawing", "application/zip": "package-x-generic"])
-        XCTAssertEqual(LinuxFileIcons.genericIcons(["XDG_DATA_HOME": "local/share", "XDG_DATA_DIRS": dataDirs], home: root), generic)
+        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root + "/.local/share", "XDG_DATA_DIRS": dataDirs], home: "/none")
         for name in ["package-x-generic", "x-office-drawing", "application-x-generic"] { theme.entries[name] = [LinuxThemeIcon(identifier: name, pixels: 32...32)] }
         theme.mime = "application/zip"
-        XCTAssertEqual(image(.fileExtension("zip"), generic: generic), "package-x-generic")
+        XCTAssertEqual(image(.fileExtension("zip"), database: database), "package-x-generic")
         XCTAssertEqual(theme.lookups, ["application-zip", "package-x-generic"])
         theme.mime = "application/pdf"
-        XCTAssertEqual(image(.path("/missing/a.pdf"), generic: generic), "x-office-drawing")
+        XCTAssertEqual(image(.path("/missing/a.pdf"), database: database), "x-office-drawing")
         theme.entries["application-pdf"] = [LinuxThemeIcon(identifier: "pdf", pixels: 32...32)]
-        XCTAssertEqual(image(.path("/missing/a.pdf"), generic: generic), "pdf")
+        XCTAssertEqual(image(.path("/missing/a.pdf"), database: database), "pdf")
         theme.mime = "application/x-other"
-        XCTAssertEqual(image(.fileExtension("other"), generic: generic), "application-x-generic")
+        XCTAssertEqual(image(.fileExtension("other"), database: database), "application-x-generic")
     }
 
     func testCanonicalIconOrderAcrossDataDirectories() throws {
@@ -264,8 +262,8 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertTrue(theme.files.isEmpty && theme.lookups.isEmpty)
     }
 
-    private func image(_ input: LinuxFileIcons.Input, _ requested: CGSize? = nil, generic: [String: String] = [:]) -> String? {
-        LinuxFileIcons.image(for: input, size: requested ?? size, theme: theme, genericIcons: generic) { icon, pixels in
+    private func image(_ input: LinuxFileIcons.Input, _ requested: CGSize? = nil, database: LinuxFileIcons.Database = .init(["XDG_DATA_DIRS": "/none"], home: "/none")) -> String? {
+        LinuxFileIcons.image(for: input, size: requested ?? size, theme: theme, database: database) { icon, pixels in
             self.theme.loads.append("\(icon.identifier):\(pixels)")
             return self.theme.unavailable.contains(icon.identifier) ? nil : icon.identifier
         }

@@ -427,13 +427,12 @@ extension ChatCompactChrome {
         let via = fillsName(itemType) ? viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) : nil
         let viaHeader = via.flatMap { line($0, interactions: LinkHooks.globalLinkExecutor()) }.map { Header(author: $0, badge: nil, badgeBox: nil) }
         if chat == .channel {
-            let profiles = hasProfiles(message)
-            let channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, overlay: overlay, interactiveMedia: interactiveMedia, profiles: profiles)
+            let profiles = hasProfiles(message), author = profiles && message.author?.id != message.id.peerId ? message.author : nil
+            let header = author.flatMap { showsAuthor && fillsName(itemType) ? authorHeader($0, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil }
+            let channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, overlay: overlay, interactiveMedia: interactiveMedia, profiles: profiles,
+                                  showsAuthor: header != nil || author != nil && !isThreadRoot(message, interaction: interaction))
             if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
-            if profiles, let author = message.author, author.id != message.id.peerId {
-                let header = showsAuthor && fillsName(itemType) ? authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil
-                return Layout(chat: chat, peer: author, header: header, avatarInset: avatarInset, channel: channel)
-            }
+            if let author { return Layout(chat: chat, peer: author, header: header, avatarInset: avatarInset, channel: channel) }
             let name = showsAuthor && namesPosts(message) ? peer.flatMap { authorHeader($0, interaction: interaction, presentation: presentation, isIncoming: isIncoming, via: via, opensChat: false) } : nil
             return Layout(chat: chat, peer: peer, header: name ?? viaHeader, avatarInset: 0, channel: channel)
         }

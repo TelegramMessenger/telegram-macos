@@ -133,7 +133,7 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 0)
     handle("rewriteFinished", args: [["question": "Favorite color?", "options": ["Blue"]]])
     expectCall("messages.sendPoll", count: 1)
-    expectCall("ui.done", count: 1)
+    expectCall("ui.done", count: 0)
 
     handle("primary")
     expectCall("messages.rewritePoll", count: 2)
@@ -529,4 +529,14 @@ test "an added answer over its limit keeps the window open" {
     handle("fieldInput", args: ["opt_3", padEnd("", 100, "a"), []])
     handle("primary")
     expectCall("messages.addPollOption", count: 1)
+}
+
+test "a quiz offers no Allow Adding Options and switches it off" {
+    handle("toggleAllowAddingOptions")
+    expect(element("allowAddingOptions").exists)
+    handle("toggleQuiz")
+    expect(state("mode") == "quiz" && state("allowAddingOptions") == false)
+    expect(!element("allowAddingOptions").exists)
+    handle("toggleQuiz")
+    expect(element("allowAddingOptions").exists)
 }

@@ -30,18 +30,6 @@ public enum Placement: Hashable, Codable {
             return k
         }
     }
-
-    public func replacingKey(_ key: RowKey) -> Placement {
-        switch self {
-        case .newestEdge, .oldestEdge: self
-        case .top(_, let gap): .top(key, gapPx: gap)
-        case .bottom(_, let gap): .bottom(key, gapPx: gap)
-        case .center: .center(key)
-        case .rect(_, let rect): .rect(key, rect)
-        case .minimalVisible: .minimalVisible(key)
-        case .keep: .keep(key)
-        }
-    }
 }
 
 enum EdgeClamp: UInt8, Hashable {
@@ -87,16 +75,6 @@ extension RowGeometry {
         var out: [UInt64] = [0, 0]
         guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 16) == TELEGRAM_RUST_DONE, out[0] != 0 else { return nil }
         return Int64(bitPattern: out[1])
-    }
-
-    func rebase(_ anchor: Anchor, at offset: Px, lines: Lines) -> Anchor {
-        var input: [UInt64] = [18]
-        PositionCodec.appendAnchor(anchor, to: &input)
-        input.append(UInt64(bitPattern: offset))
-        PositionCodec.appendLines(lines, to: &input)
-        var out: [UInt64] = [0, 0, 0, 0]
-        guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 32) == TELEGRAM_RUST_DONE else { return anchor }
-        return PositionCodec.decodeAnchor(out, at: 0)
     }
 
     func place(_ placement: Placement, in frame: PlacementFrame) -> PlacementResult? {

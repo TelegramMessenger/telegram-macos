@@ -23,17 +23,17 @@ import TelegramMediaResources
 @testable import TelegramStart
 import XCTest
 
-final class GalleryWiringTests: XCTestCase {
-    private final class Recorder: LoomWindowSystem {
-        var hidden: [CGRect?] = []
-        func isOccluded(_: LoomViewWindow) -> Bool? { false }
-        func visibleScreenFrame(of _: LoomViewWindow) -> CGRect? { nil }
-        func setCaptureExclusion(_ rect: CGRect?, of _: LoomViewWindow) -> Bool { hidden.append(rect); return true }
-        func isFullScreen(_: LoomViewWindow) -> Bool? { false }
-        func titleChanged(of _: LoomViewWindow) {}
-        func hasSheetOrMenu(_: LoomViewWindow) -> Bool { false }
-    }
+final class WindowRecorder: LoomWindowSystem {
+    var hidden: [CGRect?] = [], isCovered = false
+    func isOccluded(_: LoomViewWindow) -> Bool? { isCovered }
+    func visibleScreenFrame(of _: LoomViewWindow) -> CGRect? { nil }
+    func setCaptureExclusion(_ rect: CGRect?, of _: LoomViewWindow) -> Bool { hidden.append(rect); return true }
+    func isFullScreen(_: LoomViewWindow) -> Bool? { false }
+    func titleChanged(of _: LoomViewWindow) {}
+    func hasSheetOrMenu(_: LoomViewWindow) -> Bool { false }
+}
 
+final class GalleryWiringTests: XCTestCase {
     private final class Folders: DesktopWorkspace {
         private(set) var shown: [URL] = []
         override func activateFileViewerSelecting(_ urls: [URL]) { shown += urls }
@@ -257,11 +257,10 @@ final class GalleryWiringTests: XCTestCase {
             item = viewer?.pager.items.first as? MGalleryVideoItem
             let video = try XCTUnwrap(item?.singleView() as? SVideoView)
             if fromFullScreen { video.interactions?.toggleFullScreen() }
-            XCTAssertEqual(video.window !== window && (video.window as? PortableWindow)?.isShownFullScreen == true, fromFullScreen)
+            XCTAssertEqual(item?.isFullscreen, fromFullScreen)
             video.interactions?.togglePictureInPicture()
             let film = try XCTUnwrap(screens.shown.last as? PortableWindow)
-            XCTAssertFalse(film === window)
-            XCTAssertTrue(hasPictureInPicture && film.isVisible && video.window === film)
+            XCTAssertTrue(film !== window && hasPictureInPicture && film.isVisible && video.window === film)
             XCTAssertEqual(screens.opened, film.frame, "the window doesn't jump after it has opened")
             try check(film, video)
         }
@@ -383,7 +382,7 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testTheGalleryKeepsAProtectedPhotoOutOfScreenRecordings() throws {
-        let window = PortableWindow(size: CGSize(width: 800, height: 600)), recorder = Recorder(), page = LoomHostView(frame: window.root.bounds), photo = LoomHostView(frame: CGRect(x: 40, y: 30, width: 320, height: 240)), context = try openContext(window)
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), recorder = WindowRecorder(), page = LoomHostView(frame: window.root.bounds), photo = LoomHostView(frame: CGRect(x: 40, y: 30, width: 320, height: 240)), context = try openContext(window)
         window.system = recorder
         window.root.addSubview(page)
         page.addSubview(photo)

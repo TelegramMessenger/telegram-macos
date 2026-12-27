@@ -1,0 +1,16 @@
+test "a refused name goes back to the saved one and says so" {
+    set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0], ["link": "b", "name": "Help", "text": "", "entities": [], "clicks": 0]])
+    set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0], ["link": "b", "name": "Help", "text": "", "entities": [], "clicks": 0]]])
+    set(renaming: "a")
+    handle("renamed", args: ["Prices"])
+    expectCall("business.renameLink", args: ["a", "Prices"], count: 1)
+    expect(links.items[0].name == "Prices" && links.items[1].name == "Help")
+    handle("renameRefused", args: ["a"])
+    expect(links.items[0].name == "Orders" && links.items[1].name == "Help")
+    expectCall("ui.info", count: 1)
+}
+
+test "the question before a link is deleted has a delete button" {
+    handle("linkAction", args: [["action": "delete", "link": "a"]])
+    expectCall("ui.confirm", args: ["removeConfirmed", nil, "Are you sure you want to delete this link?", "Delete", true])
+}

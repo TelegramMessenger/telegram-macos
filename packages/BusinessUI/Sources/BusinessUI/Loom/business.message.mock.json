@@ -25,6 +25,14 @@
     }
   },
   "scenarios": {
+    "refused": {
+      "libraries": {
+        "business.setMessage": {
+          "error": "refused",
+          "delayMs": 400
+        }
+      }
+    },
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "greeting": {
       "libraries": {

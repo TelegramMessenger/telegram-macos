@@ -53,7 +53,15 @@ pub fn trace(rgba: &[u8], side: usize) -> Option<Vec<Point>> {
 fn largest(edges: &mut [u8], pitch: usize) -> Option<Vec<Point>> {
     let steps = [1, pitch as isize, -1, -(pitch as isize)];
     let (mut best, mut points, mut best_area) = (Vec::new(), Vec::new(), 0);
-    for start in 0..edges.len() {
+    const BLOCK: usize = 32;
+    let mut cursor = 0;
+    while cursor < edges.len() {
+        if edges[cursor] == 0 && edges[cursor..].starts_with(&[0; BLOCK]) {
+            cursor += BLOCK;
+            continue;
+        }
+        let start = cursor;
+        cursor += 1;
         if edges[start] & EAST == 0 {
             continue;
         }

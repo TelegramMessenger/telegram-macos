@@ -426,7 +426,6 @@ private final class PreviewSenderSession {
     private var sendingState: PreviewSenderSendingState { get { attachments.state } set { attachments.state = newValue } }
     private var senderOptionsCache: (key: [String], value: [PreviewOptions])?
     private var senderOptionsPending = false
-    private var lockInteractiveChanges = false
     private var editedVideos: [URL: Any] = [:]
     private let archiveReadiness = PreviewSenderArchiveReadiness()
     private var cachedArchiveResources: [LocalFileArchiveMediaResource] = []
@@ -1032,9 +1031,7 @@ private final class PreviewSenderSession {
         attachmentEdits.update(_urls)
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
-            if !self.lockInteractiveChanges {
-                self.sendingState = self.reconciledCollage(self.sendingState, options: options)
-            }
+            self.sendingState = self.reconciledCollage(self.sendingState, options: options)
             self.submitMediaRequest()
         }
         return isChanged
@@ -1043,7 +1040,7 @@ private final class PreviewSenderSession {
     private func updateInteractiveState(_ update: (inout PreviewSenderSendingState) -> Void) {
         var requested = sendingState
         update(&requested)
-        sendingState = requested.isCollage ? reconciledCollage(requested, options: cachedSenderOptions(_urls)) : requested
+        sendingState = reconciledCollage(requested, options: cachedSenderOptions(_urls))
         if let view = loomView, let scroll = view.firstScroll() {
             view.scroll(scroll, toOffset: 0, animated: true)
         }
@@ -1059,13 +1056,11 @@ private final class PreviewSenderSession {
     }
 
     private func deleteUrl(_ url: URL) {
-        lockInteractiveChanges = true
         if updateAttachments({ $0.remove(url) }) {
             analyticsMediaJourney?.step(.removeMedia)
             analyticsMediaJourney?.selected(count: _urls.count, mode: sendingState.analyticsMode)
         }
         if editedVideos.removeValue(forKey: url) != nil { PendingVideoRenders.shared.cancel(path: url.path) }
-        lockInteractiveChanges = false
     }
 
     func moveAttachment(from: String, to: String) {
@@ -1076,9 +1071,7 @@ private final class PreviewSenderSession {
 
     func reorderIndex(from: Int, to: Int) {
         guard let urls = attachments.moved(from: from, to: to) else { return }
-        lockInteractiveChanges = true
         if updateAttachments({ $0.set(urls) }) { analyticsMediaJourney?.step(.reorderMedia) }
-        lockInteractiveChanges = false
     }
 
     private func canAcceptAdditionalMedia() -> Bool {
@@ -1204,7 +1197,7 @@ private final class PreviewSenderSession {
 
     func setCollage(_ grouped: Bool) {
         if grouped != sendingState.isCollage { analyticsMediaJourney?.step(grouped ? .selectGrouped : .selectUngrouped) }
-        updateInteractiveState { $0.isCollage = grouped }
+        updateInteractiveState { $0.wantsCollage = grouped }
     }
 
     func setSpoiler(_ key: String?, hidden: Bool) {
@@ -1607,13 +1600,17 @@ private final class PreviewSenderSession {
         executeSend(event: event, silent: silent, atDate: atDate, asSpoiler: asSpoiler, via: via, call: call)
     }
 
+    private func preparedInput(_ state: Updated_ChatTextInputState) -> ChatTextInputState {
+        let input = state.textInputState().subInputState(from: NSMakeRange(0, state.length))
+        return input.attributes.isEmpty ? ChatTextInputState(inputText: input.inputText.trimmed) : input
+    }
+
     private func executeSend(event: String, silent: Bool, atDate: ChatInteraction.Schedule?, asSpoiler: Bool?, via: AnalyticsMediaJourney.Spec.SubmitVia, call: LoomCall) {
         guard !pendingActions.isClosed, !sent, !senderOptionsPending else { return }
         guard validateSendSource() else { return call.send(event, PreviewSenderSendCheck.Refusal.preparing.answer) }
 
         let inputState = textView.interactions.presentation
-        var input = inputState.textInputState().subInputState(from: NSMakeRange(0, inputState.length))
-        if input.attributes.isEmpty { input = ChatTextInputState(inputText: input.inputText.trimmed) }
+        var input = preparedInput(inputState)
         if let appFile {
             let caption: ChatTextInputState? = input.inputText.isEmpty ? nil : input
             sent = true
@@ -1674,7 +1671,8 @@ private final class PreviewSenderSession {
             call.send(event, [.string("sent"), .string("")])
         }
 
-        guard peer != nil, let payStars = chat.presentation.sendPaidMessageStars, let payment = check.payment(price: payStars.value, balance: chat.presentation.starsState?.balance.value) else { return invoke(nil) }
+        guard peer != nil, let payStars = chat.presentation.sendPaidMessageStars,
+              let payment = check.payment(price: payStars.value, balance: chat.presentation.starsState?.balance.value, commentParts: additionalMessage.map(chatPaidMessageTextCount) ?? 0) else { return invoke(nil) }
         let pay: (Bool?) -> Void = { [context] alwaysPaidMessage in
             if payment.isCovered { return invoke(alwaysPaidMessage) }
             guard submissionAction() else { return }
@@ -2184,21 +2182,6 @@ private final class PreviewSenderSession {
         stateUpdate?(stateValueRecord())
     }
 
-    private var sendMode: String {
-        switch chat.mode {
-        case .scheduled: return "scheduled"
-        case .history, .thread, .customChatContents: return "normal"
-        case .pinned, .customLink, .preview: return "disabled"
-        }
-    }
-
-    private var isHistoryOrThread: Bool {
-        switch chat.mode {
-        case .history, .thread: return true
-        default: return false
-        }
-    }
-
     private func stateValueRecord() -> Value {
         let isAppFile = appFile != nil
         let mediaState = stateValue.with { $0 }
@@ -2226,11 +2209,20 @@ private final class PreviewSenderSession {
         snapshot.captionDirty = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0)
         (snapshot.composerHeight, snapshot.hasEmojiPicker, snapshot.peerTitle) = (Double(composerHeight), emoji != nil, peer?.displayTitle ?? "")
         snapshot.paidMessageStarsPerItem = Int(chat.presentation.sendPaidMessageStars?.value ?? 0)
+        if snapshot.paidMessageStarsPerItem > 0 && textView.interactions.presentation.length > 4096 {
+            snapshot.paidCommentParts = chatPaidMessageTextCount(preparedInput(textView.interactions.presentation))
+        }
         snapshot.effectOrigin = messageEffect?.fromRect != nil
         snapshot.effectId = messageEffect.map { String($0.effect.effectSticker.fileId.id) } ?? ""
-        (snapshot.sendMode, snapshot.slowModeLocked, snapshot.slowModeActive) = (sendMode, chat.presentation.slowMode?.hasLocked == true, chat.presentation.slowMode != nil)
+        switch chat.mode {
+        case .scheduled: snapshot.sendMode = "scheduled"
+        case .history, .thread: snapshot.historyOrThread = true
+        case .customChatContents: break
+        case .pinned, .customLink, .preview: snapshot.sendMode = "disabled"
+        }
+        (snapshot.slowModeLocked, snapshot.slowModeActive) = (chat.presentation.slowMode?.hasLocked == true, chat.presentation.slowMode != nil)
         (snapshot.isNormalState, snapshot.isSelfChat) = (chat.presentation.state == .normal, peer?.id == context.peerId)
-        (snapshot.canScheduleWhenOnline, snapshot.historyOrThread) = (chat.presentation.canScheduleWhenOnline, isHistoryOrThread)
+        snapshot.canScheduleWhenOnline = chat.presentation.canScheduleWhenOnline
         snapshot.rows = rowEntries.map { entry in
             if let album = entry.item as? MediaGroupPreviewRowItem { return PreviewSenderRow(entry.key, albumHeight: album.height, photoSide: album.photoSide) }
             let single = entry.item as? MediaPreviewRowItem

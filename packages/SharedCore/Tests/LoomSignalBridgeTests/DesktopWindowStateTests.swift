@@ -17,21 +17,12 @@ final class DesktopWindowStateTests: XCTestCase {
         }
     }
 
-    private final class Presenter: WindowPresenter {
-        override func present(_ window: LoomPresentedWindow) {
-            if window.canBecomeKey { for other in presented where other !== window { other.isKeyWindow = false } }
-            if !presented.contains(where: { $0 === window }) { super.present(window) }
-        }
-
-        override func withdraw(_ window: LoomPresentedWindow) { presented.removeAll { $0 === window } }
-    }
-
     private let host = StandInDesktopHost()
     private lazy var app = StandInDesktopApplication(host: host, center: NotificationCenter(), eventPrefix: "Test")
     private var log: [PlatformWindowEvent] = []
 
     private func running(_ body: (PortableWindow, PlatformWindowWatch) -> Void) {
-        let previous = Platform.current, presenter = Presenter()
+        let previous = Platform.current, presenter = TestWindowPresenter()
         Platform.install(Services(Platform.headless(), app))
         LoomPresentedWindow.presenter = presenter
         defer {

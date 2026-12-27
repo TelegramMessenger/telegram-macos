@@ -845,6 +845,8 @@ test "connection, modes and topics name the title and status" {
     expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 4]).status == "4 Messages")
     expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Alice"]) == ["title": "Alice", "status": "", "plain": false, "ink": "secondary"])
     expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Me", "notes": true, "replies": 3]).title == "My Notes")
+    expect(headerTitlePlan(["mode": "scheduled", "connection": "", "own": true]).title == "Reminders")
+    expect(headerTitlePlan(["mode": "scheduled", "connection": "", "own": false]).title == "Scheduled Messages")
     expect(headerTitlePlan(["mode": "archive", "connection": "", "own": true]).title == nil)
     expect(headerTitlePlan(["mode": "history", "connection": "", "own": true]) == ["title": "Saved Messages", "status": "", "plain": false, "ink": "secondary"])
     expect(headerKind(["mode": "history", "monoforum": true, "own": true]) == "monoforum")
@@ -2453,6 +2455,13 @@ test "Forward accessory text counts albums once and lists each sender once" {
     expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": "1", "compactAuthor": "Anna", "text": true, "media": true]]]).text == "From: Anna")
 }
 
+test "Hidden captions hide the sender in the header until Show Sender's Name restores both" {
+    set(composition: ["hidden": false, "captionsHidden": true, "messages": [["senderId": "1", "caption": true, "media": true]]])
+    expect(forwardAccessoryText(composition).title == "Forward Message (sender's name hidden)")
+    handle("accessoryPick", args: [forwardAccessoryMenu(composition), "forward.showNames", nil])
+    expectEvent("composerResult", args: [["hidden": false, "captionsHidden": false, "remember": true]])
+}
+
 test "Link and suggested post accessory text follow the preview and offer state" {
     expect(linkAccessoryText(["pending": true, "url": "t.me/x"]) == ["title": "Loading...", "text": "t.me/x", "empty": false])
     expect(linkAccessoryText(["pending": false, "website": "Telegram", "displayUrl": "telegram.org", "text": nil, "pageTitle": "Title"]) == ["title": "Telegram", "text": "Title", "empty": false])
@@ -3136,12 +3145,16 @@ test "Typing sends the control from the microphone to the send button and retire
     handle("composerSettle")
     expect(sendControl.shown && sendSettled == nil)
     expect(element("send.icon.send").exists)
+    expect(element("send.glyph.voice").exists && !element("send.voice.tap").exists)
     expect(element("send.send").frame == element("send.send.tap").frame)
     expect(element("send.send").frame.width == 40 && element("send.send").frame.height == 32)
     advance(100)
     expect(!sendControl.c.voice.vis && sendControl.c.send.vis)
     tap("send.send.tap")
     expectEvent("partTap", args: ["send", "send"], count: 1)
+    handle("sendUpdate", args: [["text": false], ["animated": true, "window": true, "normal": true], 30])
+    handle("composerSettle")
+    expect(element("send.icon.send").exists && !element("send.send.tap").exists && element("send.voice.tap").exists)
 }
 
 test "A control that returns before it retires stays visible" {

@@ -55,8 +55,9 @@ final class ChatPreviewParagraphActionTests: ChatUITestCase {
         XCTAssertTrue(try XCTUnwrap(ChatPreviewParagraph.prepare(TelegramTextLayout(string("plain words"), width: 260)).layout).actions.isEmpty)
     }
 
-    private final class PointerHost: DesktopInputHost {
-        let currentEvent: DesktopInputEvent? = nil, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil
+    final class PointerHost: DesktopInputHost {
+        var currentEvent: DesktopInputEvent?
+        let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil
         let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, idleTime: TimeInterval = 0
         let keyboardSelectionDidChange = Notification.Name("ChatPreviewParagraphActionTests.keyboardSelection")
         func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}

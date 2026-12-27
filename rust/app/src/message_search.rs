@@ -47,11 +47,19 @@ impl<'a> Reader<'a> {
     }
 
     fn opt_str(&mut self) -> Option<Option<&'a str>> {
-        if self.bool()? { Some(Some(self.str()?)) } else { Some(None) }
+        if self.bool()? {
+            Some(Some(self.str()?))
+        } else {
+            Some(None)
+        }
     }
 
     fn opt_i64(&mut self) -> Option<Option<i64>> {
-        if self.bool()? { Some(Some(self.i64()?)) } else { Some(None) }
+        if self.bool()? {
+            Some(Some(self.i64()?))
+        } else {
+            Some(None)
+        }
     }
 
     fn str_list(&mut self) -> Option<Vec<&'a str>> {
@@ -132,7 +140,14 @@ pub fn analytics(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             let link = r.bool()?;
             let kinds = r.str_list()?;
             kinds_storage.push(kinds);
-            raw.push(Raw { start, end, timestamp, sender, sender_title, link });
+            raw.push(Raw {
+                start,
+                end,
+                timestamp,
+                sender,
+                sender_title,
+                link,
+            });
         }
         if !r.rest.is_empty() {
             return None;
@@ -153,15 +168,23 @@ pub fn analytics(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         let batch = Batch::new(text, &messages)?;
         let stats = batch.analytics(from..=to, max_messages, top_words);
-        let mut out = Vec::with_capacity(512 + stats.days.len() * 24 + stats.senders.len() * 48 + stats.top_words.len() * 24);
+        let mut out = Vec::with_capacity(
+            512 + stats.days.len() * 24 + stats.senders.len() * 48 + stats.top_words.len() * 24,
+        );
         push_u64(&mut out, stats.scanned as u64);
         out.push(u8::from(stats.truncated));
         match stats.earliest {
-            Some(v) => { out.push(1); push_i64(&mut out, v); }
+            Some(v) => {
+                out.push(1);
+                push_i64(&mut out, v);
+            }
             None => out.push(0),
         }
         match stats.latest {
-            Some(v) => { out.push(1); push_i64(&mut out, v); }
+            Some(v) => {
+                out.push(1);
+                push_i64(&mut out, v);
+            }
             None => out.push(0),
         }
         push_u64(&mut out, stats.days.len() as u64);
@@ -237,7 +260,15 @@ pub fn rank(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             let link = r.bool()?;
             let kinds = r.str_list()?;
             kinds_storage.push(kinds);
-            raw.push(Raw { start, end, timestamp, peer, title, id, link });
+            raw.push(Raw {
+                start,
+                end,
+                timestamp,
+                peer,
+                title,
+                id,
+                link,
+            });
         }
         if !r.rest.is_empty() {
             return None;
@@ -270,7 +301,10 @@ pub fn rank(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         push_u64(&mut out, page.scanned as u64);
         out.push(u8::from(page.truncated));
         match page.next_offset {
-            Some(v) => { out.push(1); push_u64(&mut out, v as u64); }
+            Some(v) => {
+                out.push(1);
+                push_u64(&mut out, v as u64);
+            }
             None => out.push(0),
         }
         push_u64(&mut out, page.terms.len() as u64);

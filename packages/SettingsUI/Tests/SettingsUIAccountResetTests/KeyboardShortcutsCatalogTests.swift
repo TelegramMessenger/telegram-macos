@@ -28,13 +28,9 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         let catalog = try XCTUnwrap(KeyboardShortcutsCatalog.load())
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         var registered = Set<String>()
-        for folder in ["packages", "Telegram-Mac"] {
+        for folder in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("packages").path).filter({ $0 != "Loom" }).map({ "packages/\($0)/Sources" }) + ["Telegram-Mac"] {
             let enumerator = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
             while let url = enumerator?.nextObject() as? URL {
-                if url.lastPathComponent == "Loom" && url.deletingLastPathComponent().lastPathComponent == "packages" || url.lastPathComponent == ".build" || url.lastPathComponent == "Tests" {
-                    enumerator?.skipDescendants()
-                    continue
-                }
                 guard url.pathExtension == "swift", let text = try? String(contentsOf: url, encoding: .utf8), ["shortcut: ", "hasPrefix(\"markdown_\")"].contains(where: text.contains) else { continue }
                 for id in catalog.actions.map(\.id) + catalog.commands.map(\.id) where text.contains("shortcut: \"\(id)\"") || text.contains(" on(\"\(id)\"") || id.hasPrefix("markdown_") && text.contains("hasPrefix(\"markdown_\")") || (["command", "item.shortcut"].contains { text.contains("set(shortcut: \($0),") } && text.contains("(\"\(id)\",")) {
                     registered.insert(id)

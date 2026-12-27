@@ -1,48 +1,51 @@
 #![forbid(unsafe_code)]
 
 mod album_grid;
+mod assistant_motion;
 mod blur;
 mod call_pixels;
-mod frame_pixels;
-mod movie;
-mod neural;
-mod picture;
-mod qr;
-mod encodings;
-mod plain_pictures;
-mod code_highlight;
-mod sound;
-mod sound_speed;
-mod images;
-mod models;
-mod svg;
-mod webp_writer;
-mod folder_badges;
-mod chat_position;
+mod chart_columns;
 mod chat_changes;
-mod photo_editing;
-mod document_text;
-mod speech_features;
-mod jpeg_writer;
+mod chat_position;
 mod clipboard_pictures;
-mod windows_clipboard;
-mod assistant_motion;
-mod sticker;
+mod code_highlight;
 mod document_records;
+mod document_text;
+mod encodings;
+mod export_archive;
+mod export_text;
+mod folder_badges;
+mod frame_pixels;
+mod gift_pattern;
+mod html_preview;
+mod images;
+mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
 mod media_mix;
-mod pdf;
-mod html_preview;
+mod models;
+mod movie;
+mod neural;
 mod open_type;
+mod pdf;
+mod photo_editing;
+mod picture;
+mod plain_pictures;
+mod qr;
+mod sound;
+mod sound_speed;
+mod speech_features;
+mod sticker;
+mod svg;
+mod webp_writer;
+mod windows_clipboard;
 mod zip_archive;
-mod export_archive;
 
-mod pixel;
 mod particles;
+mod pixel;
+mod qr_writer;
 mod sticker_frames;
 mod theme_filter;
-mod qr_writer;
 
 mod reveal_plan;
 mod rich_text_copy;
@@ -50,9 +53,9 @@ mod rich_text_copy;
 mod text_paste;
 
 mod draft_edits;
-mod source_diff;
 mod host_names;
 mod picture_compression;
+mod source_diff;
 
 mod draft_blocks;
 
@@ -60,26 +63,31 @@ mod mini_app;
 
 mod message_search;
 
-mod text_runs;
-mod emoji_glyphs;
+mod agent_markup;
+mod linux_mime;
 mod canvas_strokes;
+mod currency_format;
+mod duck_wire;
+mod emoji_glyphs;
 mod menu_icons;
 mod model_wireframe;
-mod agent_markup;
-mod quote_slices;
-mod selection_copy;
-mod video_trim;
-mod video_thumbnail;
-mod duck_wire;
-mod png_pixels;
-mod png_writer;
-mod subject_cutout;
 mod news_avatars;
 mod news_changes;
-mod skin_folder;
-mod currency_format;
-mod text_fields;
+mod message_preview;
 mod notification_store;
+mod png_pixels;
+mod png_writer;
+mod quote_slices;
+mod selection_copy;
+mod skin_folder;
+mod subject_cutout;
+mod text_fields;
+mod text_runs;
+mod tiff;
+mod video_thumbnail;
+mod video_trim;
+mod heif_canvas;
+mod language_model;
 
 pub use loom_bridge;
 
@@ -216,6 +224,9 @@ loom_bridge::border! {
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
+    answer telegram_language_codes = language_model::codes;
+    answer telegram_language_sentences = language_model::sentences;
+    answer telegram_message_preview_cut = message_preview::cut;
 }
 
 loom_bridge::border! {
@@ -302,9 +313,13 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+    fill telegram_language_hypotheses = language_model::hypotheses;
 }
 
 loom_bridge::border! {
     answer telegram_skin_folder_pack = skin_folder::packed;
     answer telegram_skin_folder_split = skin_folder::parts;
+    answer telegram_images_heif_canvas_open = heif_canvas::open;
+    answer telegram_images_heif_canvas_draw = heif_canvas::draw;
+    answer telegram_images_heif_canvas_pixels = heif_canvas::pixels;
 }

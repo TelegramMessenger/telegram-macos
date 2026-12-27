@@ -105,3 +105,46 @@ fn vignette_follows_the_frame_and_not_its_position() {
     assert!(moved.apply_rgba(&mut moved_out, 9, 5, 36));
     assert_eq!(moved_out, result);
 }
+
+#[test]
+fn a_whole_picture_is_the_same_as_pixel_by_pixel() {
+    let (width, height) = (251_usize, 263_usize);
+    let extent = Rect { x: -2.5, y: 4.0, width: 240.0, height: 263.0 };
+    let mut seed = 7_u32;
+    let source: Vec<u8> = (0..width * height)
+        .flat_map(|index| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let [_, r, g, b] = seed.to_be_bytes();
+            if index % 3 == 0 { [r / 64, g / 64, b / 64, 255] } else { [r, g, b, 255] }
+        })
+        .collect();
+    for amount in [1.0, 0.63, 0.2, -0.2, -0.63, -1.0] {
+        for tool in 0..=10 {
+            let of = |index: usize| if tool == index || tool == 10 { amount } else { 0.0 };
+            let values = PictureAdjustments {
+                shadows: of(0),
+                highlights: of(1),
+                contrast: of(2),
+                fade: of(3),
+                saturation: of(4),
+                exposure: of(5),
+                warmth: of(6),
+                vignette: of(7),
+                shadows_tint: of(8).abs(),
+                highlights_tint: of(9).abs(),
+                shadows_color: [0.9, 0.3, 0.2],
+                highlights_color: [0.2, 0.5, 0.95],
+            };
+            let filter = AdjustmentFilter::new(extent, values).unwrap();
+            let mut pixels = source.clone();
+            assert!(filter.apply_rgba(&mut pixels, width, height, width * 4));
+            for (index, (found, from)) in pixels.chunks_exact(4).zip(source.chunks_exact(4)).enumerate() {
+                let x = extent.x + (index % width) as f64 + 0.5;
+                let y = extent.y + height as f64 - (index / width) as f64 - 0.5;
+                let ink = [from[0], from[1], from[2], 255].map(|byte| f32::from(byte) / 255.0);
+                let expected = filter.apply(ink, x, y).map(|c| (c * 255.0).clamp(0.0, 255.0).round() as u8);
+                assert_eq!(found, expected, "{from:?} {tool} {amount}");
+            }
+        }
+    }
+}

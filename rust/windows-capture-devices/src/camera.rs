@@ -38,8 +38,12 @@ fn kernel_link(text: &str) -> bool {
     prefix(text, KERNEL) || prefix(text, CLASS)
 }
 
+fn lowercased(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
 fn camera_key(raw: &str) -> String {
-    let lower = trim(raw).to_lowercase();
+    let lower = lowercased(trim(raw));
     let path = if kernel_link(&lower) { &lower[4..] } else { &lower };
     let path = path.split_once("#{").map_or(path, |(left, _)| left);
     canonical(&path.replace('#', r"\")).into_owned()
@@ -101,7 +105,7 @@ pub fn cameras(
             }
             (path, key)
         } else {
-            let id = row.key.to_lowercase();
+            let id = lowercased(row.key);
             let key = canonical(&id).into_owned();
             (id, key)
         };

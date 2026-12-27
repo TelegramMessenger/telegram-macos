@@ -30,6 +30,8 @@
     }
   },
   "scenarios": {
+    "savingName": {"libraries": {"account.updateProfile": {"value": null, "delayMs": 500}}},
+    "nameFails": {"libraries": {"account.updateProfile": {"error": "failed", "delayMs": 500}}},
     "pending": {
       "state": {
         "lastName": "Byron",

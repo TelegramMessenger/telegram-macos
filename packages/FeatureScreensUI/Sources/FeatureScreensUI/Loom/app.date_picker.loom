@@ -8,6 +8,7 @@ meta analytics = "app.date_picker"
 meta ready = "online"
 meta buttonState = "button"
 meta returnKey = "primary"
+meta titleState = "title"
 
 import ui
 import navigate
@@ -32,6 +33,8 @@ state day = ["start": 0, "title": ""]
 state time = ["hours": 0, "minutes": 0, "seconds": nil]
 state moment = 0
 state sendTitle = ""
+state title = ""
+state reminder = false
 state button = [:]
 
 func interval(t) = t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
@@ -63,6 +66,8 @@ func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
 on change(name) {
     if name == "peer" && !started {
         started = true
+        reminder = mode == "schedule" && peer != nil && peer.isSelf == true
+        title = reminder ? "Chat.Send.SetReminder" : ""
         online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence != nil && peer.presence.status == "present"
         let suggested = app.now() + 3600
         suggestedDay = start == nil ? app.dateMoment(suggested).start : nil
@@ -80,7 +85,7 @@ on applyTime(ts) {
     moment = floor(ts) - (mode == "schedule" ? m.seconds : 0)
     day = ["start": m.start, "title": m.title]
     time = ["hours": m.hours, "minutes": m.minutes, "seconds": mode == "schedule" ? nil : m.seconds]
-    sendTitle = m.today ? l10n("Schedule.SendToday", m.time) : l10n("Schedule.SendDate", m.title, m.time)
+    sendTitle = m.today ? l10n(reminder ? "Schedule.RemindToday" : "Schedule.SendToday", m.time) : l10n(reminder ? "Schedule.RemindDate" : "Schedule.SendDate", m.title, m.time)
     if mode == "dateAction" && doneTitleKey != "" {
         button = ["title": l10n(doneTitleKey, dates.dateWithoutYear(ts))]
     }

@@ -187,3 +187,9 @@ fn fractions_do_not_count_as_a_second_list_item() {
     assert!(!inline::wants_page("1. first\n½) second"));
     assert!(inline::wants_page("1. first\n2) second"));
 }
+
+#[test]
+fn host_match_uses_per_scalar_lowercasing() {
+    let doc = inline::read("[x.ΟΣ](https://x.οσ/)".as_bytes(), false, true, None, &mut System).unwrap();
+    assert_eq!(doc.text, "x.ΟΣ");
+}

@@ -12,6 +12,9 @@
     "auction": { "dropSize": 50, "totalRounds": 10, "giftsLeft": 320 }
   },
   "scenarios": {
+    "cancelled": {"libraries": {"navigate.giftAuction": {"error": "cancelled"}}},
+    "unopened": {"libraries": {"navigate.giftAuction": {"error": "failed"}}},
+    "gone": {"libraries": {"navigate.giftAuction": {"error": "notExists"}}},
     "backdrop": {
       "state": {
         "rotation": 0,

@@ -62,3 +62,16 @@ test "the switches for the tabs follow the visibility of the tab bar" {
     expect(element("contactsTab").exists)
     expect(element("callsTab").exists)
 }
+
+test "start with the computer and the close button are on the page of a computer" {
+    scenario("startup")
+    tap("autostart")
+    expectCall("settings.set", args: ["app.autostart", false], count: 1)
+    tap("closeAction")
+    expectCall("ui.menu", args: ["closePicked", [["title": "Hide to the Tray", "id": "tray"], ["title": "Minimize", "id": "minimize"], ["title": "Quit", "id": "quit"]]], count: 1)
+    handle("closePicked", args: ["quit"])
+    expectCall("settings.set", args: ["app.close_action", "quit"], count: 1)
+}
+test "the Mac shows neither" {
+    expect(!element("autostart").exists && !element("closeAction").exists)
+}

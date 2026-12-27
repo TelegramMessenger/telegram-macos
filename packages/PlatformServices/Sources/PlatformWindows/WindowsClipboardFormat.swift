@@ -103,7 +103,6 @@ public enum WindowsClipboardCodec {
     public static let maxPayloadBytes = 64 << 20
     public static let maxTextBytes = 16 << 20
     public static let maxFiles = 4_096
-    public static let maxImageDimension = 32_768
     public static let maxImagePixels = 16 << 20
     public static let maxPastedBitmapBytes = 2 * maxPayloadBytes
 
@@ -236,7 +235,7 @@ public enum WindowsClipboardCodec {
         guard let byteCount = dibPixelByteCount(width: width, height: height), premultipliedRGBA.count == byteCount else { return nil }
         let dims = UInt64(width) | (UInt64(height) << 32)
         let input = Array(premultipliedRGBA)
-        return telegram_clipboard_write_bitmap(dims, input, input.count).bytes.map(Data.init)
+        return telegram_clipboard_write_bitmap(dims, input, input.count).bytes.map { Data($0) }
     }
 
     public static func decodeDIBToPNG(_ data: Data, maximumPixels: Int = maxImagePixels) -> Data? {

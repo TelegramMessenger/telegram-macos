@@ -265,6 +265,7 @@ on toggleQuiz() {
     let wasQuiz = mode == "quiz"
     options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": false])
     mode = wasQuiz ? "normal" : "quiz"
+    if !wasQuiz { allowAddingOptions = false }
     button = buttonFor()
     if !wasQuiz && count(options) > 0 {
         emit("quizHint")
@@ -380,7 +381,6 @@ on primary() {
             messages.cancelPollRewrite()
             pendingRewrite = nil
             messages.sendPoll(pollDraft())
-            ui.done()
         } else {
             pendingRewrite = pollDraft()
             messages.rewritePoll(pendingRewrite)
@@ -395,7 +395,6 @@ on rewriteFinished(replacement) {
     pendingRewrite = nil
     if requested != nil && requested == pollDraft() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
         messages.sendPoll(applyRewrite(requested, replacement))
-        ui.done()
     }
 }
 
@@ -533,7 +532,7 @@ FormPage(sections: [
     ["hidden": isAddOption(), "header": l10n("NewPoll.SettingsHeader"), "footer": limitDuration ? l10n("NewPoll.HideResultsDesc") : nil, "inset": 34, "rows": [
         ["kind": "setting", "id": "showWhoVoted", "title": l10n("NewPoll.ShowWhoVoted"), "value": l10n("NewPoll.ShowWhoVotedDesc"), "on": !isAnonymous, "hidden": preset.isChannel],
         ["kind": "setting", "id": "multipleChoice", "title": l10n("NewPoll.AllowMultipleAnswers"), "value": l10n("NewPoll.AllowMultipleDesc"), "on": mode == "multiple", "hidden": preset.isQuiz == true],
-        ["kind": "setting", "id": "allowAddingOptions", "title": l10n("NewPoll.AllowAddingOptions"), "value": l10n("NewPoll.AllowAddingDesc"), "on": allowAddingOptions, "hidden": preset.isChannel],
+        ["kind": "setting", "id": "allowAddingOptions", "title": l10n("NewPoll.AllowAddingOptions"), "value": l10n("NewPoll.AllowAddingDesc"), "on": allowAddingOptions, "hidden": preset.isChannel || mode == "quiz"],
         ["kind": "setting", "id": "allowRevoting", "title": l10n("NewPoll.AllowRevoting"), "value": l10n("NewPoll.AllowRevotingDesc"), "on": allowRevoting],
         ["kind": "setting", "id": "shuffleOptions", "title": l10n("NewPoll.ShuffleOptions"), "value": l10n("NewPoll.ShuffleDesc"), "on": shuffleOptions],
         ["kind": "setting", "id": "quiz", "title": l10n("NewPoll.SetCorrectAnswer"), "value": l10n("NewPoll.CorrectAnswerDescSingle"), "on": mode == "quiz", "hidden": preset.isQuiz != nil],

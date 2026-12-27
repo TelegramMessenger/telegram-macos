@@ -87,6 +87,7 @@ on primary() {
                 if err != "cancelled" {
                     saving = false
                     button = ["loading": false]
+                    ui.info(l10n("UnknownError"))
                 }
             }
         }

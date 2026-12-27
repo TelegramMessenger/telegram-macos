@@ -12,6 +12,10 @@ const IDLE_POOL_LIMIT: usize = 4;
 const FORMAT_OBJ: u64 = 0;
 const FORMAT_STL: u64 = 1;
 const FORMAT_PLY: u64 = 2;
+const FORMAT_USDZ: u64 = 3;
+const FORMAT_USD: u64 = 4;
+const FORMAT_USDA: u64 = 5;
+const FORMAT_USDC: u64 = 6;
 
 const TAG_ERROR: u8 = 0;
 const TAG_DONE: u8 = 1;
@@ -24,6 +28,10 @@ fn format_name(code: u64) -> Option<&'static str> {
         FORMAT_OBJ => Some("obj"),
         FORMAT_STL => Some("stl"),
         FORMAT_PLY => Some("ply"),
+        FORMAT_USDZ => Some("usdz"),
+        FORMAT_USD => Some("usd"),
+        FORMAT_USDA => Some("usda"),
+        FORMAT_USDC => Some("usdc"),
         _ => None,
     }
 }
@@ -86,7 +94,8 @@ fn encode_result(result: Result<Payload, Error>) -> Vec<u8> {
 }
 
 fn may_need_resources(format: &str, data: &[u8]) -> bool {
-    format == "obj" && (data.windows(6).any(|window| window == b"mtllib") || data.contains(&b'\\'))
+    format.starts_with("usd")
+        || format == "obj" && (data.windows(6).any(|window| window == b"mtllib") || data.contains(&b'\\'))
 }
 
 pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -95,7 +104,12 @@ pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
         if may_need_resources(format, data) {
             return Some(vec![TAG_NEED_SESSION]);
         }
-        Some(encode_result(telegram_models::read(data, format, limits, &NoResources)))
+        Some(encode_result(telegram_models::read(
+            data,
+            format,
+            limits,
+            &NoResources,
+        )))
     })
 }
 
@@ -158,7 +172,10 @@ impl Channel {
             if guard.cancelled {
                 return Reply::Cancel;
             }
-            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
+            guard = self
+                .signal
+                .wait(guard)
+                .unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -175,7 +192,10 @@ impl Channel {
         guard.reply = Some(Reply::Cancel);
         self.signal.notify_all();
         while !guard.worker_done {
-            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
+            guard = self
+                .signal
+                .wait(guard)
+                .unwrap_or_else(PoisonError::into_inner);
         }
     }
 }
@@ -194,31 +214,42 @@ struct WorkerSlot {
 
 impl WorkerSlot {
     fn spawn() -> Option<Arc<Self>> {
-        let slot = Arc::new(Self { job: Mutex::new(None), signal: Condvar::new() });
-        let worker_slot = Arc::clone(&slot);
-        let started = thread::Builder::new().name("models-decode".to_string()).spawn(move || {
-            loop {
-                let next = {
-                    let mut guard = worker_slot.job.lock().unwrap_or_else(PoisonError::into_inner);
-                    loop {
-                        if let Some(item) = guard.take() {
-                            break item;
-                        }
-                        guard = worker_slot.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
-                    }
-                };
-                let Some(job) = next else {
-                    break;
-                };
-                run_job(job);
-                let mut pool = IDLE_WORKERS.lock().unwrap_or_else(PoisonError::into_inner);
-                if pool.len() < IDLE_POOL_LIMIT {
-                    pool.push(Arc::clone(&worker_slot));
-                } else {
-                    break;
-                }
-            }
+        let slot = Arc::new(Self {
+            job: Mutex::new(None),
+            signal: Condvar::new(),
         });
+        let worker_slot = Arc::clone(&slot);
+        let started = thread::Builder::new()
+            .name("models-decode".to_string())
+            .spawn(move || {
+                loop {
+                    let next = {
+                        let mut guard = worker_slot
+                            .job
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner);
+                        loop {
+                            if let Some(item) = guard.take() {
+                                break item;
+                            }
+                            guard = worker_slot
+                                .signal
+                                .wait(guard)
+                                .unwrap_or_else(PoisonError::into_inner);
+                        }
+                    };
+                    let Some(job) = next else {
+                        break;
+                    };
+                    run_job(job);
+                    let mut pool = IDLE_WORKERS.lock().unwrap_or_else(PoisonError::into_inner);
+                    if pool.len() < IDLE_POOL_LIMIT {
+                        pool.push(Arc::clone(&worker_slot));
+                    } else {
+                        break;
+                    }
+                }
+            });
         started.is_ok().then_some(slot)
     }
 
@@ -229,7 +260,8 @@ impl WorkerSlot {
     }
 }
 
-static IDLE_WORKERS: LazyLock<Mutex<Vec<Arc<WorkerSlot>>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+static IDLE_WORKERS: LazyLock<Mutex<Vec<Arc<WorkerSlot>>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
 
 fn dispatch_job(job: Job) -> bool {
     let idle = {
@@ -268,7 +300,11 @@ impl Resources for BridgeResources {
                     && texture.height >= 1
                     && texture.width <= maximum_dimension
                     && texture.height <= maximum_dimension
-                    && texture.pixels.len() == texture.width.saturating_mul(texture.height).saturating_mul(4) =>
+                    && texture.pixels.len()
+                        == texture
+                            .width
+                            .saturating_mul(texture.height)
+                            .saturating_mul(4) =>
             {
                 Some(texture)
             }
@@ -278,7 +314,9 @@ impl Resources for BridgeResources {
 }
 
 fn run_job(job: Job) {
-    let resources = BridgeResources { channel: Arc::clone(&job.channel) };
+    let resources = BridgeResources {
+        channel: Arc::clone(&job.channel),
+    };
     let result = catch_unwind(AssertUnwindSafe(|| {
         telegram_models::read(&job.data, job.format, job.limits, &resources)
     }));
@@ -312,7 +350,12 @@ pub fn start(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
                 data: data.to_vec(),
                 channel: Arc::clone(&channel),
             });
-            is_started.then(|| Mutex::new(Session { channel, pending: Pending::Initial }))
+            is_started.then(|| {
+                Mutex::new(Session {
+                    channel,
+                    pending: Pending::Initial,
+                })
+            })
         },
     )
 }
@@ -355,7 +398,11 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                         let height = u32::from_le_bytes(input[5..9].try_into().ok()?) as usize;
                         let pixels = &input[9..];
                         let expected = width.checked_mul(height)?.checked_mul(4)?;
-                        if width >= 1 && height >= 1 && width <= max_dim && height <= max_dim && pixels.len() == expected
+                        if width >= 1
+                            && height >= 1
+                            && width <= max_dim
+                            && height <= max_dim
+                            && pixels.len() == expected
                         {
                             Some(Reply::Texture(Some(Texture {
                                 width,
@@ -372,7 +419,11 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             Pending::Finished => return None,
         };
         let next = {
-            let mut guard = session.channel.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut guard = session
+                .channel
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if let Some(reply) = reply {
                 guard.reply = Some(reply);
                 session.channel.signal.notify_all();
@@ -381,7 +432,11 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 if let Some(request) = guard.request.take() {
                     break request;
                 }
-                guard = session.channel.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
+                guard = session
+                    .channel
+                    .signal
+                    .wait(guard)
+                    .unwrap_or_else(PoisonError::into_inner);
             }
         };
         match next {
@@ -442,10 +497,37 @@ mod tests {
 
     #[test]
     fn refuses_short_and_bad_format_and_reads_triangle_obj() {
-        assert!(!is_done(read_sync(3, &packed_limits())));
+        assert!(!is_done(read_sync(7, &packed_limits())));
         assert!(!is_done(read_sync(0, &[0u8; 4])));
         let mut input = packed_limits();
         input.extend_from_slice(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
         assert!(is_done(read_sync(FORMAT_OBJ, &input)));
+    }
+
+    fn session_answer(format_code: u64, data: &[u8]) -> Vec<u8> {
+        let (format, limits, _) = parse_input(format_code, &packed_limits()).expect("format");
+        let channel = Arc::new(Channel::new());
+        assert!(dispatch_job(Job { format, limits, data: data.to_vec(), channel: Arc::clone(&channel) }));
+        let mut guard = channel.state.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            match guard.request.take() {
+                Some(Request::Finished(out)) => return out,
+                Some(_) => guard.reply = Some(Reply::Cancel),
+                None => guard = channel.signal.wait(guard).unwrap_or_else(PoisonError::into_inner),
+            }
+            channel.signal.notify_all();
+        }
+    }
+
+    #[test]
+    fn a_usda_triangle_is_read_and_the_deepest_one_is_refused_on_a_worker() {
+        let triangle = "def Mesh \"m\" {\npoint3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n\
+            int[] faceVertexCounts = [3]\nint[] faceVertexIndices = [0, 1, 2]\n}\n";
+        let file = format!("#usda 1.0\n{triangle}");
+        for code in [FORMAT_USDZ, FORMAT_USD, FORMAT_USDA, FORMAT_USDC] {
+            assert_eq!(session_answer(code, file.as_bytes())[0], TAG_DONE);
+        }
+        let deep = format!("#usda 1.0\n{}{triangle}{}", "def \"p\" {\n".repeat(5_000), "}\n".repeat(5_000));
+        assert_eq!(session_answer(FORMAT_USDA, deep.as_bytes()), vec![TAG_ERROR, error_code(Error::TooComplex)]);
     }
 }

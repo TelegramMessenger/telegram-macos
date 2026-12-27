@@ -65,7 +65,7 @@ enum PortableImageDecodeService {
             }
             if WindowsBitmap.matches(request.source) { return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled) }
             if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
-            #if os(Windows)
+            #if os(Windows) || os(Linux)
             if request.source.starts(with: "%PDF-".utf8) { return try pdf(request, workingSet: workingSet, isCancelled: isCancelled) }
             #endif
             if PlainPicture.matches(request.source) { return try plainPicture(request, workingSet: workingSet, isCancelled: isCancelled) }

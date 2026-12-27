@@ -39,8 +39,6 @@ public struct PlatformDeflate {
         compress(isLast: true)
     }
 
-    var hasFullSegment: Bool { output.count >= Self.segment }
-
     public mutating func takeOutput() -> [UInt8] {
         var taken = [UInt8]()
         swap(&taken, &output)

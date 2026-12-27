@@ -1,0 +1,103 @@
+"""The new app Rust build folders must not become source inputs."""
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import build
+import unchanged
+
+
+class NativeOutputTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name).resolve()
+        self.root, self.engine, self.scratch = base / "checkout", base / "engine", base / "scratch"
+        self.rust = self.root / "rust"
+        self.archive, self.target = self.rust / "app/build/loom_bridge.lib", self.rust / "target/release/intermediate"
+        self.source = self.rust / "app/src/lib.rs"
+        self.lock = self.rust / "Cargo.lock"
+        self.window = self.root / "packages/Loom/Devkit/gpui"
+        self.skins = self.root / "skins/OfficialSkins"
+        for folder in (self.source.parent, self.window, self.skins, self.engine, self.scratch):
+            folder.mkdir(parents=True, exist_ok=True)
+        self.source.write_text("one")
+        self.lock.write_text("locked")
+        self.program = self.scratch / "Telegram.exe"
+        self.program.write_bytes(b"fixture")
+        self.record = self.scratch / "last.json"
+        self.options = SimpleNamespace(services=None, configuration="debug", sample_account=False)
+        patches = patch.multiple(build, ROOT=self.root, WINDOW=self.window,
+                                 LIBRARY=self.window / "target/release",
+                                 WINDOW_WITH_APP=self.rust / "window/Cargo.toml",
+                                 SYSTEM_HEADERS=base / "no-system-headers",
+                                 OFFICIAL_SKINS=self.skins, run=lambda *a, **k: "fixture compiler version")
+        patches.start()
+        self.addCleanup(patches.stop)
+
+    def settled(self, fingerprint):
+        # NTFS directory metadata can settle after a freshly-created fixture.
+        previous = fingerprint()
+        for _ in range(10):
+            time.sleep(0.02)
+            current = fingerprint()
+            if current == previous:
+                return current
+            previous = current
+        self.fail("fixture fingerprint did not settle")
+
+    def inputs(self):
+        return self.settled(lambda: build.inputs(self.options, self.engine, self.scratch))
+
+    def generated(self):
+        for path in (self.archive, self.target):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"generated")
+
+    def record_build(self, before):
+        outputs = build.native_builds(self.engine)
+        self.settled(lambda: unchanged.footprint(outputs))
+        unchanged.finish(self.record, before, outputs, self.program)
+
+    def test_first_native_build_does_not_change_source_fingerprint(self):
+        before = self.inputs()
+        self.assertIsNotNone(before)
+        self.generated()
+        self.assertEqual(self.inputs(), before)
+        self.record_build(before)
+        self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
+
+    def test_generated_files_are_checked_as_outputs_not_inputs(self):
+        self.generated()
+        before = self.inputs()
+        self.record_build(before)
+        self.assertEqual(unchanged.program(self.record, before), str(self.program))
+        self.archive.write_bytes(b"changed output")
+        self.assertEqual(self.inputs(), before)
+        self.assertIsNone(unchanged.program(self.record, self.inputs()))
+        self.record_build(before)
+        self.target.unlink()
+        self.assertEqual(self.inputs(), before)
+        self.assertIsNone(unchanged.program(self.record, self.inputs()))
+
+    def test_rust_source_lock_and_new_file_are_still_inputs(self):
+        self.generated()
+        before = self.inputs()
+        self.source.write_text("longer source")
+        changed = self.inputs()
+        self.assertNotEqual(before, changed)
+        self.lock.write_text("a new lock")
+        relocked = self.inputs()
+        self.assertNotEqual(changed, relocked)
+        (self.source.parent / "new.rs").write_text("new")
+        self.assertNotEqual(relocked, self.inputs())
+        self.record_build(relocked)
+        self.assertIsNone(unchanged.program(self.record, self.inputs()))
+
+
+if __name__ == "__main__":
+    unittest.main()

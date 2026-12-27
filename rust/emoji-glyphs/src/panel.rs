@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use telegram_characters::{canonical, cluster_end};
 
@@ -31,30 +31,42 @@ pub fn panel<'a>(
     excluded: &[&str],
     inventory: &[(&str, &'a str)],
 ) -> [Vec<&'a str>; CATEGORIES] {
-    let available: HashSet<Cow<str>> = inventory.iter().map(|&(key, _)| stable(key)).collect();
     let ordered = categories.iter().map(Vec::len).sum::<usize>();
-    let mut known: HashSet<Cow<str>> = HashSet::with_capacity(ordered + excluded.len());
-    let mut first_scalar = std::collections::HashMap::with_capacity(ordered);
-    let mut rows: [Vec<&str>; CATEGORIES] = Default::default();
-    for (index, (values, row)) in categories.iter().zip(&mut rows).enumerate() {
-        row.reserve(values.len());
+    let mut known = HashMap::with_capacity(ordered + excluded.len());
+    let mut slots = Vec::with_capacity(ordered);
+    let mut first_scalar = HashMap::with_capacity(ordered);
+    for (index, values) in categories.iter().enumerate() {
         for &value in values {
-            let found = stable(key(value));
-            if available.contains(&found) {
-                row.push(value);
-            }
-            known.insert(found);
+            let slot = *known.entry(stable(key(value))).or_insert(slots.len());
+            slots.push(slot);
             if let Some(first) = value.chars().next() {
                 first_scalar.entry(first).or_insert(index);
             }
         }
     }
-    known.extend(excluded.iter().map(|&value| stable(key(value))));
-    let mut unknown: Vec<&str> = inventory
-        .iter()
-        .filter(|&&(key, value)| !known.contains(&stable(key)) && is_panel_candidate(value))
-        .map(|&(_, value)| value)
-        .collect();
+    let excluded_slot = slots.len();
+    for &value in excluded {
+        known.entry(stable(key(value))).or_insert(excluded_slot);
+    }
+    let mut found = vec![false; excluded_slot + 1];
+    let mut unknown = Vec::new();
+    for &(key, value) in inventory {
+        if let Some(&slot) = known.get(&stable(key)) {
+            found[slot] = true;
+        } else if is_panel_candidate(value) {
+            unknown.push(value);
+        }
+    }
+    let mut rows: [Vec<&str>; CATEGORIES] = Default::default();
+    let mut slots = slots.into_iter();
+    for (values, row) in categories.iter().zip(&mut rows) {
+        row.reserve(values.len());
+        for (&value, slot) in values.iter().zip(slots.by_ref()) {
+            if found[slot] {
+                row.push(value);
+            }
+        }
+    }
     unknown.sort_unstable();
     for value in unknown {
         rows[category(value, |first| first_scalar.get(&first).copied())].push(value);

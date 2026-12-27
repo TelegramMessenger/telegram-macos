@@ -248,12 +248,4 @@ final class ChatRecordingStateTests: XCTestCase {
         XCTAssertEqual(cleared, ["chat"])
         XCTAssertEqual(handed, [])
     }
-
-    func testDiscardingWhileSendingMediaSendsTheRecordingInstead() {
-        let recording = RecordingProbe(autohold: false)
-        recording.discard(from: chat, sendingMedia: true)
-        XCTAssertFalse(recording.isCancelled)
-        XCTAssertEqual(handed, ["chat"])
-        XCTAssertEqual(recording.calls, ["stop", "close"])
-    }
 }

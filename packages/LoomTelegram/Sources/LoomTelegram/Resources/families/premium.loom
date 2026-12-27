@@ -462,12 +462,15 @@ component PremiumPhoneDemo(width, height, phone, outline, video, decoration, pos
     let ratio = min((w - 22) / 1170, (h - 22) / 1754)
     let vw = floor(1170 * ratio)
     let vh = floor(1754 * ratio)
+    let top = position == "bottom" ? 0 : 20
     ZStack(alignment: .topLeading) {
         if decoration != "" {
             Media(decoration).frame(width: width, height: height).playback(["effect": effect]).accessibility(role: "none")
         }
         if vw > 0 && vh > 0 {
+            Rect().background("#000000").frame(width: w - 16, height: h - 16).cornerRadius(24).offset(x: x + 8, y: y + 8)
             Media(video).frame(width: vw, height: vh).playback(["clock": clock])
+                .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: 20 - top, bottomTrailing: 20 - top)
                 .offset(x: x + 11, y: position == "bottom" ? y + h - vh - 11 : y + 11)
                 .accessibility(role: "none").onChange { emit("demoPlayback", newValue) }
             Picture(name: outline).frame(width: w, height: h).offset(x: x, y: y).aboveNatives().accessibility(role: "none")

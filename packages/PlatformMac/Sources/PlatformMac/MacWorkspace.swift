@@ -78,13 +78,6 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     func activateFileViewerSelecting(_ urls: [URL]) { workspace.activateFileViewerSelecting(urls) }
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { workspace.urlForApplication(withBundleIdentifier: bundleIdentifier) }
-    func urlsForApplications(withBundleIdentifier bundleIdentifier: String) -> [URL] {
-        if #available(macOS 12.0, *) {
-            return workspace.urlsForApplications(withBundleIdentifier: bundleIdentifier)
-        } else {
-            return urlForApplication(withBundleIdentifier: bundleIdentifier).map { [$0] } ?? []
-        }
-    }
 
     func urlForApplication(toOpen url: URL) -> URL? { workspace.urlForApplication(toOpen: url) }
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {

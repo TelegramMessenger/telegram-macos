@@ -23,11 +23,11 @@ public enum PortableDocumentService {
         guard let document = DocumentRequest(request.message, as: request.operation), let data = document.copyData() else { return .failure(.malformedInput) }
         switch document.kind {
         case .warmUp: return .success(Data())
-        case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html || format.sourceFormat == .rtf: return parse(.text(data, format, lockdown))
-        case .text(.sanitizedRTFD, nil) where data.starts(with: "rtfd".utf8): return parse(.text(data, .sanitizedRTFD, nil))
-        case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
+        case let .text(format, lockdown) where format.isInlineMarkdown: return reply(DocumentImporter.inlineMarkdown(data, format: format, lockdown: lockdown))
+        case .text(.preparedMarkdown, nil): return reply(preparedMarkdown(data))
+        case let .text(format, nil) where format != .sanitizedRTFD || data.starts(with: "rtfd".utf8): return reply(DocumentImporter.text(data, format: format))
         case .text: return .failure(.unsupportedInput)
-        case .native(.contact): return parse(.contact(data))
+        case .native(.contact): return reply(DocumentImporter.contact(data))
         case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let surface = document.surface else { return .failure(.malformedInput) }
@@ -96,19 +96,17 @@ public enum PortableDocumentService {
                                    bottomLeft: code.bottomLeft, bottomRight: code.bottomRight, boundingBox: bounds)
     }
 
-    private static func parse(_ request: DocumentImportRequest) -> Result<Data, IsolatedFailureCode> {
-        let reply = DocumentImporter.reply(to: request)
-        if case .rejected = reply { return .failure(.malformedInput) }
-        return .success(reply.encode())
+    private static func reply<Value: Encodable>(_ value: Value?) -> Result<Data, IsolatedFailureCode> {
+        value.flatMap { DocumentWire.encode($0) }.map(Result.success) ?? .failure(.malformedInput)
     }
 
-    private static func preparedMarkdown(_ data: Data) -> Data? {
+    private static func preparedMarkdown(_ data: Data) -> DocumentPreparedMarkdown? {
         guard let source = markdownPreparedSource(data: data), let markdown = DocumentMarkdownReader.read(source.text) else { return nil }
         let formulas = source.formulasByPlaceholder.values.map { ($0.placeholder, $0.latex, $0.mode == .block) }
         return DocumentPreparedMarkdown.build(markdown: markdown, formulas: formulas) { latex, block, limit in
             let picture = PortableFormulas.picture(latex, isBlock: block)
             guard picture?.byteCount ?? 0 <= limit else { return nil }
             return .some(picture?.draw())
-        }.flatMap(DocumentWire.encode)
+        }
     }
 }

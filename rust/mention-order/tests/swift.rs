@@ -41,3 +41,24 @@ fn an_ambiguous_prefix_never_returns_a_partial_list() {
     };
     assert_eq!(mentions(&[bot], &[], None, "e", 1, false), Err(Refusal::NonAsciiPrefix));
 }
+
+#[test]
+fn joined_and_borrowed_titles_use_the_same_order() {
+    let labels = Labels { hidden: "Hidden", deleted: "Deleted" };
+    let user = |id, first, last| Member {
+        id,
+        name: Name::User { first: Some(first), last: Some(last), phone: None, anonymous: false },
+    };
+    let members = [
+        user(1, "Ann", "Lee"),
+        user(2, "Ann", ""),
+        user(3, "", "Ann Lee"),
+        user(4, "Ann B", "Lee"),
+        user(5, "Анна", "Ли"),
+        user(6, "Ann", "B Lee"),
+        Member { id: 7, name: Name::Other { title: "Анна Ли", fallback: None } },
+        user(8, "Ann", "e\u{301}"),
+    ];
+    assert_eq!(ordered(&members, &[], None, labels), Err(Refusal::NameNeedsNormalization));
+    assert_eq!(ordered(&members, &[8], None, labels), Ok(vec![7, 1, 3, 5, 0, 2, 4, 6]));
+}

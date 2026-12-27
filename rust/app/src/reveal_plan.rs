@@ -1,5 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_reveal_plan::{Decision, Item, Kind, Piece, Rect, Row, Sample, Segment, Streams, plan};
+use telegram_reveal_plan::{
+    Decision, Item, Kind, Piece, Rect, Row, Sample, Segment, Streams, plan,
+};
 use telegram_text_reveal::{Character, Content, Line};
 
 struct Reader<'a>(&'a [u8]);
@@ -249,7 +251,9 @@ fn compute(input: &[u8]) -> Option<Vec<u8>> {
     }
     let result = match plan(&items, size, streams, &pieces).ok()? {
         Decision::Show(p) => p,
-        Decision::Refresh { delay } => return Some(delay.unwrap_or_default().to_le_bytes().to_vec()),
+        Decision::Refresh { delay } => {
+            return Some(delay.unwrap_or_default().to_le_bytes().to_vec());
+        }
     };
     let mut out = result.delay.unwrap_or_default().to_le_bytes().to_vec();
     let mut kept = result.kept.into_iter().peekable();

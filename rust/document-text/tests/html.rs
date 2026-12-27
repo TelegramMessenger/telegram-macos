@@ -240,3 +240,15 @@ fn raw_line_endings_are_joined_before_decoding_references() {
         assert_eq!(html::read(input.as_bytes(), false, |_| false).unwrap().links, expected);
     }
 }
+
+#[test]
+fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
+    let source = concat!(
+        "<p>Hi <img class=\"emoji\" alt=\"\u{1f600}\" src=\"a.png\"> <b><img alt='&#x1F44D;&#x1F3FD;'></b>",
+        " <IMG ALT=\"\u{1f1eb}\u{1f1f7}\"><img alt=\"Profile photo\"><img alt=\"7\"><img alt=\"\"></p>",
+    );
+    for is_sanitized in [false, true] {
+        let html = html::read(source.as_bytes(), is_sanitized, |_| false).unwrap();
+        assert_eq!(String::from_utf8(html.text).unwrap(), "Hi \u{1f600} \u{1f44d}\u{1f3fd} \u{1f1eb}\u{1f1f7}\n");
+    }
+}

@@ -12,6 +12,19 @@ test "profile gift ribbons group serial numbers in thousands" {
     expect(call("groupedGiftNumber", [1012003]) == "1 012 003")
 }
 
+test "a filter that matches no gift says so and can be cleared" {
+    set(data: [...data, "ready": true, "loading": false, "ownProfile": true, "collections": [], "selectedCollection": -1, "gifts": [], "filter": ["unlimited": false, "limitedUpgradable": false, "limitedNonUpgradable": false, "unique": true, "displayed": true, "hidden": true]])
+    expect(element("empty-filters").exists)
+    set(data: [...data, "collections": [["id": 1, "title": "Best", "hasIcon": false, "giftCount": 0]], "selectedCollection": 1])
+    expect(element("empty-filters").exists)
+    expect(!element("empty-collection").exists)
+    tap("clear-filters")
+    expectCall("gifts.filterInventory", args: [["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true]], count: 1)
+    set(data: [...data, "filter": ["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true]])
+    expect(!element("empty-filters").exists)
+    expect(element("empty-collection").exists)
+}
+
 test "gift cards in a profile leave room to grow when pressed" {
     fixture("collections")
     set(data: [...data, "inProfile": true, "gifts": [["id": "a", "key": "a", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]], ["id": "b", "key": "b", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]]]])

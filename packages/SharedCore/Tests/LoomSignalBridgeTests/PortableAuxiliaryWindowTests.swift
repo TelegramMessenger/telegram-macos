@@ -7,7 +7,7 @@ import PlatformServices
 import XCTest
 
 final class PortableAuxiliaryWindowTests: XCTestCase {
-    private let frame = CGRect(x: 30, y: 40, width: 320, height: 180), previous = Platform.current, presenter = WindowPresenter()
+    private let frame = CGRect(x: 30, y: 40, width: 320, height: 180), previous = Platform.current, presenter = TestWindowPresenter()
 
     override func setUp() { PortableHosts.installBridge(); LoomPresentedWindow.presenter = presenter }
     override func tearDown() { LoomPresentedWindow.presenter = nil; Platform.install(previous) }

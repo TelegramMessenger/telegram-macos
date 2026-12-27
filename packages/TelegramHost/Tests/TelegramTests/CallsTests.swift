@@ -217,16 +217,9 @@ extension AccountMediaTests {
             XCTAssertFalse(call.isScreenCapture)
         }
         press {
-            final class Covered: LoomWindowSystem {
-                func isOccluded(_ window: LoomViewWindow) -> Bool? { true }
-                func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
-                func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
-                func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
-                func titleChanged(of window: LoomViewWindow) {}
-                func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
-            }
             guard let window = picker as? PortableWindow else { return XCTFail("Missing picker window") }
-            let cover = Covered()
+            let cover = WindowRecorder()
+            cover.isCovered = true
             var exposed: [Bool] = []
             let watch = window.exposure.start(next: { exposed.append($0) })
             window.system = cover

@@ -39,7 +39,7 @@ struct AudioTrackFacts: Encodable {
         }
         (title, artist) = (song.songName, song.performerName)
         cover = profileCover ? trackId : song.coverResource?.id.stringRepresentation
-        saveId = AudioPlaylistPage.savedReference(song).map { String($0.media.fileId.id) }
+        saveId = song.fileReference.map { String($0.media.fileId.id) }
         (voice, roundVideo) = (song.mediaFile?.isVoice == true, song.mediaFile?.isInstantVideo == true)
         (music, rate) = (isMusicPlaybackControllerType(type(of: controller)), effectivePlayingRate(for: controller))
         (stopped, canPause, paused) = (song.state == .stoped, controller.state.status == .playing, controller.state.status == .paused)

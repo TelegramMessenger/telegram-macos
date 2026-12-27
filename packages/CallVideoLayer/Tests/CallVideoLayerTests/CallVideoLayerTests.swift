@@ -287,12 +287,13 @@ final class CallVideoLayerTests: XCTestCase {
         XCTAssertEqual(window.minSize, CGSize(width: 720, height: 560))
         XCTAssertFalse(window.isVisible)
         let content = LoomHostView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
-        var attached = 0, finished = 0, resized = 0
+        var attached = 0, finished = 0, resized = 0, folded = false, shown: [Bool] = []
+        _ = window.unoccluded.start(next: { shown.append($0) })
         _ = window.open(content, source: nil, attach: { attached += 1; window.mount(content) }, completion: { finished += 1 })
         settle { finished == 1 }
         XCTAssertEqual([attached, finished], [1, 1])
         XCTAssertTrue(window.isVisible)
-        XCTAssertTrue(content.window != nil)
+        XCTAssertEqual(content.window?.root.background, PlatformColor.black.cgColor)
         XCTAssertEqual(content.frame.size, CGSize(width: 720, height: 560))
         XCTAssertEqual(content.alphaValue, 1)
         let observation = window.observeResize { resized += 1 }
@@ -302,10 +303,10 @@ final class CallVideoLayerTests: XCTestCase {
         observation.cancel()
         XCTAssertNil(window.open(content, source: nil, attach: { attached += 1 }, completion: { finished += 1 }))
         XCTAssertEqual([attached, finished], [1, 2])
-        var folded = false
         window.fold(content, source: nil, completion: { folded = true })
         settle { folded }
         XCTAssertTrue(folded)
+        XCTAssertEqual(shown, [false, true, false])
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(content.alphaValue, 1)
     }
@@ -354,12 +355,11 @@ final class CallVideoLayerTests: XCTestCase {
         let window = peerCallWindow(CGSize(width: 720, height: 560))
         let page = LoomScreenHost(frame: CGRect(x: 0, y: 0, width: 720, height: 560))
         window.comeForward()
-        var finished = false
+        var finished = false, gone = false
         _ = window.presentCall(CallWindowTransition.self, page, source: nil, completion: { finished = true })
         settle { finished }
         XCTAssertTrue(finished)
         XCTAssertTrue(page.view.window != nil)
-        var gone = false
         window.dismissCall(CallWindowTransition.self, page, source: nil, completion: { gone = true })
         settle { gone }
         XCTAssertFalse(window.isVisible)

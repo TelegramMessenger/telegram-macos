@@ -67,9 +67,6 @@ public final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybac
         case "premiumVideo": return PremiumDemoPhone.giftMedia(source, context: context)
         case "lottie":
             let media = LoomMediaSource(source).flatMap { $0.isData ? $0 : nil }
-            if let media, media.payload == nil, let bytes = bundledAnimations[media.name]?().flatMap({ try? Data(contentsOf: $0) }) ?? LocalAnimatedSticker(rawValue: media.name)?.data {
-                LoomMediaData.register(bytes, id: media.name)
-            }
             guard let mode = media.map(LoomInlineLottieMedia.Mode.data) ?? LocalAnimationLayers.source(source).map(LoomInlineLottieMedia.Mode.bundled) else { return nil }
             return LoomMediaControl(LoomInlineLottieMedia(mode, context: context))
         case "menuEmoji":
@@ -195,6 +192,9 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
 
     func updateData(_ source: LoomMediaSource) {
         guard case .data = mode, source.isData else { return }
+        if source.payload == nil, let bytes = LoomMediaControl.bundledAnimations[source.name]?().flatMap({ try? Data(contentsOf: $0) }) ?? LocalAnimatedSticker(rawValue: source.name)?.data {
+            LoomMediaData.register(bytes, id: source.name)
+        }
         dataSource = source
         reloadData()
     }

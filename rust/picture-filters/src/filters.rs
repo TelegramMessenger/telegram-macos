@@ -1,6 +1,6 @@
 use crate::{
-    BYTE_TO_F32, Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
-    thread_count, thread_count_with, valid_rgba_layout,
+    BYTE_TO_F32, Ink, byte, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32,
+    swift_min_f64, thread_count, thread_count_with, valid_rgba_layout,
 };
 
 #[inline(always)]
@@ -1201,7 +1201,13 @@ impl Gaussian {
         true
     }
 
-    pub fn downsample_slice_into(&self, source: &[Ink], src_width: usize, src_height: usize, output: &mut [Ink]) -> bool {
+    pub fn downsample_slice_into(
+        &self,
+        source: &[Ink],
+        src_width: usize,
+        src_height: usize,
+        output: &mut [Ink],
+    ) -> bool {
         if src_width == 0
             || src_height == 0
             || source.len() != src_width.saturating_mul(src_height)
@@ -1400,9 +1406,11 @@ impl Curve {
     #[inline(always)]
     pub fn value(&self, input: f32) -> f32 {
         let x = swift_min_f32(1.0, swift_max_f32(0.0, input)) * 4.0;
-        let index = (x as usize).min(3);
-        let p = self.segments[index];
-        let t = x - index as f32;
+        let [first, second, third, last] = self.segments;
+        let (start, p) = if x >= 1.0 { (1.0, second) } else { (0.0, first) };
+        let (start, p) = if x >= 2.0 { (2.0, third) } else { (start, p) };
+        let (start, p) = if x >= 3.0 { (3.0, last) } else { (start, p) };
+        let t = x - start;
         let u = 1.0 - t;
         u * (p[0] + (u * u - 1.0) * p[2]) + t * (p[1] + (t * t - 1.0) * p[3])
     }
@@ -1414,7 +1422,7 @@ impl Curve {
         let mut lut = [0u8; 256];
         for (i, slot) in lut.iter_mut().enumerate() {
             let v = swift_min_f32(1.0, swift_max_f32(0.0, self.value(i as f32 / 255.0)));
-            *slot = (v * 255.0).round() as u8;
+            *slot = byte(v * 255.0);
         }
         let threads = thread_count_with(width * height, height, 1 << 19);
         let rows = &mut pixels[..height * row_bytes];
@@ -1579,9 +1587,9 @@ impl HighlightsAndShadows {
                             ],
                             linear,
                         );
-                        px[0] = swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)).round() as u8;
-                        px[1] = swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)).round() as u8;
-                        px[2] = swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)).round() as u8;
+                        px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)));
+                        px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)));
+                        px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)));
                     } else if a == 0 {
                         px[0] = 0;
                         px[1] = 0;
@@ -1692,9 +1700,9 @@ impl WhiteBalance {
                             ],
                             linear,
                         );
-                        px[0] = swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)).round() as u8;
-                        px[1] = swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)).round() as u8;
-                        px[2] = swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)).round() as u8;
+                        px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)));
+                        px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)));
+                        px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)));
                     } else if a == 0 {
                         px[0] = 0;
                         px[1] = 0;

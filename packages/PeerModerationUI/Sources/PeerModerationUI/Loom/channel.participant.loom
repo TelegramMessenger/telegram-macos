@@ -27,6 +27,7 @@ state memberName = ""
 state isSelf = false
 state tagInput = ""
 state saving = false
+state visible = true
 state button = ["title": "ChannelParticipant.EditTag", "enabled": false]
 
 func loaded() = peer != nil && (peer.kind == "group" || peer.kind == "channel")
@@ -36,6 +37,13 @@ func saveButton() = [
     "loading": saving
 ]
 
+func setSaving(active) {
+    saving = active
+    button = saveButton()
+}
+
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 on appear() { tagInput = initialTag; button = saveButton() }
 on change(name) {
     if name == "peer" { button = saveButton() }
@@ -64,18 +72,20 @@ on primary() {
         if tag == initialTag {
             ui.done()
         } else {
-            saving = true
-            button = saveButton()
+            let submitted = tagInput
+            setSaving(true)
             try {
                 await peers.setMemberRank(peerId, memberId, tag)
-                ui.done()
-                ui.toast(l10n("ChannelParticipant.TagUpdated"))
+                if !visible { return }
+                initialTag = tag
+                if tagInput == submitted {
+                    ui.done()
+                    ui.toast(l10n("ChannelParticipant.TagUpdated"))
+                } else { setSaving(false) }
             } catch err {
-                if err != "cancelled" {
-                    saving = false
-                    button = saveButton()
-                    ui.toast(l10n("ChannelParticipant.TagUpdateError"))
-                }
+                if !visible { return }
+                setSaving(false)
+                if err != "cancelled" { ui.toast(l10n("ChannelParticipant.TagUpdateError")) }
             }
         }
     }

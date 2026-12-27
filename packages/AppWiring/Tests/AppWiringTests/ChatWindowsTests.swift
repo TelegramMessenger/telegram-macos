@@ -140,6 +140,42 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(chatWindowTitle(chat: EnginePeer(people[1]), account: EnginePeer(people[0]), isSavedMessages: false, isLocked: true), appName + account)
     }
 
+    func testTheMainWindowNamesTheOpenChatUnlessItIsHidden() throws {
+        try open(accounts: 1)
+        let context = parents[0], lock = context.sharedContext.lock, hidden = HiddenChatsContext.context(for: context.account), slot = HiddenSlot(try folder())
+        let people = [wiringUser(OfflineAccount.ownId, "Owner", "One"), wiringUser(friend, "Ada", "Lovelace")]
+        _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
+        var titles: [String] = []
+        let title = mainWindowTitle(context).start(next: { titles.append($0) })
+        defer {
+            title.dispose()
+            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
+        }
+        func follows(_ name: String, _ change: () -> Void) {
+            change()
+            waitUntil("The title is \(name)") { titles.last == name }
+        }
+        follows(appName) {}
+        follows("Ada Lovelace") { context.globalPeerHandler.set(.single(.peer(friend))) }
+        follows(appName) { lock.update { $0.isPasscodeLocked = true } }
+        follows("Ada Lovelace") { lock.update { $0.isPasscodeLocked = false } }
+        follows(appName) { hidden.enterPrivate(slot: slot) }
+        follows("Ada Lovelace") { hidden.leavePrivate() }
+        follows(appName) { hidden.enterPrivate(slot: slot) }
+        _ = hidden.hide([friend]).start()
+        waitUntil("Ada's chat is hidden") { hidden.current.hiddenPeerIds.contains(friend) }
+        hidden.leavePrivate()
+        follows(_NSLocalizedString("Peer.SavedMessages")) { context.globalPeerHandler.set(.single(.peer(OfflineAccount.ownId))) }
+        XCTAssertEqual(titles.suffix(2), [appName, _NSLocalizedString("Peer.SavedMessages")], "A hidden name never shows on the way out")
+        let shared = context.sharedContext, second = try OfflineAccount.open(at: folder().path, manager: shared.accountManager, ownId: other).account
+        shared.openAccounts(with: OpenAccounts.Host(open: { .single(.authorized($0.id == second.id ? second : context.account)) }, openSignIn: { _ in .never() }, setup: { _ in }, cleanup: { .never() }, signsInToTest: true))
+        shared.openAccounts.start()
+        let named = mainWindowTitle(context).start(next: { titles.append($0) })
+        defer { named.dispose() }
+        follows(_NSLocalizedString("Peer.SavedMessages") + " @ " + people[0].compactDisplayTitle) {}
+        follows(appName) { context.globalPeerHandler.set(.single(nil)) }
+    }
+
     func testHashtagReturnsToTheMatchingAccount() throws {
         try open(accounts: 2)
         request(friend, from: 1)

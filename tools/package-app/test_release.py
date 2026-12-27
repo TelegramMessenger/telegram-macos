@@ -171,6 +171,24 @@ class ReleaseTests(unittest.TestCase):
                     self.run_script(first, package)
                 signer.assert_not_called()
 
+    def test_packages_with_the_same_public_name_are_refused_before_signing(self):
+        for name, first, second in (
+            ("Telegram.zip", windows_program(0x8664), windows_program(0xAA64)),
+            ("Telegram.tar.gz", linux_program(62), linux_program(183)),
+        ):
+            with self.subTest(name=name):
+                original = self.package(name, first)
+                other_dir = self.folder / "arm64"
+                other_dir.mkdir(exist_ok=True)
+                other = self.package("other" + name, second).rename(other_dir / name)
+                output = self.folder / "versions.xml"
+                output.write_bytes(b"previous feed")
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "more than one package named"):
+                        self.run_script(original, other)
+                    signer.assert_not_called()
+                self.assertEqual(output.read_bytes(), b"previous feed")
+
     def test_explicit_app_directory_is_allowed(self):
         packages = [
             self.package("windows.zip", windows_program(0x8664), directory_entry=True),

@@ -21,7 +21,7 @@ enum PlatformJPEG {
         appendU64(&input, UInt64(profile.count))
         input.append(contentsOf: profile)
         input.append(contentsOf: raw)
-        return telegram_jpeg_encode(0, input, input.count).bytes.map(Data.init)
+        return telegram_jpeg_encode(0, input, input.count).bytes.map { Data($0) }
     }
 
     static func appendU64(_ out: inout [UInt8], _ value: UInt64) {

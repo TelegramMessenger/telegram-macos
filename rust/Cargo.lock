@@ -316,6 +316,10 @@ name = "path-raster"
 version = "0.1.0"
 
 [[package]]
+name = "portable-sound-queue"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-agent-markup"
 version = "0.1.0"
 
@@ -483,6 +487,7 @@ name = "telegram-document-text"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-emoji-glyphs",
  "telegram-encodings",
 ]
 
@@ -507,6 +512,10 @@ dependencies = [
 
 [[package]]
 name = "telegram-draft-marks"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-drawn-effects"
 version = "0.1.0"
 
 [[package]]
@@ -585,6 +594,10 @@ name = "telegram-gift-background"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-h264-units"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-headless-pictures"
 version = "0.1.0"
 dependencies = [
@@ -659,6 +672,13 @@ version = "0.1.0"
 [[package]]
 name = "telegram-isolated-payload"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-isolated-session"
+version = "0.1.0"
+dependencies = [
+ "telegram-isolated-frame",
+]
 
 [[package]]
 name = "telegram-jpeg-writer"
@@ -800,6 +820,10 @@ name = "telegram-news-rail"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-news-reader-plan"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-notification-store"
 version = "0.1.0"
 dependencies = [
@@ -911,6 +935,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
+dependencies = [
+ "telegram-encodings",
+]
 
 [[package]]
 name = "telegram-qr-writer"
@@ -954,6 +981,7 @@ dependencies = [
  "telegram-assistant-motion",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
+ "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-pictures",
@@ -966,6 +994,7 @@ dependencies = [
  "telegram-emoji-glyphs",
  "telegram-encodings",
  "telegram-export-archive",
+ "telegram-export-text",
  "telegram-folder-badges",
  "telegram-frame-pixels",
  "telegram-host-names",
@@ -973,11 +1002,14 @@ dependencies = [
  "telegram-image-blur",
  "telegram-images",
  "telegram-jpeg-writer",
+ "telegram-language-model",
+ "telegram-linux-mime",
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-menu-icons",
  "telegram-message-parts",
+ "telegram-message-preview",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
@@ -1013,6 +1045,7 @@ dependencies = [
  "telegram-text-reveal",
  "telegram-text-runs",
  "telegram-theme-filter",
+ "telegram-tiff-pictures",
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
@@ -1173,6 +1206,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-update-feed"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-video-message"
 version = "0.1.0"
 dependencies = [
@@ -1198,6 +1238,10 @@ dependencies = [
  "loom-wire-bytes",
  "telegram-characters",
 ]
+
+[[package]]
+name = "telegram-wav-pcm"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-webp-writer"
@@ -1255,3 +1299,6 @@ dependencies = [
 [[package]]
 name = "xkb-rules"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]

@@ -14,7 +14,7 @@ RUST = (1, 96, 1)
 NOTHING = (0, 0)
 SSH_FREE = "git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --"
 TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios"
-FFMPEG_TOOLS = ("clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
+FFMPEG_TOOLS = ("clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
 CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
 APP_TOOLS = ("cc",)
 WINDOWS_CALL_TOOLS = ("cmake", "make", "meson", "ninja")
@@ -22,6 +22,7 @@ WINDOWS_FFMPEG_TOOLS = ("make", "meson", "ninja")
 TOOL_PACKAGES = {
     "cc": ("gcc", "gcc"),
     "clang-18": ("clang-18", "clang18"),
+    "clang++-18": ("clang-18", "clang18"),
     "cmake": ("cmake", "cmake"),
     "git": ("git", "git"),
     "gperf": ("gperf", "gperf"),
@@ -173,6 +174,7 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     if system in ("Linux", "Windows"):
         needed["submodules/tlottie"] = "submodules/tlottie/Cargo.toml"
         needed["submodules/tinyasr"] = "submodules/tinyasr/Cargo.toml"
+        needed["submodules/libprisma"] = "submodules/libprisma/libprisma/grammars.dat"
     if calls_needed:
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
@@ -219,6 +221,18 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems, hints = [], []
     unfinished = bool(engine) and (engine / "cache/unfinished").exists()
     engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
+    if engine_staged:
+        try:
+            manifest = (engine / "Package.swift").read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            problems.append(f"cannot read {engine / 'Package.swift'}: {error}")
+        else:
+            match = re.search(r'^let servicesPackage = "([^"]+)"$', manifest, re.MULTILINE)
+            services = Path(match[1]) if match else None
+            expected = (root / "packages/PlatformServices").resolve()
+            if services and services.is_absolute() and services.resolve() != expected:
+                problems.append(f"the engine uses {services} but this checkout uses {expected}. "
+                                "Run tools/engine/stage.py from this checkout and pass its output folder to --engine")
     if not engine_staged and sys.version_info < PYTHON:
         hints.append(f"Python is {platform.python_version()}, tools/engine/stage.py is made for {'.'.join(map(str, PYTHON))} or newer")
     if shutil.which("git") is None:

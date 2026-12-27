@@ -7,17 +7,6 @@ import LoomUI
 #endif
 
 final class AuthEmailSetupFlowTests: XCTestCase {
-    static let legacyBehaviour = [
-        "Next or Return with a trimmed address that is not empty and contains @ calls takeNext(trimmed): authEmailSetup.submit",
-        "Next or Return with any other text shakes the field",
-        "locked: Next and Return do nothing and Next is grey and inactive",
-        "every edit calls takeError: authEmailSetup.edit()",
-        "error limitExceeded / invalidEmail / emailNotAllowed / codeExpired / timeout / generic: Login.FloodWait / Email.InvalidEmailError / Email.EmailNotAllowedError / PHONE_CODE_EXPIRED / Email.NetworkError / UnknownError, and the field shakes",
-        "no error: the error label fades out",
-        "the placeholder AuthEmailSetup.Placeholder shows while the field is empty",
-        "the server call (sendLoginEmailCode) stays in AuthController's unchanged closure",
-    ]
-
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 

@@ -168,21 +168,44 @@ impl Camera {
         let (right, bottom) = ((left + size.width).next_down(), (top + size.height).next_down());
         let ends = [left, right, top, bottom].map(|edge| (edge / length).floor());
         // A view of more tiles than any screen has names nothing.
-        if !ends.iter().all(|end| end.abs() < 1e15) || (ends[1] - ends[0] + 1.0) * (ends[3] - ends[2] + 1.0) > 1e6 {
+        if !ends.iter().all(|end| end.abs() < 1e15)
+            || (ends[1] - ends[0] + 1.0) * (ends[3] - ends[2] + 1.0).max(1.0) > 1e6
+        {
             return Vec::new();
         }
         let [first, last, highest, lowest] = ends.map(|end| end as i64);
         let (middle_x, middle_y) = (self.x * count as f64 - 0.5, self.y * count as f64 - 0.5);
-        let mut found = Vec::new();
-        for row in highest.max(0)..=(count - 1).min(lowest.max(0)) {
-            for column in first..=last {
-                let origin = Point { x: column as f64 * length - left, y: row as f64 * length - top };
-                let tile = Tile { zoom: level, x: (column % count + count) % count, y: row, origin, length };
-                let (dx, dy) = (column as f64 - middle_x, row as f64 - middle_y);
-                found.push((dx * dx + dy * dy, tile));
+        let first_row = highest.max(0);
+        let last_row = (count - 1).min(lowest.max(0));
+        if first > last || first_row > last_row {
+            return Vec::new();
+        }
+        let columns = (last - first + 1) as usize;
+        let visible = columns * (last_row - first_row + 1) as usize;
+        let mut local = [(0.0, 0_u32, 0_u32); 16];
+        let mut large;
+        let found = if visible <= local.len() {
+            &mut local[..visible]
+        } else {
+            large = vec![(0.0, 0, 0); visible];
+            &mut large[..]
+        };
+        for (row, entries) in (first_row..=last_row).zip(found.chunks_exact_mut(columns)) {
+            let dy = row as f64 - middle_y;
+            for (offset, slot) in entries.iter_mut().enumerate() {
+                let dx = (first + offset as i64) as f64 - middle_x;
+                *slot = (dx * dx + dy * dy, offset as u32, row as u32);
             }
         }
-        found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        found.into_iter().map(|(_, tile)| tile).collect()
+        found.sort_by_key(|entry| entry.0.to_bits());
+        found
+            .iter()
+            .map(|&(_, offset, row)| {
+                let column = first + i64::from(offset);
+                let row = i64::from(row);
+                let origin = Point { x: column as f64 * length - left, y: row as f64 * length - top };
+                Tile { zoom: level, x: column & (count - 1), y: row, origin, length }
+            })
+            .collect()
     }
 }

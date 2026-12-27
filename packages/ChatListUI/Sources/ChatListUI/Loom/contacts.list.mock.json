@@ -163,6 +163,57 @@
     },
     "selection": ""
    }
+  },
+  "forward": {
+   "state": {"selection": ""},
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "1", "delayMs": 100}, {"value": "2", "delayMs": 100}
+   ]}}
+  },
+  "hidden": {
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "3", "delayMs": 100}, {"value": "4", "delayMs": 100}
+   ]}}
+  },
+  "backward": {
+   "state": {"selection": ""},
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "5", "delayMs": 100}, {"value": "4", "delayMs": 100}
+   ]}}
+  },
+  "wrap": {
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "1", "delayMs": 100}, {"value": "5", "delayMs": 100}, {"value": "4", "delayMs": 100}
+   ]}}
+  },
+  "ends": {
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "5", "delayMs": 100}, {"value": "5", "delayMs": 100}, {"value": "1", "delayMs": 100}, {"value": "1", "delayMs": 100}
+   ]}}
+  },
+  "clickBetween": {
+   "state": {"selection": ""},
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "1", "delayMs": 450}, {"value": "3", "delayMs": 50}, {"value": "4", "delayMs": 50}
+   ]}}
+  },
+  "clicks": {
+   "state": {"selection": ""},
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "1", "delayMs": 450}, {"value": "2", "delayMs": 50}
+   ]}}
+  },
+  "sort": {
+   "state": {"selection": ""},
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"value": "1", "delayMs": 300}, {"value": "3", "delayMs": 100}, {"value": "2", "delayMs": 100}
+   ]}}
+  },
+  "unavailable": {
+   "state": {"selection": ""},
+   "libraries": {"contacts.firstVisible": {"sequence": [
+    {"error": "offline", "delayMs": 100}, {"value": null, "delayMs": 100}, {"value": "1", "delayMs": 100}
+   ]}}
   }
  }
 }

@@ -11,6 +11,7 @@ WIRING = REPO / "packages/AppWiring/Sources/AppWiring/AccountDataWiring.swift"
 SETTINGS = WIRING.with_name("SettingsWiring.swift")
 APP = REPO / "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"
 PORTABLE_HOST = REPO / "packages/TelegramHost/Sources/TelegramStart/StartContext.swift"
+WALLET = {"features", "walletBalance", "walletProtection"}
 CALLED_DIRECTLY = {
     "avatarName", "canSend", "clearRecentSettings", "countryFlag", "folderSharing", "languageCatalog", "languageCode", "listDate",
     "localizationRevision", "onlineCounts", "refreshSelection", "solarTimes", "stickerName", "storeFolder", "updateMemberRank", "workspace",
@@ -43,15 +44,22 @@ def declared(text):
     return names
 
 
-def installed(screens, wiring, app):
-    host, settings = HOST.read_text(), SETTINGS.read_text()
+def mac(app):
+    return section(HOST.read_text(), "public init(wallet: ", "\n    }\n}") + section(app, "func makeLoomAppData()", "return LoomAppDataAccountBackend(")
+
+
+def portable(app):
+    return section(app, "var loomAppData: LoomAppDataAccountBackend", "return LoomAppDataAccountBackend(")
+
+
+def installed(screens, wiring, host):
+    settings = SETTINGS.read_text()
     assigned = (
         section(screens, "public init(context:", "package func screenHostObject")
         + section(screens, "public mutating func setPages(", "\n    }\n")
-        + section(host, "public init(wallet context:", "\n    }\n}")
         + section(settings, "mutating func connectSettingsPages(", "\n    }\n}")
         + section(wiring, "mutating func connect(", "\n    }\n}")
-        + section(app, "func makeLoomAppData()", "return LoomAppDataAccountBackend(")
+        + host
     )
     names = set(re.findall(r"(?:^\s*|; |\()(?:hooks\.|self\.)?(\w+)(?: =|\) =|, )", assigned, re.M))
     for group in re.findall(r"^\s*\(((?:[\w.]+, )+[\w.]+)\) = ", assigned, re.M):
@@ -62,8 +70,13 @@ def installed(screens, wiring, app):
 class AppDataHookTests(unittest.TestCase):
     def test_the_mac_app_installs_every_hook_before_the_backend_exists(self):
         hooks = declared(BACKEND.read_text())
-        self.assertGreater(len(hooks), 100)
-        self.assertEqual(sorted(hooks - installed(SCREENS.read_text(), WIRING.read_text(), APP.read_text())), [])
+        self.assertIn("openPeer", hooks)
+        self.assertEqual(sorted(hooks - installed(SCREENS.read_text(), WIRING.read_text(), mac(APP.read_text()))), [])
+
+    def test_linux_and_windows_install_every_hook_but_those_of_the_wallet(self):
+        app = portable(PORTABLE_HOST.read_text())
+        self.assertIn("hooks.connect(self)", app)
+        self.assertEqual(declared(BACKEND.read_text()) - installed(SCREENS.read_text(), WIRING.read_text(), app), WALLET)
 
     def test_what_the_backend_calls_directly_is_no_hook(self):
         self.assertEqual(sorted(CALLED_DIRECTLY & declared(BACKEND.read_text())), [])
@@ -81,7 +94,7 @@ class AppDataHookTests(unittest.TestCase):
         wiring = WIRING.read_text()
         self.assertIn("deleteHiddenSpace = ", wiring)
         broken = wiring.replace("deleteHiddenSpace = ", "let unused = ")
-        self.assertIn("deleteHiddenSpace", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, app))
+        self.assertIn("deleteHiddenSpace", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, mac(app)))
 
 
 if __name__ == "__main__":

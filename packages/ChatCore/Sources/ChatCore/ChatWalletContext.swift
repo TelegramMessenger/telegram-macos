@@ -12,18 +12,6 @@ public struct ChatWalletFiatRate: Equatable {
     }
 }
 
-public struct ChatWalletTonAddress {
-    public let owner: EnginePeer?
-    public let send: () -> Void
-    public let openExplorer: () -> Void
-
-    public init(owner: EnginePeer?, send: @escaping () -> Void, openExplorer: @escaping () -> Void) {
-        self.owner = owner
-        self.send = send
-        self.openExplorer = openExplorer
-    }
-}
-
 public struct ChatWalletTransferSnapshot {
     public enum TransactionStatus {
         case pending

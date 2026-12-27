@@ -1,10 +1,11 @@
-import AppWiring
+@testable import AppWiring
 import BuildConfig
 import ChatListUI
 import ChatModeTypes
 import ChatUI
 import Foundation
 import InputDataUI
+import LoomCompiler
 import LoomDesktop
 import LoomSignalBridge
 import LoomUI
@@ -77,16 +78,24 @@ final class StartChatWindowsTests: XCTestCase {
 
     private func checkTheLock(of shared: StartShared, over windows: [PortableWindow], titled window: PortableWindow) throws {
         let title = window.title
-        XCTAssertTrue(wait { shared.lock.isResolved })
-        XCTAssertTrue(shared.appEncryptionValue.change("1234"))
+        XCTAssertTrue(wait { shared.lock.isResolved } && shared.appEncryptionValue.change("1234"))
         _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
-        let isCovered = { windows.map { LoomModals.controllers(in: $0).contains { shared.lock.isLockScreen($0) } } }
-        XCTAssertEqual(isCovered(), [false, false])
+        let boxes = try ["", "", "meta holdsInput = true\n"].map { LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile($0 + "Rect()").encoded()), environment: XCTUnwrap(StartContext.current).loomUI)) }
+        boxes[1].screen.hasUnsavedInput = true
+        for (box, window) in zip(boxes, [window] + windows) { XCTAssertTrue(LoomScreens.present(box, for: window, style: .overlay.animated(false))) }
+        let shown = { boxes.map { $0.modal.map { !$0.isClosing && !$0.rootView.view.isHidden } ?? false } }
+        let covers = { windows.map { LoomModals.controllers(in: $0).filter { shared.lock.isLockScreen($0) }.count } }
+        XCTAssertEqual(covers(), [0, 0])
         let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil)
         viewer.makeKeyAndOrderFront(nil)
         XCTAssertTrue(wait { viewer.perform(shortcut: "lock_passcode") == .invoked })
-        XCTAssertTrue(wait { isCovered() == [true, true] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(isCovered())")
-        XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") }, window.title)
-        XCTAssertNotEqual(window.title, title)
+        XCTAssertTrue(wait { covers() == [1, 1] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(covers())")
+        XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") && window.title != title }, window.title)
+        shared.lock.update { $0.isPasscodeLocked = false }
+        shared.lock.lock()
+        XCTAssertFalse(Self.wait(1) { covers() != [1, 1] || shown() != [false, false, false] }, "a second signal adds nothing, and nothing typed is seen over the lock")
+        shared.lock.update { $0.isPasscodeLocked = true }
+        windows.forEach { (LoomModals.controllers(in: $0).last as? LoomScreenModal)?.screen.onResult?(.bool(true)) }
+        XCTAssertTrue(wait { !shared.lock.state.isPasscodeLocked && shown() == [false, true, true] }, "what was typed or chosen is there again: \(shown())")
     }
 }

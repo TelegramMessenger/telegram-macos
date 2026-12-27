@@ -221,3 +221,25 @@ test "a gift that costs a fee has no message field to hold it back" {
     handle("primary")
     expectCall("gifts.send", count: 1)
 }
+
+test "a typed message counts as unsaved until the gift is on its way" {
+    expect(!hasDraft())
+    handle("input", args: ["message", "Happy birthday", []])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(sending: true)
+    expect(!hasDraft())
+    set(sending: false, buyingPremium: true)
+    expect(!hasDraft())
+    set(buyingPremium: false)
+    handle("input", args: ["message", "", []])
+    expect(!hasDraft())
+}
+
+test "Learn More says when the upgrade preview did not load" {
+    scenario("previewFailed")
+    handle("link", args: ["previewUpgrade"])
+    advance(25)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(state("previewing") == false)
+}

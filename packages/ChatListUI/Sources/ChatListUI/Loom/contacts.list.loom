@@ -5,6 +5,7 @@ meta tableRowPointerActivation = true
 meta button = "Navigation.Close"
 meta cancelButton = "Contacts.AddContact"
 meta cancelAlign = "leading"
+meta rightButton = "sortButton"
 
 import app
 import chats
@@ -20,12 +21,14 @@ import people from "telegram:people"
 state visible = false
 state openOnPress = false
 state byName = false
+state sortButton = sortButtonSpec(false)
 state directory = nil from contacts.directory(visible || !data.ready)
 state colors = [] from theme.components(["grayText", "accent"])
 state data = ["ready": false, "items": []]
 state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
 state location = nil from chats.location()
 state selection = ""
+state pending = []
 
 func contactName(peer) = people.readyTitle(peer)
 
@@ -38,47 +41,80 @@ func contactsInOrder(items, names) {
         : sortBy(sortBy(peers, p => parseInt(p.id)), p => contactRank(p.presence))
 }
 
+func sortButtonSpec(names) = ["image": names ? "td_contacts_online" : "td_contacts_alphabet", "label": "VoiceOver.Common.Sort"]
+
 func showDirectory() {
     if directory != nil {
         data = ["ready": true, "items": contactsInOrder(directory.items, byName), "now": directory.now, "timeDifference": directory.timeDifference]
     }
 }
 
+on rightButton() { byName = !byName }
+
+func cancelSelection() {
+    time.cancelAwaits()
+    pending = []
+}
+
+on willDisappear() { cancelSelection() }
+
 on change(slot) {
     if slot == "directory" { showDirectory() }
-    if slot == "location" && !location.thread { selection = location.peer ?? "" }
+    if slot == "location" && !location.thread {
+        if selection != (location.peer ?? "") { cancelSelection() }
+        selection = location.peer ?? ""
+    }
 }
 
 on open(id) {
-    if visible { emit("validate", [id], "") }
-}
-
-on validate(ids, edge) {
-    try {
-        let id = await contacts.firstVisible(slice(ids, 0, 5000))
-        if id != nil { emit("validated", id, edge) }
-    } catch error {}
-}
-
-on validated(id, edge) {
-    if visible && find(data.items, peer => peer.id == id) != nil {
-        if id != selection {
-            selection = id
-            chats.refreshSelection()
-            navigate.chat(id)
-        }
-        if edge == "" { ui.closeModals(true) } else { ui.revealMinimal(id, edge) }
+    if visible {
+        cancelSelection()
+        pending = [["id": id]]
+        emit("validate", selection)
     }
 }
 
 on moveSelection(direction, wraps) {
+    if visible && count(data.items) > 0 {
+        pending.append(["direction": direction, "wraps": wraps])
+        if count(pending) == 1 { emit("validate", selection) }
+    }
+}
+
+func candidates(start, direction, wraps) {
     let size = count(data.items)
-    let current = findIndex(data.items, row => row.id == selection)
-    if visible && size > 0 && (current >= 0 || direction > 0 || !wraps) {
-        let next = current < 0 && direction < 0 ? size - 1 : current + direction
-        let target = wraps ? (next + size) % size : max(0, min(size - 1, next))
-        let candidates = direction > 0 ? slice(data.items, target, size) : reverse(slice(data.items, 0, target + 1))
-        emit("validate", map(candidates, "id"), direction > 0 ? "top" : "bottom")
+    let current = findIndex(data.items, row => row.id == start)
+    let next = current < 0 && direction < 0 ? size - 1 : current + direction
+    let target = wraps && size > 0 ? (next + size) % size : max(0, min(size - 1, next))
+    let rows = direction > 0 ? slice(data.items, target, size) : reverse(slice(data.items, 0, target + 1))
+    return current < 0 && direction < 0 && wraps ? [] : map(rows, "id")
+}
+
+on validate(start) {
+    pending[0].start = start
+    let step = pending[0]
+    let ids = step.id != nil ? [step.id] : candidates(start, step.direction, step.wraps)
+    var result = nil
+    if count(ids) > 0 {
+        try { result = await contacts.firstVisible(slice(ids, 0, 5000)) } catch error {}
+    }
+    emit("validated", start, result)
+}
+
+on validated(start, result) {
+    if !visible || count(pending) == 0 { return }
+    let step = pending[0]
+    pending.remove(at: 0)
+    let found = result != nil && find(data.items, peer => peer.id == result) != nil
+    let id = found ? result : start
+    if count(pending) > 0 {
+        emit("validate", id)
+    } else if found || (id != selection && find(data.items, peer => peer.id == id) != nil) {
+        if id != selection {
+            selection = id
+            navigate.chat(id)
+        }
+        if step.id != nil { ui.closeModals(true) } else { ui.revealMinimal(id, step.direction > 0 ? "top" : "bottom") }
     }
 }
 
@@ -98,4 +134,13 @@ TrailingRuleScroll {
             ContactRow(peer: peer, divider: index + 1 < count(data.items))
         }
     }
-}.fillHeight().onChange(of: byName) { showDirectory() }
+}.fillHeight().onChange(of: byName) {
+    sortButton = sortButtonSpec(byName)
+    showDirectory()
+    if count(pending) > 0 && pending[0].id == nil {
+        time.cancelAwaits()
+        emit("validate", pending[0].start)
+    }
+}.onChange(of: visible) {
+    if !visible { cancelSelection() }
+}

@@ -184,6 +184,16 @@ on caption_noSpeech() { ui.toast(l10n("Story.Editor.Captions.NoSpeech")) }
 on caption_unsupported() { ui.toast(l10n("Story.Editor.Captions.UnsupportedLanguage")) }
 on caption_failed() { ui.toast(l10n("UnknownError")) }
 
+on videoControl(action) {
+    if action == "mute" {
+        toggleVolume()
+    } else if action == "options" {
+        ui.publish(["menu", "optionsMenu", "options"])
+    } else {
+        ui.publish([action])
+    }
+}
+
 on rewindBackward() {
     if data.duration > 0 { seekTo(position() - 15) }
 }
@@ -262,6 +272,7 @@ func rewindEnabled() = data.duration > 30
 func progressFraction() = data.duration > 0 ? min(1, max(0, position() / data.duration)) : 0
 func currentTimeText() = position() == 0 && data.duration == 0 ? "--:--" : formatTime(position())
 func durationText() = data.duration == 0 ? "--:--" : formatTime(data.duration)
+func remainingText() = data.duration == 0 ? "--:--" : formatTime(data.duration - floor(position()))
 func measuredClock(label) = ["width": floor(text.measure([["text": label]], ["size": 11, "weight": "medium"])[0] ?? 33), "spans": [["text": label]]]
 func progressY() = controlsHeight() - 29
 func hasAd() = data.ad != nil
@@ -530,7 +541,7 @@ ZStack(alignment: .topLeading) {
             }
         }
 
-        MediaPlayerBar {
+        VideoPlayerBar(width: panelWidth, position: progressFraction(), elapsed: currentTimeText(), remaining: remainingText(), volume: data.volume, ranges: data.bufferingRanges, playback: clock, playing: playActive(), enabled: canPlay(), pip: data.isPip, fullscreen: data.isFullscreen, compact: isCompact(), limited: data.isControlsLimited, speed: speedBadge(data.videoRate), quality: qualityBadge(data.preferredQuality)) {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1.03, animated: false)

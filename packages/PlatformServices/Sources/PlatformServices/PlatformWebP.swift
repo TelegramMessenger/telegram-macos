@@ -18,7 +18,7 @@ public enum PlatformWebP {
         appendU64(&input, quality.bitPattern)
         input.append(contentsOf: raw)
         let space: UInt64 = pixels.colorSpace == .sRGB ? 0 : 1
-        return telegram_webp_encode(space, input, input.count).bytes.map(Data.init)
+        return telegram_webp_encode(space, input, input.count).bytes.map { Data($0) }
     }
 
     private static func appendU64(_ out: inout [UInt8], _ value: UInt64) {

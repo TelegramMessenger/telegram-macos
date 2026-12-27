@@ -692,7 +692,7 @@ public class ChatCustomLinkContent  {
     
     public var editName: (()->Void)? = nil
     public var interfaceUpdate:(()->Void)? = nil
-    public var saveText:((ChatTextInputState)->Void)? = nil
+    public var saveText:((ChatTextInputState, _ saved: @escaping () -> Void)->Void)? = nil
 
     public init(link: String, name: String, text: ChatTextInputState) {
         self.link = link

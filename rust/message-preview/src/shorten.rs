@@ -1,4 +1,4 @@
-use crate::table::{COMBINING, HIDDEN, ORDERED, bits};
+use crate::table::{COMBINING, HIDDEN, MARK, ORDERED, bits};
 use crate::walk::Walk;
 use std::ops::Range;
 use telegram_characters::combining_class;
@@ -48,19 +48,24 @@ pub(crate) fn cut(text: &str, limit: usize, budget: usize, emoji: &[Range<usize>
         if shown == limit {
             break;
         }
-        let Some(stop) = walk.end() else { break };
+        let Some(mut stop) = walk.end() else { break };
         let before = removed.len();
-        let (mut base, mut visible, mut kept) = (None, false, 0);
-        let (mut place, mut gap) = (None, None);
-        while walk.at < stop
-            && let Some(letter) = walk.letter(walk.at)
-        {
+        let (mut base, mut visible, mut kept, mut most) = (false, false, 0, MARKS_KEPT);
+        let (mut from, mut place, mut gap) = (end, None, None);
+        while let Some(letter) = walk.letter(walk.at) {
             let unit = walk.unit;
+            if walk.at == stop {
+                let Some(next) = walk.end_with_mark(letter) else { break };
+                (stop, from, place) = (next, unit, None);
+            }
             let mark = letter.bits & COMBINING != 0;
-            let base = *base.get_or_insert(letter.bits & (HIDDEN | COMBINING) == 0);
+            if letter.bits & (HIDDEN | COMBINING | MARK) == 0 {
+                (base, most) = (true, kept + MARKS_KEPT);
+            }
+            base |= unit == from && letter.bits & (HIDDEN | COMBINING) == 0;
             if mark
-                && (!base || kept >= MARKS_KEPT)
-                && !place.get_or_insert_with(|| places.around(end)).is_some_and(|range| range.contains(&unit))
+                && (!base || kept >= most)
+                && !place.get_or_insert_with(|| places.around(from)).is_some_and(|range| range.contains(&unit))
             {
                 gap.get_or_insert(unit);
             } else {

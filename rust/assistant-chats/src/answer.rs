@@ -1,4 +1,4 @@
-use telegram_characters::{cluster_end, is_same};
+use telegram_characters::{cluster_end, is_same, joins_the_next};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Speaker {
@@ -60,6 +60,17 @@ fn trimmed(text: &str) -> &str {
 }
 
 fn after<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    if prefix.is_empty() {
+        return None;
+    }
+    if let Some(rest) = text.strip_prefix(prefix)
+        && (rest.is_empty()
+            || rest.as_bytes()[0].is_ascii()
+                && !prefix.ends_with(joins_the_next)
+                && !(prefix.ends_with('\r') && rest.starts_with('\n')))
+    {
+        return Some(rest);
+    }
     let (mut at, mut from) = (0, 0);
     while from < prefix.len() {
         if at >= text.len() {
@@ -195,7 +206,7 @@ impl Answer {
 
     pub fn finish(&mut self, reply: &str, steps: Option<&str>, next: i32) -> Vec<HistoryEdit> {
         let mut edits = self.end(CardState::Done, steps, next);
-        let rest = after(reply, &self.shown).filter(|_| !self.shown.is_empty());
+        let rest = after(reply, &self.shown);
         let text = trimmed(rest.unwrap_or(reply));
         if text.is_empty() {
             edits.extend(self.card.map(HistoryEdit::KeepCard));

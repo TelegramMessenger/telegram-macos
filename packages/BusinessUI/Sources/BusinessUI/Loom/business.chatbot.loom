@@ -1,6 +1,7 @@
 title "Business.Chatbots.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
+meta doneState = "saving"
 meta ready = "cfg"
 meta analytics = "settings.business.chatbots"
 meta priority = "medium"
@@ -20,13 +21,14 @@ state cfg = ["ready": false, "bot": nil, "meUrlPrefix": "", "categoryIds": [], "
 state username = ""
 state found = nil from peers.searchBots(searchQuery())
 state includeRows = [] from business.recipients(cfg.access == "selected" ? cfg.include : [])
-state excludeRows = [] from business.recipients(cfg.exclude)
+state excludeRows = [] from business.recipients(cfg.access == "selected" ? filter(cfg.exclude, id => !contains(businessCategoryNames, id)) : cfg.exclude)
 state includePeers = [] from peers.get(chatsOf(includeRows).peers)
 state excludePeers = [] from peers.get(chatsOf(excludeRows).peers)
 state picking = nil
 state expanded = []
 state pendingRight = ""
 state changed = false
+state saving = nil
 state unsaved = false from ui.unsaved(changed)
 
 let rightKeys = ["reply", "mark", "deleteSent", "deleteReceived", "name", "bio", "avatar", "username", "view", "sell", "settings", "transfer", "transferStars", "stories"]
@@ -172,10 +174,16 @@ on applyRight(id) {
     emit("edited")
 }
 on done() {
-    if changed {
-        business.setChatbot(current())
-        ui.toast(l10n("Business.Updated"))
-        ui.done()
+    if changed && saving?.loading != true {
+        saving = ["loading": true]
+        try {
+            await business.setChatbot(current())
+            ui.toast(l10n("Business.Updated"))
+            ui.done()
+        } catch e {
+            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        saving = ["loading": false]
     }
 }
 
@@ -316,4 +324,4 @@ SettingsPage(ready: cfg.ready, sections: [
             }
         }
     }
-}
+}.busy(saving?.loading == true)

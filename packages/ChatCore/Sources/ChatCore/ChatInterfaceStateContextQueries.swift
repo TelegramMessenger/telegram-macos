@@ -36,6 +36,7 @@ public enum ChatPresentationInputQueryResult: ValueEquatable {
     case emoji([String], [TelegramMediaFile], Bool)
     case searchMessages(([Message], SearchMessagesState?, (SearchMessagesState?) -> Void), [Peer], String)
     case contextRequestResult(Peer, ChatContextResultCollection?)
+    indirect case previous(ChatPresentationInputQueryResult)
 
     public func isValueEqual(to rhs: ChatPresentationInputQueryResult) -> Bool {
         switch (self, rhs) {
@@ -50,6 +51,7 @@ public enum ChatPresentationInputQueryResult: ValueEquatable {
         case let (.mentions(a), .mentions(b)): return a.count == b.count && zip(a, b).allSatisfy { $0.isEqual($1) }
         case let (.commands(a), .commands(b)): return a == b
         case let (.contextRequestResult(p1, c1), .contextRequestResult(p2, c2)): return p1.isEqual(p2) && c1 == c2
+        case let (.previous(a), .previous(b)): return a == b
         default: return false
         }
     }
@@ -117,10 +119,10 @@ private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: S
 
 private func queryReset(_ currentQuery: ChatPresentationInputQuery?, replacing inputQuery: ChatPresentationInputQuery) -> Signal<ChatContextQueryUpdate, NoError> {
     switch (currentQuery, inputQuery) {
-    case (nil, _), (.mention, .mention), (.hashtag, .hashtag), (.command, .command):
-        return .complete()
-    default:
-        return .single({ _ in nil })
+    case (nil, _): return .complete()
+    case (.mention, .mention), (.hashtag, .hashtag), (.command, .command):
+        return .single({ $0.map { if case .previous = $0 { $0 } else { .previous($0) } } })
+    default: return .single({ _ in nil })
     }
 }
 
@@ -157,22 +159,14 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
         
         return (inputQuery, stickerSettings(postbox: context.account.postbox) |> take(1)
         |> mapToSignal { stickerSettings -> Signal<[FoundStickerItem], NoError> in
-                let scope: SearchStickersScope
-                switch stickerSettings.emojiStickerSuggestionMode {
-                case .none:
-                    scope = []
-                case .all:
-                    scope = [.installed, .remote]
-                case .installed:
-                    scope = [.installed]
+                let scope: SearchStickersScope = switch stickerSettings.emojiStickerSuggestionMode {
+                case .none: []
+                case .all: [.installed, .remote]
+                case .installed: [.installed]
                 }
             return context.engine.stickers.searchStickers(query: nil, emoticon: [query], scope: scope) |> map { $0.items }
         }
-        |> map { stickers -> ChatContextQueryUpdate in
-            return { _ in
-                return .stickers(stickers)
-            }
-        })
+        |> map { stickers -> ChatContextQueryUpdate in { _ in .stickers(stickers) } })
         
     case let .emoji(query, firstWord):
         return emojiQueryResult(inputQuery, query: query, firstWord: firstWord, forSearch: false, context: context)

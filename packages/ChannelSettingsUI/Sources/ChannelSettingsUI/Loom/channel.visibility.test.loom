@@ -91,6 +91,96 @@ test "a refused username activation puts the link back" {
     expect(count(where(items, "active", true)) == 2)
 }
 
+test "two refused switches in a row go back to the saved links, not to the first switch" {
+    scenario("refusedLater")
+    tap("username_loom")
+    handle("toggleUsernameConfirmed", args: [])
+    advance(20)
+    tap("username_old_loom")
+    handle("toggleUsernameConfirmed", args: [])
+    expect(items != data.usernames)
+    advance(100)
+    expectCall("peers.setUsernameActive", count: 2)
+    expect(items == data.usernames)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+}
+
+test "a refused order of the links goes back and says so" {
+    scenario("refusedLater")
+    handle("reordered", args: [0, 1])
+    expect(items[0].username == data.usernames[1].username)
+    advance(50)
+    expectCall("peers.reorderUsernames", count: 1)
+    expect(items == data.usernames)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "two refused moves in a row go back to the saved order, not to the first move" {
+    scenario("refusedLater")
+    set(data: [...data, "usernames": [["username": "a", "active": true, "editable": false], ["username": "b", "active": true, "editable": false], ["username": "c", "active": true, "editable": false]]])
+    handle("change", args: ["data"])
+    handle("reordered", args: [0, 1])
+    advance(20)
+    handle("reordered", args: [1, 2])
+    expect(items[0].username == "b" && items[1].username == "c" && items[2].username == "a")
+    advance(100)
+    expectCall("peers.reorderUsernames", count: 2)
+    expect(items == data.usernames)
+}
+
+test "a refused move after a saved one goes back to the saved one" {
+    scenario("refusedLater")
+    set(data: [...data, "usernames": moved(data.usernames, 0, 1)])
+    handle("change", args: ["data"])
+    expect(items == data.usernames)
+    handle("reordered", args: [0, 1])
+    expect(items != data.usernames)
+    advance(50)
+    expect(items == data.usernames)
+}
+
+test "an order that came from the server during the answer stays" {
+    scenario("refusedLater")
+    handle("reordered", args: [0, 1])
+    advance(20)
+    set(data: [...data, "usernames": [data.usernames[1], [...data.usernames[0], "active": false]]])
+    handle("change", args: ["data"])
+    advance(50)
+    expect(count(items) == 2 && items == data.usernames)
+}
+
+test "a cancelled change of a link is no refusal" {
+    scenario("cancelled")
+    tap("username_old_loom")
+    handle("toggleUsernameConfirmed")
+    handle("reordered", args: [0, 1])
+    expect(items == data.usernames)
+    handle("remove", args: ["10"])
+    handle("revokePeerConfirmed")
+    expectCall("peers.setUsernameActive", count: 1)
+    expectCall("peers.reorderUsernames", count: 1)
+    expectCall("peers.revokePublicName", count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.info", count: 0)
+}
+
+test "closing the question about a link releases nothing and says nothing" {
+    scenario("revokeFails")
+    handle("remove", args: ["10"])
+    expectCall("ui.confirm", count: 1)
+    expectCall("peers.revokePublicName", count: 0)
+    expectCall("ui.info", count: 0)
+}
+
+test "a link that couldn't be released says so" {
+    scenario("revokeFails")
+    handle("remove", args: ["10"])
+    handle("revokePeerConfirmed")
+    expectCall("peers.revokePublicName", args: ["10"], count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "reselecting public keeps the existing address and saves the forwarding change" {
     set(peerId: "100")
     tap("private")
@@ -158,4 +248,18 @@ test "Everyone still turns the approval off when it is saved" {
     handle("open", args: ["everyone"])
     handle("done")
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": "everyone", "approve": false]], count: 1)
+}
+
+test "one username too many says to hide one first" {
+    scenario("toggleFails")
+    tap("username_old_loom")
+    handle("toggleUsernameConfirmed", args: [])
+    expect(count(where(items, "active", true)) == 2)
+    expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
+}
+
+test "revoking the invite link of a channel speaks of the channel" {
+    set(peerId: "10", busy: "", isChannel: true)
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
 }

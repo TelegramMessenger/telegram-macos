@@ -16,8 +16,9 @@ impl Transform {
     }
 
     pub fn inverted(&self) -> Option<Self> {
+        const FOUNDATION_INVERSION_LIMIT: f64 = 2.22045e-16;
         let scale = self.m11 * self.m22 - self.m12 * self.m21;
-        if scale == 0.0 {
+        if scale.abs() <= FOUNDATION_INVERSION_LIMIT {
             return None;
         }
         Some(Self {

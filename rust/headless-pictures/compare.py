@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -9,17 +11,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CRATE = Path(__file__).resolve().parent
-SWIFT_FOLDER = CRATE.parents[1] / "packages/PlatformServices/Sources/PlatformServices"
+ROOT = CRATE.parents[1]
+SWIFT_FOLDER = ROOT / "packages/PlatformServices/Sources/PlatformServices"
 SWIFT_FILES = [
     "PlatformColor", "PlatformGeometry", "PlatformPixelBuffer", "PlatformImage", "PlatformPictures", "PictureAdjustments",
-    "PictureEnhancement", "PictureFilters", "PictureReduction", "PictureVignetteAndGrain", "PixelAverage", "HeadlessPictures",
+    "PictureFilters", "PictureReduction", "PixelAverage", "HeadlessPictures",
 ]
 SCENES = 3000
 
 SWIFT = r'''
 import Foundation
-
-public protocol PlatformServicing: AnyObject {}
 
 final class RawImage: PlatformImageStorage {
     let content: PlatformPixels
@@ -280,17 +281,43 @@ def run(program, words, lines):
     return result.stdout.splitlines()
 
 
+def swift_program(folder):
+    library = ROOT / "rust/app/build"
+    if not library.is_dir():
+        sys.exit("Build TelegramRust first with rust/app/build.sh from the repository root.")
+    sources = folder / "Sources/reference"
+    sources.mkdir(parents=True)
+    for name in SWIFT_FILES:
+        shutil.copyfile(SWIFT_FOLDER / f"{name}.swift", sources / f"{name}.swift")
+    (sources / "main.swift").write_text(SWIFT, encoding="utf-8")
+    rust = json.dumps((ROOT / "packages/TelegramRust").as_posix(), ensure_ascii=False)
+    (folder / "Package.swift").write_text(f"""// swift-tools-version:5.9
+import PackageDescription
+let package = Package(name: "Pictures", platforms: [.macOS(.v13)], dependencies: [
+    .package(name: "TelegramRust", path: {rust})
+], targets: [
+    .executableTarget(name: "reference", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")])
+])
+""", encoding="utf-8")
+    command = ["swift", "build", "-c", "release"]
+    if sys.platform == "darwin":
+        command += ["-Xlinker", "-rpath", "-Xlinker", str(library)]
+    subprocess.run(command, cwd=folder, check=True)
+    directory = subprocess.check_output(command + ["--show-bin-path"], cwd=folder, text=True).strip()
+    return Path(directory) / ("reference.exe" if sys.platform == "win32" else "reference")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seeds", type=int, default=40)
     parser.add_argument("--first", type=int, default=1)
     parser.add_argument("--record", action="store_true")
     options = parser.parse_args()
-    folder = Path(tempfile.mkdtemp())
-    main_file, swift = folder / "main.swift", folder / "swift"
-    main_file.write_text(SWIFT)
-    sources = [SWIFT_FOLDER / f"{name}.swift" for name in SWIFT_FILES]
-    subprocess.run(["swiftc", "-O", "-wmo", *sources, main_file, "-o", swift], check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        compare_pictures(options, swift_program(Path(folder)))
+
+
+def compare_pictures(options, swift):
     build = ["cargo", "build", "--release", "--offline", "--example", "pictures"]
     subprocess.run(build, cwd=CRATE, check=True)
     target = Path(os.environ.get("CARGO_TARGET_DIR", CRATE.parent / "target"))

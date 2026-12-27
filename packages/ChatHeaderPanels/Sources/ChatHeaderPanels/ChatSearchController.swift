@@ -465,7 +465,7 @@ final class ChatSearchController {
                 }
                 return []
             }
-            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: value.searchState.request, includeRecent: false), currentQuery: contextQueryState?.0, context: context, includeSelf: true) {
+            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: value.searchState.request, includeRecent: false), currentQuery: nil, context: context, includeSelf: true) {
                 contextQueryState?.1.dispose()
                 contextQueryState = (updatedQuery, (updates |> deliverOnMainQueue).start(next: { [weak self] result in
                     self?.publishResults(animated: animated) { state in

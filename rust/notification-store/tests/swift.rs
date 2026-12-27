@@ -87,3 +87,30 @@ fn replacement_failure_restores_earlier_banner() {
     assert_eq!(store.fail(2).events, [Event::Delivered(1)]);
     assert_eq!(store.delivered(), [1]);
 }
+
+#[test]
+fn replacing_and_removing_a_banner_releases_its_id_across_accounts() {
+    let mut store = Store::default();
+    let first = Key::new(Some(1), "e\u{301}");
+    let second = Key::new(Some(2), "é");
+    store.post(first.clone(), FULL).unwrap();
+    store.acknowledge(1, 10);
+    store.post(first.clone(), FULL).unwrap();
+    store.acknowledge(2, 20);
+    store.closed(10);
+    assert_eq!(store.delivered(), [2]);
+
+    store.post(second.clone(), FULL).unwrap();
+    store.acknowledge(3, 10);
+    assert_eq!(store.remove_delivered(&["é"]).commands, [Command::Close(20), Command::Close(10)]);
+    store.post(first.clone(), FULL).unwrap();
+    store.acknowledge(4, 10);
+    store.post(second, FULL).unwrap();
+    store.acknowledge(5, 20);
+    assert_eq!(store.invoked(10, "default").events, [Event::Response(4, Response::Opened)]);
+    assert_eq!(store.delivered(), [5]);
+    store.server_lost();
+    store.post(first, FULL).unwrap();
+    store.acknowledge(6, 20);
+    assert_eq!(store.delivered(), [6]);
+}

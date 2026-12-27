@@ -409,10 +409,7 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
         var localThemes: [String: Value] = [:]
         for (palette, supportsCloud) in basePalettes {
             let cloud = supportsCloud ? settings.associated.first(where: { $0.local == palette.parent })?.cloud?.cloud : nil
-            var local = palette
-            if let accent = settings.accents.first(where: { $0.name == palette.parent }), accent.color.accent != palette.basicAccent {
-                local = local.withAccentColor(accent.color)
-            }
+            let local = palette.choosing(settings.accents.first { $0.name == palette.parent }?.color)
             let key = local.name
             sources.append((key, .local(local, cloud)))
             if let cloud { clouds[key] = cloud }
@@ -460,7 +457,7 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
             ])
         }
 
-        let current = theme.colors.accent
+        let current = TelegramSkins.shared.accent(of: theme.colors)
         return Self.state(presentation, active: theme, fields: [
             "ready": .bool(true),
             "preview": .int(previewRevision),

@@ -22,6 +22,8 @@ struct ChatCompactContactCard {
     let actionText: String?
     private let naturalName: ChatHostSelectableText
     private let naturalPhone: ChatHostSelectableText?
+    private let actionWidth: CGFloat
+    private let naturalActionWidth: CGFloat
 
     static func handles(_ message: Message) -> Bool {
         message.media.first is TelegramMediaContact
@@ -74,8 +76,12 @@ struct ChatCompactContactCard {
             guard let laidOut = line(phoneString, interactions: TextViewInteractions(), maxWidth: 10_000) else { return nil }
             phoneText = laidOut
         }
+        let actionWidth = actionText.map {
+            ChatLoomDrawnContact.actionLayout($0, color: color.main).layoutSize.width + ChatLoomDrawnContact.actionInset * 2
+        } ?? 0
         return Self(contact: contact, peer: peer, message: message, color: color, nameString: nameString, phoneString: phoneString,
-                    name: nameText, phone: phoneText, actionText: actionText, naturalName: nameText, naturalPhone: phoneText)
+                    name: nameText, phone: phoneText, actionText: actionText, naturalName: nameText, naturalPhone: phoneText,
+                    actionWidth: actionWidth, naturalActionWidth: actionWidth)
     }
 
     private static func line(_ source: ChatTextSpans, interactions: TextViewInteractions, maxWidth: CGFloat) -> ChatHostSelectableText? {
@@ -101,11 +107,13 @@ struct ChatCompactContactCard {
             fittedPhone = truncated
         }
         return Self(contact: contact, peer: peer, message: message, color: color, nameString: nameString, phoneString: phoneString,
-                    name: fittedName, phone: fittedPhone, actionText: actionText, naturalName: naturalName, naturalPhone: naturalPhone)
+                    name: fittedName, phone: fittedPhone, actionText: actionText, naturalName: naturalName, naturalPhone: naturalPhone,
+                    actionWidth: min(naturalActionWidth, blockWidth), naturalActionWidth: naturalActionWidth)
     }
 
     var contentSize: CGSize {
-        CGSize(width: max(name.layoutSize.width, phone?.layoutSize.width ?? 0) + 50 + 20, height: 8 + 40 + (actionText != nil ? 40 : 8))
+        CGSize(width: max(max(name.layoutSize.width, phone?.layoutSize.width ?? 0) + 50 + 20, actionWidth),
+               height: 8 + 40 + (actionText != nil ? 40 : 8))
     }
 
     func drawn(context: any AccountContextProtocol, scale _: CGFloat) -> ChatLoomDrawnContact.Card {

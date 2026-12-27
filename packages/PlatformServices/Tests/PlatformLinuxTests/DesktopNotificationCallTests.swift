@@ -91,10 +91,10 @@ final class DesktopNotificationCallTests: XCTestCase {
 
     func testLinuxFileIconsRejectsCombiningMarkNulAndSeparators() {
         let theme = StubIconTheme()
-        XCTAssertEqual(LinuxFileIcons.Input.path("/tmp/a\0\u{0301}.png").names(in: theme, genericIcons: [:]), [])
-        XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png/\u{0301}x").names(in: theme, genericIcons: [:]), [])
-        XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png\\\u{0301}x").names(in: theme, genericIcons: [:]), [])
-        XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png\0\u{0301}").names(in: theme, genericIcons: [:]), [])
+        XCTAssertEqual(LinuxFileIcons.Input.path("/tmp/a\0\u{0301}.png").names(in: theme, database: .init(["XDG_DATA_DIRS": "/none"], home: "/none")), [])
+        XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png/\u{0301}x").names(in: theme, database: .init(["XDG_DATA_DIRS": "/none"], home: "/none")), [])
+        XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png\\\u{0301}x").names(in: theme, database: .init(["XDG_DATA_DIRS": "/none"], home: "/none")), [])
+        XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png\0\u{0301}").names(in: theme, database: .init(["XDG_DATA_DIRS": "/none"], home: "/none")), [])
         XCTAssertTrue(theme.queried.isEmpty)
     }
 

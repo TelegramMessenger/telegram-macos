@@ -64,6 +64,11 @@ func personalChannelTitle(channel) {
 
 func profileBar() = ["hidden": layout == 1, "title": "Navigation.Done", "enabled": canSave, "loading": submitted != nil]
 
+func updateSaveButton() {
+    canSave = data != nil && data.uploadProgress == nil && submitted == nil
+    bar = profileBar()
+}
+
 func dayStart(year, month, day) {
     let y = month > 2 ? year : year - 1
     let days = floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1
@@ -111,8 +116,7 @@ on change(name) {
         if fields != data {
             let old = data
             data = fields
-            canSave = data != nil && submitted == nil
-            bar = profileBar()
+            updateSaveButton()
             if data != nil {
                 let follows = !initialized || layout == 1
                 firstName = follows ? data.firstName : profileName(firstName, old.firstName, data.firstName)
@@ -171,23 +175,20 @@ on done() {
             let aboutChanged = data.aboutKnown ? about != data.about : aboutEdited
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
-                canSave = false
-                bar = profileBar()
+                updateSaveButton()
                 try {
                     await account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil)
                     let unchanged = firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
                     ui.success(1.5)
-                    if unchanged && visible {
+                    if unchanged && visible && data.uploadProgress == nil {
                         ui.done()
                     } else {
                         submitted = nil
-                        canSave = data != nil
-                        bar = profileBar()
+                        updateSaveButton()
                     }
                 } catch err {
                     submitted = nil
-                    canSave = data != nil
-                    bar = profileBar()
+                    updateSaveButton()
                     if err != "cancelled" { ui.alert(l10n("UnknownError")) }
                 }
             } else {
@@ -397,7 +398,7 @@ if layout == 1 {
     SettingsPage(ready: data != nil, sections: [
         ["id": "identity", "footer": l10n("EditAccount.NameDesc")],
         ["header": l10n("Bio.Header"), "footer": l10n("Bio.Description"), "rows": [
-            ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Bio.Placeholder"), "limit": data.aboutLimit, "counter": data.aboutLimit > 30]]],
+            ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Bio.Placeholder"), "limit": data.aboutLimit, "counter": data.aboutLimit > 30, "multiline": true]]],
         ["footer": data.birthdayPrivacy != "" ? l10n(data.birthdayPrivacy) : nil, "rows": [
             ["kind": "profile", "id": "birthday", "title": l10n("EditAccount.Birthday.Date"), "value": data.birthday == "" ? l10n("EditAccount.Birthday.Add") : data.birthday, "arrow": false, "pending": savingBirthday == "birthday"],
             ["kind": "action", "id": "birthday_remove", "title": l10n("EditAccount.Birthday.Remove"), "color": "red", "hidden": data.birthday == "", "pending": savingBirthday == "birthday_remove"]]],
