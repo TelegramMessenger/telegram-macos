@@ -213,6 +213,17 @@ impl Tint {
             }
         }
     }
+
+    fn apply_row(&self, line: &mut [Ink], linear: bool) {
+        match self {
+            Self::Balance(balance) => balance.apply_row(line, linear),
+            Self::HighlightsAndShadows(filter) => filter.apply_row(line, linear),
+            Self::Enhancement(correction) => correction.apply_row(line),
+            Self::Channels(_) | Self::Controls { .. } => {
+                line.iter_mut().for_each(|ink| *ink = colored(*ink, |color| self.apply(color, linear)));
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -226,9 +237,7 @@ pub enum Filter {
 impl Filter {
     fn apply(&mut self, line: &mut [Ink], place: impl Fn(usize) -> (f64, f64)) {
         match self {
-            Self::Tint { tint, linear, converts: false } => {
-                line.iter_mut().for_each(|ink| *ink = colored(*ink, |color| tint.apply(color, *linear)));
-            }
+            Self::Tint { tint, linear, converts: false } => tint.apply_row(line, *linear),
             Self::Tint { tint, linear, .. } => {
                 for ink in line {
                     *ink = colored(*ink, |[r, g, b, _]| {
@@ -237,7 +246,7 @@ impl Filter {
                     });
                 }
             }
-            Self::Cube(cube) => line.iter_mut().for_each(|ink| *ink = colored(*ink, |color| cube.lookup(color))),
+            Self::Cube(cube) => cube.apply_row(line),
             Self::Grain(filter) => {
                 for (i, ink) in line.iter_mut().enumerate() {
                     let (x, y) = place(i);
@@ -250,6 +259,14 @@ impl Filter {
                     *ink = filter.apply(*ink, x, y);
                 }
             }
+        }
+    }
+
+    fn apply_row(&mut self, line: &mut [Ink], first: f64, y: f64) {
+        match self {
+            Self::Grain(filter) => filter.apply_row(line, first, y),
+            Self::Adjustments(filter) => filter.apply_row(line, first, y),
+            Self::Tint { .. } | Self::Cube(_) => self.apply(line, |_| (0.0, 0.0)),
         }
     }
 }
@@ -443,7 +460,7 @@ impl Source<'_> {
             }
             Self::Filtered(source, filter) => {
                 source.row(first, y, line, work);
-                filter.apply(line, |i| (first + i as f64 + 0.5, y));
+                filter.apply_row(line, first, y);
             }
             Self::Moved { source, back, is_aligned: true, .. } => source.row(first + back.x, y + back.y, line, work),
             Self::Cropped(source, area, _) => {
