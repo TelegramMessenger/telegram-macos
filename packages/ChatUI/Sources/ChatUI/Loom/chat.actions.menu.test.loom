@@ -1,6 +1,6 @@
 test "A private chat offers edit, info, mute, call, group, background, auto-delete, clear and delete" {
     handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["voiceChat": false, "liveStream": false, "user": true, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "clearHistory": true, "kind": "chat", "timer": ["selected": 0]]]])
-    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "id": "autoDelete", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false], ["title": "1 week", "icon": "menu_autodelete_1w", "id": ["timer", 604800], "checked": false], ["title": "1 month", "icon": "menu_autodelete_1m", "id": ["timer", 2678400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
+    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false], ["title": "1 week", "icon": "menu_autodelete_1w", "id": ["timer", 604800], "checked": false], ["title": "1 month", "icon": "menu_autodelete_1m", "id": ["timer", 2678400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
 }
 
 test "A channel offers live stream, export and leave, with translation and plugins around" {
@@ -105,4 +105,14 @@ test "A chat with a deleted account offers no call, group or wallpaper" {
     handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["user": true, "me": false, "bot": false, "servicePeer": false, "deleted": true, "clearHistory": true, "kind": "chat"]]])
     expect(count(where(items, "id", "videoCall")) + count(where(items, "id", "createGroup")) + count(where(items, "id", "background")) == 0)
     expect(count(where(items, "id", "clearHistory")) == 1)
+}
+
+test "Pressing the auto-delete row only offers its periods, in a private chat, a group and a channel" {
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "peer": ["user": true, "me": false, "clearHistory": true, "kind": "chat", "timer": ["selected": 0]]]])
+    expect(count(where(items, "title", "Auto-Delete Messages")) == 1 && count(where(items, "id", "autoDelete")) == 0 && count(where(items, "id", "clearHistory")) == 1)
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "peer": ["user": false, "clearHistory": true, "kind": "supergroup", "timer": ["selected": 86400]]]])
+    expect(count(where(items, "title", "Auto-Delete Messages")) == 1 && count(where(items, "id", "autoDelete")) == 0)
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "peer": ["user": false, "clearHistory": false, "kind": "channel", "timer": ["selected": 604800]]]])
+    expect(count(where(items, "title", "Auto-Delete Messages")) == 1 && count(where(items, "id", "autoDelete")) == 0)
+    expect(autoDeleteItem(0).items[1].id == ["timer", 86400] && count(autoDeleteItem(0).items) == 4)
 }
