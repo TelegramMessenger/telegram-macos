@@ -267,6 +267,70 @@ class BuildTests(unittest.TestCase):
         stamp.begin(self.ready / "FilmService")
         self.assertEqual(self.helpers(), ["FilmService"])
 
+    def build_program(self, *options):
+        arguments = ["build.py", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent), *options]
+        self.write("lib/loom_gpui.dll.lib", "gpui")
+        self.built.clear()
+        build.tracked.cache_clear()
+        helper = build.run
+
+        def run(*command, **kwargs):
+            if command[0] == "swift":
+                if "--show-bin-path" in command and "cwd" not in kwargs:
+                    return str(self.output)
+                return helper(*command, **kwargs)
+            if command[0] == "cargo" and not self.built:
+                self.built.append("cargo")
+
+        with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
+                patch.multiple(build, run=run, call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
+                               app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
+                               build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
+                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
+                               inputs=lambda *_: "same", native_builds=lambda _: []):
+            build.main()
+        return self.built
+
+    def check_ready_programs(self):
+        record = self.ready.parent / "last-build.json"
+        photo = build.PROGRAM("PhotoService")
+        self.build_program()
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program("--only-app"), [])
+        (self.ready / "PhotoService" / photo).unlink()
+        self.assertTrue((self.output / photo).is_file())
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertFalse(record.exists())
+        self.assertEqual(self.build_program(), ["cargo", "PhotoService"])
+        record.unlink()
+        self.assertEqual(self.build_program("--only-app"), ["cargo"])
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program("--only-app"), [])
+        self.write(self.ready / "PhotoService" / stamp.NAME, "older")
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        rebuilt = ["PhotoService", "FilmService"] if build.SYSTEM == "Windows" else ["PhotoService"]
+        self.assertEqual(self.build_program(), ["cargo", *rebuilt])
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program(), [])
+
+    def test_an_unchanged_app_still_needs_the_ready_helpers(self):
+        self.check_ready_programs()
+
+    def test_an_unchanged_windows_app_still_needs_the_ready_helpers(self):
+        self.shared_windows_build()
+        self.check_ready_programs()
+
+    def test_a_helper_without_a_fingerprint_keeps_the_app_from_skipping_the_next_build(self):
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        self.build_program()
+        self.assertEqual(self.build_program(), ["cargo", "PhotoService"])
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
+            self.build_program("--only-app")
+
     def test_only_the_app_needs_helpers_of_the_same_sources(self):
         with self.assertRaisesRegex(SystemExit, "PhotoService, FilmService"):
             self.check()
@@ -588,7 +652,7 @@ class ResourceStagingTests(unittest.TestCase):
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
                 LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
         return printed.getvalue().splitlines()[-1]
 

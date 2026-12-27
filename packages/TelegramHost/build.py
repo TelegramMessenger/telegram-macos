@@ -262,6 +262,7 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     place_helpers(output, ready)
     if UNRECORDED and anyway:
         print(f"{', '.join(anyway)} were built again, and will be on every run, because nothing says what {', '.join(map(str, sorted(UNRECORDED)))} was built from. Remove it and run build.py once more", flush=True)
+    return not anyway
 
 
 def place_windows_bundles(output, ready):
@@ -470,8 +471,8 @@ def main():
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)
-        else:
-            build_helpers(output, options.jobs, helpers)
+        elif not build_helpers(output, options.jobs, helpers):
+            before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     for file in files(engine):
@@ -485,7 +486,10 @@ def main():
             run("swift", "test", "--skip-build", *short, *flags, **folders)
     program = mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
     if not options.test:
-        unchanged.finish(last, before, [output, *native_builds(engine)], program)
+        outputs = [output, *native_builds(engine)]
+        if SYSTEM != "Darwin":
+            outputs.append(helpers)
+        unchanged.finish(last, before, outputs, program)
     print(program)
 
 
