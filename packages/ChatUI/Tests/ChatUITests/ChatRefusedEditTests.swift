@@ -335,6 +335,20 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init()).effectiveLinkBelowMessage, false)
     }
 
+    func testAnEditShowsNoPageOfARemovedLink() throws {
+        let old = "https://example.org/old", page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(.init(url: old, displayUrl: old, hash: 0, type: nil, websiteName: nil, title: "Old", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
+        for link in [old, "https://example.org/new", nil] {
+            let (chat, requests) = try openEditing(), interaction = chat.chat.chatInteraction
+            chat.add([StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "read docs", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 5 ..< 9, type: .TextUrl(url: old))])], media: [page])])
+            chat.begin(61)
+            XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
+            interaction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdated(state: ChatTextInputState(inputText: "read dogs", selectionRange: 0 ..< 0, attributes: link.map { [.url(5 ..< 9, $0)] } ?? [])) } } }
+            XCTAssertTrue(link != nil || chat.reach { chat.state.urlPreview == nil })
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { requests.held.with { $0.first.map { $0.payload.range(of: Data(old.utf8)) != nil } } == (link == old) }, link ?? "none")
+        }
+    }
+
     func testThePlaceOfACustomChatDoesNotKeepItsContents() {
         func place(_ kind: ChatCustomContentsKind) -> (SubmittedEdit.Place, () -> AssistantContents?) {
             let contents = AssistantContents(kind)
