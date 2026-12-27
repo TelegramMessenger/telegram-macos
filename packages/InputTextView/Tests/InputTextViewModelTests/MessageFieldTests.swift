@@ -146,8 +146,7 @@ final class MessageFieldTests: XCTestCase {
 
     func testUndoAndRedoPublishTheDraft() {
         let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
-        session.set(draft)
-        session.view.removeAllUndoActions()
+        session.set(draft, startsHistory: true)
         session.inputApplyTransform(.clear)
         let plain = session.inputTextState
         XCTAssertTrue(plain.attributes.isEmpty)

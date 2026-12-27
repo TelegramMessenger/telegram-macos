@@ -559,7 +559,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             if !matchesText(reported?.text, style.text) || (changedByScreen && reported?.entities != entities) {
                 applying = true
                 textView.interactions.inputDidUpdate = { _ in }
-                textView.set(ChatTextRecords.state(style.text, entities), correcting: true)
+                textView.set(ChatTextRecords.state(style.text, entities), correcting: true, startsHistory: textView.string().isEmpty)
                 reported = (style.text, entities)
                 applying = false
             }
