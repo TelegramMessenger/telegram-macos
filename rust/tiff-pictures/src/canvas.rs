@@ -228,6 +228,14 @@ impl Part<'_> {
         self.rows.clone()
     }
 
+    pub fn can_skip_clear_row(&self, y: usize) -> bool {
+        if self.line.is_empty() {
+            return true;
+        }
+        let row = self.lines.index(y);
+        self.band_own.contains(&row) && self.lines.start(row + 1) == self.lines.start(row) + 1
+    }
+
     pub fn start_band(&mut self, band: Range<usize>) {
         self.band_own = self.lines.inside(&band);
         self.band = band;
