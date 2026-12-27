@@ -150,7 +150,8 @@ def interrupted_builds(folders, system):
 
 def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems, hints = [], []
-    engine_staged = bool(engine) and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
+    unfinished = bool(engine) and (engine / "cache/unfinished").exists()
+    engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
     if not engine_staged and sys.version_info < PYTHON:
         hints.append(f"Python is {platform.python_version()}, tools/engine/stage.py is made for {'.'.join(map(str, PYTHON))} or newer")
     if shutil.which("git") is None:
@@ -173,7 +174,10 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     if system in ("Linux", "Windows"):
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
     problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)
-    if not engine_staged:
+    if unfinished:
+        python, folder = ("python", f'"{engine}"') if system == "Windows" else ("python3", shlex.quote(str(engine)))
+        problems.append(f"engine staging did not finish. Run {python} -B tools/engine/stage.py {folder}")
+    elif not engine_staged:
         problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     for hint in hints:
         print(f"Note: {hint}", file=sys.stderr)
