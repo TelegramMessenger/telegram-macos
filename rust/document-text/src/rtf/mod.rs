@@ -1,4 +1,4 @@
-use crate::{CodePage, Refused, address::is_safe};
+use crate::{CodePage, Refused, address::is_safe, scan};
 use std::collections::HashMap;
 use telegram_characters::is_same;
 mod flat;
@@ -201,7 +201,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 }
                 b'\\' => self.control()?,
                 _ if self.state.dest == Destination::Skip => {
-                    let n = rest.iter().position(|b| matches!(b, b'{' | b'}' | b'\\')).unwrap_or(rest.len());
+                    let control = |b| matches!(b, b'{' | b'}' | b'\\');
+                    let head = rest.len().min(16);
+                    let n = scan::find(&rest[..head], 0, control)
+                        .or_else(|| scan::find_in_chunks(rest, head, control))
+                        .unwrap_or(rest.len());
                     self.rest = &rest[n..];
                 }
                 0 | 10 | 13 => {}

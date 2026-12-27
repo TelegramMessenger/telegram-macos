@@ -142,6 +142,17 @@ fn rich_text_matches_swift() {
 }
 
 #[test]
+fn skipped_groups_stop_at_controls() {
+    for size in [16, 17, 18, 80, 81, 82, 144, 145] {
+        let data = "a".repeat(size);
+        for tail in [r"}", r"{inner}}", r"\}still hidden}", r"\bin2 }{}"] {
+            let input = document(&format!(r"before{{\*\unknown {data}{tail}after"));
+            assert_eq!(rtf::read(&input, false, |_| false).unwrap().text, "beforeafter");
+        }
+    }
+}
+
+#[test]
 fn limits_match_swift() {
     let mut cases = Vec::new();
     for offset in [-1, 0, 1] {
