@@ -151,6 +151,15 @@ test "unlock opens Premium once and closes the preview" {
     expect(state("premium") == nil && !element("unlockPremium").exists)
 }
 
+test "deleting the only sticker of an own pack asks before the whole pack is deleted" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"]]]], selectedPack: ["id": "7"], selectedFile: ["id": "1"])
+    handle("stickerAction", args: ["delete"])
+    expectCall("ui.confirm", count: 1)
+    expectCall("stickers.deletePack", count: 0)
+    handle("deletePackConfirmed")
+    expectCall("stickers.deletePack", args: ["7"], count: 1)
+}
+
 test "stickers send only into a chat, never masks or locked premium, and schedule only without paid messages" {
     set(chat: ["hasChat": true, "paidMessageStars": nil], isPremium: false)
     expect(canSendSticker(["mask": false, "premium": false], false))
