@@ -281,6 +281,7 @@
   "TelegramMedia -> DocumentXPC": "Has the document helper draw SVG wallpapers and the first page of a received PDF file",
   "TelegramMedia -> FeatureNavigation": "Saves a received file through the shared save panel and its notice",
   "TelegramMedia -> LockdownDialogs": "Asks before a risky file or hidden media is opened in Lockdown Mode",
+  "TelegramMedia -> MessageTypes": "Give every music attachment in a rich message the same identity in the player and shared media",
   "TelegramMedia -> TelegramHelpers": "Packs a folder that is sent with the archiver whose progress the chat shows",
   "ChatHistoryModel -> AppAnalytics": "The shared request that opens a chat carries where it was opened from",
   "ChatHistoryModel -> PlatformMac": "the Mac bitmap of a video's first frame, macOS only",

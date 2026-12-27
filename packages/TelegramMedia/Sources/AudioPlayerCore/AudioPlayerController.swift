@@ -55,6 +55,7 @@ public class APController: Equatable {
     private var items: [APSongItem] = []
     private var song: APSongItem?
     private var adapter: APPlayerAdapter?
+    private var pending: (load: MetaDisposable, end: UUID?)?
     private var model: APPlayback
 
     public var playbackPlayer: Signal<MediaPlayer?, NoError> { players.get() }
@@ -98,7 +99,13 @@ public class APController: Equatable {
 
     public func start() { send(.start) }
 
-    private func subscribe() {
+    public func playFromPlaylist(_ track: Message, original: MessageIndex) {
+        guard let file = audioMessageFile(track), !select({ $0.isEqual(to: track.id) && $0.file?.fileId == file.fileId }),
+              case let .chat(location, false, _, messages, false) = source, messages.isEmpty else { return }
+        subscribe(.chat(location, isScheduled: false, MessageIndex(track), [], voice: false), selection: (original, file.fileId))
+    }
+
+    private func subscribe(_ source: APPlaylistSource, selection: (anchor: MessageIndex, file: MediaId)? = nil) {
         guard let id = model.subscription else { return }
         if model.kind == .single {
             ready.set(.single(true))
@@ -106,15 +113,31 @@ public class APController: Equatable {
             return
         }
         let subscription = MetaDisposable()
-        playlist.set(subscription)
-        subscription.set(source.snapshots(account: account, filter: messageFilter).start(next: { [weak self] snapshot in
-            guard let self, self.model.subscription == id else { return }
+        var pick = selection
+        if pick != nil {
+            pending?.load.dispose()
+            pending = (subscription, pending?.end)
+        } else { playlist.set(subscription) }
+        subscription.set(source.snapshots(account: account, filter: messageFilter, original: selection?.anchor).start(next: { [weak self, weak subscription] snapshot in
+            guard let self, let subscription, self.model.subscription == id else { return }
+            let select = pick != nil
+            if let target = pick {
+                guard let pending = self.pending, pending.load === subscription else { return }
+                self.pending = nil
+                guard Self.current(self.context) === self else { return subscription.dispose() }
+                guard let index = snapshot.preferred, snapshot.items[index].mediaFile?.fileId == target.file else {
+                    if let end = pending.end { self.send(.ended, from: end) }
+                    return subscription.dispose()
+                }
+                pick = nil
+                self.playlist.set(subscription)
+            }
             self.currentState = snapshot.profile
-            self.receive(snapshot.items, preferred: snapshot.preferred, updated: snapshot.updated, from: id)
+            self.receive(snapshot.items, preferred: snapshot.preferred, updated: snapshot.updated, from: id, selecting: select)
         }))
     }
 
-    private func receive(_ list: [APSongItem], preferred: Int?, updated: Bool, from id: UUID) {
+    private func receive(_ list: [APSongItem], preferred: Int?, updated: Bool, from id: UUID, selecting: Bool = false) {
         items = list
         var refreshed = updated
         if let song, let index = items.firstIndex(where: { $0.stableId == song.stableId }),
@@ -124,7 +147,7 @@ public class APController: Equatable {
             refreshed = true
         }
         let tracks = items.map { APPlayback.Track(id: $0.stableId, resource: $0.resource.id) }
-        send(.playlist(tracks, preferred: preferred, updated: refreshed), from: id)
+        send(.playlist(tracks, preferred: preferred, updated: refreshed, selecting: selecting), from: id)
     }
 
     @discardableResult private func send(_ event: APPlayback.Event, from source: UUID? = nil) -> Bool {
@@ -135,6 +158,10 @@ public class APController: Equatable {
             request = status.isFailed ? UUID() : source ?? UUID()
             if status.isFailed, state.orderState == .random { choice = Int.random(in: 0..<Int.max) }
         case .tick, .fetching, .fetched: request = source ?? UUID()
+        // A row pressed just before the song ends wins unless that row went away.
+        case .ended where pending != nil && source == model.session:
+            pending?.end = source
+            return true
         case .step, .ended, .playlist:
             request = UUID()
             if state.orderState == .random { choice = Int.random(in: 0..<Int.max) }
@@ -154,7 +181,13 @@ public class APController: Equatable {
     private func apply(_ effect: APPlayback.Effect, session: UUID?) {
         let forward: (APPlayback.Event) -> Void = { [weak self] event in self?.send(event, from: session) }
         switch effect {
-        case .subscribe: subscribe()
+        case .detach, .unsubscribe, .authorize, .pause, .seek:
+            pending?.load.dispose()
+            pending = nil
+        default: break
+        }
+        switch effect {
+        case .subscribe: subscribe(source)
         case .unsubscribe: playlist.set(nil)
         case .ready: ready.set(.single(true))
         case .detach:
@@ -300,6 +333,7 @@ public class APController: Equatable {
     }
 
     deinit {
+        pending?.load.dispose()
         playlist.dispose()
         consumption.dispose()
         observation.dispose()
