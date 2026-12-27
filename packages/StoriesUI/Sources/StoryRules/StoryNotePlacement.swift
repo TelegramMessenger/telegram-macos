@@ -6,8 +6,7 @@ package struct StoryNotePlacement: Codable, Equatable {
         case center, widthFraction, rotation
     }
 
-    private var centerX: CGFloat
-    private var centerY: CGFloat
+    private var centerX: CGFloat, centerY: CGFloat
     package var widthFraction: CGFloat
     package var rotation: CGFloat?
 
@@ -17,10 +16,7 @@ package struct StoryNotePlacement: Codable, Equatable {
     }
 
     package init(center: CGPoint = CGPoint(x: 0.805, y: 0.204375), widthFraction: CGFloat = 0.3, rotation: CGFloat? = nil) {
-        self.centerX = center.x
-        self.centerY = center.y
-        self.widthFraction = widthFraction
-        self.rotation = rotation
+        (centerX, centerY, self.widthFraction, self.rotation) = (center.x, center.y, widthFraction, rotation)
     }
 
     package init(from decoder: Decoder) throws {

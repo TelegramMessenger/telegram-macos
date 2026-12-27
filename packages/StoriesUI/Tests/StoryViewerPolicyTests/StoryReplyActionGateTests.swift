@@ -81,18 +81,14 @@ final class StoryReplyActionGateTests: XCTestCase {
             }
             func validity() -> () -> Bool {
                 let captured = revision
-                return { [weak self] in
-                    guard let self, !self.current.closed else { return false }
-                    return self.revision == captured
-                }
+                return { [weak self] in self.map { !$0.current.closed && $0.revision == captured } ?? false }
             }
             func action() -> () -> Bool {
                 let isCurrent = validity()
                 var consumed = false
                 return {
-                    guard !consumed else { return false }
-                    consumed = true
-                    return isCurrent()
+                    defer { consumed = true }
+                    return !consumed && isCurrent()
                 }
             }
         }
@@ -117,5 +113,4 @@ final class StoryReplyActionGateTests: XCTestCase {
             for (a, b) in actions { XCTAssertEqual(a(), b()); XCTAssertEqual(a(), b()) }
         }
     }
-
 }
