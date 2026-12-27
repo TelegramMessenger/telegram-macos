@@ -317,4 +317,5 @@ loom_bridge::border! {
     answer telegram_images_heif_canvas_open = heif_canvas::open;
     answer telegram_images_heif_canvas_draw = heif_canvas::draw;
     answer telegram_images_heif_canvas_pixels = heif_canvas::pixels;
+    answer telegram_sticker_key_paths = sticker::key_paths;
 }
