@@ -1007,6 +1007,27 @@ class App:
             add_menu_entry(self.tree, self.desktop, output)
 
 
+def publish(unfinished):
+    moved = []
+    try:
+        for source in sorted(unfinished.iterdir(), key=Path.is_file):
+            target = unfinished.parent / source.name
+            if os.path.lexists(target):
+                sys.exit(f"{target.name} appeared during the build: move it away or name a new folder")
+            original = source.lstat()
+            source.rename(target)
+            moved.append((source, target, original))
+    except BaseException:
+        for source, target, original in reversed(moved):
+            try:
+                if os.path.samestat(original, target.lstat()):
+                    target.rename(source)
+            except OSError as error:
+                print(f"could not put {target} back: {error}", file=sys.stderr)
+        print(f"check the unfinished package in {unfinished}", file=sys.stderr)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the app for Linux or Windows and pack it")
     parser.add_argument("output", type=Path, metavar="new folder")
@@ -1086,10 +1107,13 @@ def main():
             smoke(package, launched(app.programs), app.smoke)
         if options.setup:
             windows_setup(app.tree, app.tree / app.setup, folder, architecture, information["CFBundleShortVersionString"])
-        for made in sorted(unfinished.iterdir(), key=Path.is_file):
-            made.replace(output.parent / made.name)
-    finally:
+    except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
+        raise
+    # After a move, another process may have added files to the published tree.
+    # Keep it for inspection if publication fails and we move it back.
+    publish(unfinished)
+    shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)
     if symbols.is_dir():
         print(f"keep {symbols}: crash reports of this package can only be read with it")
