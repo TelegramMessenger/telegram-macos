@@ -32,21 +32,29 @@ class ReleaseTests(unittest.TestCase):
         self.folder = Path(scratch.name)
         self.key = KEY
 
-    def package(self, name, program, **changes):
+    def package(self, name, program, *, program_root=None, extra_root=False, directory_entry=False, **changes):
         information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875", "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key, **changes}
         path = self.folder / name
         root = name.split(".")[0]
         files = {
             f"{root}/Telegram_Strings.resources/Info.plist": b"another",
             f"{root}/Info.plist": plistlib.dumps({key: value for key, value in information.items() if value is not None}),
-            f"{root}/{'Telegram.exe' if name.endswith('.zip') else 'Telegram.bin'}": program,
+            f"{program_root or root}/{'Telegram.exe' if name.endswith('.zip') else 'Telegram.bin'}": program,
         }
+        if extra_root:
+            files["other/readme.txt"] = b"unrelated"
         if name.endswith(".zip"):
             with zipfile.ZipFile(path, "w") as archive:
+                if directory_entry:
+                    archive.writestr(root + "/", b"")
                 for file, data in files.items():
                     archive.writestr(file, data)
             return path
         with tarfile.open(path, "w:gz") as archive:
+            if directory_entry:
+                directory = tarfile.TarInfo(root)
+                directory.type = tarfile.DIRTYPE
+                archive.addfile(directory)
             for file, data in files.items():
                 member = tarfile.TarInfo(file)
                 member.size = len(data)
@@ -103,6 +111,27 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, message):
                     self.run_script(first, package)
                 signer.assert_not_called()
+
+    def test_explicit_app_directory_is_allowed(self):
+        packages = [
+            self.package("windows.zip", windows_program(0x8664), directory_entry=True),
+            self.package("linux.tar.gz", linux_program(62), directory_entry=True),
+        ]
+        with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+            output = self.run_script(*packages)
+        self.assertEqual(signer.call_count, 4)
+        self.assertEqual(len(ElementTree.parse(output).findall("channel/item/enclosure")), 2)
+
+    def test_packages_with_more_than_one_root_are_refused_before_signing(self):
+        for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
+            for changes in [{"program_root": "other"}, {"extra_root": True}]:
+                with self.subTest(name=name, changes=changes):
+                    package = self.package(name, program, **changes)
+                    with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                        with self.assertRaisesRegex(SystemExit, "is not a package"):
+                            self.run_script(package)
+                        signer.assert_not_called()
+                    self.assertFalse((self.folder / "versions.xml").exists())
 
     def test_other_files_and_addresses_are_refused(self):
         broken = self.folder / "broken.zip"
