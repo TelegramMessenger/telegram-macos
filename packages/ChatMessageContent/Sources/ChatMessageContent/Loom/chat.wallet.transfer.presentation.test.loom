@@ -177,3 +177,15 @@ test "The read-only history card omits an empty address and preserves a tiny amo
     expect(element("wallet-summary-amount").text == ("+0" + substring(formatUnits(15, 1), 1, 2) + "000000001 Grams"))
     expect(!element("wallet-summary-name").exists && !element("wallet-summary-address").exists)
 }
+
+test "The read-only history card uses the wallet's grouping and singular unit" {
+    scenario("received-without-wallet")
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1000000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == "+1 Gram")
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1234500000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+" + formatUnits(1234500000000, 9, 3) + " Grams"))
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "12345500000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+" + formatUnits(12345500000000, 9, 3) + " Grams"))
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1234567500000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+" + formatUnits(1234567500000000, 9, 3) + " Grams"))
+}
