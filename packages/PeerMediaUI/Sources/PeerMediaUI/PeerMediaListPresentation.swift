@@ -188,7 +188,7 @@ final class PeerMediaListPresentation {
 
         let kind = SharedMediaRow(tags)
         if kind == .link {
-            return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
+            return fields.merging(linkRow(SharedMediaRow.covered(message), id: id, interface: interface)) { _, value in value }
         }
         var author = ""
         if kind == .voice {
