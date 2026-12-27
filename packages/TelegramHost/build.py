@@ -484,7 +484,16 @@ def place(file, output):
         if not os.path.lexists(target):
             target.symlink_to(file, target_is_directory=file.is_dir())
     elif file.is_dir():
-        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
+        target = output / file.name
+        shutil.copytree(file, target, dirs_exist_ok=True)
+        if file == OFFICIAL_SKINS:
+            for archive in file.glob("*.tgskin"):
+                if not archive.is_file() or archive.is_symlink():
+                    continue
+                signature = archive.with_name(archive.name + ".sig")
+                stale = target / signature.name
+                if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
+                    stale.unlink()
     else:
         shutil.copy2(file, output / file.name)
 
