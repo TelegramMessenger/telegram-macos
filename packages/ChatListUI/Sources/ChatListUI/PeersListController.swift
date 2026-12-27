@@ -731,7 +731,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
                     guard let self, let searchSection, self.searchSection === searchSection else { return }
                     if action == "mountOverlay", let slot { mounted = true; self.pane.presentSearch(slot, animated: true); return }
-                    if action == "entered" { searchSection.appear(true); return }
+                    if action == "entered" { searchSection.appear(true, on: self.page); return }
                     guard let id = args.first?.asString else { return }
                     if action == "selectTab", let raw = Int32(id), let tag = Tag(rawValue: raw) {
                         self.callbacks?.selectSearchTag(tag)
@@ -750,7 +750,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     tabs.handle("enter", [LoomSkinHost.chat?.tokens ?? .null])
                 } else {
                     if !animated { self.completeUndefiedStates(animated: false) }
-                    searchSection.appear(animated)
+                    searchSection.appear(animated, on: self.page)
                 }
                 self.searchTabs = tabs
                 if !mounted { self.pane.presentSearch(slot, animated: animated) }
@@ -786,7 +786,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         let field = pane.searchView
         switch commands.decide("escapeSearch", .bool(context.layout == .minimisize), .bool(field.state == .Focus),
                                .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(Platform.hasBackButton || page?.navigationController?.modal != nil)).text {
-        case "focus": return field.changeResponder() ? .invoked : .rejected
+        case "focus": field.toggle()
         case "close": field.change(state: .None, true)
         case "clear": callbacks?.selectSearchTag(.chats)
         case "ignore": break
