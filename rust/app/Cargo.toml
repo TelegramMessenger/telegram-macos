@@ -37,6 +37,7 @@ telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
 telegram-document-records = { path = "../document-records" }
 telegram-media-checks = { path = "../media-checks" }
+telegram-video-thumbnail = { path = "../video-thumbnail" }
 telegram-media-mix = { path = "../media-mix" }
 telegram-pdf = { path = "../pdf" }
 telegram-html-preview = { path = "../html-preview" }

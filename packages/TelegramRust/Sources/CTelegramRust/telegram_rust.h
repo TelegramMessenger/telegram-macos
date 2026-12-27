@@ -336,6 +336,8 @@ TELEGRAM_RUST_FILL(telegram_call_backdrop_frame);
 TELEGRAM_RUST_FILL(telegram_call_backdrop_bitmap);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_frame_open);
+TELEGRAM_RUST_RAW_ANSWER(telegram_video_thumbnail_open);
+TELEGRAM_RUST_ANSWER(telegram_video_thumbnail_make);
 TELEGRAM_RUST_FILL(telegram_frame_bgra);
 
 TELEGRAM_RUST_ANSWER(telegram_mini_app_parse);
