@@ -193,13 +193,9 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
         }
     }
     let _favoritePeers: Signal<[Peer], NoError> = context.engine.peers.recentPeers() |> map { recent in
-        switch recent {
-        case .disabled:
-            return []
-        case let .peers(peers):
-            let visibility = hiddenChats.current
-            return Array(peers.filter { visibility.isVisible($0.id) }.map { $0 })
-        }
+        guard case let .peers(peers) = recent else { return [] }
+        let visibility = hiddenChats.current
+        return peers.filter { visibility.isVisible($0.id) }
     }
     
     let _accountPeer = engine.loadedChatPeer(context.peerId) |> deliverOnMainQueue
@@ -227,7 +223,8 @@ private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -
     layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
-private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRange) {
+private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRange? = nil) {
+    let range = range ?? NSRange(location: 0, length: layout.value.length)
     if !copyLayoutText(layout, range: range), let text = layout.value.substring(range) {
         Platform.current.pasteboard.copy(text)
     }
@@ -341,6 +338,15 @@ func chatContentsName(_ kind: ChatCustomContentsKind) -> String {
     }
 }
 
+private extension Message {
+    var isDelivered: Bool { !flags.contains(.Failed) && !flags.contains(.Unsent) && !flags.contains(.Sending) }
+    var hasCopyableSelectionText: Bool {
+        !hidesCaption && (!text.isEmpty || media.contains {
+            ($0 as? TelegramMediaPoll)?.text.isEmpty == false || ($0 as? TelegramMediaTodo)?.text.isEmpty == false
+        })
+    }
+}
+
 func buildChatMenuItems(
     data: ChatMenuItemsData,
     selectedMessages: [Message],
@@ -360,7 +366,6 @@ func buildChatMenuItems(
     let account = context.account
     let mode = chatInteraction.mode
     let isIncoming = data.message.isIncoming(context.account, false)
-    let translateConfig = AppConfigTranslateState(rawValue: context.appConfiguration.getStringValue("translations_manual_enabled", orElse: "enabled")) ?? .disabled
     let storyMention = (data.message.media.first as? TelegramMediaStory)?.isMention == true
     let isService = data.message.extendedMedia is TelegramMediaAction || mode.isSavedMode || mode == .preview || chatInteraction.isLogInteraction || storyMention
     let isEphemeralNamespace = Namespaces.Message.allEphemeral.contains(data.message.id.namespace)
@@ -445,9 +450,8 @@ func buildChatMenuItems(
     }
     if let textLayout = data.textLayout?.0 {
         actions["copyLayout"] = { [weak textLayout] in
-            if let textLayout {
-                copyAttributedText(textLayout, range: NSRange(location: 0, length: textLayout.value.length))
-            }
+            guard let textLayout else { return }
+            copyAttributedText(textLayout)
         }
     }
     actions["delete"] = { data.chatInteraction.deleteMessages([data.message.id], nil) }
@@ -469,7 +473,7 @@ func buildChatMenuItems(
         let photos = ChatPhotoSaveAction.items(from: selectedMessages, cachedData: data.cachedData)
         facts["selection"] = .record([
             "disabled": .bool(data.disableSelectAbility),
-            "copyText": .bool(canCopySelection() && ordered.contains { !$0.text.isEmpty && !$0.hidesCaption }),
+            "copyText": .bool(canCopySelection() && ordered.contains(where: \.hasCopyableSelectionText)),
             "forward": .bool(canForwardSelection()), "delete": .bool(canDeleteSelection()),
             "count": .int(selectedIds.count), "sendNow": .bool(loadedSelection && chatInteraction.presentation.canSendSelectionNow),
             "reschedule": .bool(loadedSelection && selectedMessages.allSatisfy { $0.pendingProcessingAttribute == nil }),
@@ -495,14 +499,9 @@ func buildChatMenuItems(
         if let textLayout = data.textLayout?.0, !textLayout.value.string.isEmpty {
             copy = .string("text")
             actions["replacementCopy"] = { [weak textLayout] in
-                guard let textLayout else {
-                    return
-                }
-                if textLayout.hasSelectText, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range) {
-                    copyAttributedText(textLayout, range: range)
-                } else {
-                    copyAttributedText(textLayout, range: NSRange(location: 0, length: textLayout.value.length))
-                }
+                guard let textLayout else { return }
+                let range = textLayout.hasSelectText ? NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range) : nil
+                copyAttributedText(textLayout, range: range)
             }
         } else if let richAttribute = data.message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute, !richTextPlainPreview(from: richAttribute.instantPage).0.isEmpty {
             let (text, _) = richTextPlainPreview(from: richAttribute.instantPage)
@@ -550,14 +549,13 @@ func buildChatMenuItems(
         }
         actions["adWhat"] = {
             let link = L.chat.messageAdUrl
-            let text = L.chat.messageMenuItemsSponsoredInfo
-            let info = text.replacingOccurrences(of: "[url]", with: "[\(link)](\(link))")
+            let info = L.chat.messageMenuItemsSponsoredInfo.replacingOccurrences(of: "[url]", with: "[\(link)](\(link))")
             let data = ModalAlertData(title: L.chat.messageSponsoredWhat, info: info, alignment: .leading, width: 400, showCloseButton: true)
             showModalAlert(for: context.window, data: data, completion: { _ in })
         }
         actions["hideAd"] = { WPLayout.hideAd(message.adAttribute, context: context, chatInteraction: chatInteraction) }
     } else if mode.customChatContents?.kind != .welcomeMessages {
-        buildChatMenuGeneralFacts(&facts, actions: &actions, customRows: &customRows, data: data, message: message, entry: entry, textLayout: textLayout, chatInteraction: chatInteraction, useGroupIfNeeded: useGroupIfNeeded, source: source, fromAdPromo: fromAdPromo, translationOrigin: translationOrigin, isService: isService, protected: protected, translateConfig: translateConfig)
+        buildChatMenuGeneralFacts(&facts, actions: &actions, customRows: &customRows, data: data, message: message, entry: entry, chatInteraction: chatInteraction, useGroupIfNeeded: useGroupIfNeeded, source: source, fromAdPromo: fromAdPromo, translationOrigin: translationOrigin, isService: isService, protected: protected)
     }
 
     var scheduledTargets: Set<MessageId>?
@@ -637,47 +635,39 @@ private func buildChatMenuGeneralFacts(
     data: ChatMenuItemsData,
     message: Message,
     entry: ChatHistoryEntry?,
-    textLayout: (ChatDrawnSelectableText?, LinkType?)?,
     chatInteraction: ChatInteraction,
     useGroupIfNeeded: Bool,
     source: ChatMenuItemSource,
     fromAdPromo: Bool,
     translationOrigin: AnalyticsContext,
     isService: Bool,
-    protected: Bool,
-    translateConfig: AppConfigTranslateState
+    protected: Bool
 ) {
     let peer = data.message.peers[data.message.id.peerId]
     let peerId = data.peerId
     let messageId = data.message.id
-    let appConfiguration = data.chatInteraction.interactionContext.appConfiguration
     let context = data.chatInteraction.interactionContext
-    let account = context.account
-    let mode = chatInteraction.mode
-    let isIncoming = data.message.isIncoming(context.account, false)
 
     facts["assistantLayout"] = .bool(chatInteraction.assistantLayout)
     if chatInteraction.assistantLayout {
         facts["sentAt"] = .int(Int(message.timestamp))
+        customRows["contents"] = { _ in chatInteraction.mode.customChatContents?.messageMenuItems(message) ?? [] }
     }
     facts["now"] = .int(Int(context.timestamp))
     facts["canViewAuthor"] = .bool(data.canViewAuthor)
     facts["showsPinnedSource"] = .bool(chatInteraction.showsPinnedMessageSource)
     facts["translating"] = .bool(entry?.additionalData.translate != nil)
     facts["summarizing"] = .bool(entry?.additionalData.summarize != nil)
-    if chatInteraction.assistantLayout {
-        customRows["contents"] = { _ in mode.customChatContents?.messageMenuItems(message) ?? [] }
-    }
 
     if case let .todo(taskId) = source, let todo = message.media.first as? TelegramMediaTodo {
         let task = todo.items.first(where: { $0.id == taskId })
-        let isCompleted = todo.completions.contains(where: { $0.id == taskId })
+        let completion = todo.completions.first(where: { $0.id == taskId })
         facts["todo"] = .record([
             "text": task.map { .string($0.text) } ?? .null,
-            "completedAt": todo.completions.first(where: { $0.id == taskId }).map { Value.int(Int($0.date)) } ?? .null,
+            "completedAt": completion.map { Value.int(Int($0.date)) } ?? .null,
             "othersCanComplete": .bool(todo.flags.contains(.othersCanComplete)),
             "mine": .bool(message.author?.id == context.peerId),
-            "completed": .bool(isCompleted),
+            "completed": .bool(completion != nil),
         ])
         actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: message, canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
@@ -719,10 +709,10 @@ private func buildChatMenuGeneralFacts(
         }
     }
 
-    let selectedRange = textLayout?.0?.selectedRange.range
-    let textSelected = selectedRange.map { $0.location != NSNotFound && $0.length > 0 && NSMaxRange($0) <= (textLayout?.0?.value.length ?? 0) } ?? false
+    let selectedRange = data.textLayout?.0?.selectedRange.range
+    let textSelected = selectedRange.map { $0.location != NSNotFound && $0.length > 0 && NSMaxRange($0) <= (data.textLayout?.0?.value.length ?? 0) } ?? false
     facts["textSelected"] = .bool(textSelected)
-    if textSelected, let layout = textLayout?.0, let selectedRange {
+    if textSelected, let layout = data.textLayout?.0, let selectedRange {
         actions["quote"] = {
             let quote_length_max = context.appConfiguration.getGeneralValue("quote_length_max", orElse: 1024)
             guard let textRange = messageTextRange(of: selectedRange, in: layout.value, message: message) else {
@@ -810,9 +800,8 @@ private func buildChatMenuGeneralFacts(
             "canDeleteOption": .bool(canDeleteOption),
         ])
         let isLoading = data.additionalData.pollStateData.isLoading
-        let isNotFailed = !message.flags.contains(.Failed) && !message.flags.contains(.Unsent) && !data.message.flags.contains(.Sending)
         actions["unvote"] = {
-            if !isLoading, isNotFailed {
+            if !isLoading, message.isDelivered {
                 data.chatInteraction.vote(messageId, [], true)
             }
         }
@@ -844,7 +833,7 @@ private func buildChatMenuGeneralFacts(
         }
     }
 
-    buildChatMenuTranslationFacts(&facts, actions: &actions, data: data, message: message, entry: entry, translationOrigin: translationOrigin, protected: protected, translateConfig: translateConfig)
+    buildChatMenuTranslationFacts(&facts, actions: &actions, data: data, entry: entry, translationOrigin: translationOrigin, protected: protected)
 
     if let channel = data.message.peers[message.id.peerId] as? TelegramChannel, channel.isChannel {
         facts["channelPost"] = .bool(true)
@@ -895,7 +884,7 @@ private func buildChatMenuGeneralFacts(
         })
     }
 
-    facts["readStats"] = .bool(MessageReadMenuItem.canViewReadStats(message: data.message, chatInteraction: data.chatInteraction, appConfig: appConfiguration))
+    facts["readStats"] = .bool(MessageReadMenuItem.canViewReadStats(message: data.message, chatInteraction: data.chatInteraction, appConfig: context.appConfiguration))
     facts["isRead"] = .bool(data.isRead)
     customRows["read"] = { _ in
         [MessageReadMenuItem(context: context, chatInteraction: data.chatInteraction, message: message, availableReactions: data.availableReactions)]
@@ -926,7 +915,7 @@ private func buildChatMenuGeneralFacts(
     }
 
     facts["updatingMedia"] = .bool(data.updatingMessageMedia[messageId] != nil)
-    actions["cancelEditing"] = { account.pendingUpdateMessageManager.cancel(messageId: messageId) }
+    actions["cancelEditing"] = { context.account.pendingUpdateMessageManager.cancel(messageId: messageId) }
 
     #if BETA || DEBUG
     if let mediaId = message.media.first?.id {
@@ -973,8 +962,7 @@ private func buildChatMenuGeneralFacts(
         }
     }
 
-    let isNotFailed = !message.flags.contains(.Failed) && !message.flags.contains(.Unsent) && !data.message.flags.contains(.Sending)
-    if !protected, !Namespaces.Message.allEphemeral.contains(messageId.namespace), !isService, !fromAdPromo, isNotFailed,
+    if !protected, !Namespaces.Message.allEphemeral.contains(messageId.namespace), !isService, !fromAdPromo, message.isDelivered,
        let plugins = ChatPluginHooks.messageMenu?(context, messageId), !plugins.isEmpty {
         facts["plugins"] = .bool(true)
         customRows["plugins"] = { _ in plugins }
@@ -985,18 +973,17 @@ private func buildChatMenuTranslationFacts(
     _ facts: inout [String: Value],
     actions: inout [String: () -> Void],
     data: ChatMenuItemsData,
-    message: Message,
     entry: ChatHistoryEntry?,
     translationOrigin: AnalyticsContext,
-    protected: Bool,
-    translateConfig: AppConfigTranslateState
+    protected: Bool
 ) {
     let context = data.chatInteraction.interactionContext
     let messageId = data.message.id
     var muteTranslate = false
     if case let .complete(toLang) = entry?.additionalData.translate {
-        muteTranslate = message.translationAttribute(toLang: toLang) != nil
+        muteTranslate = data.message.translationAttribute(toLang: toLang) != nil
     }
+    let translateConfig = AppConfigTranslateState(rawValue: context.appConfiguration.getStringValue("translations_manual_enabled", orElse: "enabled")) ?? .disabled
     let untranslatedLanguages = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode]).map(Translate.canonicalLanguageCode)
     facts["muteTranslate"] = .bool(muteTranslate)
     facts["translateEnabled"] = .bool(translateConfig.canTranslate)
@@ -1019,20 +1006,20 @@ private func buildChatMenuTranslationFacts(
         }
     }
 
-    let richAttribute = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first
+    let richAttribute = data.message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first
     facts["rich"] = .bool(richAttribute != nil)
     if let richAttribute {
         let (text, entities) = richTextPlainPreview(from: richAttribute.instantPage)
         if !text.isEmpty {
-            candidate("rich", text: text, entities: entities, source: .richMessage(message.id, richAttribute.instantPage))
+            candidate("rich", text: text, entities: entities, source: .richMessage(messageId, richAttribute.instantPage))
         }
     }
 
-    let poll = message.media.first as? TelegramMediaPoll
+    let poll = data.message.media.first as? TelegramMediaPoll
     facts["isPoll"] = .bool(poll != nil)
     if let poll {
         let (text, entities) = poll.textForTranslation
-        candidate("poll", text: text, entities: entities, source: .poll(message.id))
+        candidate("poll", text: text, entities: entities, source: .poll(messageId))
     }
 
     facts["knownPlainPeer"] = .bool(data.peer?.isSecretChat == false)
@@ -1040,7 +1027,7 @@ private func buildChatMenuTranslationFacts(
         let hasSelectText = textLayout.hasSelectText
         facts["selectedText"] = .bool(hasSelectText)
         if !hasSelectText {
-            candidate("message", text: message.text, entities: message.textEntities?.entities ?? [], source: .message(messageId))
+            candidate("message", text: data.message.text, entities: data.message.textEntities?.entities ?? [], source: .message(messageId))
             if let entry, let summarized = entry.messages.first(where: { $0.summarizeAttribute != nil }) {
                 facts["summarize"] = .bool(entry.additionalData.summarize == nil)
                 actions["summarize"] = { data.chatInteraction.summarize(summarized) }
@@ -1048,13 +1035,13 @@ private func buildChatMenuTranslationFacts(
             if let richAttribute {
                 var translatedPage: InstantPage?
                 if let translate = entry?.additionalData.translate, case let .complete(toLang) = translate {
-                    translatedPage = message.translationAttribute(toLang: toLang)?.instantPage
+                    translatedPage = data.message.translationAttribute(toLang: toLang)?.instantPage
                 }
                 let page = translatedPage ?? richAttribute.fullInstantPage ?? richAttribute.instantPage
                 let (richText, _) = richTextPlainPreview(from: page)
                 facts["richCopy"] = .bool(!richText.isEmpty)
                 let isTranslated = translatedPage != nil
-                actions["copyRich"] = { copyRichTextMessage(message, text: richText, page: page, isTranslated: isTranslated) }
+                actions["copyRich"] = { copyRichTextMessage(data.message, text: richText, page: page, isTranslated: isTranslated) }
             }
         } else {
             if let linkType = data.textLayout?.1 {
@@ -1094,7 +1081,6 @@ private func buildChatMenuTranslationFacts(
 
 private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, message: Message) {
     let context = data.chatInteraction.interactionContext
-    let peerId = data.peerId
     facts["mediaStory"] = .bool(data.isMediaStory)
     guard let resourceData = data.resourceData else { return }
     if let file = data.file {
@@ -1124,7 +1110,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
         if file.isSticker, let saved = data.isStickerSaved {
             media["sticker"] = .record(["set": .bool(file.stickerReference != nil), "saved": .bool(saved)])
             if let reference = file.stickerReference {
-                actions["stickerSet"] = { context.showStickerPacks([.stickers(reference)], peerId: peerId) }
+                actions["stickerSet"] = { context.showStickerPacks([.stickers(reference)], peerId: data.peerId) }
             }
             actions["faveSticker"] = { toggleFavorite(gif: false, removing: saved) }
         }
@@ -1185,11 +1171,10 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
     guard let peer else { return }
     let messageId = data.message.id
     let channel = peer as? TelegramChannel
-    let group = peer as? TelegramGroup
     let presentation = messageMenuPresentation([
         "scheduled": .bool(data.message.isScheduledMessage),
         "deleted": .bool(peer.isDeleted),
-        "sent": .bool(!data.message.flags.contains(.Failed) && !data.message.flags.contains(.Unsent) && !data.message.flags.contains(.Sending)),
+        "sent": .bool(data.message.isDelivered),
         "samePeer": .bool(data.peerId == messageId.peerId),
         "service": .bool(isService),
         "custom": .bool(data.chatInteraction.mode.customChatContents != nil),
@@ -1202,7 +1187,7 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
         "thread": .bool(data.chatMode.isThreadMode),
         "pinnedMode": .bool(data.chatMode == .pinned),
         "isSelf": .bool(messageId.peerId == context.peerId),
-        "groupCanPin": .bool(group?.canPinMessage == true),
+        "groupCanPin": .bool((peer as? TelegramGroup)?.canPinMessage == true),
         "dialogCanPin": .bool(data.canPinMessage),
         "hasDialogPeer": .bool(data.peer != nil),
         "peerTitle": .string(data.peer?.displayTitle ?? "")
@@ -1270,14 +1255,13 @@ private func buildChatMenuForwardFacts(
         "dialogs": .list(data.dialogs.map(row)),
         "folders": .list(data.folders.map { Value.string($0.title) }),
     ])
-    let folders = data.folders
     customRows["peer"] = { fields in
         guard let id = fields["peer"]?.asInt, let peer = peers[PeerId(Int64(id))] else { return [] }
         return [makeItem(peer)]
     }
     customRows["folder"] = { fields in
-        guard let index = fields["folder"]?.asInt, index >= 0, index < folders.count else { return [] }
-        let folder = folders[index]
+        guard let index = fields["folder"]?.asInt, data.folders.indices.contains(index) else { return [] }
+        let folder = data.folders[index]
         let item = ContextMenuItem(folder.title, itemImage: FolderIcon(folder).emoticon.drawable.rawValue)
         let submenu = LoomMenuHost.menu([])
         submenu.asyncItemsProvider = { [weak item] completion in
