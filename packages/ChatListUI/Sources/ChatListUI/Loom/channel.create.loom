@@ -77,7 +77,7 @@ on revokeConfirmed() {
             let released = await peers.revokePublicName(revoking)
             emit("revokeFinished", released)
         } catch err {
-            emit("revokeFinished", false)
+            emit("revokeFinished", err == "cancelled" ? nil : false)
         }
     }
     revokeTarget = ""
@@ -85,7 +85,7 @@ on revokeConfirmed() {
 
 on revokeFinished(success) {
     revoking = ""
-    if success { revoked = true }
+    if success { revoked = true } else if success == false { ui.alert(l10n("UnknownError")) }
 }
 
 on openPhoto() {

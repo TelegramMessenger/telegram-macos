@@ -73,7 +73,11 @@ on change(slot) {
     }
 }
 on primary() {
-    if button.enabled { try { await navigate.giftAuction(giftId, nil) } catch err {} }
+    if button.enabled {
+        try { await navigate.giftAuction(giftId, nil) } catch err {
+            if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
+        }
+    }
 }
 
 func hasChevron(label) {

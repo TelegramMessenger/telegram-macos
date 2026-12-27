@@ -104,6 +104,13 @@ test "a waiting bought gifts link ignores another tap" {
     expectCall("navigate.giftAuction", count: 1)
 }
 
+test "the variants of an auction that is gone say so" {
+    scenario("gone")
+    handle("link", args: ["variants"])
+    expectCall("navigate.giftAuction", count: 1)
+    expectCall("ui.toast", args: ["Auction doesn't exist"], count: 1)
+}
+
 test "auction schedule derives ranges and formats durations from raw rounds" {
     set(data: ["rounds": [["num": 1, "duration": 59], ["num": 2, "duration": 7200, "extendWindow": 300, "extendTop": 5], ["num": 6, "duration": 86400]]])
     expect(roundDetail(data.rounds, 6, 0).value == "59 seconds")
@@ -130,4 +137,17 @@ test "The backdrop goes through the content filter" {
     expect(backdropColors(nil, nil) == nil)
     expect(backdropColors([5737149, -13545088], ["saturation": 1, "tint": nil]) == ["#578abd", "#315180"])
     expect(backdropColors([16711680], ["saturation": 0, "tint": nil]) == ["#4c4c4c"])
+}
+
+test "an auction that couldn't be opened isn't called gone" {
+    scenario("unopened")
+    handle("link", args: ["variants"])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a cancelled opening of the auction is no refusal" {
+    scenario("cancelled")
+    handle("link", args: ["variants"])
+    expectCall("navigate.giftAuction", count: 1)
+    expectCall("ui.toast", count: 0)
 }

@@ -61,6 +61,22 @@ test "revoking a link frees the slot" {
     expect(!element("500").exists)
 }
 
+test "a cancelled release of a link is no refusal" {
+    scenario("cancelled")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.alert", count: 0)
+}
+
+test "a link that couldn't be released says so" {
+    scenario("revoke")
+    handle("revokeFinished", args: [false])
+    expect(!element("username").exists)
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "revocable channels are newest first and show their link" {
     scenario("revoke")
     expect(revocableChannels()[0].id == "500" && revocableChannels()[1].id == "501" && revocableChannels()[2].id == "502")
