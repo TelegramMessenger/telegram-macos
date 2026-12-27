@@ -28,6 +28,11 @@ final class ChatListSearchScopeTests: XCTestCase {
         XCTAssertEqual(generalLocation, .general(scope: .channels, groupId: nil, tags: nil, minDate: nil, maxDate: nil, folderId: nil, communityId: communityId))
         XCTAssertEqual(generalLocation.withUpdatedSouce(.groupChats), .general(scope: .groups, groupId: nil, tags: nil, minDate: nil, maxDate: nil, folderId: nil, communityId: communityId))
         XCTAssertEqual(peerTags.location(.allChats).withUpdatedSouce(.channels), peerTags.location(.allChats))
+        XCTAssertTrue(SearchTags(messageTags: nil, peerTag: nil).location(.allChats).usesMessagesSource)
+        XCTAssertTrue(SearchMessagesLocation.general(scope: .everywhere, groupId: Namespaces.PeerGroup.archive, tags: nil, minDate: nil, maxDate: nil, folderId: nil, communityId: nil).usesMessagesSource)
+        XCTAssertFalse(generalLocation.usesMessagesSource)
+        XCTAssertFalse(peerTags.location(.allChats).usesMessagesSource)
+        XCTAssertFalse(SearchMessagesLocation.sentMedia(tags: nil).usesMessagesSource)
 
         let targetCases: [(SearchControllerTarget, Bool)] = [
             (.common(.root), false), (.common(Namespaces.PeerGroup.archive), false),
