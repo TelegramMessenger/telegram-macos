@@ -38,7 +38,7 @@ fn rows(size: Size, processors: usize) -> usize {
     size.height.div_ceil(2).div_ceil(count) * 2
 }
 
-fn render<T: Send>(parts: impl ExactSizeIterator<Item = T> + Send, run: impl Fn(T) + Sync) {
+pub(crate) fn render<T: Send>(parts: impl ExactSizeIterator<Item = T> + Send, run: impl Fn(T) + Sync) {
     if parts.len() <= 1 {
         return parts.for_each(run);
     }
