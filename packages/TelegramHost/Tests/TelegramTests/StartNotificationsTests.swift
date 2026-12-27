@@ -46,10 +46,7 @@ final class StartNotificationsTests: XCTestCase {
         for event in [.screenDidUnlock, .screenDidLock, .sessionDidResignActive, .screenDidUnlock, .sessionDidBecomeActive] as [PlatformWorkspaceEvent] { workspace.handlers[event]?() }
         XCTAssertEqual(states, [true, false, true, false])
 
-        let opened = expectation(description: "The account manager is open")
-        let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
-        wait(for: [opened], timeout: 10)
-        request.dispose()
+        _ = value(combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()))
         try? FileManager.default.removeItem(at: folder)
         withExtendedLifetime(shared) {}
     }

@@ -1,5 +1,9 @@
 import AppUpdates
 import Foundation
+import LoomTelegramAPI
+import Postbox
+import SwiftSignalKit
+import TelegramEngineBackend
 @testable import TelegramStart
 import XCTest
 
@@ -26,5 +30,23 @@ final class StartUpdatesTests: XCTestCase {
         XCTAssertEqual(StartUpdates.shown(.upToDate).status, "uptodate")
         let failed = StartUpdates.shown(.failed("no network"))
         XCTAssertEqual([failed.status, failed.error], ["failed", "no network"])
+    }
+
+    func testInstallWithNotesWaitsForTheAccountsAndPlainInstallDoesNot() {
+        let accounts = Promise<[Postbox]>(), done = expectation(description: "installed")
+        done.expectedFulfillmentCount = 2
+        var installed: [LoomAppDataAction] = []
+        for action in [LoomAppDataAction.installUpdate, .installUpdateWithNotes] {
+            let updates = StartUpdates([:]) {
+                installed.append(action)
+                done.fulfill()
+            }
+            updates.perform(action, accounts: accounts.get())
+            updates.show(LoomAppUpdate(status: "ready", version: "Version 12.4 (280000)", text: "• Fixes"))
+            updates.perform(action, accounts: accounts.get())
+        }
+        XCTAssertEqual(installed, [.installUpdate])
+        accounts.set(.single([]))
+        wait(for: [done], timeout: 10)
     }
 }

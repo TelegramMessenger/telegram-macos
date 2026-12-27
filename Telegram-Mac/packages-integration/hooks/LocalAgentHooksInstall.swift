@@ -461,10 +461,10 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
 
 #if !APP_STORE
 private func localAgentUpdateStatus() -> Signal<[String: Any], NoError> {
-    return (appUpdateStateSignal |> take(1)) |> map { state -> [String: Any] in
-        switch state.loadingState {
+    return (AppUpdater.stateSignal |> take(1)) |> map { state -> [String: Any] in
+        switch state {
         case .nonInited, .initializing: return ["state": "checking"]
-        case let .loading(item, _, _): return ["state": "downloading", "version": item.displayVersionString, "percent": state.loadingState.downloadPercent]
+        case let .loading(item, _, _): return ["state": "downloading", "version": item.displayVersionString, "percent": state.downloadPercent]
         case let .unarchiving(item): return ["state": "preparing", "version": item.displayVersionString]
         case let .readyToInstall(item): return ["state": "ready", "version": item.displayVersionString, "note": "Downloaded and ready: Update Telegram on the app's update screen installs it and restarts Telegram."]
         case .installing: return ["state": "installing"]

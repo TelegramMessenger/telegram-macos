@@ -244,16 +244,7 @@ private extension TelegramEngine {
     func addSampleUpdates(_ texts: [String]) {
         _ = account.postbox.transaction { transaction in
             let now = Int32(Date().timeIntervalSince1970)
-            let messages = texts.enumerated().map { index, text -> StoreMessage in
-                let header = text.prefix(while: { $0 != "\n" }).utf16.count
-                let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: [
-                    MessageTextEntity(range: 0 ..< header, type: .Bold),
-                    MessageTextEntity(range: 0 ..< header, type: .Custom(type: AppUpdateMessage.entityType)),
-                ])]
-                return StoreMessage(peerId: servicePeerId, namespace: Namespaces.Message.Local, customStableId: nil, globallyUniqueId: nil, groupingKey: nil,
-                                    threadId: nil, timestamp: now - Int32(texts.count - index), flags: [.Incoming], tags: [], globalTags: [], localTags: [],
-                                    forwardInfo: nil, authorId: servicePeerId, text: text, attributes: attributes, media: [])
-            }
+            let messages = texts.enumerated().map { AppUpdateMessage.storeMessage(text: $1, timestamp: now - Int32(texts.count - $0)) }
             _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         }.start()
     }

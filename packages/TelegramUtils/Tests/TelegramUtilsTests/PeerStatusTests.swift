@@ -11,16 +11,13 @@ final class PeerStatusTests: XCTestCase {
         let storage = try openFixturePostbox()
         let group = channel(1, info: .group(.init(flags: [])))
         let broadcast = channel(2, info: .broadcast(.init(flags: [])))
-        let first = expectation(description: "Installed group and channel")
         let summary = CachedChannelParticipantsSummary(memberCount: 42, adminCount: nil, bannedCount: nil, kickedCount: nil)
-        let setup = storage.transaction { transaction in
+        _ = awaitSignal(storage.transaction { transaction in
             transaction.updatePeersInternal([group, broadcast], update: { _, updated in updated })
             transaction.updatePeerCachedData(peerIds: [group.id, broadcast.id]) { _, _ in
                 CachedChannelData().withUpdatedParticipantsSummary(summary)
             }
-        }.start(completed: { first.fulfill() })
-        wait(for: [first], timeout: 5)
-        setup.dispose()
+        })
 
         let style = PeerStatusStringTheme(titleColor: .black, statusColor: PlatformColor(white: 0.5, alpha: 1), highlightColor: PlatformColor(0x0000ff))
         let cases = [
@@ -29,17 +26,12 @@ final class PeerStatusTests: XCTestCase {
             (broadcast, Int32(3), TelegramUtils.L.peer.statusSubscribers(42)),
         ]
         for (channel, online, expected) in cases {
-            let done = expectation(description: "Displayed channel status")
-            let disposable = (storage.peerView(id: channel.id) |> take(1) |> deliverOnMainQueue).start(next: { view in
-                let result = stringStatus(for: view, timeDifference: { 0 }, theme: style, onlineMemberCount: online)
-                XCTAssertEqual(result.title, "Fixture")
-                XCTAssertEqual(result.status, expected)
-                XCTAssertEqual(result.statusColor, style.statusColor)
-                XCTAssertNil(result.presence)
-                done.fulfill()
-            })
-            wait(for: [done], timeout: 5)
-            disposable.dispose()
+            let view = try XCTUnwrap(awaitSignal(storage.peerView(id: channel.id) |> take(1)))
+            let result = stringStatus(for: view, timeDifference: { 0 }, theme: style, onlineMemberCount: online)
+            XCTAssertEqual(result.title, "Fixture")
+            XCTAssertEqual(result.status, expected)
+            XCTAssertEqual(result.statusColor, style.statusColor)
+            XCTAssertNil(result.presence)
         }
     }
 
