@@ -153,8 +153,8 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             guard !pickerClosed, let id = Int32(exactly: target), let content = shareAIContent(share), let deliver = ShareAITargets.send else { send(event)("failed"); break }
             deliver(context, id, content, comment)
             send(event)("done")
-        case let .sharePickScheduleDate(event):
-            presentDateSelector(context: context, window: context.window, request: .schedule(context.peerId), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
+        case let .sharePickScheduleDate(event, peerId):
+            presentDateSelector(context: context, window: context.window, request: .schedule(PeerId(Int64(peerId) ?? 0)), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
         case let .shareShowEmoji(field, anchor): if let view = call.origin as? LoomView { commentAssistant?.showEmoji(in: view, field: field, anchor: anchor) }
         case let .shareTooltip(anchor, text, token): showTooltip(anchor, text, token, call)
         case let .shareUpdateMentions(event, comment, entities, selected, anchorId):
