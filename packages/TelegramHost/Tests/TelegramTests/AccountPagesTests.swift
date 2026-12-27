@@ -376,6 +376,9 @@ final class AccountPagesTests: AccountPageTestCase {
             shell.tabController.select(index: try XCTUnwrap(shell.tabController.index(of: tab)))
             if typing { type(125); type(11, "b") } else { window.perform(shortcut: "global_search") }
             XCTAssertTrue(shell.chatList.loomRows?.highlightedKey == nil && [list, shell.chatList].map(\.pane.searchView.state) == (tab === shell.contacts ? [.Focus, .None] : [.None, .Focus]), "typing \(typing)")
+            let field = tab === shell.contacts ? list.pane.searchView : shell.chatList.pane.searchView
+            field.setString("an"); window.makeFirstResponder(nil); window.perform(shortcut: "global_search")
+            XCTAssertTrue(field.query == "an" && field.input.map { window.focusTarget === $0 } == true, "the caret comes back, typing \(typing)")
             [list, shell.chatList].forEach { $0.pane.searchView.change(state: .None, false) }
         }
         XCTAssertEqual((shell.chatPage as? LoomScreenController)?.appearanceAnimated, true)
