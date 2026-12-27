@@ -31,7 +31,7 @@ pub struct Recognition {
 
 fn other_script(language: &str) -> bool {
     let language = language.to_lowercase();
-    let mut parts = language.split('-').filter(|part| !part.is_empty());
+    let mut parts = crate::signs::split(&language, b'-', crate::signs::Skip::Nothing).filter(|part| !part.is_empty());
     let Some(code) = parts.next() else { return false };
     matches!(
         code,
