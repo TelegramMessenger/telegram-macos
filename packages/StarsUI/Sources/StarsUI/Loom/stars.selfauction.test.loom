@@ -20,3 +20,26 @@ test "the availability bar keeps the same inset on both sides" {
     expect(element("availability").frame.x > 0)
     expect(element("availability").frame.width == element("gifts").frame.width - element("availability").frame.x * 2)
 }
+
+test "an auction that is gone says so" {
+    scenario("gone")
+    set(button: ["enabled": true])
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 1)
+    expectCall("ui.toast", args: ["Auction doesn't exist"], count: 1)
+}
+
+test "an auction that couldn't be opened isn't called gone" {
+    scenario("unopened")
+    set(button: ["enabled": true])
+    handle("primary")
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a cancelled opening of the auction is no refusal" {
+    scenario("cancelled")
+    set(button: ["enabled": true])
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 1)
+    expectCall("ui.toast", count: 0)
+}

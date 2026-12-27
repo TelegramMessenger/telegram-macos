@@ -234,6 +234,22 @@ test "revoking a link reveals the username field and photo menu removes a photo"
     expect(state("photo") == "")
 }
 
+test "a cancelled release of a link is no refusal" {
+    scenario("cancelled")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.info", count: 0)
+}
+
+test "a link that couldn't be released says so" {
+    scenario("revoke")
+    handle("revokeFinished", args: [false])
+    expect(!element("username").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "a month for a new group is the month of the settings and the chat" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 0])
