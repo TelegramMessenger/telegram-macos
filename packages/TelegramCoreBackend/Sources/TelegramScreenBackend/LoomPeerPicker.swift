@@ -137,17 +137,16 @@ final class PeerPickerSession: LoomBoundLibrary {
         self.screen = screen
         _ = screen.hostObject("peers.picker.session") { self }
         let query = queryPromise.get() |> distinctUntilChanged
+        let visibility = HiddenChatsContext.context(for: context.account).visibility
         let signal: Signal<(Value, Bool), NoError>
         if case let .facts(provider, linkInvation, performPeerAction) = source {
             self.peerAction = performPeerAction
-            let visibility = HiddenChatsContext.context(for: context.account).visibility
             let lastQuery = Atomic<String>(value: "")
             signal = combineLatest(query |> mapToSignal { provider($0) }, visibility) |> deliverOnMainQueue |> map { [weak self] payload, vis in
                 let updated = lastQuery.swap(payload.request) != payload.request && !payload.request.isEmpty
                 return (self?.encodeFacts(payload, visibility: vis, linkInvation: linkInvation, updated: updated) ?? .null, updated)
             }
         } else {
-            let visibility = HiddenChatsContext.context(for: context.account).visibility
             let showsStrangers: Bool = switch source {
             case let .contacts(settings, _, _, _, _, _, _, _): settings.contains(.remote)
             case .channelMembers: true
@@ -309,6 +308,9 @@ final class PeerPickerSession: LoomBoundLibrary {
         func contacts(_ query: String) -> Signal<[Peer], NoError> {
             combineLatest(query.typedSpellings.map { account.postbox.searchContacts(query: $0) }) |> map { uniquePeers(from: $0.flatMap(\.0)) }
         }
+        func debounceMemberSearch(_ text: String) -> Signal<String, NoError> {
+            text.isEmpty ? .single(text) : .single(text) |> delay(0.2, queue: .mainQueue())
+        }
         let prev = Atomic<String?>(value: nil)
         switch source {
         case let .contacts(settings, excludeIds, blocks, defaultSelected, topAction, isLookSaved, savedStatus, linkInvation):
@@ -396,10 +398,7 @@ final class PeerPickerSession: LoomBoundLibrary {
             }
         case let .channelMembers(peerId, manager, settings, topAction, participants, _):
             let loadDisposable = self.loadDisposable
-            let debounced: Signal<String, NoError> = query |> mapToSignal { q in
-                q.isEmpty ? .single(q) : .single(q) |> delay(0.2, queue: .mainQueue())
-            }
-            return debounced |> mapToSignal { [context] q in
+            return query |> mapToSignal(debounceMemberSearch) |> mapToSignal { [context] q in
                 let promise = Promise<[RenderedChannelParticipant]>()
                 var isLoading = false
                 loadDisposable.set(manager.recent(peerId: peerId, searchQuery: q.isEmpty ? nil : q, requestUpdate: true) { state in
@@ -430,10 +429,7 @@ final class PeerPickerSession: LoomBoundLibrary {
             }
         case let .channelOwner(peerId, manager, participants):
             let adminsDisposable = self.adminsDisposable, loadDisposable = self.loadDisposable
-            let debounced: Signal<String, NoError> = query |> mapToSignal { q in
-                q.isEmpty ? .single(q) : .single(q) |> delay(0.2, queue: .mainQueue())
-            }
-            return debounced |> mapToSignal { q in
+            return query |> mapToSignal(debounceMemberSearch) |> mapToSignal { q in
                 let adminsP = Promise<[RenderedChannelParticipant]>(), membersP = Promise<[RenderedChannelParticipant]>()
                 var loadA = false, loadM = false
                 let sq = q.isEmpty ? nil : q
@@ -486,7 +482,7 @@ public enum LoomPeerPicker {
 
     public static func present(
         window: PlatformWindow, context: any AccountContextProtocol, title: String, status: String? = nil,
-        source: PeerPickerSource = .contacts(), limit: Int32 = .max,
+        source: PeerPickerSource = .contacts(), limit: Int32 = .max, query: String = "",
         confirmation: @escaping ([PeerId]) -> Signal<Bool, NoError> = { _ in .single(true) },
         selectedPeerIds: Set<PeerId> = [], purpose: String = "", bot: TelegramUser? = nil, dark: Bool = false,
         presentation: TelegramPresentationTheme? = nil, morphSource: LoomModalSource = .automatic
@@ -495,7 +491,11 @@ public enum LoomPeerPicker {
         var native: [String: Any] = ["source": source, "limit": limit, "title": title, "selectedPeerIds": selectedPeerIds, "dark": dark, "confirmation": confirmation, "onResult": { (ids: [PeerId]) in _ = selected.swap(true); resultPromise.set(.single(ids)) }, "onClose": { if !selected.with({ $0 }) { _ = closed.swap(true); dismissed.dispose() } }]
         if let status { native["status"] = status }
         if let presentation { native["presentation"] = presentation }
-        let open = { if LoomScreens.present("app.peer_picker", context: context, state: ["purpose": .string(purpose), "bot": bot.map { ["id": .string(String($0.id.toInt64())), "title": .string($0.displayTitle)] } ?? .null], native: native, source: morphSource, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
+        let state: [String: Value] = [
+            "purpose": .string(purpose), "query": .string(query),
+            "bot": bot.map { ["id": .string(String($0.id.toInt64())), "title": .string($0.displayTitle)] } ?? .null
+        ]
+        let open = { if LoomScreens.present("app.peer_picker", context: context, state: state, native: native, source: morphSource, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
         if Thread.isMainThread { open() } else { Queue.mainQueue().async(open) }
         let result = resultPromise.get() |> take(1)
         return Signal { subscriber in
