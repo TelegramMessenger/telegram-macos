@@ -4,6 +4,7 @@ structure: 113 of 468, 7bf81b78
 names: 63 of 63, 9ede4f0c
 limits: 28 of 56, 52ee439c
 fields: 123 of 216, 587ac734
+manifest digests: 21 of 21, ffa8d7ae
 signatures: 13 of 58, ab0fe628
 flavours: 9 of 27, c13d2500
 changed index: 801 of 4167, 99941a5f
