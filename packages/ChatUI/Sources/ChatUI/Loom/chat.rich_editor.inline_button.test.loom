@@ -42,3 +42,13 @@ test "The profile picker ignores non-users and keeps the current request version
     handle("userPicked", args: ["43", ["user": ["firstName": "Ana", "lastName": "Li"]], 1])
     expect(profileId == "43" && displayProfileName() == "Ana Li")
 }
+
+test "a copy button without a text to copy is not made" {
+    set(label: "Code")
+    handle("actionPicked", args: ["copyText"])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    set(actionText: "1234")
+    handle("primary")
+    expectCall("ui.done", args: [["label": "Code", "actionKind": "copyText", "actionText": "1234", "profileId": "", "style": "none"]])
+}
