@@ -2,6 +2,7 @@
 
 pub mod blocks;
 pub mod caption;
+pub mod entities;
 pub mod links;
 pub mod replacements;
 pub mod segments;
