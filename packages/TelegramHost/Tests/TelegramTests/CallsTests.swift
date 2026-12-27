@@ -158,7 +158,7 @@ extension AccountMediaTests {
         XCTAssertEqual(dropReason(id), .ended(.hungUp))
     }
 
-    func testWithoutAMicrophoneACallIsNeitherStartedNorAnswered() throws {
+    func testWithoutAMicrophoneNoCallIsStartedButOneIsStillAnswered() throws {
         let stage = openStage(), host = Self.shared!
         let devices = try XCTUnwrap(Platform.current.captureDevices as? HeadlessCaptureDevices)
         finishEarlierSteps()
@@ -173,10 +173,9 @@ extension AccountMediaTests {
         let call = try XCTUnwrap(host.getCrossAccountCallSession())
         defer { end(call) }
         call.acceptCallSession()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
         XCTAssertEqual(first(id) { state -> Bool? in
-            if case .ringing = state { return true }
-            return false
+            if case .accepting = state { return true }
+            return nil
         }, true)
     }
 
