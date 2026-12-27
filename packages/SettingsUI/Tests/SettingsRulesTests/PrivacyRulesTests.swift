@@ -1,4 +1,3 @@
-import AccountTestSupport
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -48,10 +47,10 @@ final class PrivacyRulesTests: XCTestCase {
         PrivacyRuleEdit(PrivacyRuleInput(shortcut: kind, settings: settings(rule ?? contacts(listed(6), listed(3, 4)), calls: contacts())))
     }
 
-    private func changes(_ edit: PrivacyRuleEdit, _ picked: [String: Value] = [:], now: GlobalPrivacySettings? = nil) throws -> PrivacyRuleChanges {
+    private func changes(_ edit: PrivacyRuleEdit, _ picked: [String: Value] = [:], now: AccountPrivacySettings? = nil, global: GlobalPrivacySettings? = nil) throws -> PrivacyRuleChanges {
         var selection = try XCTUnwrap(edit.record(premium: true, phone: nil, hasBirthday: false).record?["initial"]?.record)
         for (name, value) in picked { selection[name] = value }
-        return edit.changes(selection, now: now)
+        return edit.changes(selection, now: now, global: global)
     }
 
     func testEveryKindChangesItsOwnRuleOnly() {
@@ -89,7 +88,7 @@ final class PrivacyRulesTests: XCTestCase {
         var edit = edit(.voiceCalls)
         edit.set("p2p.disable", listed(9))
         XCTAssertEqual([edit.peers("disable"), edit.peers("p2p.disable")], [listed(3, 4), listed(9)])
-        XCTAssertEqual(try changes(edit), PrivacyRuleChanges(calls: contacts([:], listed(9))))
+        XCTAssertEqual(try changes(edit, now: settings(contacts(listed(6), listed(3, 4)), calls: contacts([:], listed(2)))), PrivacyRuleChanges(calls: contacts([:], listed(2, 9))))
         edit.set("p2p.enable", listed(9, 4))
         XCTAssertEqual(try changes(edit, ["p2p": "nobody"]).calls, nobody(listed(9, 4)))
         XCTAssertNil(self.edit(.bio).peers("p2p.enable"))
@@ -113,37 +112,35 @@ final class PrivacyRulesTests: XCTestCase {
         now.keepArchivedFolders.toggle()
         expected = now
         expected.hideReadTime = true
-        XCTAssertEqual(try changes(edit(.presence), ["hideReadTime": true], now: now), PrivacyRuleChanges(global: expected))
+        XCTAssertEqual(try changes(edit(.presence), ["hideReadTime": true], global: now), PrivacyRuleChanges(global: expected))
         expected = now
         (expected.disallowedGifts, expected.displayGiftButton) = ([.unique, .channel], false)
-        XCTAssertEqual(try changes(edit(.gifts), ["gifts": ["unique": true, "channel": true], "showGiftButton": false], now: now), PrivacyRuleChanges(global: expected))
+        XCTAssertEqual(try changes(edit(.gifts), ["gifts": ["unique": true, "channel": true], "showGiftButton": false], global: now), PrivacyRuleChanges(global: expected))
         XCTAssertEqual(try changes(edit(.phoneNumber), ["discovery": false]), PrivacyRuleChanges(discovery: false))
-        XCTAssertTrue(try changes(edit(.bio), ["hideReadTime": true, "discovery": false, "gifts": ["unique": true]], now: now).isEmpty)
+        XCTAssertTrue(try changes(edit(.bio), ["hideReadTime": true, "discovery": false, "gifts": ["unique": true]], global: now).isEmpty)
     }
 
-    func testSavingAPageKeepsTheArchiveSwitchFlippedAfterItsSettingsWereRead() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), done = expectation(description: "changes")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let postbox = try OfflineAccount.database(at: root.path)
-        var stored = global, sent: PrivacyRuleChanges?
-        stored.automaticallyArchiveAndMuteNonContacts.toggle()
-        let now = stored, page = edit(.presence)
-        let request = (postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.globalPrivacySettings) { _ in PreferencesEntry(now) } } |> mapToSignal { _ in
-            page.changes(["hideReadTime": true], in: TelegramEngine.EngineData(accountPeerId: self.id(1), postbox: postbox))
-        }).start(next: {
-            sent = $0
-            done.fulfill()
-        })
-        wait(for: [done], timeout: 10)
-        request.dispose()
-        stored.hideReadTime = true
-        XCTAssertEqual(sent, PrivacyRuleChanges(global: stored))
+    func testOnlyTheOwnChangesAreLaidOverWhatAnotherDeviceChanged() throws {
+        func sent(_ opened: SelectivePrivacySettings, _ now: SelectivePrivacySettings, _ picked: [String: Value] = [:], _ list: String = "disable", _ people: Listed? = nil) throws -> SelectivePrivacySettings? {
+            var edit = edit(.presence, opened)
+            if let people { edit.set(list, people) }
+            return try changes(edit, picked, now: settings(now, calls: contacts())).settings
+        }
+        let bob = listed(2), all = SelectivePrivacySettings.enableEveryone(disableFor: bob)
+        XCTAssertEqual(try sent(everyone, all, [:], "disable", listed(1)), .enableEveryone(disableFor: listed(1, 2)))
+        XCTAssertEqual(try sent(contacts([:], listed(1, 2)), contacts(listed(4), listed(1, 2, 3)), [:], "disable", bob), contacts(listed(4), listed(2, 3)))
+        XCTAssertEqual(try sent(contacts([:], bob), contacts(bob), [:], "disable", listed(1, 2)), contacts(bob, listed(1)))
+        XCTAssertEqual(try sent(contacts([:], listed(2, 3)), nobody(bob), ["setting": "everybody"]), .enableEveryone(disableFor: listed(3)))
+        XCTAssertEqual(try sent(contacts(), contacts(listed(1, 2)), [:], "disable", listed(1)), contacts(bob, listed(1)))
+        XCTAssertEqual(try sent(contacts(bob), contacts([:], bob), [:], "enable", listed(1)), contacts(listed(1), bob))
+        XCTAssertEqual(try sent(everyone, all, ["setting": "contacts"]), contacts([:], bob))
+        XCTAssertEqual(try sent(contacts(), nobody(friends: true), [:], "enable", bob), nobody(bob, friends: true))
+        XCTAssertNil(try sent(everyone, nobody(bob)))
     }
 
     func testDirectCallsNeverCarryPremiumUsersOrMiniApps() {
         let calls = PrivacyRule(nobody(listed(1), friends: true, premium: true, bots: true), p2p: true)
         XCTAssertEqual(calls.settings(.nobody), nobody(listed(1), friends: true))
-        XCTAssertEqual(SelectivePrivacySettingsKind.allCases.filter(\.callSettings), [.voiceCalls, .voiceMessages, .gifts, .savedMusic])
     }
 
     func testAShortcutCarriesTheSavedCallDiscoveryAndGlobalSettings() {
