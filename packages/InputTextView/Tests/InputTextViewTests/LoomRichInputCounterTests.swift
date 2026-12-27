@@ -30,14 +30,15 @@ final class LoomRichInputCounterTests: XCTestCase {
         return LoomRuntime(document: document).root
     }
 
-    private func mount(_ control: LoomRichInputControl, element: Element) throws -> (EditorWindow, LoomView) {
+    private func mount(_ element: Element, changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomRichInputControl, EditorWindow, LoomView) {
+        let control = LoomRichInputControl(element, changed: changed)
         let window = EditorWindow(size: CGSize(width: 300, height: 100))
         control.view.frame = control.frame(for: CGRect(x: 5, y: 10, width: 280, height: 42))
         window.add(control.view)
         control.update(element, theme: .light, animated: false)
         let editor = try XCTUnwrap(control.focusTarget as? LoomView)
         window.focus(editor)
-        return (window, editor)
+        return (control, window, editor)
     }
 
     private func text(of editor: LoomView) throws -> PlatformTextEditor { try XCTUnwrap(ChatInputTextView.owner(of: editor)).textView }
@@ -60,8 +61,7 @@ final class LoomRichInputCounterTests: XCTestCase {
             ])))
         ])
         let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [node])).root)
-        let control = LoomRichInputControl(element, changed: { _ in })
-        let (window, editor) = try mount(control, element: element)
+        let (control, window, editor) = try mount(element)
         defer { withExtendedLifetime(window) {} }
         let input = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
         XCTAssertEqual(input.inputTheme.textColor.sRGB.redComponent ?? 0, 1, accuracy: 0.01)
@@ -75,8 +75,7 @@ final class LoomRichInputCounterTests: XCTestCase {
 
     func testResizeKeepsTheEditorFocusedAndComposing() throws {
         let initial = field("abcdefgh")
-        let control = LoomRichInputControl(initial, changed: { _ in })
-        let (window, editor) = try mount(control, element: initial)
+        let (control, window, editor) = try mount(initial)
         let surface = try XCTUnwrap(control.view as? LoomView)
         let mounted = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView, input = try text(of: editor)
         XCTAssertIdentical(window.content.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
@@ -104,12 +103,13 @@ final class LoomRichInputCounterTests: XCTestCase {
 
     func testResponderAndDraftCallbacksReceiveTheEditingSession() throws {
         let initial = field("abc")
-        let control = LoomRichInputControl(initial, changed: { _ in })
         var responders: [InputEditingSession] = []
         var drafts: [(InputEditingSession, String)] = []
+        var shown: LoomRichInputControl?
+        let corrected = field("abcd")
+        let (control, window, editor) = try mount(initial, changed: { _ in shown?.update(corrected, theme: .light, animated: false) })
         control.onResponderChange = { responders.append($0) }
         control.onInputStateChange = { drafts.append(($0, $1.string)) }
-        let (window, editor) = try mount(control, element: initial)
         let session = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
         window.focus(nil)
         window.focus(editor)
@@ -122,12 +122,14 @@ final class LoomRichInputCounterTests: XCTestCase {
         input.insertText("d", replacementRange: input.selectedRange())
         XCTAssertIdentical(drafts.last?.0, session)
         XCTAssertEqual(drafts.last?.1, "abcd")
+        shown = control; input.setSelectedRange(NSRange(location: 1, length: 0))
+        input.insertText("9", replacementRange: input.selectedRange())
+        XCTAssertEqual([input.string, "\(input.selectedRange().location)"], ["abcd", "1"])
     }
 
     func testLoomSurfaceMountsTheEditorWithoutItsNativeAdapter() throws {
         let initial = field("abcdefgh")
-        let control = LoomRichInputControl(initial, changed: { _ in })
-        let (window, editor) = try mount(control, element: initial)
+        let (control, window, editor) = try mount(initial)
         let surface = try XCTUnwrap(control.view as? LoomView)
         let mounted = try XCTUnwrap(surface.element(withId: "rich-input-editor").flatMap { surface.nativeView(for: $0) } as? LoomView)
         let owner = try XCTUnwrap(ChatInputTextView.owner(of: editor))
@@ -157,9 +159,7 @@ final class LoomRichInputCounterTests: XCTestCase {
 
     func testEmojiPickerIsAPaintedButtonBesideTheNativeEditor() throws {
         let initial = field("abcdefgh", emoji: true)
-        let direct = LoomRichInputControl(initial, changed: { _ in })
-        let (window, editor) = try mount(direct, element: initial)
-
+        let (direct, window, editor) = try mount(initial)
         let surface = try XCTUnwrap(direct.view as? LoomView)
         let button = try XCTUnwrap(surface.element(id: "rich-input-emoji"))
         XCTAssertNil(surface.nativeView(for: button))
@@ -195,8 +195,7 @@ final class LoomRichInputCounterTests: XCTestCase {
             return LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [rich])])).root
         }
         let reactions = filtered("reactions")
-        let control = LoomRichInputControl(reactions, changed: { _ in })
-        let (window, editor) = try mount(control, element: reactions)
+        let (control, window, editor) = try mount(reactions)
         defer { withExtendedLifetime(window) {} }
         let input = try text(of: editor)
         func type(_ text: String) { input.insertText(text, replacementRange: input.selectedRange()) }
@@ -218,8 +217,7 @@ final class LoomRichInputCounterTests: XCTestCase {
     func testPasteCountsTheNativeUTF16ValueWithoutAddingAnAccessibilityStop() throws {
         let initial = field("abcdefgh")
         var published: Value?
-        let control = LoomRichInputControl(initial, changed: { published = $0 })
-        let (window, editor) = try mount(control, element: initial)
+        let (control, window, editor) = try mount(initial, changed: { published = $0 })
         XCTAssertEqual(counterText(control), "5")
 
         try text(of: editor).setSelectedRange(NSRange(location: 8, length: 0))
@@ -245,8 +243,7 @@ final class LoomRichInputCounterTests: XCTestCase {
     func testMarkedTextCanCommitWithoutLosingTheCaretOrOverLimitWarning() throws {
         let initial = field("abcdefgh")
         var published: Value?
-        let control = LoomRichInputControl(initial, changed: { published = $0 })
-        let (window, editor) = try mount(control, element: initial)
+        let (control, window, editor) = try mount(initial, changed: { published = $0 })
         let input = try text(of: editor)
         input.setSelectedRange(NSRange(location: 8, length: 0))
         input.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: input.selectedRange())
@@ -269,8 +266,7 @@ final class LoomRichInputCounterTests: XCTestCase {
             Prop(.rich, .constant(.record(["plainGrowing": .bool(true)]))),
         ]
         let element = try XCTUnwrap(LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
-        let control = LoomRichInputControl(element, changed: { _ in })
-        let (window, editor) = try mount(control, element: element)
+        let (control, window, editor) = try mount(element)
         let surface = try XCTUnwrap(control.view as? LoomView)
         let scroll = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView
         let slot: () throws -> CGRect = { surface.rect(of: try XCTUnwrap(surface.element(id: "rich-input-editor"))) }
@@ -286,8 +282,7 @@ final class LoomRichInputCounterTests: XCTestCase {
 
     func testShortDraftDoesNotMountTheCounter() throws {
         let initial = field("abc")
-        let control = LoomRichInputControl(initial, changed: { _ in })
-        let (window, _) = try mount(control, element: initial)
+        let (control, window, _) = try mount(initial)
         XCTAssertNil(counter(control))
         _ = window
     }
