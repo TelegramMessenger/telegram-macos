@@ -566,6 +566,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-instant-page-source"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-instant-page-theme"
 version = "0.1.0"
 
