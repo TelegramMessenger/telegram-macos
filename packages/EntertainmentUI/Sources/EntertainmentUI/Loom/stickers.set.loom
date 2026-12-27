@@ -214,7 +214,7 @@ on packAction(action) {
     } else if action == "rename" {
         stickers.rename("renamedPack", pack.id, packTitle(pack))
     } else if action == "delete" {
-        ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
+        emit("askDeletePack")
     } else if action == "remove" {
         stickers.remove(pack.kind ?? (emoji ? "emoji" : "stickers"), pack.id, true)
         emit("notice", "Removed", pack)
@@ -223,6 +223,10 @@ on packAction(action) {
         ui.done()
         navigate.url("https://t.me/stickers")
     }
+}
+
+on askDeletePack() {
+    ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
 }
 
 on deletePackConfirmed() {
@@ -290,8 +294,7 @@ on stickerAction(action) {
     } else if action == "delete" && !deleting && busy == "" {
         let pack = packs[0]
         if count(pack.files) == 1 {
-            stickers.deletePack(pack.id)
-            ui.done()
+            emit("askDeletePack")
         } else {
             deleting = true
             stickers.deleteFile("deletedFile", pack.id, selectedFile.id)
