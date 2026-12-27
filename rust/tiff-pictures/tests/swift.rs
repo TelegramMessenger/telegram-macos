@@ -358,6 +358,28 @@ fn turned_pictures_include_the_partial_tiles_on_both_edges() {
 }
 
 #[test]
+fn gray_and_alpha_match_swift_at_rounding_boundaries() {
+    let words: [u16; 18] = [
+        65535, 0, 65535, 128, 129, 65535, 65535, 129, 32767, 32768, 32768, 32768, 65535, 32767, 12345, 45678, 65535,
+        65535,
+    ];
+    let bytes = vec![255, 0, 255, 0, 1, 255, 255, 1, 127, 128, 128, 128, 255, 127, 48, 178, 255, 255];
+    let alpha = [0, 0, 255, 1, 128, 128, 127, 178, 255];
+    let size = Size { width: 9, height: 1 };
+    for (bits, strip) in [(8, bytes), (16, words.into_iter().flat_map(u16::to_le_bytes).collect())] {
+        for (extra, gray) in [(1, [0, 0, 1, 1, 127, 128, 127, 48, 255]), (2, [0, 0, 1, 1, 64, 64, 127, 34, 255])] {
+            let entries = [(256, 9), (257, 1), (258, bits), (262, 1), (277, 2), (278, 1), (338, extra)];
+            let entries = entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into();
+            let file = tiff(entries, std::slice::from_ref(&strip), 1);
+            let image = TiffPicture::new(&file, 0).unwrap();
+            let pixels = image.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
+            let expected: Vec<_> = gray.into_iter().zip(alpha).flat_map(|(g, a)| [g, g, g, a]).collect();
+            assert_eq!(pixels, expected, "{bits} bits, extra sample {extra}");
+        }
+    }
+}
+
+#[test]
 fn clear_rows_still_count_in_a_vertical_average() {
     let entries = [(256, 64), (257, 3), (258, 16), (262, 1), (277, 2), (278, 3), (338, 2)];
     let mut strip = vec![0; 3 * 256];

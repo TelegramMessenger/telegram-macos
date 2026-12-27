@@ -189,6 +189,19 @@ impl Painter {
         scale: impl Fn(S) -> u8 + Copy,
     ) {
         let samples = self.samples;
+        if samples == 2
+            && matches!(self.colors, Colors::Gray { is_inverted: false })
+            && matches!(self.blend, Blend::Associated | Blend::Unassociated)
+        {
+            let pairs = values.as_chunks::<2>().0;
+            let pixels = output.as_chunks_mut::<4>().0;
+            for (pixel, &[gray, alpha]) in pixels.iter_mut().zip(pairs) {
+                let (gray, alpha) = (scale(gray), scale(alpha));
+                let gray = if self.blend == Blend::Associated { gray.min(alpha) } else { product(gray, alpha) };
+                *pixel = [gray, gray, gray, alpha];
+            }
+            return;
+        }
         let blend = if self.is_managed && self.blend == Blend::Associated {
             self.lift(values, lifted);
             self.paint_colors(lifted, output, scale);
