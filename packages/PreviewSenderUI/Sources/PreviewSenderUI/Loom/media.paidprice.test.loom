@@ -7,7 +7,7 @@ test "valid price clamps over limit and submits once" {
 }
 
 test "explicit close cancels only once" {
-    handle("closeButton")
-    handle("closeButton")
+    handle("close")
+    handle("close")
     expectCall("ui.done", args: [], count: 1)
 }

@@ -198,6 +198,17 @@ final class LoomBackConfirmationTests: XCTestCase {
         page.set("caption", "Sunset at the pier"); shows(true)
         page.set("caption", "Sunset"); shows(false)
     }
+    func testATypedPriceOfPaidMediaCountsAsUnsaved() throws {
+        let libraries = LoomTelegramLibraries.registry()
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
+        let file = try LoomTestFixtures.packages.appendingPathComponent("PreviewSenderUI/Sources/PreviewSenderUI/Loom/media.paidprice.loom")
+        let document = try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
+        let page = try LoomScreenController(.binary(document.encoded()), environment: environment); page.libraries = libraries
+        func shows(_ unsaved: Bool) { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, unsaved) }
+        _ = page.view; shows(false)
+        page.set("amount", "25"); shows(true)
+        page.set("amount", ""); shows(false)
+    }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
             "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
