@@ -436,7 +436,7 @@ The top-level `slots` map binds chatList.leading or settings to an id in `screen
 | Function | Capability |
 | --- | --- |
 | skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`) and app version |
-| skin.open(destination) | Open profile, news (tab), newsFeed (chat pane), group, channel, contacts, calls, saved, wallet or settings |
+| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet or settings |
 | skin.switchAccount(id) | Switch to an account in the current account list |
 | skin.night() | Toggle the app appearance |
 | skin.status() | Present the native picker at the element with id status |

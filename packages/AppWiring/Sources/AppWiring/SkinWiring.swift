@@ -12,7 +12,7 @@ import TelegramEngineBackend
 private protocol SkinDrawerShell: MainShell {
     var hasNewsTab: Bool { get }
     func showContacts()
-    func showNews(inChatPane: Bool)
+    func showNews(standalone: Bool)
 }
 
 extension AppShell: SkinDrawerShell {}
@@ -60,7 +60,7 @@ public extension AppScreenUpdates {
         case "saved": context.pushChat(context.peerId)
         case "calls": main.showCalls()
         case "settings": main.showPreferences()
-        case "news", "newsFeed": main.showNews(inChatPane: destination == "newsFeed")
+        case "news", "newsFeed": main.showNews(standalone: destination == "newsFeed")
         case "contacts": main.showContacts()
         default: break
         }
