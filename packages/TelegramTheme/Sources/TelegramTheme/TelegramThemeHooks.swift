@@ -507,6 +507,7 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconStreamingDownload = "Icon_StreamingDownload"
     case iconTabChatList = "Icon_TabChatList"
     case iconTabContacts = "Icon_TabContacts"
+    case iconTabNews = "Icon_TabNews"
     case iconTabRecentCalls = "Icon_TabRecentCalls"
     case iconTabSettings = "Icon_TabSettings"
     case iconTonBalanceFilled = "Icon_Ton_Balance_Filled"

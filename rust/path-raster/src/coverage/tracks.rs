@@ -42,6 +42,15 @@ impl Track {
         let from = self.chain.first.saturating_sub(start) as usize;
         let to = ((self.chain.last - start) as usize).min(LINES);
         (self.from, self.to) = (from as u8, to as u8);
+        let edge = &edges[done];
+        if edge.slope == 0.0 && edge.last - start >= to as u32 {
+            let x = edge.crossing(heights[from], width);
+            if let Some(column) = column {
+                column[from..to].fill(x);
+            }
+            (self.low, self.high, self.middle) = (x as u32, x as u32, (x + x) as f32);
+            return;
+        }
         let (mut line, mut low, mut high) = (from, width, 0.0);
         for edge in &edges[done..] {
             let (first, end) = (line, ((edge.last - start) as usize).min(to));
@@ -137,6 +146,20 @@ impl<const LINES: usize> Tracks<LINES> {
             track.rest = rest;
         }
         Some(row)
+    }
+
+    pub fn repeated_rows(&mut self, chains: &Chains<LINES>) -> std::ops::Range<usize> {
+        let start = self.row;
+        let mut end = chains.chains.get(self.next).map_or(usize::MAX, |chain| chain.first as usize / LINES);
+        for track in &self.tracks {
+            let edge = &chains.edges[track.chain.edge as usize];
+            if end <= start || track.from != 0 || edge.slope != 0.0 {
+                return start..start;
+            }
+            end = end.min(edge.last as usize / LINES);
+        }
+        self.row = end.max(start);
+        start..self.row
     }
 
     #[cfg(test)]

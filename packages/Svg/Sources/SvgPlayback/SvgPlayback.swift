@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct SvgPlayback {
     public enum Command: Equatable {
@@ -28,11 +29,12 @@ public struct SvgPlayback {
     }
 
     public static func validate(_ data: Data, dimensions: (Int, Int) -> Bool) -> Bool {
-        guard var reader = SvgPlayback(data), dimensions(reader.width, reader.height) else { return false }
-        while !reader.isAtEnd {
-            guard reader.next(limit: 1_000_000) != nil else { return false }
-        }
-        return true
+        let input = Array(data)
+        var size = [UInt8](repeating: 0, count: 8)
+        guard telegram_svg_playback_validate(0, input, input.count, &size, size.count) == TELEGRAM_RUST_DONE else { return false }
+        let width = Int(Int32(bitPattern: Self.word(size, 0)))
+        let height = Int(Int32(bitPattern: Self.word(size, 4)))
+        return dimensions(width, height)
     }
 
     @inlinable @inline(__always) public mutating func next() -> Command? { next(limit: .greatestFiniteMagnitude) }

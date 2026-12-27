@@ -84,7 +84,7 @@ fn what_cannot_be_drawn_yet_is_told() {
     let bodies = [
         "<text x='9' y='30'>text</text>",
         "<mask id='a'><text x='9' y='30'>text</text></mask><g mask='url(#a)'><circle r='50'/></g>",
-        "<filter id='a'><feGaussianBlur stdDeviation='3'/></filter><circle r='50' filter='url(#a)'/>",
+        "<filter id='a'><feDisplacementMap in='SourceGraphic' in2='SourceGraphic' scale='5'/></filter><circle cx='50' cy='50' r='32' filter='url(#a)'/>",
         &format!("{pattern}<circle r='50' fill='url(#a)'/>"),
         "<marker id='a' markerWidth='9' markerHeight='9'><text x='1' y='6'>Point</text></marker><path d='M9 9h50' marker-end='url(#a)'/>",
     ];
@@ -127,6 +127,48 @@ fn formerly_unsupported_paint_matches_swift() {
         },
     );
     assert_eq!(compared, 6);
+}
+
+#[test]
+fn formerly_unsupported_blur_matches_swift() {
+    let body = "<filter id='a'><feGaussianBlur stdDeviation='3'/></filter><circle r='50' filter='url(#a)'/>";
+    let shown = Case::sized(format!("<svg viewBox='0 0 100 100'>{body}</svg>"), 100.0);
+    let hidden = Case::sized(format!("<svg viewBox='0 0 100 100'><g display='none'>{body}</g></svg>"), 100.0);
+    let groups = vec![("blur", vec![shown, hidden])];
+    let answers = include_str!("former-filter-fallback.txt");
+    let compared = compare(
+        answers,
+        groups,
+        |_| false,
+        |case| {
+            let result = image(case);
+            assert!(matches!(result, Some(Ok(_))));
+            answer(&result)
+        },
+    );
+    assert_eq!(compared, 2);
+}
+
+#[test]
+fn unusual_values_of_filters_match_swift() {
+    let far = |side: &str| format!("<feOffset dx='{side}' dy='{side}'/>").repeat(22);
+    let filters = [
+        &format!("<feFlood flood-opacity='0'/>{}<feGaussianBlur stdDeviation='3'/>", far("99999999")),
+        &format!("<feFlood flood-opacity='0'/>{}<feMorphology radius='3'/>", far("-99999999")),
+        "<feOffset dx='20px' dy='9'/>",
+        "<feDropShadow dx='10%' dy='abc' stdDeviation='1'/>",
+        "<feOffset dx='4' result='a'/><feComposite in='a' in2='SourceGraphic' operator='arithmetic' k1='0' k2='1em' k3='.5' k4='0'/>",
+        "<feFlood flood-color='red' result=''/><feOffset dx='9'/><feOffset in='' dy='9'/>",
+        "<feComponentTransfer><feFuncR type='table' tableValues='0 .3px 1'/><feFuncG type='discrete' tableValues='1,.5;0'/></feComponentTransfer>",
+        "<feGaussianBlur x='30' y='90' width='40' height='-60' stdDeviation='2'/><feComposite in2='SourceGraphic' y='20' operator='arithmetic' k2='.5' k3='.5' k4='.3'/>",
+    ];
+    let cases = filters.map(|filter| {
+        let body = "<rect x='20' y='20' width='50' height='40' fill='#c84' filter='url(#a)'/>";
+        Case::sized(format!("<svg viewBox='0 0 100 100'><filter id='a'>{filter}</filter>{body}</svg>"), 100.0)
+    });
+    let groups = vec![("values", Vec::from(cases))];
+    let compared = compare(include_str!("filter-values.txt"), groups, |_| false, |case| answer(&image(case)));
+    assert_eq!(compared, filters.len());
 }
 
 #[test]

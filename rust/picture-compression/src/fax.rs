@@ -65,28 +65,33 @@ enum Mode {
     Vertical(isize),
 }
 
-pub struct FaxReader<'a, Stop> {
-    source: &'a [u8],
+pub const MAXIMUM_OUTPUT: usize = 256 << 20;
+
+pub struct FaxReader<S, Stop> {
+    source: S,
     width: usize,
     layout: Layout,
     end: usize,
     position: usize,
     has_line_ends: bool,
+    eol_count: usize,
     above: Vec<usize>,
     edges: Vec<usize>,
     is_finished: bool,
     is_stopped: Stop,
 }
 
-impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
-    pub fn new(source: &'a [u8], width: usize, layout: Layout, is_stopped: Stop) -> Self {
+impl<S: AsRef<[u8]>, Stop: FnMut() -> bool> FaxReader<S, Stop> {
+    pub fn new(source: S, width: usize, layout: Layout, is_stopped: Stop) -> Self {
+        let end = source.as_ref().len().saturating_mul(8);
         Self {
             source,
             width,
             layout,
-            end: source.len() * 8,
+            end,
             position: 0,
             has_line_ends: false,
+            eol_count: 0,
             above: Vec::new(),
             edges: Vec::new(),
             is_finished: false,
@@ -96,13 +101,21 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
 
     pub fn rows(&mut self, count: usize) -> Vec<u8> {
         let size = self.width.div_ceil(8);
-        let mut rows = vec![0; size * count];
+        let Some(total) = size.checked_mul(count).filter(|&total| total <= MAXIMUM_OUTPUT) else {
+            return Vec::new();
+        };
+        let mut rows = vec![0; total];
         let mut filled = 0;
         for index in 0..count {
             if index.is_multiple_of(POLL_ROWS) && (self.is_stopped)() {
                 return Vec::new();
             }
-            filled += self.read(&mut rows[filled..filled + size]);
+            if filled > 0 && self.repeat_row() {
+                rows.copy_within(filled - size..filled, filled);
+                filled += size;
+            } else {
+                filled += self.read_row(&mut rows[filled..filled + size]);
+            }
             if self.is_finished {
                 break;
             }
@@ -112,23 +125,73 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
     }
 
     pub fn skip_end(&mut self) {
-        self.end = self.source.len() * 8;
+        self.end = self.source.as_ref().len().saturating_mul(8);
         for _ in 0..2 {
-            if self.position + 12 <= self.end && self.peek(12) == 1 {
+            if self.position.saturating_add(12) <= self.end && self.peek(12) == 1 {
                 self.position += 12;
             }
         }
     }
 
     pub fn used_bytes(&self) -> usize {
-        self.source.len().min(self.position.div_ceil(8))
+        self.source.as_ref().len().min(self.position.div_ceil(8))
+    }
+
+    pub fn bit_position(&self) -> usize {
+        self.position
+    }
+
+    pub fn set_bit_position(&mut self, position: usize) {
+        self.position = position.min(self.source.as_ref().len().saturating_mul(8));
+    }
+
+    pub fn resume(&mut self) {
+        self.is_finished = false;
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.is_finished
+    }
+
+    fn repeat_row(&mut self) -> bool {
+        let count = self.edges.len();
+        if self.layout.scheme != Scheme::Compared
+            || self.layout.alignment > 1
+            || self.is_finished
+            || count < 9
+            || self.edges.last() != Some(&self.width)
+        {
+            return false;
+        }
+        let end = self.position + count;
+        let Some(bytes) = self.source.as_ref().get(self.position / 8..end.div_ceil(8)) else {
+            return false;
+        };
+        let last = bytes.len() - 1;
+        if bytes[0].trailing_ones() < 8 - (self.position % 8) as u32
+            || bytes[last].leading_ones() < ((end - 1) % 8 + 1) as u32
+            || bytes[1..last].iter().any(|&byte| byte != 255)
+            || !self.edges.is_sorted_by(|a, b| a < b)
+        {
+            return false;
+        }
+        self.position = end;
+        true
     }
 
     pub fn read(&mut self, row: &mut [u8]) -> usize {
+        if self.repeat_row() {
+            self.draw(row, true);
+            return row.len();
+        }
+        self.read_row(row)
+    }
+
+    fn read_row(&mut self, row: &mut [u8]) -> usize {
         if self.is_finished {
             return 0;
         }
-        let last = self.source.len() * 8;
+        let last = self.source.as_ref().len().saturating_mul(8);
         self.end = last;
         let mut is_plain = self.layout.scheme != Scheme::Compared;
         if let Scheme::Lines { is_compared } = self.layout.scheme {
@@ -141,7 +204,7 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
                 self.position += 1;
             }
         }
-        self.end = last.min(self.position + self.width * 32 + 4096);
+        self.end = last.min(self.position.saturating_add(self.width.saturating_mul(32)).saturating_add(4096));
         mem::swap(&mut self.above, &mut self.edges);
         self.edges.clear();
         let is_whole = if is_plain { self.read_plain() } else { self.read_compared() };
@@ -150,7 +213,11 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
                 self.is_finished = true;
                 return 0;
             }
-            self.position = self.position.next_multiple_of(self.layout.alignment);
+            let Some(aligned) = self.position.checked_next_multiple_of(self.layout.alignment) else {
+                self.is_finished = true;
+                return 0;
+            };
+            self.position = aligned;
         }
         self.is_finished = !is_whole && !self.has_line_ends;
         self.draw(row, is_whole);
@@ -167,8 +234,9 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
 
     #[inline(always)]
     fn peek(&self, count: usize) -> usize {
+        let source = self.source.as_ref();
         let place = self.position / 8;
-        let word = match self.source.get(place..place + 4) {
+        let word = match source.get(place..place + 4) {
             Some(bytes) if place + 4 <= self.end / 8 => u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
             _ => self.last_word(place),
         };
@@ -177,7 +245,7 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
 
     #[inline(never)]
     fn last_word(&self, place: usize) -> u32 {
-        let bytes = self.source.get(place..self.end / 8).unwrap_or(&[]);
+        let bytes = self.source.as_ref().get(place..self.end / 8).unwrap_or(&[]);
         bytes.iter().chain([0; 4].iter()).take(4).fold(0, |word, byte| word << 8 | u32::from(*byte))
     }
 
@@ -220,11 +288,12 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
     }
 
     fn skip_line_ends(&mut self) -> bool {
-        let mut count = 0;
+        let mut count = self.eol_count;
         let mut steps = 0usize;
-        while self.position + 12 <= self.end && (self.peek(11) == 0 || self.has_line_ends && count == 0) {
+        while self.position.saturating_add(12) <= self.end && (self.peek(11) == 0 || self.has_line_ends && count == 0) {
             steps += 1;
             if steps.is_multiple_of(POLL_STEPS) && (self.is_stopped)() {
+                self.eol_count = count;
                 return false;
             }
             if self.peek(12) == 1 {
@@ -232,12 +301,14 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
                 count += 1;
                 self.has_line_ends = true;
                 if count > 1 {
+                    self.eol_count = 0;
                     return false;
                 }
             } else {
                 self.position += 1;
             }
         }
+        self.eol_count = 0;
         self.position < self.end && (count > 0 || !self.has_line_ends)
     }
 
@@ -298,6 +369,21 @@ impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
                     }
                 }
                 Mode::Vertical(offset) => {
+                    if offset == 0 && index < self.above.len() {
+                        let same = 1 + ((self.peek(24) as u32) << 8).leading_ones() as usize;
+                        let edges = &self.above[index..self.above.len().min(index + same)];
+                        if edges.len() > 1
+                            && edges.is_sorted_by(|a, b| a < b)
+                            && self.edges.len() + edges.len() <= most_edges
+                        {
+                            self.edges.extend_from_slice(edges);
+                            self.position += edges.len() - 1;
+                            index += edges.len() - 1;
+                            place = self.above[index];
+                            is_black ^= edges.len() % 2 == 1;
+                            continue;
+                        }
+                    }
                     let edge = self.above.get(index).copied().unwrap_or(self.width);
                     let Some(edge) = edge.checked_add_signed(offset).filter(|edge| *edge >= place) else {
                         return false;

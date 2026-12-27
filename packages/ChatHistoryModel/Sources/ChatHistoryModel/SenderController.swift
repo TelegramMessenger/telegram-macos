@@ -60,13 +60,10 @@ public enum Sender {
     }
 
     private static func preparedText(_ state: ChatTextInputState) -> ChatTextInputState {
-        let input = state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
-        guard FastSettings.isPossibleReplaceEmojies else { return input }
-        let replacements = input.inputText.emojiShortcutReplacements(skipping: input.literalRanges)
-        guard !replacements.isEmpty else { return input }
-        var replaced = replacements.reversed().reduce(input.textInputState()) { $0.replacingCharacters(in: $1.range.location ..< NSMaxRange($1.range), with: $1.emoji) }
-        replaced.selectionRange = 0 ..< replaced.length
-        return replaced.textInputState()
+        guard FastSettings.isPossibleReplaceEmojies else {
+            return state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
+        }
+        return state.expandingEmojiShortcuts(handle: emojiShortcutsHandle)
     }
 
     public static func textMessageCount(_ state: ChatTextInputState) -> Int {

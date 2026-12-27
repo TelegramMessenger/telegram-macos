@@ -7,11 +7,269 @@ name = "code-highlight"
 version = "0.1.0"
 
 [[package]]
+name = "loom-animation-clock"
+version = "0.1.0"
+
+[[package]]
+name = "loom-ascii-3d"
+version = "0.1.0"
+
+[[package]]
+name = "loom-aseprite-import"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-asset-values"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-audio-mixer"
+version = "0.1.0"
+
+[[package]]
+name = "loom-bridge"
+version = "0.1.0"
+dependencies = [
+ "loom-animation-clock",
+ "loom-ascii-3d",
+ "loom-aseprite-import",
+ "loom-asset-values",
+ "loom-audio-mixer",
+ "loom-charts",
+ "loom-game",
+ "loom-glass",
+ "loom-gltf",
+ "loom-model-payload",
+ "loom-model-poses",
+ "loom-motion",
+ "loom-physics-2d",
+ "loom-physics-ffi",
+ "loom-pixels",
+ "loom-raster-3d",
+ "loom-regex",
+ "loom-render",
+ "loom-runtime",
+ "loom-shader-program",
+ "loom-signatures",
+ "loom-spelling",
+ "loom-svg",
+ "loom-terrain-particles",
+ "loom-text-tools",
+ "loom-tiled-import",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-charts"
+version = "0.1.0"
+
+[[package]]
+name = "loom-game"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-glass"
+version = "0.1.0"
+
+[[package]]
+name = "loom-gltf"
+version = "0.1.0"
+dependencies = [
+ "loom-model-payload",
+ "loom-wire-bytes",
+]
+
+[[package]]
 name = "loom-mini-app-rules"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "loom-model-payload"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-model-poses"
+version = "0.1.0"
+dependencies = [
+ "loom-model-payload",
+ "loom-scene-3d",
+ "loom-terrain-particles",
+]
+
+[[package]]
+name = "loom-motion"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-numbers"
+version = "0.1.0"
+
+[[package]]
+name = "loom-physics"
+version = "0.1.0"
+
+[[package]]
+name = "loom-physics-2d"
+version = "0.1.0"
+
+[[package]]
+name = "loom-physics-ffi"
+version = "0.1.0"
+dependencies = [
+ "loom-physics",
+]
+
+[[package]]
+name = "loom-pixels"
+version = "0.1.0"
+
+[[package]]
+name = "loom-raster-3d"
+version = "0.1.0"
+
+[[package]]
+name = "loom-regex"
+version = "0.1.0"
+
+[[package]]
+name = "loom-render"
+version = "0.1.0"
+dependencies = [
+ "loom-ascii-3d",
+ "loom-glass",
+ "loom-motion",
+ "loom-pixels",
+ "loom-raster-3d",
+ "loom-runtime",
+ "loom-scene-3d",
+ "loom-vectors",
+]
+
+[[package]]
+name = "loom-runtime"
+version = "0.1.0"
+dependencies = [
+ "loom-animation-clock",
+ "loom-charts",
+ "loom-game",
+ "loom-glass",
+ "loom-motion",
+ "loom-numbers",
+ "loom-physics",
+ "loom-physics-2d",
+ "loom-regex",
+ "loom-scene-2d",
+ "loom-sorting",
+ "loom-strings",
+ "loom-terrain-particles",
+ "loom-text-tools",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-scene-2d"
+version = "0.1.0"
+dependencies = [
+ "loom-game",
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-scene-3d"
+version = "0.1.0"
+dependencies = [
+ "loom-ascii-3d",
+ "loom-game",
+ "loom-model-payload",
+ "loom-motion",
+ "loom-physics",
+ "loom-raster-3d",
+ "loom-runtime",
+ "loom-shader-program",
+ "loom-terrain-particles",
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-shader-program"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-signatures"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-sorting"
+version = "0.1.0"
+
+[[package]]
+name = "loom-spelling"
+version = "0.1.0"
+
+[[package]]
+name = "loom-strings"
+version = "0.1.0"
+
+[[package]]
+name = "loom-svg"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-terrain-particles"
+version = "0.1.0"
+
+[[package]]
+name = "loom-text-tools"
+version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
+
+[[package]]
+name = "loom-tiled-import"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+]
+
+[[package]]
+name = "loom-vectors"
+version = "0.1.0"
+
+[[package]]
+name = "loom-wire-bytes"
+version = "0.1.0"
 
 [[package]]
 name = "movie-file"
@@ -156,10 +414,24 @@ dependencies = [
 [[package]]
 name = "telegram-frame-pixels"
 version = "0.1.0"
+dependencies = [
+ "telegram-picture-filters",
+]
+
+[[package]]
+name = "telegram-frost-mask"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-gift-background"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-headless-pictures"
+version = "0.1.0"
+dependencies = [
+ "telegram-picture-filters",
+]
 
 [[package]]
 name = "telegram-host-names"
@@ -269,6 +541,7 @@ name = "telegram-pdf"
 version = "0.1.0"
 dependencies = [
  "path-raster",
+ "telegram-characters",
  "telegram-picture-compression",
 ]
 
@@ -324,6 +597,74 @@ version = "0.1.0"
 [[package]]
 name = "telegram-rich-text-copy"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-rust"
+version = "0.1.0"
+dependencies = [
+ "code-highlight",
+ "loom-bridge",
+ "loom-mini-app-rules",
+ "movie-file",
+ "open-type",
+ "telegram-agent-markup",
+ "telegram-assistant-motion",
+ "telegram-call-pixels",
+ "telegram-canvas-strokes",
+ "telegram-chat-changes",
+ "telegram-chat-position",
+ "telegram-clipboard-pictures",
+ "telegram-document-records",
+ "telegram-document-text",
+ "telegram-draft-blocks",
+ "telegram-draft-edits",
+ "telegram-duck-wire",
+ "telegram-emoji-glyphs",
+ "telegram-encodings",
+ "telegram-export-archive",
+ "telegram-frame-pixels",
+ "telegram-host-names",
+ "telegram-html-preview",
+ "telegram-image-blur",
+ "telegram-images",
+ "telegram-jpeg-writer",
+ "telegram-media-checks",
+ "telegram-media-mix",
+ "telegram-menu-icons",
+ "telegram-message-search",
+ "telegram-model-wireframe",
+ "telegram-models",
+ "telegram-neural-motion",
+ "telegram-news-avatars",
+ "telegram-news-changes",
+ "telegram-particles",
+ "telegram-pdf",
+ "telegram-photo-editing",
+ "telegram-picture-compression",
+ "telegram-picture-filters",
+ "telegram-pixel-buffer",
+ "telegram-plain-pictures",
+ "telegram-png-writer",
+ "telegram-qr-reader",
+ "telegram-qr-writer",
+ "telegram-quote-slices",
+ "telegram-rich-text-copy",
+ "telegram-selection-copy",
+ "telegram-sound",
+ "telegram-sound-speed",
+ "telegram-source-diff",
+ "telegram-speech-features",
+ "telegram-sticker-colors",
+ "telegram-sticker-frames",
+ "telegram-subject-cutout",
+ "telegram-svg",
+ "telegram-text-paste",
+ "telegram-text-runs",
+ "telegram-theme-filter",
+ "telegram-video-trim",
+ "telegram-webp-writer",
+ "telegram-zip-archive",
+]
 
 [[package]]
 name = "telegram-screen-examples"
@@ -408,6 +749,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-text-runs"
 version = "0.1.0"
+dependencies = [
+ "telegram-shared-links",
+]
 
 [[package]]
 name = "telegram-theme-filter"
@@ -433,6 +777,14 @@ name = "telegram-webp-writer"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-windows-clipboard"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-export-text",
+]
+
+[[package]]
 name = "telegram-zip-archive"
 version = "0.1.0"
 
@@ -446,3 +798,7 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "xkb-rules"
+version = "0.1.0"

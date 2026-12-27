@@ -115,6 +115,7 @@ func systemThemeColorsSignal(notificationCenter: NotificationCenter, application
 public extension AutoNightThemePreferences {
     func isDark(at now: Date, systemIsDark: Bool, timeZone: TimeZone = .current) -> Bool? {
         switch schedule {
+        case .sunrise(0, 0, nil)?: return nil
         case let .sunrise(latitude, longitude, _)?:
             guard let sun = SunTimes(date: now, timeZone: timeZone, latitude: latitude, longitude: longitude) else { return false }
             return isSolarNight(at: now, sunrise: sun.sunrise, sunset: sun.sunset, timeZone: timeZone)
@@ -130,6 +131,10 @@ public extension AutoNightThemePreferences {
 }
 
 public extension ThemePaletteSettings {
+    func following(_ preference: AutoNightThemePreferences, systemIsDark: Bool) -> ThemePaletteSettings {
+        preference.isDark(at: Date(), systemIsDark: systemIsDark).map { applyingNight($0, preference.theme) } ?? self
+    }
+
     func applyingNight(_ isDark: Bool, _ night: DefaultTheme) -> ThemePaletteSettings {
         let settings = withUpdatedToDefault(dark: isDark)
         guard isDark, settings.skin?.selected != true else { return settings }
@@ -143,7 +148,7 @@ public extension ThemePaletteSettings {
 public func followNightTheme(accountManager: AccountManager<TelegramAccountManagerTypes>, appearanceChanges: Signal<Bool, NoError>, systemIsDark: @escaping () -> Bool) -> Disposable {
     let ticks = Signal<Void, NoError>.single(()) |> delay(60, queue: .mainQueue()) |> restart
     return automaticThemeUpdates(preferences: autoNightSettings(accountManager: accountManager), appearanceChanges: appearanceChanges, ticks: ticks).start(next: { preference in
-        guard let isDark = preference.isDark(at: Date(), systemIsDark: systemIsDark()) else { return }
-        _ = updateThemeInteractivetly(accountManager: accountManager) { $0.applyingNight(isDark, preference.theme) }.start()
+        let systemIsDark = systemIsDark()
+        _ = updateThemeInteractivetly(accountManager: accountManager) { $0.following(preference, systemIsDark: systemIsDark) }.start()
     })
 }

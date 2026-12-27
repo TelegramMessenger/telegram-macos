@@ -83,7 +83,14 @@ pub fn thumbnail(frame: &Frame, shown: &Shown, maximum_width: f64, maximum_heigh
     if !fits(width, height) || frame.format == Format::Bgra {
         return None;
     }
-    let planes = average::planes(frame, &layout);
-    let bgra = color::bgra(frame.format, width, height, &planes, frame.color);
+    let shrink = frame.width * frame.height >= 2_000_000 && width * height < frame.width * frame.height;
+    let wide = frame.color.primaries == 3 && frame.format != Format::VideoRangeAlpha;
+    let workers = if shrink || (wide && width * height >= 160_000) {
+        std::thread::available_parallelism().map_or(1, usize::from).min(4)
+    } else {
+        1
+    };
+    let planes = average::planes(frame, &layout, shrink && workers > 1);
+    let bgra = color::bgra(frame.format, width, height, &planes, frame.color, workers);
     Some(Thumbnail { width, height, source_width: layout.source_width, source_height: layout.source_height, bgra })
 }

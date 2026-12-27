@@ -563,6 +563,7 @@ component AttachmentRow(row, source) {
                 if actions[action].id == "paint" { emit("paint", row.key) }
                 if actions[action].id == "delete" { emit("delete", row.key) }
             }.onHover { hoveredAttachment = hovering ? row.key : "" }
+            .onTap { if editable { emit("edit", row.key) } }
             .onMenu { emit("attachmentMenu", row.key, x, y) }.id("row." + row.id)
     }
 }

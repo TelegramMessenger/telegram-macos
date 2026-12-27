@@ -37,6 +37,7 @@ let package = Package(
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "twidget", path: "../../third-party/twidget"),
@@ -106,7 +107,10 @@ let package = Package(
 
         .target(
             name: "CodeHighlightCore",
-            dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
+            ],
             path: "Sources/CodeHighlightCore"),
         .target(
             name: "CodeHighlightXPC",
@@ -118,7 +122,10 @@ let package = Package(
             path: "Sources/CodeHighlightXPC"),
         .target(
             name: "CodeHighlightTokenizerCore",
-            dependencies: ["CodeHighlightCore"],
+            dependencies: [
+                "CodeHighlightCore",
+                .product(name: "TelegramRust", package: "TelegramRust"),
+            ],
             path: "Sources/CodeHighlightTokenizerCore"),
         .target(
             name: "HelperBootstrap",
@@ -164,7 +171,7 @@ let package = Package(
             path: "Sources/TLottie",
             publicHeadersPath: "include"),
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(
             name: "TLottieNative",

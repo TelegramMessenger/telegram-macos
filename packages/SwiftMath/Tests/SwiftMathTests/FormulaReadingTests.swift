@@ -3,6 +3,17 @@ import PlatformServices
 @testable import SwiftMath
 
 final class FormulaReadingTests: XCTestCase {
+    func testExtensibleArrowAndMatrixOptionsIgnoreLeadingWhitespace() throws {
+        try check(#"1\xrightarrow [2]{3}4"#, drawnAs: #"1\xrightarrow[2]{3}4"#)
+        try check(#"\begin{matrix*} [r]1\\222\end{matrix*}"#, drawnAs: #"\begin{matrix*}[r]1\\222\end{matrix*}"#)
+    }
+
+    func testParserRejectsMalformedOptionsUnicodeNotAndUnclosedGroups() {
+        for formula in [#"\cfrac[l{1}{2}"#, #"1\not α=2"#, #"\left({1\right)"#, #"\substack{1\\2"#] {
+            XCTAssertNil(MTMathListBuilder.buildForAuthoring(fromString: formula), formula)
+        }
+    }
+
     func testSizedDelimitersKeepTheirHeightAndSide() throws {
         let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\big(\Bigl[\biggm|\Biggr)"#))
         let delimiters = list.atoms.compactMap { $0 as? MTInner }

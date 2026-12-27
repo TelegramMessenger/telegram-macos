@@ -10,17 +10,6 @@ pub(super) struct Text {
 impl Text {
     pub fn append(&mut self, mut text: &str) {
         self.value.reserve(text.len());
-        if text.len() >= 32
-            && !text.starts_with(' ')
-            && text.bytes().all(|b| matches!(b, b' '..=b'~') && b != b'&')
-            && !text.contains("  ")
-        {
-            self.push(text.as_bytes()[0] as char);
-            let last = text.len() - 1;
-            self.value.push_str(&text[1..last]);
-            self.push(text.as_bytes()[last] as char);
-            return;
-        }
         while let Some(c) = text.chars().next() {
             if c == '&'
                 && let Some((decoded, after)) = entity(&text[1..])

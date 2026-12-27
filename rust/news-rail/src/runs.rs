@@ -18,8 +18,6 @@ pub struct Placement {
     pub follow: f64,
 }
 
-/// The table of one version of the feed. `run` in the answers is the index in the runs
-/// that were given, so the caller keeps their keys.
 #[derive(Clone, Debug)]
 pub struct Runs<'a> {
     pub version: i64,
@@ -30,7 +28,6 @@ pub struct Runs<'a> {
 }
 
 impl<'a> Runs<'a> {
-    /// `Ok(None)` where Swift's initialiser answers nil.
     pub fn new(
         version: i64,
         runs: Vec<Run>,

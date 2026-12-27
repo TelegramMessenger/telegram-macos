@@ -329,3 +329,15 @@ test "in a short window the picker leaves room for Done" {
     handle("windowSize", args: [640, 400])
     expect(state("modalSize") == [360, 340])
 }
+
+test "formatting a supplied comment asks before closing until the formatting is removed" {
+    set(comment: "Read this")
+    handle("appear")
+    handle("commentChanged", args: ["Read this", [["type": "bold", "offset": 0, "length": 4]]])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("commentChanged", args: ["Read this", []])
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+}

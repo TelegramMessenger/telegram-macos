@@ -21,13 +21,14 @@ let package = Package(
         .package(name: "Strings", path: "../Strings"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "SwiftMath", path: "../SwiftMath"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
-        .target(name: "DocumentRecords"),
+        .target(name: "DocumentRecords", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
-        .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
-        .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI")]),
-        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore", .product(name: "PhoneNumbers", package: "Strings")]),
+        .target(name: "DocumentContactCore", dependencies: ["DocumentRecords", .product(name: "TelegramRust", package: "TelegramRust")]),
+        .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "TelegramRust", package: "TelegramRust")]),
+        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore", .product(name: "PhoneNumbers", package: "Strings"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "DocumentClientCore", dependencies: ["DocumentRecords", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "DocumentXPC", dependencies: [
             "DocumentClientCore",
@@ -66,6 +67,7 @@ let otherRecognition = "LinuxRecognitionService.swift", otherTests = ["LinuxReco
 package.dependencies.removeAll { $0.name == "PlatformMac" }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.dependencies.append(.package(name: "TelegramRust", path: "../TelegramRust"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
     target.linkerSettings = nil
@@ -76,7 +78,7 @@ for target in package.targets where target.name == "DocumentXPC" {
     }
 }
 package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom")]))
-package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PathRaster", package: "PlatformServices"), .product(name: "PictureCompression", package: "BoundedInflate")]))
+package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PathRaster", package: "PlatformServices"), .product(name: "PictureCompression", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]))
 package.targets.append(.testTarget(name: "DocumentPDFTests", dependencies: ["DocumentPDF", "Svg"]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",
@@ -108,7 +110,7 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices", "Strings"].contains($0.name) }
+    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices", "Strings", "TelegramRust"].contains($0.name) }
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }

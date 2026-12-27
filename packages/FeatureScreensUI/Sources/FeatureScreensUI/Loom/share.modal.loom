@@ -130,7 +130,7 @@ func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
 func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
-func hasDraft() = !submitting && trim(comment) != "" && comment != givenComment
+func hasDraft() = !submitting && trim(comment) != "" && (comment != givenComment || count(commentEntities) > 0)
 
 on appear() {
     givenComment = comment

@@ -25,9 +25,9 @@ impl Item<'_> {
         self.number.filter(|n| !matches!(*n, "" | CHECKED | UNCHECKED))
     }
 
-    fn prefix(&self, out: &mut Vec<u16>, ordered: bool, explicit: bool, count: usize) {
+    fn prefix(&self, out: &mut Output, ordered: bool, explicit: bool, count: usize) {
         if count > 0 {
-            out.extend([44, 32]);
+            out.append(", ");
         }
         let checked = self.checked.or(match self.number {
             Some(CHECKED) => Some(true),
@@ -35,18 +35,18 @@ impl Item<'_> {
             _ => None,
         });
         if let Some(done) = checked {
-            out.extend([if done { 0x2611 } else { 0x2610 }, 32]);
+            out.append(if done { "☑ " } else { "☐ " });
         } else if !ordered {
-            out.extend([0x2022, 32]);
+            out.append("• ");
         } else {
             if !explicit {
-                out.extend((count + 1).to_string().encode_utf16());
+                out.append(&(count + 1).to_string());
             } else if let Some(number) = self.explicit() {
-                out.extend(number.encode_utf16());
+                out.append(number);
             } else {
                 return;
             }
-            out.extend([46, 32]);
+            out.append(". ");
         }
     }
 }
@@ -65,63 +65,115 @@ pub struct Preview {
 
 enum Work<'a> {
     Visit(&'a Part<'a>),
-    Hide(usize, usize),
+    Join(&'a [Part<'a>]),
+    EndSpoiler,
     Next(&'a [Part<'a>], usize, bool),
     Items(&'a [Item<'a>], bool, bool, usize),
-    Rollback(usize, usize),
+    Rollback(Position, usize),
 }
 
-fn space(unit: u16) -> bool {
-    matches!(unit, 9..=13 | 32 | 0x85 | 0xa0 | 0x1680 | 0x2000..=0x200b | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
+fn space(c: char) -> bool {
+    matches!(c as u32, 9..=13 | 32 | 0x85 | 0xa0 | 0x1680 | 0x2000..=0x200b | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
+}
+
+#[derive(Clone, Copy)]
+struct Position {
+    bytes: usize,
+    units: usize,
+}
+
+#[derive(Default)]
+struct Output {
+    text: String,
+    units: usize,
+    hidden: usize,
+}
+
+impl Output {
+    fn position(&self) -> Position {
+        Position { bytes: self.text.len(), units: self.units }
+    }
+
+    fn truncate(&mut self, to: Position) {
+        self.text.truncate(to.bytes);
+        self.units = to.units;
+    }
+
+    fn append(&mut self, s: &str) {
+        if self.hidden == 0 {
+            self.text.push_str(s);
+            self.units += if s.is_ascii() { s.len() } else { s.encode_utf16().count() };
+        } else {
+            for mut u in s.encode_utf16() {
+                for _ in 0..self.hidden {
+                    super::mask(std::slice::from_mut(&mut u));
+                }
+                self.text.push(char::from_u32(u32::from(u)).unwrap());
+                self.units += 1;
+            }
+        }
+    }
 }
 
 pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
     use Work::*;
-    let mut text = Vec::new();
+    if let [Part::Text(s)] = blocks {
+        let trimmed = s.trim_matches(space);
+        return Preview { text: trimmed.to_owned(), emoji: Vec::new() };
+    }
+    let mut out = Output::default();
     let mut emoji = Vec::new();
     let mut stack = Vec::new();
     let mut total = 0;
     for block in blocks {
-        let before = text.len();
-        if before > 0 {
-            text.push(32);
+        let before = out.position();
+        if before.units > 0 {
+            out.append(" ");
         }
-        let start = text.len();
+        let start = out.position();
         let first = emoji.len();
         stack.push(Visit(block));
         while let Some(work) = stack.pop() {
-            let at = text.len();
+            let at = out.position();
             match work {
-                Visit(Part::Text(s)) => text.extend(s.encode_utf16()),
-                Visit(Part::Formula) => text.extend("𝑓𝑥".encode_utf16()),
+                Visit(Part::Text(s)) => out.append(s),
+                Visit(Part::Formula) => out.append("𝑓𝑥"),
                 Visit(Part::Emoji(file, s)) => {
-                    text.extend(s.encode_utf16());
-                    if record && at < text.len() {
-                        emoji.push(Emoji { range: at..text.len(), file: *file });
+                    out.append(s);
+                    if record && out.hidden == 0 && at.units < out.units {
+                        emoji.push(Emoji { range: at.units..out.units, file: *file });
                     }
                 }
                 Visit(Part::Spoiler(inner)) => {
                     if conceal {
-                        stack.push(Hide(at, emoji.len()));
+                        out.hidden += 1;
+                        stack.push(EndSpoiler);
                     }
                     stack.push(Visit(inner));
                 }
-                Hide(from, kept) => {
-                    super::mask(&mut text[from..]);
-                    emoji.truncate(kept);
+                EndSpoiler => out.hidden -= 1,
+                Visit(&Part::Concat(mut parts)) | Join(mut parts) => {
+                    while let [Part::Text(s), tail @ ..] = parts {
+                        out.append(s);
+                        parts = tail;
+                    }
+                    let Some((head, tail)) = parts.split_first() else { continue };
+                    if !tail.is_empty() {
+                        stack.push(Join(tail));
+                    }
+                    stack.push(Visit(head));
                 }
-                Visit(Part::Concat(parts)) => stack.extend(parts.iter().rev().map(Visit)),
-                Visit(Part::Blocks(parts)) => stack.push(Next(parts, at, false)),
-                Visit(Part::First(parts)) => stack.push(Next(parts, at, true)),
+                Visit(Part::Blocks(parts)) => stack.push(Next(parts, at.units, false)),
+                Visit(Part::First(parts)) => stack.push(Next(parts, at.units, true)),
                 Next(parts, from, fallback) => {
                     let Some((head, tail)) = parts.split_first() else { continue };
-                    if fallback && at > from {
+                    if fallback && at.units > from {
                         continue;
                     }
                     stack.push(Next(tail, from, fallback));
-                    if at > from {
-                        text.push(32);
-                        stack.push(Rollback(at, at + 1));
+                    if at.units > from {
+                        out.append(" ");
+                        stack.push(Rollback(at, out.units));
                     }
                     stack.push(Visit(head));
                 }
@@ -131,35 +183,38 @@ pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
                 }
                 Items(items, ordered, explicit, count) => {
                     let Some((head, tail)) = items.split_first() else { continue };
-                    head.prefix(&mut text, ordered, explicit, count);
+                    head.prefix(&mut out, ordered, explicit, count);
                     stack.push(Items(tail, ordered, explicit, count));
-                    stack.push(Rollback(at, text.len()));
+                    stack.push(Rollback(at, out.units));
                     stack.push(Visit(&head.body));
                 }
                 Rollback(from, prefix) => {
-                    if at == prefix {
-                        text.truncate(from);
+                    if at.units == prefix {
+                        out.truncate(from);
                     } else if let Some(Items(_, _, _, count)) = stack.last_mut() {
                         *count += 1;
                     }
                 }
             }
         }
-        let Some(left) = text[start..].iter().position(|&u| !space(u)) else {
-            text.truncate(before);
+        let block = &out.text[start.bytes..];
+        let head = block.trim_start_matches(space);
+        let kept = head.trim_end_matches(space);
+        if kept.is_empty() {
+            out.truncate(before);
             emoji.truncate(first);
             continue;
-        };
-        while text.last().is_some_and(|&u| space(u)) {
-            text.pop();
         }
-        let end = text.len();
-        text.copy_within(start + left.., start);
-        text.truncate(end - left);
+        let skipped = block.len() - head.len();
+        let left = block[..skipped].encode_utf16().count();
+        let end = out.units - head[kept.len()..].encode_utf16().count();
+        out.text.truncate(start.bytes + skipped + kept.len());
+        out.text.drain(start.bytes..start.bytes + skipped);
+        out.units = end - left;
         let mut keep = first;
         for i in first..emoji.len() {
             let range = &mut emoji[i].range;
-            if range.start >= start + left && range.end <= end {
+            if range.start >= start.units + left && range.end <= end {
                 range.start -= left;
                 range.end -= left;
                 emoji.swap(keep, i);
@@ -167,10 +222,10 @@ pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
             }
         }
         emoji.truncate(keep);
-        total += text.len() - start;
+        total += out.units - start.units;
         if total > 140 {
             break;
         }
     }
-    Preview { text: String::from_utf16_lossy(&text), emoji }
+    Preview { text: out.text, emoji }
 }

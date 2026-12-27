@@ -1,6 +1,7 @@
 import AppWiring
 import BuildConfig
 import ChatListUI
+import ChatModeTypes
 import ChatUI
 import Foundation
 import InputDataUI
@@ -53,6 +54,12 @@ final class StartChatWindowsTests: XCTestCase {
         XCTAssertTrue(StartContext.current === main)
         XCTAssertTrue(wait { presenter.shown.map(ObjectIdentifier.init) == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
         XCTAssertEqual(ChatController<StartContext>.binding(own.bindings.rootNavigation().controller)?.chatLocation.peerId, Self.friend)
+        let pages = own.bindings.rootNavigation(), message = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), whole = ChatLocation.peer(Self.friend), topic = ChatLocation.makeSaved(Self.friend, threadId: 1), inTopic = ChatMode.thread(mode: .topic(origin: message))
+        for (location, mode, target, depth) in [(whole, ChatMode.history, MessageId?.none, 1), (whole, .history, message, 1), (topic, inTopic, nil, 2), (topic, inTopic, nil, 2), (whole, .scheduled, nil, 3)] {
+            var opened: LoomScreenHost?
+            main.openChat(location, mode: mode, focus: .init(messageId: target)) { opened = $0 }
+            XCTAssertTrue(wait { opened === pages.controller } && pages.stack.count == depth, "\(location) \(mode): \(pages.stack.count)")
+        }
         XCTAssertEqual(own.bindings.rootNavigation().view.frame.size, CGSize(width: 500, height: 600))
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
 

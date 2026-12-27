@@ -1,4 +1,5 @@
-use crate::text::{self, lower, normalized, snippet, words};
+use crate::letters::{Needle, words};
+use crate::text::{Body, lower, normalized, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -71,6 +72,9 @@ impl<'a> Batch<'a> {
         let mut matches = Vec::new();
         let mut candidates = Vec::new();
         let mut total_length = 0;
+        let mut buffer = String::new();
+        let needles: Vec<_> = terms.iter().map(|&(term, _)| Needle::new(term)).collect();
+        let phrase = Needle::new(&query);
         for (index, message) in self.messages.iter().enumerate() {
             let text = self.body(message);
             if !search.dates.contains(&message.timestamp)
@@ -86,17 +90,16 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let lowercase = lower(text);
-            let body = normalized(&lowercase);
-            let mut hits = terms
+            let body = Body::new(text, &mut buffer);
+            let mut hits = needles
                 .iter()
                 .enumerate()
-                .filter_map(|(i, &(term, _))| text::position(&body, term).map(|offset| (i, offset)))
+                .filter_map(|(i, needle)| body.position(needle).map(|offset| (i, offset)))
                 .peekable();
             let Some(&(_, position)) = hits.peek() else { continue };
             let mut length = 0;
             frequencies.fill(0);
-            for word in words(&body) {
+            for word in words(&body.text) {
                 length += 1;
                 if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
                     frequencies[i] += 1;
@@ -107,7 +110,7 @@ impl<'a> Batch<'a> {
                 matches.push((i, frequencies[i].max(1)));
                 counts[i] += 1;
             }
-            let phrase = terms.len() == 1 && terms[0].0 == query || text::position(&body, &query).is_some();
+            let phrase = terms.len() == 1 && terms[0].0 == query || body.position(&phrase).is_some();
             total_length += length;
             candidates.push(Candidate { index, length, matches: start..matches.len(), position, phrase, score: 0.0 });
         }
@@ -134,8 +137,7 @@ impl<'a> Batch<'a> {
                 score += 1.5;
             }
             if last_title != Some(message.title) {
-                let title = lower(message.title);
-                title_match = text::position(&normalized(&title), &query).is_some();
+                title_match = Body::new(message.title, &mut buffer).position(&phrase).is_some();
                 last_title = Some(message.title);
             }
             if title_match {

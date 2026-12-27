@@ -189,7 +189,7 @@ public final class PeerListPane: LoomScreenLibrary {
     }
 
     private func skinDidChange() {
-        page?.handle("skinChanged", [LoomSkinHost.chatTokens])
+        page?.handle("skinChanged", [LoomSkinHost.chatTokens, .bool(LoomSkinHost.presents("contacts.list"))])
         if let environment { searchView.attach(environment) }
         guard let state, let arguments else { return }
         updateState(state, arguments: arguments, animated: false)
@@ -258,6 +258,8 @@ public final class PeerListPane: LoomScreenLibrary {
             if let context = arguments?.context { LoomSkinHost.slot?("chatList.leading", context) }
         case ("activate", "apps"):
             if let context = arguments?.context { AppActions.perform(.featureBringMiniAppsToFront, context) }
+        case ("activate", "lock"):
+            header?.view.handlerWindow?.perform(shortcut: "lock_passcode")
         case ("activate", "proxy"):
             openProxy?()
         case let ("menu", kind?):
@@ -406,7 +408,7 @@ public final class PeerListPane: LoomScreenLibrary {
             "stories": stories, "title": title.facts(headingText), "swipe": .double(Double(getDeltaProgress() ?? -1)),
             "forum": forum?.caption ?? .record(["title": .string(""), "status": .string(""), "controlsInset": .double(0)]),
             "facts": .record(["connecting": .bool(connecting), "proxy": .bool(state.proxySettings.enabled), "retina": .bool(backingScaleFactor == 2),
-                              "forum": .bool(forum != nil), "folders": .bool(loomFolders?.screen != nil)])
+                              "forum": .bool(forum != nil), "folders": .bool(loomFolders?.screen != nil), "passcode": .bool(state.hasPasscode)])
         ], in: header)
         if let item = storiesItem, let strip = storiesStrip {
             strip.set(item: item, size: NSMakeSize(size.width, item.height), animated: !move.isEmpty)

@@ -23,7 +23,6 @@ pub struct Take {
     pub follow: Follow,
 }
 
-/// `sent` is what the caller sent last; the caller sets it, as in Swift.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Relay<'a> {
     jumps_until: f64,

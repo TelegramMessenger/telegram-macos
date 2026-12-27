@@ -939,7 +939,7 @@ func openAIAssistantChat(_ context: AccountContext, contents: AIAssistantChatCon
     }
     let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["contents": contents, "action": initialAction as Any]) as! LoomScreenController
     Logger.shared.log("AIAssistant", "open \(contents.conversationId)\(initialAction != nil ? " with draft" : ""): push over \(type(of: navigation.controller))")
-    navigation.push(controller, animated, clearStack: true)
+    navigation.replacing { navigation.push(controller, animated, clearStack: true) }
     watchAIAssistantPush(navigation, controller: controller, conversation: contents.conversationId)
     DispatchQueue.main.async {
         AIAssistantChats.updateSidebar?(context, false)

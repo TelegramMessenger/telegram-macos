@@ -55,6 +55,7 @@ state jumpLock = false
 state width = 0
 state height = 0
 state modernChrome = false
+state fillsScreen = false
 state searchTop = 90
 state page = 0
 state pos = 0
@@ -954,7 +955,7 @@ ZStack(alignment: .topLeading) {
             }.fillWidth()
         }
     }.fillWidth().zIndex(1).aboveNatives().id("header")
-    NewsFeedClip(modern: modernChrome) {
+    NewsFeedClip(modern: modernChrome, square: fillsScreen) {
         if deferred < 3 && !wideList() {
         Pager(selection: page) {
             HomeFeedPage(tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0)

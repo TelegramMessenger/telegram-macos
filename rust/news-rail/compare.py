@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Runs the Swift of the app beside the crate on the same made-up cases and compares the answers bit for bit.
-
-compare.py [CASES] [--record N] [--time]
-"""
 import random
 import struct
 import subprocess

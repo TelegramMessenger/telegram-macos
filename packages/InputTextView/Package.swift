@@ -9,9 +9,10 @@ let portableOnly = true
 #endif
 
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
+let rust: Target.Dependency = .product(name: "TelegramRust", package: "TelegramRust")
 let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
 let layoutTargets: [Target] = [
-    .target(name: "RichTextPasteCore"),
+    .target(name: "RichTextPasteCore", dependencies: [rust]),
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
     .target(name: "CaptionText", dependencies: loomText),
     .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
@@ -51,6 +52,7 @@ package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + macPackages,
     targets: layoutTargets + [
         .target(
@@ -109,7 +111,7 @@ package = Package(
 } else {
 package = Package(
     name: "InputTextView",
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")],
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: layoutTargets
 )
 }

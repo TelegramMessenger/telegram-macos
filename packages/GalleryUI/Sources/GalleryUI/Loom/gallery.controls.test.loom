@@ -257,3 +257,9 @@ test "The context menu offers attached stickers" {
         ["id": "attachedStickers", "title": "Attached Stickers", "icon": "menu_view_sticker_set"]
     ]])
 }
+
+test "the album strip clears the controls in a narrow viewer" {
+    scenario("narrow")
+    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
+    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("name").frame.y)
+}
