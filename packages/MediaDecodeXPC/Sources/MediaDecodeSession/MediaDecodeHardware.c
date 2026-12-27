@@ -45,19 +45,48 @@ static enum AVPixelFormat card_format(AVCodecContext *context, const enum AVPixe
     return other;
 }
 
+static int pictures_kept(const AVCodecContext *context) {
+    if (context->codec_id == AV_CODEC_ID_H264) return context->refs + context->has_b_frames;
+    if (context->codec_id != AV_CODEC_ID_HEVC) return 16;
+    int64_t pixels = (int64_t)context->coded_width * context->coded_height, largest = context->level > 156 ? 35651584 : (context->level > 123 ? 8912896 : 2228224);
+    return pixels <= largest / 4 ? 16 : (pixels <= largest / 2 ? 12 : (pixels <= largest * 3 / 4 ? 8 : 6));
+}
+
+static enum AVPixelFormat small_pool_format(AVCodecContext *context, const enum AVPixelFormat *formats) {
+    enum AVPixelFormat format = card_format(context, formats);
+    AVBufferRef *pool = NULL;
+    if (format != AV_PIX_FMT_D3D11 || avcodec_get_hw_frames_parameters(context, context->hw_device_ctx, format, &pool) < 0) return format;
+    AVHWFramesContext *frames = (AVHWFramesContext *)pool->data;
+    frames->initial_pool_size = FFMIN(frames->initial_pool_size, pictures_kept(context)) + 3;
+    if (av_hwframe_ctx_init(pool) >= 0) context->hw_frames_ctx = pool;
+    else av_buffer_unref(&pool);
+    return format;
+}
+
+void MDHardwareFlush(void) {
+    AVBufferRef *device = shared_device();
+    if (!device) return;
+    AVD3D11VADeviceContext *direct = ((AVHWDeviceContext *)device->data)->hwctx;
+    direct->lock(direct->lock_ctx);
+    ID3D11DeviceContext_Flush(direct->device_context);
+    direct->unlock(direct->lock_ctx);
+    av_buffer_unref(&device);
+}
+
 const AVCodec *MDHardwareDecoder(const AVCodecParameters *parameters) {
     if ((int64_t)parameters->width * parameters->height < smallest_picture) return NULL;
     const AVCodec *codec = parameters->codec_id == AV_CODEC_ID_AV1 ? avcodec_find_decoder_by_name("av1") : avcodec_find_decoder(parameters->codec_id);
     return supports_card(codec) ? codec : NULL;
 }
 
-void MDHardwareAttach(AVCodecContext *context, const AVCodec *codec) {
+void MDHardwareAttach(AVCodecContext *context, const AVCodec *codec, bool smallPool) {
     if (!supports_card(codec) || !(context->hw_device_ctx = shared_device())) return;
-    context->get_format = card_format;
+    context->get_format = smallPool ? small_pool_format : card_format;
 }
 #else
+void MDHardwareFlush(void) {}
 const AVCodec *MDHardwareDecoder(const AVCodecParameters *parameters) { return NULL; }
-void MDHardwareAttach(AVCodecContext *context, const AVCodec *codec) {}
+void MDHardwareAttach(AVCodecContext *context, const AVCodec *codec, bool smallPool) {}
 #endif
 
 bool MDHardwareCopyBack(AVFrame *frame) {

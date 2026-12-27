@@ -219,6 +219,17 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         }
     }
 
+    func testAFilmThatKeepsMorePicturesThanItsLevelAllowsPlaysOnTheGraphicsCard() throws {
+        try XCTSkipUnless(try Self.usesCard("understated.mp4"), "no graphics card decodes HEVC with 10 bits here")
+        let stream = try open(Self.film("understated.mp4"), in: client())
+        var times: [Double] = []
+        for _ in 0 ..< 40 where times.count < 14 {
+            do { if let frame = try picture(stream) { times.append((frame.pts.seconds * 30).rounded()) } } catch MediaDecodeError.busy {}
+        }
+        XCTAssertEqual(times, (0 ..< 14).map(Double.init))
+        stream.close()
+    }
+
     func testAFilmWithoutAMemoryLimitLeavesTheGraphicsCardToo() throws {
         var options = MDSessionOptions(), frame = MDSessionFrame(), times: [Int64] = []
         (options.video, options.hardware) = (true, true)
