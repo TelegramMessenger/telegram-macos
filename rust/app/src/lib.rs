@@ -13,6 +13,7 @@ mod document_records;
 mod document_text;
 mod encodings;
 mod export_archive;
+mod export_text;
 mod folder_badges;
 mod frame_pixels;
 mod html_preview;

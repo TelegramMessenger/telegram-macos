@@ -332,6 +332,13 @@ TELEGRAM_RUST_ANSWER(telegram_export_scan);
 TELEGRAM_RUST_ANSWER(telegram_export_session_start);
 TELEGRAM_RUST_ANSWER(telegram_export_session_step);
 
+TELEGRAM_RUST_ANSWER(telegram_export_name);
+TELEGRAM_RUST_ANSWER(telegram_export_style);
+TELEGRAM_RUST_ANSWER(telegram_export_script);
+TELEGRAM_RUST_ANSWER(telegram_export_overview);
+TELEGRAM_RUST_ANSWER(telegram_export_json_open);
+TELEGRAM_RUST_ANSWER(telegram_export_json_write);
+
 TELEGRAM_RUST_ANSWER(telegram_text_paste);
 TELEGRAM_RUST_FILL(telegram_text_paste_self_ref);
 
