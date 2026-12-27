@@ -318,6 +318,7 @@ TELEGRAM_RUST_FILL(telegram_text_paste_self_ref);
 
 TELEGRAM_RUST_ANSWER(telegram_draft_shortcuts);
 TELEGRAM_RUST_ANSWER(telegram_draft_expand);
+TELEGRAM_RUST_ANSWER(telegram_message_parts);
 TELEGRAM_RUST_ANSWER(telegram_draft_fence);
 TELEGRAM_RUST_ANSWER(telegram_draft_literals);
 TELEGRAM_RUST_ANSWER(telegram_draft_find_shortcuts);

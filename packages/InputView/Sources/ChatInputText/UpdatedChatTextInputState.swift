@@ -150,11 +150,7 @@ public struct Updated_ChatTextInputState: Equatable {
     init(normalized string: String, attributes: [ChatTextInputAttribute], selectionRange: Range<Int>) { (self.string, self.attributes, self.selectionRange) = (string, attributes, selectionRange) }
 
     public var fencingPreBlocks: Updated_ChatTextInputState {
-        var input: [UInt8] = [], languages: [String] = [], langIndices: [String: Int] = [:]
-        draftEditsPut(string, &input)
-        for case let .pre(_, lang) in attributes { let v = lang ?? ""; if langIndices[v] == nil { langIndices[v] = languages.count; languages.append(v) } }
-        draftEditsPut(UInt64(languages.count), &input); for lang in languages { draftEditsPut(lang, &input) }
-        draftEditsPutMarks(attributes, languages: langIndices, &input)
+        let input = draftEditsInput(string, attributes)
         guard let bytes = telegram_draft_fence(0, input, input.count).bytes, let decoded = draftEditsDecode(bytes, attributes: attributes) else { return self }
         return Updated_ChatTextInputState(normalized: decoded.text, attributes: decoded.attributes, selectionRange: decoded.selection)
     }
@@ -398,13 +394,32 @@ package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttri
 
 func draftEditsPut(_ value: UInt64, _ out: inout [UInt8]) { for s in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> s)) } }
 func draftEditsPut(_ value: String, _ out: inout [UInt8]) { draftEditsPut(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
-func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [String: Int]?, _ out: inout [UInt8]) {
+func draftEditsInput(_ text: String, _ attributes: [ChatTextInputAttribute]) -> [UInt8] {
+    var input = [UInt8]()
+    input.reserveCapacity(text.utf8.count + attributes.count * 25 + 24)
+    draftEditsPut(text, &input)
+    var languages = [String](), indices = [[UInt8]: Int]()
+    for case let .pre(_, lang) in attributes {
+        let language = lang ?? ""
+        let key = Array(language.utf8)
+        if indices[key] == nil {
+            indices[key] = languages.count
+            languages.append(language)
+        }
+    }
+    draftEditsPut(UInt64(languages.count), &input)
+    for language in languages { draftEditsPut(language, &input) }
+    draftEditsPutMarks(attributes, languages: indices, &input)
+    return input
+}
+
+func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [[UInt8]: Int]?, _ out: inout [UInt8]) {
     var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
     draftEditsPut(UInt64(attributes.count), &out)
     for (i, attr) in attributes.enumerated() {
         let payload: Int
         switch attr {
-        case let .pre(_, lang): let k = lang ?? ""; payload = languages?[k] ?? pres[k] ?? { pres[k] = i; return i }()
+        case let .pre(_, lang): let k = lang ?? ""; payload = languages?[Array(k.utf8)] ?? pres[k] ?? { pres[k] = i; return i }()
         case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
         case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
         case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
