@@ -227,6 +227,30 @@ test "Search suggestions fit below the search bar and use the same viewport" {
     expectCall("ui.chooseSuggestion", args: ["second", false, ""], count: 1)
 }
 
+test "Return and Tab choose the highlighted person in the search by sender" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[["id": "alice", "kind": "peer", "title": "Alice"], ["id": "bob", "kind": "peer", "title": "Bob"]], "mentions", -1, false])
+    handle("navKey", args: ["down"])
+    expect(highlighted == "bob" && selected == "")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["bob", false, ""], count: 1)
+    handle("clear")
+    handle("update", args: [[["id": "alice", "kind": "peer", "title": "Alice"], ["id": "bob", "kind": "peer", "title": "Bob"]], "mentions", -1, false])
+    handle("navKey", args: ["down"])
+    expect(highlighted == "bob" && selected == "")
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["bob", true, ""], count: 1)
+    handle("clear")
+    handle("update", args: [[["id": "carol", "kind": "peer", "title": "Carol"]], "mentions", -1, false])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["carol", false, ""], count: 1)
+    expectCall("ui.pass", count: 0)
+    handle("clear")
+    handle("update", args: [[["id": "carol", "kind": "peer", "title": "Carol"]], "mentions", -1, false])
+    handle("navKey", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
 test "Appending search results keeps the selection without revealing it again" {
     set(width: 400, highlightOnly: true)
     handle("update", args: [[["id": "a", "kind": "message", "detail": "First"]], "searchMessages", 0, true, "query"])
