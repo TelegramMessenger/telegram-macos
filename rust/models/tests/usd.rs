@@ -76,12 +76,9 @@ fn answers_recorded_from_swift() {
             Ok(payload) => fingerprint(&payload.encode()),
             Err(error) => format!("!{}", error.name()),
         };
-        let recorded_on_linux = !fields[4].starts_with('!');
-        if recorded_on_linux && cfg!(target_vendor = "apple") {
-            assert!(!answer.starts_with('!'), "{} limit {} {}", fields[0], fields[1], fields[2]);
-            continue;
-        }
-        assert_eq!(answer, fields[4], "{} limit {} {}", fields[0], fields[1], fields[2]);
+        let recorded_for =
+            if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 } else { 4 };
+        assert_eq!(answer, fields[recorded_for], "{} limit {} {}", fields[0], fields[1], fields[2]);
     }
 }
 

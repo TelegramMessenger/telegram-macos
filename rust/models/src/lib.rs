@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod apple;
 mod assembly;
 mod crease;
 mod cursor;
