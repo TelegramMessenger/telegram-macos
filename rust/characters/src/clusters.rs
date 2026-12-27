@@ -1,3 +1,4 @@
+use crate::canonical::is_plain;
 use crate::properties::RANGES;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,11 +89,14 @@ impl Context {
 
 #[inline]
 pub fn cluster_end(text: &str, start: usize) -> usize {
+    if let [first, second, ..] = text.as_bytes()[start..]
+        && first.is_ascii()
+        && second.is_ascii()
+    {
+        return start + 1 + usize::from([first, second] == *b"\r\n");
+    }
     let mut characters = text[start..].char_indices();
     let Some((_, first)) = characters.next() else { return start };
-    if first == '\r' && text.as_bytes().get(start + 1) == Some(&b'\n') {
-        return start + 2;
-    }
     let mut left = property(first);
     let mut context = Context::default();
     for (offset, character) in characters {
@@ -121,5 +125,5 @@ pub fn extends_the_last(character: char) -> bool {
 
 #[inline]
 pub fn combining_class(character: char) -> u8 {
-    find(character).1
+    if is_plain(character) || matches!(character, '\u{AC00}'..='\u{D7A3}') { 0 } else { find(character).1 }
 }

@@ -358,7 +358,10 @@ def shows(page):
 
 
 def differs(day, night):
-    return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
+    if day["end"] != "opened" or night["end"] != "opened":
+        return False
+    fields = ("kinds", "count", "missing", "silent", "actions")
+    return any(day.get(key) != night.get(key) for key in fields) or shows(day) != shows(night)
 
 
 def diagnostics(page):
@@ -510,10 +513,14 @@ def default_program():
     program = folder / "debug/Telegram.exe"
     if program.is_file():
         return program
-    machine = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine().lower())
-    candidates = [file for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
-    if len(candidates) == 1 and candidates[0].parents[1].name.split("-")[0] == machine:
-        return candidates[0]
+    architectures = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}
+    machine = architectures.get(platform.machine().lower())
+    candidates = [(file, file.parents[1].name.split("-")[0])
+                  for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
+    candidates += [(file, file.parent.name.removeprefix("Debug-windows-"))
+                   for file in folder.glob("out/Products/Debug-windows-*/Telegram.exe") if file.is_file()]
+    if len(candidates) == 1 and machine and architectures.get(candidates[0][1].lower()) == machine:
+        return candidates[0][0]
     sys.exit(f"No unique Debug Telegram.exe for this Windows architecture in {folder}. Pass --program with the path printed by build.py.")
 
 

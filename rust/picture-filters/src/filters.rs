@@ -1,4 +1,3 @@
-use crate::parts::share;
 use crate::{
     BYTE_TO_F32, Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
     thread_count, thread_count_with, valid_rgba_layout,
@@ -17,6 +16,1247 @@ fn sub4(a: Ink, b: Ink) -> Ink {
 #[inline(always)]
 fn scale4(a: Ink, s: f32) -> Ink {
     [a[0] * s, a[1] * s, a[2] * s, a[3] * s]
+}
+
+#[derive(Clone, Debug)]
+pub struct Gaussian {
+    width: usize,
+    height: usize,
+    step: usize,
+    border: usize,
+    weights: Vec<f32>,
+}
+
+impl Gaussian {
+    pub fn candidates(width: usize, height: usize, sigma: f64, cost: usize) -> Vec<(usize, usize, usize)> {
+        if width == 0 || height == 0 || !(sigma > 0.0 && sigma <= 128.0) {
+            return Vec::new();
+        }
+        let padding = |step: usize| -> usize {
+            if step == 1 {
+                0
+            } else if step == 2 {
+                1
+            } else {
+                2
+            }
+        };
+        let mut out = Vec::new();
+        for step in [1usize, 2, 4, 8, 16] {
+            let scaled = sigma / step as f64;
+            if scaled > 64.0 || (step != 1 && scaled < 1.5) {
+                continue;
+            }
+            let edges = 2 * padding(step);
+            let Some(columns) = width.checked_add(step - 1).map(|v| v / step).and_then(|v| v.checked_add(edges)) else {
+                continue;
+            };
+            let Some(rows) = height.checked_add(step - 1).map(|v| v / step).and_then(|v| v.checked_add(edges)) else {
+                continue;
+            };
+            let Some(count) = rows.checked_mul(columns) else { continue };
+            let Some(samples) = (if step == 1 {
+                Some(count)
+            } else {
+                rows.checked_add(1)
+                    .and_then(|r| columns.checked_add(1).and_then(|c| r.checked_mul(c)))
+                    .and_then(|v| v.checked_mul(step))
+                    .and_then(|v| v.checked_mul(step))
+            }) else {
+                continue;
+            };
+            let Some(tap_count) = 1usize.checked_add((3.0 * scaled).ceil() as usize) else {
+                continue;
+            };
+            let Some(work) = samples.checked_mul(cost).and_then(|base| {
+                count.checked_mul(2).and_then(|c| c.checked_mul(tap_count)).and_then(|k| base.checked_add(k))
+            }) else {
+                continue;
+            };
+            let Some(bytes) = count.checked_mul(16) else { continue };
+            out.push((step, bytes, work));
+        }
+        out
+    }
+
+    pub fn new(
+        width: usize,
+        height: usize,
+        sigma: f64,
+        cost: usize,
+        mut reserve: impl FnMut(usize, usize) -> bool,
+    ) -> Option<Self> {
+        let padding = |step: usize| -> usize {
+            if step == 1 {
+                0
+            } else if step == 2 {
+                1
+            } else {
+                2
+            }
+        };
+        let mut chosen = None;
+        for (step, bytes, work) in Self::candidates(width, height, sigma, cost) {
+            if reserve(bytes, work) {
+                let border = padding(step);
+                let columns = (width + step - 1) / step + 2 * border;
+                let rows = (height + step - 1) / step + 2 * border;
+                chosen = Some((step, border, columns, rows));
+                break;
+            }
+        }
+        let (step, border, g_width, g_height) = chosen?;
+        let resampling_variance = (4 * step * step - 1) as f64 / 12.0;
+        let scaled = if step == 1 { sigma } else { (sigma * sigma - resampling_variance).sqrt() / step as f64 };
+        let radius = (3.0 * scaled).ceil() as usize;
+        let mut taps = Vec::with_capacity(radius + 1);
+        for offset in 0..=radius {
+            let x = offset as f64 / scaled;
+            taps.push((-0.5 * x * x).exp());
+        }
+        let tail_sum = taps[1..].iter().copied().fold(0.0_f64, |acc, v| acc + v);
+        let total = 1.0 + 2.0 * tail_sum;
+        let weights = taps.iter().map(|&t| (t / total) as f32).collect();
+        Some(Self { width: g_width, height: g_height, step, border, weights })
+    }
+
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    pub fn step(&self) -> usize {
+        self.step
+    }
+
+    pub fn border(&self) -> usize {
+        self.border
+    }
+
+    pub fn weights(&self) -> &[f32] {
+        &self.weights
+    }
+
+    pub fn apply(&self, mut pixel: impl FnMut(isize, isize) -> Ink) -> Vec<Ink> {
+        let radius = self.weights.len() - 1;
+        let mut output = vec![[0.0; 4]; self.width * self.height];
+        let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+        if self.step > 1 {
+            self.downsample(&mut pixel, &mut output);
+        }
+        for y in 0..self.height {
+            if self.step == 1 {
+                for x in 0..self.width {
+                    line[radius + x] = pixel(x as isize, y as isize);
+                }
+            } else {
+                line[radius..radius + self.width].copy_from_slice(&output[y * self.width..(y + 1) * self.width]);
+            }
+            let first = line[radius];
+            let last = line[radius + self.width - 1];
+            line[..radius].fill(first);
+            line[radius + self.width..radius + self.width + radius].fill(last);
+            self.filter_1d(&line, self.width, &mut output[y * self.width..(y + 1) * self.width], radius, 1);
+        }
+        self.vertical_pass(&mut output);
+        output
+    }
+
+    pub fn apply_rows<R: FnMut(usize, &mut [Ink])>(
+        &self,
+        src_width: usize,
+        src_height: usize,
+        reader: impl Fn() -> R + Sync,
+    ) -> Option<Vec<Ink>> {
+        let mut source = vec![[0.0; 4]; src_width.checked_mul(src_height).filter(|&count| count > 0)?];
+        let mut read = reader();
+        for (y, line) in source.chunks_exact_mut(src_width).enumerate() {
+            read(y, line);
+        }
+        self.apply_slice(&source, src_width, src_height)
+    }
+
+    pub fn apply_slice(&self, source: &[Ink], src_width: usize, src_height: usize) -> Option<Vec<Ink>> {
+        if src_width == 0 || src_height == 0 || source.len() != src_width.checked_mul(src_height)? {
+            return None;
+        }
+        let radius = self.weights.len() - 1;
+        let mut output = vec![[0.0; 4]; self.width * self.height];
+        let threads = thread_count(self.width * self.height, self.height);
+        if self.step == 1 {
+            let run_h = |start_y: usize, out_chunk: &mut [Ink]| {
+                let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+                for (offset, dst_row) in out_chunk.chunks_exact_mut(self.width).enumerate() {
+                    let y = (start_y + offset).min(src_height - 1);
+                    let src_row = &source[y * src_width..(y + 1) * src_width];
+                    let copy_len = self.width.min(src_width);
+                    line[radius..radius + copy_len].copy_from_slice(&src_row[..copy_len]);
+                    if self.width > src_width {
+                        line[radius + src_width..radius + self.width].fill(src_row[src_width - 1]);
+                    }
+                    let first = line[radius];
+                    let last = line[radius + self.width - 1];
+                    line[..radius].fill(first);
+                    line[radius + self.width..].fill(last);
+                    self.filter_1d(&line, self.width, dst_row, radius, 1);
+                }
+            };
+            if threads <= 1 {
+                run_h(0, &mut output);
+            } else {
+                let chunk_rows = self.height.div_ceil(threads);
+                std::thread::scope(|scope| {
+                    for (idx, chunk) in output.chunks_mut(chunk_rows * self.width).enumerate() {
+                        let start_y = idx * chunk_rows;
+                        scope.spawn(move || run_h(start_y, chunk));
+                    }
+                });
+            }
+        } else {
+            self.downsample_slice(source, src_width, src_height, &mut output);
+            let run_h = |out_chunk: &mut [Ink]| {
+                let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+                for dst_row in out_chunk.chunks_exact_mut(self.width) {
+                    line[radius..radius + self.width].copy_from_slice(dst_row);
+                    let first = line[radius];
+                    let last = line[radius + self.width - 1];
+                    line[..radius].fill(first);
+                    line[radius + self.width..].fill(last);
+                    self.filter_1d(&line, self.width, dst_row, radius, 1);
+                }
+            };
+            if threads <= 1 {
+                run_h(&mut output);
+            } else {
+                let chunk_rows = self.height.div_ceil(threads);
+                std::thread::scope(|scope| {
+                    for chunk in output.chunks_mut(chunk_rows * self.width) {
+                        scope.spawn(move || run_h(chunk));
+                    }
+                });
+            }
+        }
+        self.vertical_pass(&mut output);
+        Some(output)
+    }
+
+    pub fn blur_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
+        if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
+            return false;
+        }
+        if self.step == 1 && self.width == width && self.height == height {
+            return self.blur_rgba_step1_in_place(pixels, width, height, row_bytes);
+        }
+        if self.step > 1 {
+            return self.blur_rgba_stepn_in_place(pixels, width, height, row_bytes);
+        }
+        let mut dst = vec![0u8; height * row_bytes];
+        if !self.blur_rgba_into(pixels, &mut dst, width, height, row_bytes) {
+            return false;
+        }
+        for (dst_row, src_row) in
+            pixels[..height * row_bytes].chunks_exact_mut(row_bytes).zip(dst.chunks_exact(row_bytes))
+        {
+            dst_row[..width * 4].copy_from_slice(&src_row[..width * 4]);
+        }
+        true
+    }
+
+    pub fn blur_rgba_into(&self, src: &[u8], dst: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
+        if !valid_rgba_layout(src.len(), width, height, row_bytes)
+            || !valid_rgba_layout(dst.len(), width, height, row_bytes)
+        {
+            return false;
+        }
+        if self.step == 1 && self.width == width && self.height == height {
+            return self.blur_rgba_streaming(src, dst, width, height, row_bytes);
+        }
+        if self.step > 1 {
+            return self.blur_rgba_stepn_streaming(src, dst, width, height, row_bytes);
+        }
+        let radius = self.weights.len() - 1;
+        let mut grid = vec![[0.0; 4]; self.width * self.height];
+        let ramp = self.ramp();
+        let step = self.step as isize;
+        let border = self.border as isize;
+        let max_x = width - 1;
+        let max_y = height - 1;
+        for row in -1..self.height as isize {
+            for dy in 0..self.step {
+                let py = ((row - border) * step + step / 2 + dy as isize).clamp(0, max_y as isize) as usize;
+                let src_y = height - 1 - py;
+                let src_row = &src[src_y * row_bytes..src_y * row_bytes + width * 4];
+                let mut carry = [0.0f32; 4];
+                let w_cur = ramp[self.step - 1 - dy];
+                let w_next = ramp[dy];
+                for column in -1..self.width as isize {
+                    let left = (column - border) * step + step / 2;
+                    let mut sum = carry;
+                    carry = [0.0; 4];
+                    for dx in 0..self.step {
+                        let px = (left + dx as isize).clamp(0, max_x as isize) as usize;
+                        let at = px * 4;
+                        let sample = rgba_to_ink(src_row[at], src_row[at + 1], src_row[at + 2], src_row[at + 3]);
+                        sum = add4(sum, scale4(sample, ramp[self.step - 1 - dx]));
+                        carry = add4(carry, scale4(sample, ramp[dx]));
+                    }
+                    if column < 0 {
+                        continue;
+                    }
+                    let col = column as usize;
+                    if row >= 0 {
+                        let idx = row as usize * self.width + col;
+                        grid[idx] = add4(grid[idx], scale4(sum, w_cur));
+                    }
+                    if row + 1 < self.height as isize {
+                        let idx = (row + 1) as usize * self.width + col;
+                        grid[idx] = add4(grid[idx], scale4(sum, w_next));
+                    }
+                }
+            }
+        }
+        let threads = thread_count(self.width * self.height, self.height);
+        let run_h = |chunk: &mut [Ink]| {
+            let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+            for dst_row in chunk.chunks_exact_mut(self.width) {
+                line[radius..radius + self.width].copy_from_slice(dst_row);
+                let first = line[radius];
+                let last = line[radius + self.width - 1];
+                line[..radius].fill(first);
+                line[radius + self.width..].fill(last);
+                self.filter_1d(&line, self.width, dst_row, radius, 1);
+            }
+        };
+        if threads <= 1 {
+            run_h(&mut grid);
+        } else {
+            let chunk_rows = self.height.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for chunk in grid.chunks_mut(chunk_rows * self.width) {
+                    scope.spawn(move || run_h(chunk));
+                }
+            });
+        }
+        self.vertical_pass(&mut grid);
+
+        let up_threads = thread_count(width * height, height);
+        let out_rows = &mut dst[..height * row_bytes];
+        let step_f = self.step as f64;
+        let border_f = self.border as f64;
+        let gw = self.width;
+        let gh = self.height;
+        let grid_ref = &grid;
+        let upsample_chunk = |start_row: usize, chunk: &mut [u8]| {
+            for (offset, dst_row) in chunk.chunks_exact_mut(row_bytes).enumerate() {
+                let y = height - 1 - (start_row + offset);
+                let gy = ((y as f64 + 0.5) / step_f + border_f - 0.5).max(0.0);
+                let top = (gy as usize).min(gh - 1);
+                let bottom = (top + 1).min(gh - 1);
+                let dy = (gy - top as f64) as f32;
+                let row0 = &grid_ref[top * gw..(top + 1) * gw];
+                let row1 = &grid_ref[bottom * gw..(bottom + 1) * gw];
+                for (x, out_px) in dst_row[..width * 4].chunks_exact_mut(4).enumerate() {
+                    let gx = ((x as f64 + 0.5) / step_f + border_f - 0.5).max(0.0);
+                    let left = (gx as usize).min(gw - 1);
+                    let right = (left + 1).min(gw - 1);
+                    let dx = (gx - left as f64) as f32;
+                    let a = row0[left];
+                    let mixed = if dx == 0.0 && dy == 0.0 {
+                        a
+                    } else {
+                        let lo = add4(a, scale4(sub4(row0[right], a), dx));
+                        let b = row1[left];
+                        let hi = add4(b, scale4(sub4(row1[right], b), dx));
+                        add4(lo, scale4(sub4(hi, lo), dy))
+                    };
+                    out_px.copy_from_slice(&ink_to_rgba(mixed));
+                }
+            }
+        };
+        if up_threads <= 1 {
+            upsample_chunk(0, out_rows);
+        } else {
+            let chunk_rows = height.div_ceil(up_threads);
+            std::thread::scope(|scope| {
+                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * row_bytes).enumerate() {
+                    let start_row = idx * chunk_rows;
+                    scope.spawn(move || upsample_chunk(start_row, chunk));
+                }
+            });
+        }
+        true
+    }
+
+    #[inline(always)]
+    fn copy_halo(src: &[u8], row_bytes: usize, row_len: usize, from_row: usize, to_row: usize) -> Vec<u8> {
+        if from_row >= to_row {
+            return Vec::new();
+        }
+        let mut out = vec![0u8; (to_row - from_row) * row_len];
+        for (i, dst_row) in out.chunks_exact_mut(row_len).enumerate() {
+            let off = (from_row + i) * row_bytes;
+            dst_row.copy_from_slice(&src[off..off + row_len]);
+        }
+        out
+    }
+
+    #[inline(always)]
+    fn read_band_row<'a>(
+        img_y: usize,
+        band: &'a [u8],
+        start_row: usize,
+        end_row: usize,
+        row_bytes: usize,
+        row_len: usize,
+        top_halo: &'a [u8],
+        top_start: usize,
+        bot_halo: &'a [u8],
+    ) -> &'a [u8] {
+        if img_y < start_row {
+            let idx = img_y - top_start;
+            &top_halo[idx * row_len..(idx + 1) * row_len]
+        } else if img_y >= end_row {
+            let idx = img_y - end_row;
+            &bot_halo[idx * row_len..(idx + 1) * row_len]
+        } else {
+            let off = (img_y - start_row) * row_bytes;
+            &band[off..off + row_len]
+        }
+    }
+
+    #[inline(always)]
+    fn accumulate_strip_line(
+        &self,
+        src_row: &[u8],
+        width: usize,
+        ramp: &[f32],
+        w_cur: f32,
+        w_next: f32,
+        cur_row: &mut Option<&mut [Ink]>,
+        next_row: &mut Option<&mut [Ink]>,
+    ) {
+        let step_i = self.step as isize;
+        let border = self.border as isize;
+        let max_x = (width - 1) as isize;
+        let mut carry = [0.0f32; 4];
+        for column in -1..self.width as isize {
+            let left = (column - border) * step_i + step_i / 2;
+            let mut sum = carry;
+            carry = [0.0; 4];
+            if left >= 0 && (left as usize) + self.step <= width {
+                let base = (left as usize) * 4;
+                for dx in 0..self.step {
+                    let at = base + dx * 4;
+                    let sample = rgba_to_ink(src_row[at], src_row[at + 1], src_row[at + 2], src_row[at + 3]);
+                    sum = add4(sum, scale4(sample, ramp[self.step - 1 - dx]));
+                    carry = add4(carry, scale4(sample, ramp[dx]));
+                }
+            } else {
+                for dx in 0..self.step {
+                    let px = (left + dx as isize).clamp(0, max_x) as usize;
+                    let at = px * 4;
+                    let sample = rgba_to_ink(src_row[at], src_row[at + 1], src_row[at + 2], src_row[at + 3]);
+                    sum = add4(sum, scale4(sample, ramp[self.step - 1 - dx]));
+                    carry = add4(carry, scale4(sample, ramp[dx]));
+                }
+            }
+            if column < 0 {
+                continue;
+            }
+            let col = column as usize;
+            if let Some(cur) = cur_row.as_deref_mut() {
+                cur[col] = add4(cur[col], scale4(sum, w_cur));
+            }
+            if let Some(nxt) = next_row.as_deref_mut() {
+                nxt[col] = add4(nxt[col], scale4(sum, w_next));
+            }
+        }
+    }
+
+    fn compute_v_row(&self, g: usize, ring: &[Ink], window: usize, out: &mut [Ink]) {
+        let gw = self.width;
+        let gh = self.height;
+        let radius = self.weights.len() - 1;
+        let w0 = self.weights[0];
+        let center_slot = g % window;
+        let center_row = &ring[center_slot * gw..(center_slot + 1) * gw];
+        for x in 0..gw {
+            out[x] = scale4(center_row[x], w0);
+        }
+        for k in 1..=radius {
+            let w = self.weights[k];
+            let up_slot = g.saturating_sub(k) % window;
+            let down_slot = (g + k).min(gh - 1) % window;
+            let up = &ring[up_slot * gw..(up_slot + 1) * gw];
+            let down = &ring[down_slot * gw..(down_slot + 1) * gw];
+            for x in 0..gw {
+                out[x] = add4(out[x], scale4(add4(up[x], down[x]), w));
+            }
+        }
+    }
+
+    fn upsample_row(row0: &[Ink], row1: &[Ink], dy: f32, x_map: &[(usize, usize, f32)], dst_row: &mut [u8]) {
+        for (out_px, &(left, right, dx)) in dst_row.chunks_exact_mut(4).zip(x_map.iter()) {
+            let a = row0[left];
+            let mixed = if dx == 0.0 && dy == 0.0 {
+                a
+            } else {
+                let lo = add4(a, scale4(sub4(row0[right], a), dx));
+                let b = row1[left];
+                let hi = add4(b, scale4(sub4(row1[right], b), dx));
+                add4(lo, scale4(sub4(hi, lo), dy))
+            };
+            out_px.copy_from_slice(&ink_to_rgba(mixed));
+        }
+    }
+
+    fn make_x_map(&self, width: usize) -> Vec<(usize, usize, f32)> {
+        let step_f = self.step as f64;
+        let border_f = self.border as f64;
+        let gw = self.width;
+        (0..width)
+            .map(|x| {
+                let gx = ((x as f64 + 0.5) / step_f + border_f - 0.5).max(0.0);
+                let left = (gx as usize).min(gw - 1);
+                let right = (left + 1).min(gw - 1);
+                let dx = (gx - left as f64) as f32;
+                (left, right, dx)
+            })
+            .collect()
+    }
+
+    fn blur_rgba_stepn_streaming(
+        &self,
+        src: &[u8],
+        dst: &mut [u8],
+        width: usize,
+        height: usize,
+        row_bytes: usize,
+    ) -> bool {
+        let radius = self.weights.len() - 1;
+        let window = 2 * radius + 1;
+        let ramp = self.ramp();
+        let x_map = self.make_x_map(width);
+        let step_i = self.step as isize;
+        let step_f = self.step as f64;
+        let border_i = self.border as isize;
+        let border_f = self.border as f64;
+        let gw = self.width;
+        let gh = self.height;
+        let max_y_i = (height - 1) as isize;
+        let row_len = width * 4;
+        let threads = thread_count(width * height, height);
+        let out_rows = &mut dst[..height * row_bytes];
+        let ramp_ref = &ramp;
+        let x_map_ref = &x_map;
+
+        let run_band = |start_row: usize, dst_chunk: &mut [u8]| {
+            let band_rows = dst_chunk.len() / row_bytes;
+            let end_row = start_row + band_rows;
+            let y_min = height - end_row;
+            let y_max = height - 1 - start_row;
+            let top_min = (((y_min as f64 + 0.5) / step_f + border_f - 0.5).max(0.0) as usize).min(gh - 1);
+            let hr_first = top_min.saturating_sub(radius);
+            let mut cur_row = vec![[0.0f32; 4]; gw];
+            let mut carry_row = vec![[0.0f32; 4]; gw];
+            let mut h_line = vec![[0.0f32; 4]; gw + 2 * radius];
+            let mut ring = vec![[0.0f32; 4]; window * gw];
+            let mut v0 = vec![[0.0f32; 4]; gw];
+            let mut v1 = vec![[0.0f32; 4]; gw];
+
+            for dy in 0..self.step {
+                let py =
+                    ((hr_first as isize - 1 - border_i) * step_i + step_i / 2 + dy as isize).clamp(0, max_y_i) as usize;
+                let src_y = height - 1 - py;
+                let srow = &src[src_y * row_bytes..src_y * row_bytes + row_len];
+                let mut none: Option<&mut [Ink]> = None;
+                let mut nxt: Option<&mut [Ink]> = Some(&mut carry_row);
+                self.accumulate_strip_line(srow, width, ramp_ref, 0.0, ramp_ref[dy], &mut none, &mut nxt);
+            }
+
+            let mut h_next = hr_first;
+            let ensure_h = |need_hr: usize,
+                            h_next: &mut usize,
+                            cur_row: &mut Vec<Ink>,
+                            carry_row: &mut Vec<Ink>,
+                            h_line: &mut [Ink],
+                            ring: &mut [Ink]| {
+                while *h_next <= need_hr {
+                    let hr = *h_next;
+                    std::mem::swap(cur_row, carry_row);
+                    carry_row.fill([0.0; 4]);
+                    let has_next = hr + 1 < gh;
+                    for dy in 0..self.step {
+                        let py =
+                            ((hr as isize - border_i) * step_i + step_i / 2 + dy as isize).clamp(0, max_y_i) as usize;
+                        let src_y = height - 1 - py;
+                        let srow = &src[src_y * row_bytes..src_y * row_bytes + row_len];
+                        let mut cur_opt: Option<&mut [Ink]> = Some(cur_row.as_mut_slice());
+                        let mut nxt_opt: Option<&mut [Ink]> =
+                            if has_next { Some(carry_row.as_mut_slice()) } else { None };
+                        self.accumulate_strip_line(
+                            srow,
+                            width,
+                            ramp_ref,
+                            ramp_ref[self.step - 1 - dy],
+                            ramp_ref[dy],
+                            &mut cur_opt,
+                            &mut nxt_opt,
+                        );
+                    }
+                    h_line[radius..radius + gw].copy_from_slice(cur_row);
+                    let first = h_line[radius];
+                    let last = h_line[radius + gw - 1];
+                    h_line[..radius].fill(first);
+                    h_line[radius + gw..].fill(last);
+                    let slot = hr % window;
+                    self.filter_1d(h_line, gw, &mut ring[slot * gw..(slot + 1) * gw], radius, 1);
+                    *h_next += 1;
+                }
+            };
+
+            let bot_min = (top_min + 1).min(gh - 1);
+            ensure_h((top_min + radius).min(gh - 1), &mut h_next, &mut cur_row, &mut carry_row, &mut h_line, &mut ring);
+            self.compute_v_row(top_min, &ring, window, &mut v0);
+            if bot_min > top_min {
+                ensure_h(
+                    (bot_min + radius).min(gh - 1),
+                    &mut h_next,
+                    &mut cur_row,
+                    &mut carry_row,
+                    &mut h_line,
+                    &mut ring,
+                );
+                self.compute_v_row(bot_min, &ring, window, &mut v1);
+            } else {
+                v1.copy_from_slice(&v0);
+            }
+            let mut cur_top = top_min;
+
+            for y in y_min..=y_max {
+                let gy = ((y as f64 + 0.5) / step_f + border_f - 0.5).max(0.0);
+                let top = (gy as usize).min(gh - 1);
+                let dy = (gy - top as f64) as f32;
+                while cur_top < top {
+                    std::mem::swap(&mut v0, &mut v1);
+                    cur_top += 1;
+                    let next_bot = (cur_top + 1).min(gh - 1);
+                    if next_bot > cur_top {
+                        ensure_h(
+                            (next_bot + radius).min(gh - 1),
+                            &mut h_next,
+                            &mut cur_row,
+                            &mut carry_row,
+                            &mut h_line,
+                            &mut ring,
+                        );
+                        self.compute_v_row(next_bot, &ring, window, &mut v1);
+                    } else {
+                        v1.copy_from_slice(&v0);
+                    }
+                }
+                let img_row = height - 1 - y;
+                let off = (img_row - start_row) * row_bytes;
+                Self::upsample_row(&v0, &v1, dy, x_map_ref, &mut dst_chunk[off..off + row_len]);
+            }
+        };
+
+        if threads <= 1 {
+            run_band(0, out_rows);
+        } else {
+            let chunk_rows = height.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * row_bytes).enumerate() {
+                    let start_row = idx * chunk_rows;
+                    scope.spawn(move || run_band(start_row, chunk));
+                }
+            });
+        }
+        true
+    }
+
+    fn blur_rgba_stepn_in_place(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
+        let radius = self.weights.len() - 1;
+        let window = 2 * radius + 1;
+        let ramp = self.ramp();
+        let x_map = self.make_x_map(width);
+        let step_i = self.step as isize;
+        let step_f = self.step as f64;
+        let border_i = self.border as isize;
+        let border_f = self.border as f64;
+        let gw = self.width;
+        let gh = self.height;
+        let max_y_i = (height - 1) as isize;
+        let row_len = width * 4;
+        let threads = thread_count(width * height, height);
+        let chunk_rows = height.div_ceil(threads);
+
+        let mut halos: Vec<(usize, Vec<u8>, Vec<u8>)> = Vec::with_capacity(threads);
+        for idx in 0..threads {
+            let start_row = idx * chunk_rows;
+            if start_row >= height {
+                break;
+            }
+            let end_row = (start_row + chunk_rows).min(height);
+            let y_min = height - end_row;
+            let y_max = height - 1 - start_row;
+            let top_min = (((y_min as f64 + 0.5) / step_f + border_f - 0.5).max(0.0) as usize).min(gh - 1);
+            let top_max = (((y_max as f64 + 0.5) / step_f + border_f - 0.5).max(0.0) as usize).min(gh - 1);
+            let bot_max = (top_max + 1).min(gh - 1);
+            let hr_first = top_min.saturating_sub(radius);
+            let hr_last = (bot_max + radius).min(gh - 1);
+            let py_min = ((hr_first as isize - 1 - border_i) * step_i + step_i / 2).clamp(0, max_y_i) as usize;
+            let py_max = ((hr_last as isize - border_i) * step_i + step_i / 2 + step_i - 1).clamp(0, max_y_i) as usize;
+            let img_min = height - 1 - py_max;
+            let img_max = height - 1 - py_min;
+            let top_start = img_min.min(start_row);
+            let top_halo = Self::copy_halo(pixels, row_bytes, row_len, top_start, start_row);
+            let bot_end = (img_max + 1).max(end_row).min(height);
+            let bot_halo = Self::copy_halo(pixels, row_bytes, row_len, end_row, bot_end);
+            halos.push((top_start, top_halo, bot_halo));
+        }
+
+        let ramp_ref = &ramp;
+        let x_map_ref = &x_map;
+        let active_rows = &mut pixels[..height * row_bytes];
+        let run_band = |start_row: usize, band: &mut [u8], top_start: usize, top_halo: &[u8], bot_halo: &[u8]| {
+            let band_rows = band.len() / row_bytes;
+            let end_row = start_row + band_rows;
+            let y_min = height - end_row;
+            let y_max = height - 1 - start_row;
+            let top_min = (((y_min as f64 + 0.5) / step_f + border_f - 0.5).max(0.0) as usize).min(gh - 1);
+            let hr_first = top_min.saturating_sub(radius);
+            let mut cur_row = vec![[0.0f32; 4]; gw];
+            let mut carry_row = vec![[0.0f32; 4]; gw];
+            let mut h_line = vec![[0.0f32; 4]; gw + 2 * radius];
+            let mut ring = vec![[0.0f32; 4]; window * gw];
+            let mut v0 = vec![[0.0f32; 4]; gw];
+            let mut v1 = vec![[0.0f32; 4]; gw];
+
+            for dy in 0..self.step {
+                let py =
+                    ((hr_first as isize - 1 - border_i) * step_i + step_i / 2 + dy as isize).clamp(0, max_y_i) as usize;
+                let src_y = height - 1 - py;
+                let srow = Self::read_band_row(
+                    src_y, band, start_row, end_row, row_bytes, row_len, top_halo, top_start, bot_halo,
+                );
+                let mut none: Option<&mut [Ink]> = None;
+                let mut nxt: Option<&mut [Ink]> = Some(&mut carry_row);
+                self.accumulate_strip_line(srow, width, ramp_ref, 0.0, ramp_ref[dy], &mut none, &mut nxt);
+            }
+
+            let mut h_next = hr_first;
+            let ensure_h = |need_hr: usize,
+                            band_ref: &[u8],
+                            h_next: &mut usize,
+                            cur_row: &mut Vec<Ink>,
+                            carry_row: &mut Vec<Ink>,
+                            h_line: &mut [Ink],
+                            ring: &mut [Ink]| {
+                while *h_next <= need_hr {
+                    let hr = *h_next;
+                    std::mem::swap(cur_row, carry_row);
+                    carry_row.fill([0.0; 4]);
+                    let has_next = hr + 1 < gh;
+                    for dy in 0..self.step {
+                        let py =
+                            ((hr as isize - border_i) * step_i + step_i / 2 + dy as isize).clamp(0, max_y_i) as usize;
+                        let src_y = height - 1 - py;
+                        let srow = Self::read_band_row(
+                            src_y, band_ref, start_row, end_row, row_bytes, row_len, top_halo, top_start, bot_halo,
+                        );
+                        let mut cur_opt: Option<&mut [Ink]> = Some(cur_row.as_mut_slice());
+                        let mut nxt_opt: Option<&mut [Ink]> =
+                            if has_next { Some(carry_row.as_mut_slice()) } else { None };
+                        self.accumulate_strip_line(
+                            srow,
+                            width,
+                            ramp_ref,
+                            ramp_ref[self.step - 1 - dy],
+                            ramp_ref[dy],
+                            &mut cur_opt,
+                            &mut nxt_opt,
+                        );
+                    }
+                    h_line[radius..radius + gw].copy_from_slice(cur_row);
+                    let first = h_line[radius];
+                    let last = h_line[radius + gw - 1];
+                    h_line[..radius].fill(first);
+                    h_line[radius + gw..].fill(last);
+                    let slot = hr % window;
+                    self.filter_1d(h_line, gw, &mut ring[slot * gw..(slot + 1) * gw], radius, 1);
+                    *h_next += 1;
+                }
+            };
+
+            let bot_min = (top_min + 1).min(gh - 1);
+            ensure_h(
+                (top_min + radius).min(gh - 1),
+                band,
+                &mut h_next,
+                &mut cur_row,
+                &mut carry_row,
+                &mut h_line,
+                &mut ring,
+            );
+            self.compute_v_row(top_min, &ring, window, &mut v0);
+            if bot_min > top_min {
+                ensure_h(
+                    (bot_min + radius).min(gh - 1),
+                    band,
+                    &mut h_next,
+                    &mut cur_row,
+                    &mut carry_row,
+                    &mut h_line,
+                    &mut ring,
+                );
+                self.compute_v_row(bot_min, &ring, window, &mut v1);
+            } else {
+                v1.copy_from_slice(&v0);
+            }
+            let mut cur_top = top_min;
+
+            for y in y_min..=y_max {
+                let gy = ((y as f64 + 0.5) / step_f + border_f - 0.5).max(0.0);
+                let top = (gy as usize).min(gh - 1);
+                let dy = (gy - top as f64) as f32;
+                while cur_top < top {
+                    std::mem::swap(&mut v0, &mut v1);
+                    cur_top += 1;
+                    let next_bot = (cur_top + 1).min(gh - 1);
+                    if next_bot > cur_top {
+                        ensure_h(
+                            (next_bot + radius).min(gh - 1),
+                            band,
+                            &mut h_next,
+                            &mut cur_row,
+                            &mut carry_row,
+                            &mut h_line,
+                            &mut ring,
+                        );
+                        self.compute_v_row(next_bot, &ring, window, &mut v1);
+                    } else {
+                        v1.copy_from_slice(&v0);
+                    }
+                }
+                let img_row = height - 1 - y;
+                let off = (img_row - start_row) * row_bytes;
+                Self::upsample_row(&v0, &v1, dy, x_map_ref, &mut band[off..off + row_len]);
+            }
+        };
+
+        if halos.len() <= 1 {
+            let (top_start, ref top_halo, ref bot_halo) = halos[0];
+            run_band(0, active_rows, top_start, top_halo, bot_halo);
+        } else {
+            std::thread::scope(|scope| {
+                for (idx, (chunk, (top_start, top_halo, bot_halo))) in
+                    active_rows.chunks_mut(chunk_rows * row_bytes).zip(halos.iter()).enumerate()
+                {
+                    let start_row = idx * chunk_rows;
+                    let ts = *top_start;
+                    let th = top_halo.as_slice();
+                    let bh = bot_halo.as_slice();
+                    scope.spawn(move || run_band(start_row, chunk, ts, th, bh));
+                }
+            });
+        }
+        true
+    }
+
+    fn blur_rgba_step1_in_place(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
+        let radius = self.weights.len() - 1;
+        let window = 2 * radius + 1;
+        let row_len = width * 4;
+        let threads = thread_count(width * height, height);
+        let chunk_rows = height.div_ceil(threads);
+
+        let mut halos: Vec<(usize, Vec<u8>, Vec<u8>)> = Vec::with_capacity(threads);
+        for idx in 0..threads {
+            let start_row = idx * chunk_rows;
+            if start_row >= height {
+                break;
+            }
+            let end_row = (start_row + chunk_rows).min(height);
+            let top_start = start_row.saturating_sub(radius);
+            let top_halo = Self::copy_halo(pixels, row_bytes, row_len, top_start, start_row);
+            let bot_end = (end_row + radius).min(height);
+            let bot_halo = Self::copy_halo(pixels, row_bytes, row_len, end_row, bot_end);
+            halos.push((top_start, top_halo, bot_halo));
+        }
+
+        let active_rows = &mut pixels[..height * row_bytes];
+        let run_band = |start_row: usize, band: &mut [u8], top_start: usize, top_halo: &[u8], bot_halo: &[u8]| {
+            let band_rows = band.len() / row_bytes;
+            let end_row = start_row + band_rows;
+            let mut h_line = vec![[0.0f32; 4]; width + 2 * radius];
+            let mut ring = vec![[0.0f32; 4]; window * width];
+            let mut v_out = vec![[0.0f32; 4]; width];
+            let fill_row = |src_y: usize, slot: usize, band_ref: &[u8], h_line: &mut [Ink], ring: &mut [Ink]| {
+                let srow = Self::read_band_row(
+                    src_y, band_ref, start_row, end_row, row_bytes, row_len, top_halo, top_start, bot_halo,
+                );
+                for (x, px) in srow.chunks_exact(4).enumerate() {
+                    h_line[radius + x] = rgba_to_ink(px[0], px[1], px[2], px[3]);
+                }
+                let first = h_line[radius];
+                let last = h_line[radius + width - 1];
+                h_line[..radius].fill(first);
+                h_line[radius + width..].fill(last);
+                self.filter_1d(h_line, width, &mut ring[slot * width..(slot + 1) * width], radius, 1);
+            };
+            let first_y = start_row as isize;
+            for dt in -(radius as isize)..=(radius as isize) {
+                let sy = (first_y + dt).clamp(0, (height - 1) as isize) as usize;
+                let slot = (first_y + dt).rem_euclid(window as isize) as usize;
+                fill_row(sy, slot, band, &mut h_line, &mut ring);
+            }
+            let w0 = self.weights[0];
+            for offset in 0..band_rows {
+                let y = start_row + offset;
+                if offset > 0 {
+                    let ty = y + radius;
+                    let sy = ty.min(height - 1);
+                    fill_row(sy, ty % window, band, &mut h_line, &mut ring);
+                }
+                let center_slot = y % window;
+                let center_row = &ring[center_slot * width..(center_slot + 1) * width];
+                for x in 0..width {
+                    v_out[x] = scale4(center_row[x], w0);
+                }
+                for k in 1..=radius {
+                    let w = self.weights[k];
+                    let up_slot = (center_slot + window - k) % window;
+                    let down_slot = (center_slot + k) % window;
+                    let up = &ring[up_slot * width..(up_slot + 1) * width];
+                    let down = &ring[down_slot * width..(down_slot + 1) * width];
+                    for x in 0..width {
+                        v_out[x] = add4(v_out[x], scale4(add4(up[x], down[x]), w));
+                    }
+                }
+                let dst_row = &mut band[offset * row_bytes..offset * row_bytes + row_len];
+                for (px, &ink) in dst_row.chunks_exact_mut(4).zip(v_out.iter()) {
+                    px.copy_from_slice(&ink_to_rgba(ink));
+                }
+            }
+        };
+
+        if halos.len() <= 1 {
+            let (top_start, ref top_halo, ref bot_halo) = halos[0];
+            run_band(0, active_rows, top_start, top_halo, bot_halo);
+        } else {
+            std::thread::scope(|scope| {
+                for (idx, (chunk, (top_start, top_halo, bot_halo))) in
+                    active_rows.chunks_mut(chunk_rows * row_bytes).zip(halos.iter()).enumerate()
+                {
+                    let start_row = idx * chunk_rows;
+                    let ts = *top_start;
+                    let th = top_halo.as_slice();
+                    let bh = bot_halo.as_slice();
+                    scope.spawn(move || run_band(start_row, chunk, ts, th, bh));
+                }
+            });
+        }
+        true
+    }
+
+    fn blur_rgba_streaming(&self, src: &[u8], dst: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
+        let radius = self.weights.len() - 1;
+        let window = 2 * radius + 1;
+        let threads = thread_count(width * height, height);
+        let out_rows = &mut dst[..height * row_bytes];
+        let run_band = |start_row: usize, dst_chunk: &mut [u8]| {
+            let band_rows = dst_chunk.len() / row_bytes;
+            let mut h_line = vec![[0.0f32; 4]; width + 2 * radius];
+            let mut ring = vec![[0.0f32; 4]; window * width];
+            let mut v_out = vec![[0.0f32; 4]; width];
+            let mut fill_row = |src_y: usize, slot: usize, ring: &mut [Ink]| {
+                let srow = &src[src_y * row_bytes..src_y * row_bytes + width * 4];
+                for (x, px) in srow.chunks_exact(4).enumerate() {
+                    h_line[radius + x] = rgba_to_ink(px[0], px[1], px[2], px[3]);
+                }
+                let first = h_line[radius];
+                let last = h_line[radius + width - 1];
+                h_line[..radius].fill(first);
+                h_line[radius + width..].fill(last);
+                self.filter_1d(&h_line, width, &mut ring[slot * width..(slot + 1) * width], radius, 1);
+            };
+            let first_y = start_row as isize;
+            for dt in -(radius as isize)..=(radius as isize) {
+                let sy = (first_y + dt).clamp(0, (height - 1) as isize) as usize;
+                let slot = (first_y + dt).rem_euclid(window as isize) as usize;
+                fill_row(sy, slot, &mut ring);
+            }
+            let w0 = self.weights[0];
+            for offset in 0..band_rows {
+                let y = start_row + offset;
+                if offset > 0 {
+                    let ty = y + radius;
+                    let sy = ty.min(height - 1);
+                    fill_row(sy, ty % window, &mut ring);
+                }
+                let center_slot = y % window;
+                let center_row = &ring[center_slot * width..(center_slot + 1) * width];
+                for x in 0..width {
+                    v_out[x] = scale4(center_row[x], w0);
+                }
+                for k in 1..=radius {
+                    let w = self.weights[k];
+                    let up_slot = (center_slot + window - k) % window;
+                    let down_slot = (center_slot + k) % window;
+                    let up = &ring[up_slot * width..(up_slot + 1) * width];
+                    let down = &ring[down_slot * width..(down_slot + 1) * width];
+                    for x in 0..width {
+                        let s = add4(up[x], down[x]);
+                        v_out[x] = add4(v_out[x], scale4(s, w));
+                    }
+                }
+                let dst_row = &mut dst_chunk[offset * row_bytes..offset * row_bytes + width * 4];
+                for (px, &ink) in dst_row.chunks_exact_mut(4).zip(v_out.iter()) {
+                    px.copy_from_slice(&ink_to_rgba(ink));
+                }
+            }
+        };
+        if threads <= 1 {
+            run_band(0, out_rows);
+        } else {
+            let chunk_rows = height.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * row_bytes).enumerate() {
+                    let start_row = idx * chunk_rows;
+                    scope.spawn(move || run_band(start_row, chunk));
+                }
+            });
+        }
+        true
+    }
+
+    fn vertical_pass(&self, output: &mut [Ink]) {
+        let radius = self.weights.len() - 1;
+        let tile = self.width.min(16);
+        let window = 2 * radius + 1;
+        let mut ring = vec![[0.0; 4]; 2 * window * tile];
+        let mut start = 0;
+        while start < self.width {
+            let length = tile.min(self.width - start);
+            for t in -(radius as isize)..=(radius as isize) {
+                let row = t.clamp(0, (self.height - 1) as isize) as usize;
+                let slot = if t < 0 { (t + window as isize) as usize } else { t as usize };
+                let target = slot * tile;
+                let source = row * self.width + start;
+                ring[target..target + length].copy_from_slice(&output[source..source + length]);
+                let mirror = target + window * tile;
+                ring[mirror..mirror + length].copy_from_slice(&output[source..source + length]);
+            }
+            for y in 0..self.height {
+                if y > 0 {
+                    let t = y + radius;
+                    let row = t.min(self.height - 1);
+                    let slot = t % window;
+                    let target = slot * tile;
+                    let source = row * self.width + start;
+                    ring[target..target + length].copy_from_slice(&output[source..source + length]);
+                    let mirror = target + window * tile;
+                    ring[mirror..mirror + length].copy_from_slice(&output[source..source + length]);
+                }
+                let slot = y % window;
+                let center = (slot + if slot < radius { window } else { 0 }) * tile;
+                let dest = y * self.width + start;
+                self.filter_1d(&ring, length, &mut output[dest..dest + length], center, tile);
+            }
+            start += length;
+        }
+    }
+
+    fn filter_1d(&self, source: &[Ink], length: usize, dest: &mut [Ink], center: usize, stride: usize) {
+        let radius = self.weights.len() - 1;
+        let w0 = self.weights[0];
+        let mut i = 0;
+        while i + 8 <= length {
+            let c = center + i;
+            let mut a0 = scale4(source[c], w0);
+            let mut a1 = scale4(source[c + 1], w0);
+            let mut a2 = scale4(source[c + 2], w0);
+            let mut a3 = scale4(source[c + 3], w0);
+            let mut a4 = scale4(source[c + 4], w0);
+            let mut a5 = scale4(source[c + 5], w0);
+            let mut a6 = scale4(source[c + 6], w0);
+            let mut a7 = scale4(source[c + 7], w0);
+            let mut offset = stride;
+            for k in 1..=radius {
+                let w = self.weights[k];
+                let lo = &source[c - offset..c - offset + 8];
+                let hi = &source[c + offset..c + offset + 8];
+                a0 = add4(a0, scale4(add4(lo[0], hi[0]), w));
+                a1 = add4(a1, scale4(add4(lo[1], hi[1]), w));
+                a2 = add4(a2, scale4(add4(lo[2], hi[2]), w));
+                a3 = add4(a3, scale4(add4(lo[3], hi[3]), w));
+                a4 = add4(a4, scale4(add4(lo[4], hi[4]), w));
+                a5 = add4(a5, scale4(add4(lo[5], hi[5]), w));
+                a6 = add4(a6, scale4(add4(lo[6], hi[6]), w));
+                a7 = add4(a7, scale4(add4(lo[7], hi[7]), w));
+                offset += stride;
+            }
+            dest[i] = a0;
+            dest[i + 1] = a1;
+            dest[i + 2] = a2;
+            dest[i + 3] = a3;
+            dest[i + 4] = a4;
+            dest[i + 5] = a5;
+            dest[i + 6] = a6;
+            dest[i + 7] = a7;
+            i += 8;
+        }
+        while i < length {
+            let c = center + i;
+            let mut color = scale4(source[c], w0);
+            let mut offset = stride;
+            for k in 1..=radius {
+                color = add4(color, scale4(add4(source[c - offset], source[c + offset]), self.weights[k]));
+                offset += stride;
+            }
+            dest[i] = color;
+            i += 1;
+        }
+    }
+
+    fn ramp(&self) -> Vec<f32> {
+        let denom = (2 * self.step * self.step) as f32;
+        (0..self.step).map(|k| (2 * k + 1) as f32 / denom).collect()
+    }
+
+    pub fn downsample(&self, pixel: &mut impl FnMut(isize, isize) -> Ink, output: &mut [Ink]) {
+        let ramp = self.ramp();
+        let step = self.step as isize;
+        let border = self.border as isize;
+        for row in -1..self.height as isize {
+            for dy in 0..self.step {
+                let y = (row - border) * step + step / 2 + dy as isize;
+                let mut carry = [0.0f32; 4];
+                for column in -1..self.width as isize {
+                    let left = (column - border) * step + step / 2;
+                    let mut sum = carry;
+                    carry = [0.0; 4];
+                    for dx in 0..self.step {
+                        let sample = pixel(left + dx as isize, y);
+                        sum = add4(sum, scale4(sample, ramp[self.step - 1 - dx]));
+                        carry = add4(carry, scale4(sample, ramp[dx]));
+                    }
+                    if column < 0 {
+                        continue;
+                    }
+                    let col = column as usize;
+                    if row >= 0 {
+                        let idx = row as usize * self.width + col;
+                        output[idx] = add4(output[idx], scale4(sum, ramp[self.step - 1 - dy]));
+                    }
+                    if row + 1 < self.height as isize {
+                        let idx = (row + 1) as usize * self.width + col;
+                        output[idx] = add4(output[idx], scale4(sum, ramp[dy]));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn downsample_row(&self, row: isize, dy: usize, src_row: &[Ink], output: &mut [Ink]) -> bool {
+        if src_row.is_empty()
+            || dy >= self.step
+            || row < -1
+            || row >= self.height as isize
+            || output.len() != self.width.saturating_mul(self.height)
+        {
+            return false;
+        }
+        let ramp = self.ramp();
+        let step = self.step as isize;
+        let border = self.border as isize;
+        let max_x = (src_row.len() - 1) as isize;
+        let mut carry = [0.0f32; 4];
+        for column in -1..self.width as isize {
+            let left = (column - border) * step + step / 2;
+            let mut sum = carry;
+            carry = [0.0; 4];
+            for dx in 0..self.step {
+                let sample = src_row[(left + dx as isize).clamp(0, max_x) as usize];
+                sum = add4(sum, scale4(sample, ramp[self.step - 1 - dx]));
+                carry = add4(carry, scale4(sample, ramp[dx]));
+            }
+            if column < 0 {
+                continue;
+            }
+            let col = column as usize;
+            if row >= 0 {
+                let idx = row as usize * self.width + col;
+                output[idx] = add4(output[idx], scale4(sum, ramp[self.step - 1 - dy]));
+            }
+            if row + 1 < self.height as isize {
+                let idx = (row + 1) as usize * self.width + col;
+                output[idx] = add4(output[idx], scale4(sum, ramp[dy]));
+            }
+        }
+        true
+    }
+
+    pub fn downsample_slice_into(&self, source: &[Ink], src_width: usize, src_height: usize, output: &mut [Ink]) -> bool {
+        if src_width == 0
+            || src_height == 0
+            || source.len() != src_width.saturating_mul(src_height)
+            || output.len() != self.width.saturating_mul(self.height)
+        {
+            return false;
+        }
+        output.fill([0.0; 4]);
+        self.downsample_slice(source, src_width, src_height, output);
+        true
+    }
+
+    pub fn blur_grid(&self, output: &mut [Ink]) -> bool {
+        if output.len() != self.width.saturating_mul(self.height) {
+            return false;
+        }
+        let radius = self.weights.len() - 1;
+        let threads = thread_count(self.width * self.height, self.height);
+        let run_h = |out_chunk: &mut [Ink]| {
+            let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+            for dst_row in out_chunk.chunks_exact_mut(self.width) {
+                line[radius..radius + self.width].copy_from_slice(dst_row);
+                let first = line[radius];
+                let last = line[radius + self.width - 1];
+                line[..radius].fill(first);
+                line[radius + self.width..].fill(last);
+                self.filter_1d(&line, self.width, dst_row, radius, 1);
+            }
+        };
+        if threads <= 1 {
+            run_h(output);
+        } else {
+            let chunk_rows = self.height.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for chunk in output.chunks_mut(chunk_rows * self.width) {
+                    scope.spawn(move || run_h(chunk));
+                }
+            });
+        }
+        self.vertical_pass(output);
+        true
+    }
+
+    fn downsample_slice(&self, source: &[Ink], src_width: usize, src_height: usize, output: &mut [Ink]) {
+        let max_x = (src_width - 1) as isize;
+        let max_y = (src_height - 1) as isize;
+        self.downsample(
+            &mut |x, y| {
+                let cx = x.clamp(0, max_x) as usize;
+                let cy = y.clamp(0, max_y) as usize;
+                source[cy * src_width + cx]
+            },
+            output,
+        );
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -131,7 +1371,11 @@ impl ColorCube {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
+            std::thread::scope(|scope| {
+                for chunk in rows.chunks_mut(chunk_bytes) {
+                    scope.spawn(move || run(chunk));
+                }
+            });
         }
         true
     }
@@ -198,7 +1442,11 @@ impl Curve {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
+            std::thread::scope(|scope| {
+                for chunk in rows.chunks_mut(chunk_bytes) {
+                    scope.spawn(move || run(chunk));
+                }
+            });
         }
         true
     }
@@ -349,7 +1597,11 @@ impl HighlightsAndShadows {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
+            std::thread::scope(|scope| {
+                for chunk in rows.chunks_mut(chunk_bytes) {
+                    scope.spawn(move || run(chunk));
+                }
+            });
         }
         true
     }
@@ -458,7 +1710,11 @@ impl WhiteBalance {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
+            std::thread::scope(|scope| {
+                for chunk in rows.chunks_mut(chunk_bytes) {
+                    scope.spawn(move || run(chunk));
+                }
+            });
         }
         true
     }

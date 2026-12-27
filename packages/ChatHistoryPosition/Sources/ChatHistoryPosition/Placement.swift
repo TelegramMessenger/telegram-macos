@@ -1,3 +1,5 @@
+import TelegramRust
+
 public struct FocusRect: Hashable, Codable {
     public var minPx: Px
     public var maxPx: Px
@@ -63,98 +65,48 @@ struct PlacementResult: Hashable {
 
 extension RowGeometry {
     func scrollRange(in frame: PlacementFrame) -> ClosedRange<Px> {
-        let newest = totalPx + frame.bottomSlackPx - frame.lines.pinLinePx
-        let oldest = min(-frame.lines.topPx, newest)
-        return oldest...newest
+        var input: [UInt64] = [15]
+        PositionCodec.appendPlacementFrame(frame, to: &input)
+        var out: [UInt64] = [0, 0]
+        _ = telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 16)
+        return Int64(bitPattern: out[0])...Int64(bitPattern: out[1])
     }
 
     func pinOffset(in frame: PlacementFrame) -> Px {
-        let newest = scrollRange(in: frame).upperBound
-        guard let pinRow = lastPinTarget(scanLimit: frame.scanLimit) else { return newest }
-        if pinRow.index < count - 1 && pinRow.bottomPx < frame.lines.readablePx {
-            return newest
-        }
-        return min(pinRow.bottomPx - frame.lines.pinLinePx + frame.pin.revealedTrailingPx, newest)
-    }
-
-    func topClearance(of hit: RowHit, lines: Lines) -> Px {
-        hit.flags.isDisjoint(with: .clearanceExempt) ? lines.topClearancePx : 0
+        var input: [UInt64] = [16]
+        PositionCodec.appendPlacementFrame(frame, to: &input)
+        var out: [UInt64] = [0]
+        _ = telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 8)
+        return Int64(bitPattern: out[0])
     }
 
     func solve(_ anchor: Anchor, lines: Lines) -> Px? {
-        guard let top = topPx(of: anchor.key) else { return nil }
-        return top + anchor.pointPx - lines.y(anchor.line) - anchor.distancePx
+        var input: [UInt64] = [17]
+        PositionCodec.appendAnchor(anchor, to: &input)
+        PositionCodec.appendLines(lines, to: &input)
+        var out: [UInt64] = [0, 0]
+        guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 16) == TELEGRAM_RUST_DONE, out[0] != 0 else { return nil }
+        return Int64(bitPattern: out[1])
     }
 
     func rebase(_ anchor: Anchor, at offset: Px, lines: Lines) -> Anchor {
-        guard let top = topPx(of: anchor.key) else { return anchor }
-        var rebased = anchor
-        rebased.distancePx = top + anchor.pointPx - offset - lines.y(anchor.line)
-        return rebased
+        var input: [UInt64] = [18]
+        PositionCodec.appendAnchor(anchor, to: &input)
+        input.append(UInt64(bitPattern: offset))
+        PositionCodec.appendLines(lines, to: &input)
+        var out: [UInt64] = [0, 0, 0, 0]
+        guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 32) == TELEGRAM_RUST_DONE else { return anchor }
+        return PositionCodec.decodeAnchor(out, at: 0)
     }
 
     func place(_ placement: Placement, in frame: PlacementFrame) -> PlacementResult? {
-        let lines = frame.lines
-        let raw: (offset: Px, landing: Anchor?)
-        switch placement {
-        case .newestEdge:
-            raw = (pinOffset(in: frame), nil)
-        case .oldestEdge:
-            raw = (-lines.topPx, first().map { Anchor(key: $0.key, pointPx: 0, line: .top, distancePx: 0) })
-        case .top(let key, let gap):
-            guard let hit = hit(key) else { return nil }
-            raw = topPlacement(hit, gap: max(gap, topClearance(of: hit, lines: lines)), lines: lines)
-        case .bottom(let key, let gap):
-            guard let hit = hit(key) else { return nil }
-            raw = (hit.bottomPx - (lines.bottomPx - gap), Anchor(key: key, pointPx: hit.heightPx, line: .bottom, distancePx: -gap))
-        case .center(let key):
-            guard let hit = hit(key) else { return nil }
-            raw = centerPlacement(hit, lines: lines)
-        case .rect(let key, let rect):
-            guard let hit = hit(key) else { return nil }
-            if hit.heightPx <= lines.readablePx {
-                raw = centerPlacement(hit, lines: lines)
-            } else {
-                let wanted = hit.topPx + rect.midPx - lines.midPx
-                let lowest = hit.topPx - (lines.topPx + topClearance(of: hit, lines: lines))
-                let highest = hit.bottomPx - lines.bottomPx
-                let offset = max(lowest, min(wanted, highest))
-                let landing = Anchor(key: key, pointPx: rect.midPx, line: .mid, distancePx: hit.topPx + rect.midPx - offset - lines.midPx)
-                raw = (offset, landing)
-            }
-        case .minimalVisible(let key):
-            guard let hit = hit(key) else { return nil }
-            let current = frame.offsetPx
-            let screenTop = hit.topPx - current
-            let offset: Px
-            if lines.isFullyVisible(screenTop: screenTop, screenBottom: screenTop + hit.heightPx) {
-                offset = current
-            } else if hit.heightPx > lines.readablePx || screenTop < lines.topPx {
-                offset = hit.topPx - lines.topPx
-            } else {
-                offset = hit.bottomPx - lines.bottomPx
-            }
-            raw = (offset, Anchor(key: key, pointPx: 0, line: .top, distancePx: hit.topPx - offset - lines.topPx))
-        case .keep(let key):
-            guard let hit = hit(key) else { return nil }
-            raw = (frame.offsetPx, Anchor(key: key, pointPx: 0, line: .top, distancePx: hit.topPx - frame.offsetPx - lines.topPx))
-        }
-        let range = scrollRange(in: frame)
-        let offset = min(max(raw.offset, range.lowerBound), range.upperBound)
-        guard offset != raw.offset else { return PlacementResult(offsetPx: offset, landing: raw.landing, clamp: nil) }
-        return PlacementResult(offsetPx: offset, landing: raw.landing.map { rebase($0, at: offset, lines: lines) },
-                               clamp: raw.offset > offset ? .newest : .oldest)
-    }
-
-    private func topPlacement(_ hit: RowHit, gap: Px, lines: Lines) -> (offset: Px, landing: Anchor?) {
-        (hit.topPx - (lines.topPx + gap), Anchor(key: hit.key, pointPx: 0, line: .top, distancePx: gap))
-    }
-
-    private func centerPlacement(_ hit: RowHit, lines: Lines) -> (offset: Px, landing: Anchor?) {
-        if hit.heightPx > lines.readablePx {
-            return topPlacement(hit, gap: topClearance(of: hit, lines: lines), lines: lines)
-        }
-        let point = hit.heightPx / 2
-        return (hit.topPx + point - lines.midPx, Anchor(key: hit.key, pointPx: point, line: .mid, distancePx: 0))
+        var input: [UInt64] = [19]
+        PositionCodec.appendPlacement(placement, to: &input)
+        PositionCodec.appendPlacementFrame(frame, to: &input)
+        var out: [UInt64] = [0, 0, 0, 0, 0, 0, 0, 0]
+        guard telegram_chat_position_geom_query(handle, input, input.count * 8, &out, 64) == TELEGRAM_RUST_DONE, out[0] != 0 else { return nil }
+        let landing = out[2] != 0 ? PositionCodec.decodeAnchor(out, at: 3) : nil
+        let clamp: EdgeClamp? = switch out[7] { case 1: .newest; case 2: .oldest; default: nil }
+        return PlacementResult(offsetPx: Int64(bitPattern: out[1]), landing: landing, clamp: clamp)
     }
 }

@@ -87,3 +87,22 @@ test "an existing shortcut is titled for editing" {
     handle("appear")
     expect(heading == "AIShortcut.EditorController.EditShortcut")
 }
+
+test "a changed shortcut counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    type("describe", "Add the weather")
+    handle("appear")
+    expect(hasDraft())
+    set(describe: "", script: "ask: Summarise this month")
+    expect(hasDraft())
+    set(script: "ask: Summarise this week\nsay: {{result}}")
+    expect(!hasDraft())
+    handle("emoji", args: ["🦆", 88])
+    expect(hasDraft())
+    set(icon: "📰", iconFileId: nil)
+    handle("toggle", args: ["chat"])
+    expect(hasDraft())
+    handle("toggle", args: ["chat"])
+    expect(!hasDraft())
+}

@@ -9,11 +9,17 @@ use std::collections::BTreeMap;
 
 use output::Output;
 
+pub use edits::{Edit, Kind, between as edits};
+
 pub const CONTEXT_LINES: usize = 3;
 pub const MAX_CELLS: usize = 1_000_000;
 pub const MAX_OUTPUT: usize = 400_000;
 
 const UNSIGNED: [&str; 2] = ["signature.json", "integrity.sha256"];
+
+pub fn hunks(old: &[&str], new: &[&str]) -> Vec<String> {
+    hunks::lines(&edits::between(old, new))
+}
 
 pub fn unified(old: &[(&str, &[u8])], new: &[(&str, &[u8])]) -> Option<String> {
     let mut files: BTreeMap<&str, [Option<&[u8]>; 2]> = BTreeMap::new();
@@ -25,8 +31,12 @@ pub fn unified(old: &[(&str, &[u8])], new: &[(&str, &[u8])]) -> Option<String> {
             files.entry(path).or_default()[side] = Some(data);
         }
     }
+    Some(unified_ordered(files.into_iter().map(|(path, [before, after])| (path, before, after))))
+}
+
+pub fn unified_ordered<'a>(files: impl IntoIterator<Item = (&'a str, Option<&'a [u8]>, Option<&'a [u8]>)>) -> String {
     let mut output = Output::default();
-    for (path, [before, after]) in files {
+    for (path, before, after) in files {
         if before == after || UNSIGNED.contains(&path) {
             continue;
         }
@@ -54,7 +64,7 @@ pub fn unified(old: &[(&str, &[u8])], new: &[(&str, &[u8])]) -> Option<String> {
             break;
         }
     }
-    Some(output.finish())
+    output.finish()
 }
 
 fn text(data: Option<&[u8]>) -> Option<&str> {

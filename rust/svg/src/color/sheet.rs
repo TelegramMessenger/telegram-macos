@@ -31,7 +31,10 @@ impl Rule {
     }
 }
 
-pub struct Rules(Vec<Rule>);
+pub struct Rules {
+    rules: Vec<Rule>,
+    pub only_classes: bool,
+}
 
 impl Rules {
     pub fn read(texts: &Texts<Vec<u8>>, place: Span, declarations: &mut Vec<Declaration>) -> Result<Self, Error> {
@@ -72,11 +75,32 @@ impl Rules {
             }
         }
         rules.sort_by(|first, second| first.key(texts).cmp(&second.key(texts)));
-        Ok(Self(rules))
+        let only_classes = rules.iter().all(|rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1);
+        Ok(Self { rules, only_classes })
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.rules.is_empty()
+    }
+
+    pub fn for_class(
+        &self,
+        texts: &Texts<Vec<u8>>,
+        class: &[u8],
+        mut allows: impl FnMut(usize) -> bool,
+    ) -> Option<impl ExactSizeIterator<Item = Declarations> + Clone> {
+        let start = self.rules.partition_point(|rule| texts.get(rule.classes[0]) < class);
+        let mut end = start;
+        for rule in &self.rules[start..] {
+            if texts.get(rule.classes[0]) != class {
+                break;
+            }
+            if !allows(rule.cost + rule.cost_of_a_class) {
+                return None;
+            }
+            end += 1;
+        }
+        Some(self.rules[start..end].iter().map(|rule| rule.body))
     }
 
     pub fn of(
@@ -91,8 +115,8 @@ impl Rules {
         let keys = [(b'*', &b""[..]), (0, name)].into_iter();
         let keys = keys.chain(classes.iter().map(|&class| (b'.', class))).chain(id.map(|id| (b'#', id)));
         for key in keys {
-            let start = self.0.partition_point(|rule| rule.key(texts) < key);
-            for rule in self.0[start..].iter().take_while(|rule| rule.key(texts) == key) {
+            let start = self.rules.partition_point(|rule| rule.key(texts) < key);
+            for rule in self.rules[start..].iter().take_while(|rule| rule.key(texts) == key) {
                 if !allows(rule.cost + rule.cost_of_a_class * classes.len()) {
                     return None;
                 }

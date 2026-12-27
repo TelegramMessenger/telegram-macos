@@ -17,7 +17,7 @@ private func stickerImage(_ url: URL, _ size: CGSize) -> EntertainmentStickerIma
 func presentStickerImageEditor(context: any AccountContextProtocol, window: HandlerWindow, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?,
                                doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
     let presentation = analyticsContext.beginPresentation()
-    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + ["webp"], allowMultiple: false, for: window, analyticsContext: analyticsContext, cancelled: { journey?.cancel() }, completion: { paths in
+    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: window, analyticsContext: analyticsContext, cancelled: { journey?.cancel() }, completion: { paths in
         defer { withExtendedLifetime(presentation) {} }
         guard let paths else { journey?.discard(); return }
         guard let path = paths.first else { journey?.fail(.imageUnreadable); return }

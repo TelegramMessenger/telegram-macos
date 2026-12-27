@@ -1,4 +1,4 @@
-use super::*;
+use super::{image::Kept, *};
 use crate::{
     Bytes, Dict, File, Lexer, Object,
     budget::{MOST_HELD, PAGE_WORK},
@@ -132,9 +132,11 @@ fn opaque_picture_rows_match_individual_samples() {
         let picture = plate.picture(1, 1, None, None, smooth, &mut file.budget).unwrap();
         for a in [-0.2, 1.0 / 7.0, 0.03] {
             let brush = PictureBrush::new(&picture, Matrix([a, 0., 0., -0.25, 0.2, 1.0]));
+            let straight = Straight::new(&brush, 0..21).unwrap();
+            let mut kept = Kept::default();
             for y in 0..6 {
                 let mut out = [[0; 4]; 21];
-                assert!(brush.opaque_row(0, y, &mut out));
+                straight.paint(0, y, &mut out, &mut kept);
                 let mut samples = [[0.; 4]; 21];
                 brush.row(0, y, &mut samples, &mut file.budget);
                 assert_eq!(out, samples.map(|color| color.map(|v| (v * 255.0 + 0.5) as u8)));
@@ -165,4 +167,56 @@ fn reused_rasters_clear_edges_and_have_fixed_limits() {
     let next = canvas.raster.next;
     canvas.fill(&dense, false, &ink, 1.0, Blend::Normal, &canvas.whole(), None, &mut budget);
     assert_eq!(canvas.raster.next, next);
+}
+
+#[test]
+fn large_pictures_stop_after_the_same_row_as_single_samples() {
+    let (width, height) = (301, 700);
+    let pixels: Vec<_> = (0..width * height * 3).map(|i| ((i * 139) >> 3) as u8).collect();
+    let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
+    let Some(Object::Dictionary(dict)) = Lexer::new(b"<</W 301/H 700/CS/RGB>>", true).next() else { panic!() };
+    let plate = Plate::read(Bytes::new(&pixels), &dict, &Dict::default(), &mut file, false).unwrap();
+    let picture = plate.picture(1, 1, None, None, true, &mut file.budget).unwrap();
+    let brush = PictureBrush::new(&picture, Matrix([1. / 290., 0., 0., -1. / 690., 0.01, 1.]));
+    let shape = polygon([[4., 3.], [294., 3.], [294., 693.], [4., 693.]]);
+    let frame = 691 * 2 * 96;
+    let row = 291 * 9;
+    for rows in [0, 1, 511, 512, 600, 690] {
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let mut canvas = Canvas::new(width, height, &mut budget).unwrap();
+        canvas.erase(200);
+        let before = canvas.pixels.clone();
+        let mut budget = Budget::new(frame + row * rows + 1, &|| false);
+        canvas.fill(&shape, false, &brush, 1., Blend::Normal, &canvas.whole(), None, &mut budget);
+        let mut expected = before;
+        let mut colors = [[0.; 4]; 290];
+        for y in 3..3 + rows {
+            brush.row(4, y, &mut colors, &mut file.budget);
+            let row = &mut expected.as_chunks_mut::<4>().0[y * width + 4..][..290];
+            for (pixel, color) in row.iter_mut().zip(colors) {
+                *pixel = color.map(|v| (v * 255. + 0.5) as u8)
+            }
+        }
+        assert!(canvas.pixels == expected, "{rows}");
+        assert_eq!(budget.left(), usize::from(rows == 690));
+    }
+}
+
+#[test]
+fn a_picture_takes_no_rows_from_the_picture_before() {
+    let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
+    let Some(Object::Dictionary(dict)) = Lexer::new(b"<</W 2/H 1/CS/RGB>>", true).next() else { panic!() };
+    let mut draw = |canvas: &mut Canvas, pixels: &'static [u8; 6], right: f64| {
+        let plate = Plate::read(Bytes::new(pixels), &dict, &Dict::default(), &mut file, false).unwrap();
+        let picture = plate.picture(1, 1, None, None, true, &mut file.budget).unwrap();
+        let brush = PictureBrush::new(&picture, Matrix([1. / right, 0., 0., -1. / 9., 0., 1.]));
+        let shape = polygon([[0.5, 0.5], [right, 0.5], [right, 8.5], [0.5, 8.5]]);
+        canvas.fill(&shape, false, &brush, 1., Blend::Normal, &canvas.whole(), None, &mut file.budget);
+        canvas.pixels.as_chunks::<4>().0[4 * canvas.width + 50]
+    };
+    let mut budget = Budget::new(PAGE_WORK, &|| false);
+    let mut canvas = Canvas::new(400, 10, &mut budget).unwrap();
+    assert_eq!(draw(&mut canvas, &[200; 6], 120.5), [200, 200, 200, 255]);
+    assert_eq!(draw(&mut canvas, &[60; 6], 120.5), [60, 60, 60, 255]);
+    assert_eq!(draw(&mut canvas, &[90; 6], 390.5), [90, 90, 90, 255]);
 }

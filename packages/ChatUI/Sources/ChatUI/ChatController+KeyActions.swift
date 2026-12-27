@@ -83,7 +83,7 @@ extension ChatController {
             let current = presentation.effectiveInput
             return link.text.attributes != current.attributes || link.text.inputText != current.inputText
         } ?? false
-        guard isRecording || isReplaced, case let .record(plan)? = ChatModePolicy.output([
+        guard isRecording || isReplaced && (mode.customChatLink != nil || mode.customChatContents != nil), case let .record(plan)? = ChatModePolicy.output([
             "kind": .string("leave"), "recording": .bool(isRecording),
             "linkChanged": .bool(linkChanged), "historyCount": presentation.historyCount.map(Value.int) ?? .null,
             "contents": mode.customChatContents.map { .string(chatContentsName($0.kind)) } ?? .null

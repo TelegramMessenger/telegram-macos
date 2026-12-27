@@ -9,9 +9,9 @@ mod outlines;
 mod unicode;
 
 pub use characters::CharMap;
-pub use face::{Face, Names};
+pub use face::{Face, Names, parse_names};
 pub use font::{Font, GlyphNames, Shape};
 pub use formula::{
     FormulaFont, FormulaOutlineElement, GlyphMetrics, MAXIMUM_FORMULA_FONT_BYTES, MAXIMUM_FORMULA_STEPS, Rect,
 };
-pub use outlines::{GlyphOutline, Outlines};
+pub use outlines::{GlyphOutline, Outlines, OwnedOutlines};

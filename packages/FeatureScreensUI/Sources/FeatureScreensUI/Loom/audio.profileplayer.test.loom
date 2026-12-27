@@ -230,3 +230,17 @@ test "a step reveals the track it lands on and a natural change does not" {
     handle("change", args: ["playbackData"])
     expectCall("audioPlaylist.scrollToTrack", count: 1)
 }
+
+test "the window closes when its queue has played to the end" {
+    set(playbackData: ["track": ["trackId": "t0", "title": "Song", "artist": "M83"], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    set(playbackData: ["track": ["trackId": "t0", "title": "Song", "artist": "M83"], "timeline": ["phase": "paused"]])
+    handle("change", args: ["playbackData"])
+    set(playbackData: ["track": ["trackId": "t1", "title": "Next", "artist": "M83"], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    expectCall("ui.done", count: 0)
+    set(playbackData: nil)
+    handle("change", args: ["playbackData"])
+    expectCall("ui.done", count: 1)
+    expect(playback == nil)
+}

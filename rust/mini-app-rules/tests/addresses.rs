@@ -37,3 +37,22 @@ fn a_backslash_counts_whatever_follows_it() {
         assert_eq!(rules::sanitize_download_file_name(&format!("a/{next}")), None);
     }
 }
+
+#[test]
+fn only_the_www_counterpart_is_trusted() {
+    let site = |scheme, host, port| security::Site { scheme: Some(scheme), host: Some(host), port };
+    let same = security::is_www_counterpart;
+    assert!(same(site("https", "bot.example", None), site("HTTPS", "WWW.Bot.example", Some(443))));
+    assert!(same(site("http", "www.bot.example", Some(443)), site("https", "bot.example", None)));
+    assert!(same(site("https", "bot.example", Some(8443)), site("https", "www.bot.example", Some(8443))));
+    assert!(!same(site("http", "bot.example", None), site("https", "www.bot.example", None)));
+    assert!(!same(site("https", "bot.example", None), site("http", "www.bot.example", None)));
+    assert!(!same(site("https", "bot.example", None), site("https", "bot.example", None)));
+    assert!(!same(site("https", "bot.example", None), site("https", "www.www.bot.example", None)));
+    assert!(!same(site("https", "bot.example", None), site("https", "www.x@bot.example", None)));
+    assert!(!same(site("https", "", None), site("https", "www.", None)));
+    assert!(!same(
+        site("https", "bot.example", None),
+        security::Site { scheme: Some("https"), host: None, port: None }
+    ));
+}

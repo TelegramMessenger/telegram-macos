@@ -8,17 +8,13 @@ import TelegramUtils
 
 final class DesktopCaptureSession {
     private lazy var microphone = DesktopCapturerMicrophoneLayer()
-    private struct Access: Equatable {
-        let sharing, camera: Bool
-    }
-
-    private let devices: DevicesContext
     let mode: VideoSourceMacMode
     private let sources = DesktopCaptureSources()
     var cameras: [CameraCaptureDevice] = []
     private var camerasLoaded = false
-    private var lists: DesktopCaptureSources.Lists = ([], [])
-    private var access: Access
+    private var lists: DesktopCaptureSources.Lists?
+    private var sharingAccess: Bool
+    private var cameraAccess = DesktopCaptureSession.cameraAuthorized
     private var publish: ((Value) -> Void)?
     private var published: Value?
     private let disposables = DisposableSet()
@@ -26,45 +22,30 @@ final class DesktopCaptureSession {
 
     private static var cameraAuthorized: Bool { Platform.current.capturePermissions.status(of: .video) == .granted }
 
-    init(devices: DevicesContext, mode: VideoSourceMacMode) {
-        self.devices = devices
+    init(mode: VideoSourceMacMode) {
         self.mode = mode
-        let sharing: Bool
-        if mode == .screencast {
-            lists = sources.lists()
-            sharing = Platform.current.screens.requestCaptureAccess()
-        } else {
-            sharing = false
-        }
-        access = Access(sharing: sharing, camera: Self.cameraAuthorized)
+        sharingAccess = mode == .screencast && Platform.current.screens.requestCaptureAccess()
     }
 
     deinit { disposables.dispose() }
 
-    func start(_ update: @escaping (Value) -> Void) {
+    func start(devices: Signal<IODevices, NoError>, exposure: Signal<Bool, NoError>,
+               wait: (Double) -> Signal<Never, NoError> = { .complete() |> suspendAwareDelay($0, queue: .mainQueue()) },
+               _ update: @escaping (Value) -> Void) {
         publish = update
-        subscribe()
-        push()
-    }
-
-    private func poll(every interval: Double, _ tick: @escaping (DesktopCaptureSession) -> Void) {
-        let step = Signal<NoValue, NoError> { [weak self] subscriber in
-            if let self { tick(self) }
-            subscriber.putCompletion()
-            return EmptyDisposable
+        disposables.add(exposure.start(next: visibility.set))
+        func poll(every interval: Double, _ tick: @escaping (DesktopCaptureSession) -> Void) {
+            let loop = wait(interval) |> beforeStarted { [weak self] in if let self { tick(self) } } |> restart
+            disposables.add((visibility.get() |> mapToSignal { $0 ? loop : .complete() }).start())
         }
-        disposables.add(((step |> then(.complete() |> suspendAwareDelay(interval, queue: .mainQueue()))) |> restart).start())
-    }
-
-    private func subscribe() {
         if mode == .video, Platform.current.capturePermissions.status(of: .video) == .undetermined {
             disposables.add((requestCameraPermission() |> deliverOnMainQueue).start(next: { [weak self] granted in
                 guard let self else { return }
-                access = Access(sharing: access.sharing, camera: granted)
+                cameraAccess = granted
                 push()
             }))
         }
-        disposables.add((devices.signal |> deliverOnMainQueue).start(next: { [weak self] devices in
+        disposables.add((devices |> deliverOnMainQueue).start(next: { [weak self] devices in
             guard let self else { return }
             cameras = devices.camera.filter { !$0.isSuspended && $0.isConnected && (self.mode == .screencast ? $0.capturesMuxedMedia : $0.capturesVideo) }.map(CameraCaptureDevice.init)
             camerasLoaded = true
@@ -77,9 +58,11 @@ final class DesktopCaptureSession {
             }
         }
         poll(every: 5) { session in
-            session.access = Access(sharing: Platform.current.screens.captureAvailable, camera: Self.cameraAuthorized)
+            session.sharingAccess = Platform.current.screens.captureAvailable
+            session.cameraAccess = Self.cameraAuthorized
             session.push()
         }
+        push()
     }
 
     private static func id(_ camera: CameraCaptureDevice) -> String { "camera:" + camera.uniqueKey() }
@@ -92,14 +75,14 @@ final class DesktopCaptureSession {
     private func push() {
         guard let publish else { return }
         let value: Value = .record([
-            "ready": .bool(true),
+            "ready": .bool(mode == .video || lists != nil),
             "mode": .string(mode == .video ? "camera" : "screen"),
             "camerasLoaded": .bool(camerasLoaded),
             "cameras": .list(cameras.map { .record(["id": .string(Self.id($0)), "title": .string($0.title())]) }),
-            "screens": Self.sourceRecords(lists.screens),
-            "windows": Self.sourceRecords(lists.windows),
-            "cameraAccess": .bool(access.camera),
-            "sharingAccess": .bool(access.sharing),
+            "screens": Self.sourceRecords(lists?.screens ?? []),
+            "windows": Self.sourceRecords(lists?.windows ?? []),
+            "cameraAccess": .bool(cameraAccess),
+            "sharingAccess": .bool(sharingAccess),
         ])
         guard value != published else { return }
         published = value
@@ -108,58 +91,33 @@ final class DesktopCaptureSession {
 
     func source(_ id: String) -> DesktopCaptureSelection? {
         if let camera = cameras.first(where: { Self.id($0) == id }) { return .camera(camera) }
-        return (lists.screens + lists.windows).first { Self.id($0) == id }.map { .desktop($0) }
+        return lists.flatMap { ($0.screens + $0.windows).first { Self.id($0) == id } }.map(DesktopCaptureSelection.desktop)
     }
 
-    var windowVisibility: Signal<Bool, NoError> { visibility.get() }
-
-    func cameraLayer(named name: String, prefix: String, fills: Bool, startDelay: Double) -> LoomHostedLayer? {
-        guard name.hasPrefix(prefix) else { return nil }
-        let id = String(name.dropFirst(prefix.count))
-        guard let camera = cameras.first(where: { Self.id($0) == id }) else { return nil }
-        return DesktopCaptureCameraLayer(cameraID: camera.device.uniqueID, fills: fills, visibility: windowVisibility, startDelay: startDelay)
+    private func capture(_ element: Element) -> (id: String, tile: Bool)? {
+        let name = element.style.image, preview = "desktopCapturer:preview:", tile = "desktopCapture:"
+        if name.hasPrefix(preview) { return (String(name.dropFirst(preview.count)), false) }
+        guard element.kind == .media, name.hasPrefix(tile) else { return nil }
+        return (String(name.dropFirst(tile.count)), true)
     }
-
-    func tileLayer(_ element: Element) -> LoomHostedLayer? {
-        guard element.kind == .media else { return nil }
-        return cameraLayer(named: element.style.image, prefix: "desktopCapture:", fills: true, startDelay: 0.07)
-    }
-
-    func media(_ element: Element) -> LoomNativeControl? {
-        let name = element.style.image
-        guard element.kind == .media, name.hasPrefix("desktopCapture:") else { return nil }
-        guard case let .desktop(source)? = self.source(String(name.dropFirst("desktopCapture:".count))),
-              let preview = source.preview(size: CGSize(width: 135, height: 90).multipliedByScreenScale(), framesPerSecond: 0.5, showsCursor: false) else { return nil }
-        return DesktopCaptureTileControl(preview, visibility: windowVisibility, startDelay: 0.03)
-    }
-
-    static let previewPrefix = "desktopCapturer:preview:"
 
     var controls: LoomNativeControlFactory {
         { [weak self] element, _ in
-            guard let self else { return nil }
-            let name = element.style.image
-            guard name.hasPrefix(Self.previewPrefix) else { return self.media(element) }
-            guard case let .desktop(source)? = self.source(String(name.dropFirst(Self.previewPrefix.count))) else { return nil }
+            guard let self, let (id, tile) = capture(element), case let .desktop(source)? = source(id) else { return nil }
             let size = element.frame.size
-            return DesktopCapturerNativePreview(source: source, size: size.width > 0 ? size : CGSize(width: 660, height: 360), visibility: self.windowVisibility)
+            let fullSize = size.width > 0 ? size : CGSize(width: 660, height: 360)
+            let preview = tile ? CGSize(width: 135, height: 90).multipliedByScreenScale() : fullSize
+            return DesktopCapturerNativePreview(source: source, size: preview, tile: tile, visibility: visibility.get())
         }
     }
 
     var layers: LoomHostedLayerFactory {
         { [weak self] element in
             guard let self else { return nil }
-            let name = element.style.image
-            if name.hasPrefix(DesktopCapturerMicrophoneLayer.prefix) { return microphone }
-            if name.hasPrefix(Self.previewPrefix) {
-                return self.cameraLayer(named: name, prefix: Self.previewPrefix, fills: false, startDelay: 0)
-            }
-            return self.tileLayer(element)
+            if element.style.image.hasPrefix(DesktopCapturerMicrophoneLayer.prefix) { return microphone }
+            guard let (id, tile) = capture(element), let camera = cameras.first(where: { Self.id($0) == id }) else { return nil }
+            return DesktopCaptureCameraLayer(cameraID: camera.device.uniqueID, fills: tile, visibility: visibility.get(), startDelay: tile ? 0.07 : 0)
         }
-    }
-
-    func followVisibility(of window: HandlerWindow) {
-        disposables.add(window.exposure.start(next: { [weak self] in self?.visibility.set($0) }))
     }
 
     func complete(_ value: Value, select: (DesktopCaptureSelection, Bool) -> Void) {
@@ -211,21 +169,4 @@ final class DesktopCaptureGate {
             start()
         }
     }
-}
-
-private final class DesktopCaptureTileControl: LoomHostProvider, LoomNativePlaybackControl {
-    let nativeHost: LoomHost
-    private let gate: DesktopCaptureGate
-    var hitPolicy: LoomNativeHitPolicy { .none }
-    var playsInBackgroundWindow: Bool { true }
-    var clipsToScrollViewport: Bool { true }
-
-    init?(_ preview: PlatformSharePreview, visibility: Signal<Bool, NoError>, startDelay: Double) {
-        guard let host = preview.content as? LoomHost else { return nil }
-        nativeHost = host
-        gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
-    }
-
-    func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

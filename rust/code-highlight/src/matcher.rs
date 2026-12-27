@@ -44,6 +44,7 @@ pub(crate) struct Matcher {
 }
 
 pub(crate) const SURE: u32 = 1;
+const SKIPPED: i64 = 6;
 
 #[derive(Clone, Default)]
 struct Known {
@@ -63,6 +64,10 @@ impl Scene<'_> {
     #[inline(always)]
     fn holds(&self, table: u32, position: usize) -> bool {
         self.tables[table as usize][usize::from(self.text[position])]
+    }
+
+    fn is_in_word(&self, position: usize) -> bool {
+        position < self.text.len() && self.holds(WORDS, position - 1) && self.holds(WORDS, position)
     }
 
     #[inline(always)]
@@ -188,6 +193,10 @@ impl Matcher {
                 && scene.holds(WORDS, position - 1)
             {
                 position = self.pass(&scene, WORDS, position, end);
+            } else if program.starts_at_edge && !self.is_exact && position > start && scene.is_in_word(position) {
+                let next = self.pass(&scene, WORDS, position, end);
+                self.budget -= SKIPPED * (next - position) as i64;
+                position = next;
             } else if !openings.can_start(scene.text, position, position == start) {
                 position += 1;
             } else {
@@ -238,6 +247,10 @@ impl Matcher {
         self.budget -= cost;
         let before = self.budget;
         self.echo = position;
+        if program.starts_at_edge && !self.is_exact && position > start && (Scene { program, tables, text, start }).is_in_word(position) {
+            self.budget -= SKIPPED;
+            return Ok(Err(position + 1));
+        }
         let result = self.start(&Scene { program, tables, text, start }, entry, position)?;
         Ok(result.map_err(|next| {
             if self.echo > next {
@@ -396,7 +409,7 @@ impl Matcher {
                         current = entry as usize;
                         continue 'steps;
                     }
-                    Op::Run { table, leave, repeat: Repeat { least, most, greedy: true }, is_firm, .. } => {
+                    Op::Run { table, leave, repeat: Repeat { least, most, greedy: true }, is_firm, is_edged, .. } => {
                         let from = position;
                         position = self.pass(scene, table, from, scene.limit(from, most));
                         let count = position - from;
@@ -410,7 +423,7 @@ impl Matcher {
                             self.skipped = position;
                         }
                         if is_firm && !self.is_exact && count <= least as usize + 16 {
-                            self.budget -= 1;
+                            self.budget -= if is_edged { 1 + SKIPPED * (count - least as usize) as i64 } else { 1 };
                         } else if count > least as usize {
                             let from = from as u32 + least as u32;
                             self.trail.push(Trail::Run { index: current as u32, from, to: position as u32 });

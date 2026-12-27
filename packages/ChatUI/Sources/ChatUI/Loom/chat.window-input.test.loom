@@ -2,8 +2,9 @@ test "history keys require a live window with no foreign text responder" {
     expect(routes.historyWindow == ["reject", "invoke", "reject", "reject"])
 }
 
-test "plain Up edits first in a normal chat and never claims Command Up or a draft" {
+test "plain Up scrolls during a reply, edits otherwise and leaves Command Up and drafts alone" {
     expect(routes.historyUp[13] == "tryEdit")
+    expect(routes.historyUp[29] == "scroll")
     expect(routes.historyUp[5] == "scroll")
     expect(routes.historyUp[15] == "reject")
     expect(routes.historyUp[9] == "reject")

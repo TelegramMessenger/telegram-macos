@@ -647,8 +647,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
             let dimensions = file.dimensions?.size
             let dimensionSize = dimensions ?? size
             let aspectSize = dimensions.map { aspectFilled ? $0.aspectFilled(size) : $0.aspectFitted(size) } ?? size
-            let pack = file.stickerReference ?? file.emojiReference
-            let reference = pack.map { FileMediaReference.stickerPack(stickerPack: $0, media: file) } ?? .standalone(media: file)
+            let reference = file.packFileReference
             let mediaResource = reference.stickerResourceReference(file.resource)
 
             let data: Signal<MediaResourceData, NoError>

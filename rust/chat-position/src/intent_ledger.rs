@@ -11,6 +11,10 @@ impl IntentLedger {
         Self { high_water: 0, minted: 0 }
     }
 
+    pub const fn with_state(high_water: u64, minted: u64) -> Self {
+        Self { high_water, minted }
+    }
+
     #[inline]
     pub const fn high_water(&self) -> u64 {
         self.high_water

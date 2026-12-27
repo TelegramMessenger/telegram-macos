@@ -188,6 +188,7 @@ public final class DocumentCanvasSession: DocumentEditor {
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
         view.onHostLayout = { [weak self] in self?.layout() }
         view.onHostPrimaryPointer = { [weak self] event, _ in event.platformEvent.map { self?.handlePointer($0) == true } ?? false }
+        view.onHostSecondaryPointer = view.onHostPrimaryPointer
         view.onHostScrollWheel = { [weak self] event in event.platformEvent.map { self?.handleScroll($0) == true } ?? false }
         view.onVisibleRectChange = { [weak self] in self?.scrolledRect = $0.isEmpty ? nil : $0 }
         view.onWindowChange = { [weak self] change in

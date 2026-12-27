@@ -12,6 +12,7 @@ use wide::{Known, Tables};
 
 const BLOCK: usize = 512;
 const LARGEST_SIDE: usize = 8192;
+const MAX_SURFACE_BYTES: usize = 128 * 1024 * 1024;
 const MOST_PIXELS: usize = 4096 * 4096;
 const PIXELS_PER_THREAD: usize = 1 << 19;
 const MOST_THREADS: usize = 4;
@@ -79,13 +80,57 @@ impl<'a> Frame<'a> {
         })
     }
 
+    pub fn resized_bgra(
+        &self,
+        target: (usize, usize),
+        bytes_per_row: usize,
+        premultiplied: bool,
+        processors: usize,
+    ) -> Option<(Cow<'a, [u8]>, bool)> {
+        let (width, height) = target;
+        Self::byte_count(Format::Bgra, width, height)?;
+        if bytes_per_row < width * 4 || bytes_per_row > MAX_SURFACE_BYTES / height {
+            return None;
+        }
+        let source = self.bgra(premultiplied, processors);
+        let size = (self.width, self.height);
+        let pixels = if target == size && bytes_per_row == width * 4 {
+            source
+        } else {
+            telegram_picture_filters::averaged_strided(&source, size, self.width * 4, target, bytes_per_row, false)?
+                .into()
+        };
+        let opaque = if !bytes_per_row.is_multiple_of(4) {
+            (3..pixels.len()).step_by(4).all(|i| i % bytes_per_row >= width * 4 || pixels[i] == 255)
+        } else {
+            matches!(self.format, Format::VideoRange | Format::FullRange)
+                || pixels
+                    .chunks_exact(bytes_per_row)
+                    .all(|row| row[..width * 4].as_chunks::<4>().0.iter().all(|p| p[3] == 255))
+        };
+        Some((pixels, opaque))
+    }
+
     pub fn bgra(&self, premultiplied: bool, processors: usize) -> Cow<'a, [u8]> {
         if self.format == Format::Bgra {
             return self.bytes.into();
         }
+        let mut pixels = vec![0; self.width * self.height * 4];
+        self.bgra_into(premultiplied, processors, &mut pixels);
+        pixels.into()
+    }
+
+    pub fn bgra_into(&self, premultiplied: bool, processors: usize, pixels: &mut [u8]) -> bool {
+        if pixels.len() != self.width * self.height * 4 {
+            return false;
+        }
+        if self.format == Format::Bgra {
+            pixels.copy_from_slice(self.bytes);
+            return true;
+        }
         if self.color.primaries == 3 && self.format != Format::VideoRangeAlpha {
             let (tables, matrix) = (Tables::of(self.color.transfer), Matrix::wide(self));
-            return self.painted(processors.min(MOST_WIDE_THREADS), |top, target| {
+            self.paint_into(pixels, processors.min(MOST_WIDE_THREADS), |top, target| {
                 let mut known = Known::new(target.len());
                 self.paint(top, target, |line, luma, chroma, _, target| {
                     if line == 0 {
@@ -94,6 +139,7 @@ impl<'a> Frame<'a> {
                     known.paint(tables, &matrix, luma, target);
                 });
             });
+            return true;
         }
         let matrix = Matrix::new(self);
         let blend = match self.format {
@@ -101,7 +147,7 @@ impl<'a> Frame<'a> {
             Format::VideoRangeAlpha => blend::divide,
             _ => blend::keep,
         };
-        self.painted(processors.min(MOST_THREADS), |top, target| {
+        self.paint_into(pixels, processors.min(MOST_THREADS), |top, target| {
             let mut shifts = [Shift::new(), Shift::new(), Shift::new()];
             self.paint(top, target, |line, luma, chroma, alpha, target| {
                 if line == 0 {
@@ -109,11 +155,11 @@ impl<'a> Frame<'a> {
                 }
                 blend(&matrix, &shifts, luma, alpha, target);
             });
-        })
+        });
+        true
     }
 
-    fn painted(&self, processors: usize, paint: impl Fn(usize, &mut [[u8; 4]]) + Sync) -> Cow<'a, [u8]> {
-        let mut pixels = vec![0; self.width * self.height * 4];
+    fn paint_into(&self, pixels: &mut [u8], processors: usize, paint: impl Fn(usize, &mut [[u8; 4]]) + Sync) {
         let threads = (self.width * self.height / PIXELS_PER_THREAD).min(processors).max(1);
         let rows = self.height.div_ceil(2).div_ceil(threads) * 2;
         let bands = Mutex::new(pixels.as_chunks_mut().0.chunks_mut(rows * self.width).enumerate());
@@ -131,7 +177,6 @@ impl<'a> Frame<'a> {
             }
             work();
         });
-        pixels.into()
     }
 
     fn paint(

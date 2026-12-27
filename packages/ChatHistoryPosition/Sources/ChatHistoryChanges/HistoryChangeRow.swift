@@ -43,11 +43,6 @@ public struct HistoryChangeRow<ID: Hashable> {
         self.height = height
         self.replaces = replaces
     }
-
-    @inlinable
-    var isContent: Bool {
-        kind != .accessory
-    }
 }
 
 public struct HistoryChangeViewport<ID: Hashable> {

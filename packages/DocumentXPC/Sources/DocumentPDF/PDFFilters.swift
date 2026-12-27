@@ -31,21 +31,27 @@ enum PDFFilters {
         for (index, filter) in filters.enumerated() {
             let values = settings.indices.contains(index) ? file.dictionary(settings[index]) ?? [:] : [:]
             guard let name = filter.name else { return nil }
-            let limit = min(largest, file.budget.data), output: [UInt8]?
+            let limit = min(largest, file.budget.data)
             switch name {
-            case "FlateDecode", "Fl": output = inflate(bytes, limit).flatMap { predict($0, values, file, limit) }
-            case "LZWDecode", "LZW": output = predict(LZWReader.expand(bytes, in: 0 ..< bytes.count, size: limit, growsEarly: file.integer(values["EarlyChange"]) != 0) { !file.budget.spend(1 << 16) }, values, file, limit)
-            case "ASCII85Decode", "A85": output = ascii85(bytes, limit)
-            case "ASCIIHexDecode", "AHx": output = hex(bytes)
-            case "RunLengthDecode", "RL": output = file.budget.spend(bytes.count, 64) ? runs(bytes, limit) : nil
-            case "Crypt": output = bytes
             case "DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode": return (bytes, Image(kind: name, settings: values))
-            default: return nil
+            default: break
             }
-            guard let output, file.budget.take(output.count) else { return nil }
+            guard let output = unpack(name, bytes, values, file.budget, limit, integer: file.integer), file.budget.take(output.count) else { return nil }
             bytes = output
         }
         return (bytes, nil)
+    }
+
+    static func unpack(_ name: String, _ bytes: [UInt8], _ values: [String: PDFObject], _ budget: PDFBudget, _ limit: Int, integer: (PDFObject?) -> Int? = { $0?.integer }) -> [UInt8]? {
+        switch name {
+        case "FlateDecode", "Fl": return inflate(bytes, limit).flatMap { predict($0, values, budget, limit, integer: integer) }
+        case "LZWDecode", "LZW": return predict(LZWReader.expand(bytes, in: 0 ..< bytes.count, size: limit, growsEarly: integer(values["EarlyChange"]) != 0) { !budget.spend(1 << 16) }, values, budget, limit, integer: integer)
+        case "ASCII85Decode", "A85": return ascii85(bytes, limit)
+        case "ASCIIHexDecode", "AHx": return hex(bytes)
+        case "RunLengthDecode", "RL": return budget.spend(bytes.count, 64) ? runs(bytes, limit) : nil
+        case "Crypt": return bytes
+        default: return nil
+        }
     }
 
     private static func inflate(_ bytes: [UInt8], _ limit: Int) -> [UInt8]? {
@@ -113,11 +119,11 @@ enum PDFFilters {
         return output
     }
 
-    private static func predict(_ bytes: [UInt8], _ values: [String: PDFObject], _ file: PDFFile, _ limit: Int) -> [UInt8]? {
-        let kind = file.integer(values["Predictor"]) ?? 1
+    private static func predict(_ bytes: [UInt8], _ values: [String: PDFObject], _ budget: PDFBudget, _ limit: Int, integer: (PDFObject?) -> Int?) -> [UInt8]? {
+        let kind = integer(values["Predictor"]) ?? 1
         guard kind > 1 else { return bytes }
-        guard file.budget.spend(bytes.count, 4) else { return nil }
-        let colors = file.integer(values["Colors"]) ?? 1, bits = file.integer(values["BitsPerComponent"]) ?? 8, columns = file.integer(values["Columns"]) ?? 1
+        guard budget.spend(bytes.count, 4) else { return nil }
+        let colors = integer(values["Colors"]) ?? 1, bits = integer(values["BitsPerComponent"]) ?? 8, columns = integer(values["Columns"]) ?? 1
         guard (1 ... 32).contains(colors), [1, 2, 4, 8, 16].contains(bits), (1 ... 1 << 24).contains(columns) else { return nil }
         let size = max(1, colors * bits / 8), line = (colors * bits * columns + 7) / 8
         guard let count = PDFCheck.product((bytes.count + line) / (line + 1), line, most: limit) else { return nil }

@@ -5,6 +5,7 @@ import Strings
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramRust
 
 package let chatInputAnalyticsExcludedAttribute = NSAttributedString.Key(rawValue: "TelegramLocalInputAnalyticsExcluded")
 
@@ -486,38 +487,24 @@ public final class ChatTextInputState: Codable, ValueEquatable {
     public static let markdownParsingLimit = 16_384
 
     public var literalRanges: [NSRange] {
-        var ranges: [NSRange] = []
-        for attribute in attributes {
-            switch attribute {
-            case .pre, .code, .uid, .url:
-                ranges.append(NSMakeRange(attribute.range.lowerBound, attribute.range.count))
-            default:
-                break
-            }
+        var input: [UInt8] = []
+        draftEditsPut(inputText, &input); draftEditsPutMarks(attributes, languages: nil, &input)
+        guard let bytes = telegram_draft_literals(0, input, input.count).bytes, bytes.count >= 8 else { return [] }
+        let count = Int((0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[$1]) << ($1 * 8) })
+        guard bytes.count == 8 + count * 16 else { return [] }
+        return (0 ..< count).map { i in
+            let b = 8 + i * 16
+            let lo = Int((0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[b + $1]) << ($1 * 8) })
+            let hi = Int((0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[b + 8 + $1]) << ($1 * 8) })
+            return NSRange(location: lo, length: max(0, hi - lo))
         }
-        guard (inputText as NSString).length <= ChatTextInputState.markdownParsingLimit, inputText.utf8.contains(0x60) else {
-            return ranges
-        }
-        let source: NSString
-        if inputText.unicodeScalars.contains(where: { $0 == "\u{2028}" || $0 == "\u{fffc}" }) {
-            source = inputText.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{fffc}", with: "\n", options: .literal) as NSString
-        } else {
-            source = inputText as NSString
-        }
-        let scanner = ComposerMarkdownScanner(source)
-        var cursor = 0
-        while let match = scanner.firstMatch(anchorStart: cursor, from: cursor) {
-            let pre = match.range(at: 3)
-            if pre.location != NSNotFound {
-                ranges.append(pre)
-            }
-            let code = match.range(at: 8)
-            if code.location != NSNotFound, source.substring(with: match.range(at: 7)) == "`" {
-                ranges.append(code)
-            }
-            cursor = NSMaxRange(match.range)
-        }
-        return ranges
+    }
+
+    public func expandingEmojiShortcuts(handle: UInt64) -> ChatTextInputState {
+        var input: [UInt8] = []
+        draftEditsPut(inputText, &input); draftEditsPut(UInt64(max(0, selectionRange.lowerBound)), &input); draftEditsPut(UInt64(max(0, selectionRange.upperBound)), &input); draftEditsPutMarks(attributes, languages: nil, &input)
+        guard let bytes = telegram_draft_expand(handle, input, input.count).bytes, let decoded = draftEditsDecode(bytes, attributes: attributes) else { return self }
+        return ChatTextInputState(inputText: decoded.text, selectionRange: decoded.selection, attributes: decoded.attributes)
     }
 
     private static let sendWhitespace = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{fffc}")) as NSCharacterSet

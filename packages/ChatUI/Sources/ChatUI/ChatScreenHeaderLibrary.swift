@@ -40,8 +40,6 @@ enum ChatScreenHeaderLibrary {
                 messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
             }
             chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), scroll ?? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
-        }, calendarAction: { [weak chatInteraction] date in
-            chatInteraction?.jumpToDate(date)
         }, cancel: { [weak chatInteraction] in
             chatInteraction?.update({$0.updatedSearchMode(.init(inSearch: false))})
         }, searchRequest: { [weak chatInteraction] query, fromId, state, tags in

@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 HELPER = HERE.parent
 REPOSITORY = HERE.parent.parent.parent
 CORE = REPOSITORY / "packages" / "BoundedInflate" / "Sources"
+RUST = REPOSITORY / "packages" / "TelegramRust" / "Sources"
 BSDIFF = REPOSITORY / "submodules" / "Sparkle" / "Vendor" / "bsdiff"
 DEPLOYMENT = "11.0" if platform.machine() == "arm64" else "10.13"
 TARGET = ["-target", platform.machine() + "-apple-macosx" + DEPLOYMENT]
@@ -38,7 +39,11 @@ def compile_tool(name, sources, flags=(), libraries=()):
 
 def compile_core(folder, flags=()):
     folder.mkdir()
-    for module, imports in (("BoundedInflate", []), ("UpdateDelta", ["-I", str(folder)])):
+    c_headers = RUST / "CTelegramRust"
+    command = ["xcrun", "swiftc", "-O", "-wmo", "-swift-version", "5", *TARGET, "-parse-as-library", "-emit-module", "-emit-library", "-static", "-module-name", "TelegramRust", "-Xcc", "-I" + str(c_headers), "-I", str(c_headers)]
+    command += list(flags) + ["-emit-module-path", str(folder / "TelegramRust.swiftmodule"), "-o", str(folder / "libTelegramRust.a")]
+    subprocess.run(command + [str(source) for source in sorted((RUST / "TelegramRust").glob("*.swift"))], check=True, capture_output=True, text=True)
+    for module, imports in (("BoundedInflate", ["-I", str(folder), "-I", str(c_headers)]), ("UpdateDelta", ["-I", str(folder), "-I", str(c_headers)])):
         command = ["xcrun", "swiftc", "-O", "-wmo", "-swift-version", "5", *TARGET, "-parse-as-library", "-emit-module", "-emit-library", "-static", "-module-name", module]
         command += list(flags) + imports + ["-emit-module-path", str(folder / (module + ".swiftmodule")), "-o", str(folder / ("lib" + module + ".a"))]
         subprocess.run(command + [str(source) for source in sorted((CORE / module).glob("*.swift"))], check=True, capture_output=True, text=True)
@@ -46,8 +51,9 @@ def compile_core(folder, flags=()):
 
 
 def compile_swift(name, sources, core, objects=(), flags=()):
-    command = ["xcrun", "swiftc", "-O", "-swift-version", "5", *TARGET, "-module-name", "TelegramUpdateDelta", "-import-objc-header", str(HELPER / "files.h"), "-I", str(core), "-L", str(core)]
-    command += list(flags) + ["-o", str(BUILD / name)] + [str(source) for source in list(sources) + list(objects)] + ["-lUpdateDelta", "-lBoundedInflate", "-framework", "CoreFoundation"]
+    rust_lib = REPOSITORY / "rust" / "app" / "build"
+    command = ["xcrun", "swiftc", "-O", "-swift-version", "5", *TARGET, "-module-name", "TelegramUpdateDelta", "-import-objc-header", str(HELPER / "files.h"), "-I", str(core), "-I", str(RUST / "CTelegramRust"), "-L", str(core), "-L", str(rust_lib), "-Xlinker", "-rpath", "-Xlinker", str(rust_lib)]
+    command += list(flags) + ["-o", str(BUILD / name)] + [str(source) for source in list(sources) + list(objects)] + ["-lUpdateDelta", "-lBoundedInflate", "-lTelegramRust", "-lloom_bridge", "-framework", "CoreFoundation"]
     subprocess.run(command, check=True, capture_output=True, text=True)
 
 

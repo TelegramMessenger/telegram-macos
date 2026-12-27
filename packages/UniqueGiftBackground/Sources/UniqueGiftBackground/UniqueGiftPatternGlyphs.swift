@@ -79,24 +79,6 @@ public final class UniqueGiftPatternGlyphs {
         }
     }
 
-    private static func reference(for file: TelegramMediaFile) -> FileMediaReference {
-        for attribute in file.attributes {
-            switch attribute {
-            case let .Sticker(_, packReference, _):
-                if let packReference = packReference {
-                    return .stickerPack(stickerPack: packReference, media: file)
-                }
-            case let .CustomEmoji(_, _, _, packReference):
-                if let packReference = packReference {
-                    return .stickerPack(stickerPack: packReference, media: file)
-                }
-            default:
-                break
-            }
-        }
-        return .standalone(media: file)
-    }
-
     private static func load(context: any AccountContextProtocol, pattern: UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError> {
         let file: Signal<TelegramMediaFile?, NoError>
         switch pattern {
@@ -114,7 +96,7 @@ public final class UniqueGiftPatternGlyphs {
             let size = NSMakeSize(pixelSize, pixelSize)
             let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: aspectSize, scale: 1.0)
-            return UniqueGiftPatternGlyphs.glyph(from: chatMessageAnimatedSticker(postbox: postbox, file: UniqueGiftPatternGlyphs.reference(for: file), small: false, scale: 1.0, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker) |> map { data in
+            return UniqueGiftPatternGlyphs.glyph(from: chatMessageAnimatedSticker(postbox: postbox, file: file.packFileReference, small: false, scale: 1.0, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker) |> map { data in
                 { data.data.fullSizeComplete ? data.execute(arguments, data.data)?.makeImage() : nil }
             })
         }

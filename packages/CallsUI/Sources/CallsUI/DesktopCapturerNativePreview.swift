@@ -36,14 +36,17 @@ final class DesktopCapturerNativePreview: LoomHostProvider, LoomNativePlaybackCo
     let nativeHost: LoomHost
     private let gate: DesktopCaptureGate
     var hitPolicy: LoomNativeHitPolicy { .none }
-    var followsAncestorOpacity: Bool { true }
+    let clipsToScrollViewport: Bool
+    var followsAncestorOpacity: Bool { !clipsToScrollViewport }
     var playsInBackgroundWindow: Bool { true }
 
-    init?(source: DesktopCaptureSource, size: CGSize, visibility: Signal<Bool, NoError>) {
-        guard let preview = source.preview(size: CGSize(width: size.width * 2.5, height: size.height * 2.5), framesPerSecond: 24, showsCursor: true),
+    init?(source: DesktopCaptureSource, size: CGSize, tile: Bool, visibility: Signal<Bool, NoError>) {
+        let pixels = tile ? size : CGSize(width: size.width * 2.5, height: size.height * 2.5)
+        guard let preview = source.preview(size: pixels, framesPerSecond: tile ? 0.5 : 24, showsCursor: !tile),
               let host = preview.content as? LoomHost else { return nil }
         nativeHost = host
-        gate = DesktopCaptureGate(window: visibility, startDelay: 0, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
+        clipsToScrollViewport = tile
+        gate = DesktopCaptureGate(window: visibility, startDelay: tile ? 0.03 : 0, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
     }
 
     func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }

@@ -541,6 +541,23 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(self.app("Linux", CALLS_LIBRARY="/calls"), (["App", "Helper", "PartsService"], ["libwindow.so", "libcalls.so", "libparts.so"]))
         self.assertEqual(self.app("Windows", CALLS_LIBRARY="C:/calls"), (["App.exe", "Helper.exe"], ["window.dll", "calls.dll"]))
 
+    def test_direct_builds_only_pass_a_job_count_when_requested(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            tree = Path(scratch)
+            (tree / "package.json").write_text(json.dumps(self.DESCRIPTION))
+            for jobs in (None, 8):
+                with self.subTest(jobs=jobs), patch.object(package, "SYSTEM", "Linux"), patch.object(package, "LINK", "-soname,"), \
+                        patch.dict(os.environ, {}, clear=True), \
+                        patch.object(package, "run", return_value=subprocess.CompletedProcess([], 0, scratch)) as run:
+                    package.App(tree, jobs=jobs).build()
+                    crates, window, app, helper, products = [call.args for call in run.call_args_list]
+                expected = () if jobs is None else ("--jobs", jobs)
+                for command in (crates, window[:window.index("--")], app, helper):
+                    flags = command[command.index("--jobs"):command.index("--jobs") + 2] if "--jobs" in command else ()
+                    self.assertEqual(flags, expected, command)
+                self.assertNotIn("--jobs", window[window.index("--") + 1:])
+                self.assertNotIn("--jobs", products)
+
 
 class TelegramPackageTests(unittest.TestCase):
     def test_english_fallback_is_ready_for_binary_lookup(self):
@@ -747,16 +764,24 @@ def build_helpers(output, jobs):
     (output / "Fonts_Fonts.resources").mkdir()
     (output / "Fonts_Fonts.resources/math.otf").write_bytes(b"x")
     (output / "vcruntime140_1.dll").write_bytes(b"the Swift runtime for arm64 brings the one for x64")
+    (output / "helper-jobs.txt").write_text(str(jobs))
 """)
-            output = root / "output"
-            output.mkdir()
-            with patch.object(package, "SYSTEM", "Windows"), patch.object(package, "PROGRAM", "{}.exe".format), patch.object(package, "run"), \
-                    patch.dict(os.environ, {"TELEGRAM_ENGINE": str(root / "engine")}):
-                app = package.App(root / "app")
-                app.collect(output, *app.build("release"))
-            self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
-                             {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
-                              "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf"})
+            for jobs, cpus, helper_jobs in ((None, 12, 12), (None, None, 1), (8, 12, 8)):
+                with self.subTest(jobs=jobs, cpus=cpus), patch.object(package, "SYSTEM", "Windows"), patch.object(package, "PROGRAM", "{}.exe".format), \
+                        patch.object(package, "run") as run, patch.object(os, "cpu_count", return_value=cpus), \
+                        patch.dict(os.environ, {"TELEGRAM_ENGINE": str(root / "engine")}):
+                    output = root / f"output-{jobs}-{cpus}"
+                    output.mkdir()
+                    app = package.App(root / "app", jobs=jobs)
+                    app.collect(output, *app.build("release"))
+                    stage, build = (call.args for call in run.call_args_list[:2])
+                self.assertEqual(stage, (sys.executable, "-B", app.engine, root / "engine"))
+                self.assertEqual(build, (sys.executable, "-B", app.script, "--configuration", "release", "--engine", root / "engine",
+                                         *(("--jobs", jobs) if jobs is not None else ())))
+                self.assertEqual((output / "helper-jobs.txt").read_text(), str(helper_jobs))
+                self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
+                                 {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
+                                  "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf", "helper-jobs.txt"})
 
 
 def packing_run(output, stop, *arguments):
@@ -814,6 +839,15 @@ class WholePackageTests(unittest.TestCase):
 
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
+
+    def test_invalid_job_counts_are_rejected_before_packaging(self):
+        script = str(Path(package.__file__).resolve())
+        for value, error in (("0", "positive integer"), ("-1", "positive integer"), ("many", "invalid int value")):
+            with self.subTest(value=value):
+                result = subprocess.run([sys.executable, "-B", script, "new", "--jobs", value], cwd=self.root, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(list(self.root.iterdir()), [])
 
     def test_a_killed_run_puts_nothing_under_the_names_of_a_package(self):
         for stop in ("collect", "archive", "smoke"):

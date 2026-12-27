@@ -430,7 +430,7 @@ component StarsScene(role, shown = false, id = "") {
     if gift {
         ZStack {
             Media(premium ? "scene:premiumStar" : "scene:goldenStar").value(shown ? 1 : 0)
-                .tint(premium ? "#00000000" : "background").playback(["canvasScale": 2])
+                .tint(premium ? "#00000000" : "groupedBackground").playback(["canvasScale": 2])
                 .frame(height: 180).fillWidth().accessibility(role: "none").id(id)
         }.frame(height: premium ? 80 : 70).fillWidth().alignsOverflow()
     } else if role == "tonBalance" {
@@ -1722,6 +1722,7 @@ component MarketBalancePill(width, caption, single) {
     }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: width, height: 44)
         .glass(radius: 22, interactive: true)
 }
+component MarketplaceGround() { Rect().fillWidth().fillHeight().background("card") }
 component MarketplaceHeaderEdge(height, blur, colors, stops) {
     ZStack(alignment: .topLeading) {
         if blur {
@@ -1764,7 +1765,10 @@ component MarketPurchaseFrame() {
     ButtonFrame { content }.frame(height: 40).fillWidth().glass(radius: 20, tint: .accent, interactive: true)
 }
 component MarketLoadingPanel(inset) {
-    VStack(spacing: 10) { content }.fillWidth().padding(top: inset ?? 0).background(inset == nil ? "clear" : "card")
+    ZStack(alignment: .topLeading) {
+        if inset != nil { MarketplaceGround() }
+        VStack(spacing: 10) { content }.fillWidth().padding(top: inset ?? 0)
+    }.fillWidth()
 }
 component AuctionDetailLabel(label, hairline, width, height) {
     HStack(spacing: 0) {

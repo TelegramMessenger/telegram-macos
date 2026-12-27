@@ -10,7 +10,7 @@ let portableOnly = true
 #endif
 
 let sharedTargets: [Target] = [
-    .target(name: "AssistantMotion", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+    .target(name: "AssistantMotion", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "AssistantMotionTests", dependencies: ["AssistantMotion", .product(name: "PlatformServices", package: "PlatformServices")]),
     .target(name: "AssistantRules"),
     .testTarget(name: "AssistantRulesTests", dependencies: ["AssistantRules"]),
@@ -22,9 +22,9 @@ let package: Package
 if portableOnly {
 package = Package(
     name: "AIAssistantUI",
-    dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices")],
+    dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices"), .package(path: "../TelegramRust")],
     targets: sharedTargets + [
-        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomWireBytes", package: "Loom"), "PlatformServices"],
+        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")],
                 path: "Sources/AIAssistantUI/DuckWire"),
         .target(name: "DuckMemory", path: "Tests/DuckMemory"),
         .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI", "DuckMemory", "PlatformServices"], path: "Tests/AIAssistantUITests/DuckWire"),
@@ -60,6 +60,7 @@ package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: sharedTargets + [
@@ -70,8 +71,7 @@ package = Package(
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomWireBytes", package: "Loom"), .product(name: "InputView", package: "InputView"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "TelegramRust", package: "TelegramRust"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/AIAssistantUI",
             exclude: ["Loom", "WidgetHTML"], resources: [.copy("Resources/DictatorLogo.png"), .copy("Resources/DictatorMark.png")], plugins: [

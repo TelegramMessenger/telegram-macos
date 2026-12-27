@@ -5,53 +5,39 @@ import XCTest
 @testable import DataUsageUI
 
 final class StorageUsageStatsTests: XCTestCase {
-    func testClearingOneFilePreservesSelectedChatsAndRemainingFiles() {
-        let first = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
-        let remaining = MessageId(peerId: first.peerId, namespace: 0, id: 2)
-        let unchecked = MessageId(peerId: first.peerId, namespace: 0, id: 3)
-        let second = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
+    private let first = MessageId(peerId: PeerId(1), namespace: 0, id: 1), another = MessageId(peerId: PeerId(1), namespace: 0, id: 2), second = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
+
+    private func selecting(_ messages: Set<MessageId>) -> StorageUsageSnapshot {
         var snapshot = StorageUsageSnapshot()
-        snapshot.selectedPeers = [first.peerId, second.peerId]
-        snapshot.selectedMessages = [first, remaining, second]
+        (snapshot.editing, snapshot.selectedPeers, snapshot.selectedMessages) = (true, Set(messages.map(\.peerId)), messages)
+        return snapshot
+    }
 
-        snapshot.clearMessage(first)
-
-        XCTAssertEqual(snapshot.selectedPeers, [first.peerId, second.peerId])
-        XCTAssertEqual(snapshot.selectedMessages, [remaining, second])
-        XCTAssertEqual(snapshot.ignoreMsgIds, [first])
-
-        snapshot.clearMessage(unchecked)
-
-        XCTAssertEqual(snapshot.selectedPeers, [first.peerId, second.peerId])
-        XCTAssertEqual(snapshot.selectedMessages, [remaining, second])
+    func testClearingOneFilePreservesSelectedChatsAndRemainingFiles() {
+        let unchecked = MessageId(peerId: first.peerId, namespace: 0, id: 3)
+        var snapshot = selecting([first, another, second])
+        for message in [first, unchecked] {
+            snapshot.clearMessage(message)
+            XCTAssertEqual(snapshot.selectedPeers, [first.peerId, second.peerId])
+            XCTAssertEqual(snapshot.selectedMessages, [another, second])
+        }
         XCTAssertEqual(snapshot.ignoreMsgIds, [first, unchecked])
     }
 
     func testClearingSelectedChatsHidesOnlyThoseWithoutKeptFiles() {
-        let cleared = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
-        let removed = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
-        let kept = MessageId(peerId: removed.peerId, namespace: 0, id: 2)
-        var snapshot = StorageUsageSnapshot()
-        snapshot.editing = true
-        snapshot.selectedPeers = [cleared.peerId, removed.peerId]
-        snapshot.selectedMessages = [cleared, removed]
+        var snapshot = selecting([first, second])
 
-        snapshot.clearSelection(removed: [cleared, removed], kept: [kept])
+        snapshot.clearSelection(removed: [first, second], kept: [another])
 
-        XCTAssertEqual(snapshot.ignorePeerIds, [cleared.peerId])
-        XCTAssertEqual(snapshot.ignoreMsgIds, [cleared, removed])
+        XCTAssertEqual(snapshot.ignorePeerIds, [second.peerId])
+        XCTAssertEqual(snapshot.ignoreMsgIds, [first, second])
         XCTAssertEqual(snapshot.selectedPeers, [])
         XCTAssertEqual(snapshot.selectedMessages, [])
         XCTAssertFalse(snapshot.editing)
     }
 
     func testClearingOneChatRemovesOnlyItsSelectionBeforeStatsReload() {
-        let first = MessageId(peerId: PeerId(1), namespace: 0, id: 1)
-        let another = MessageId(peerId: first.peerId, namespace: 0, id: 2)
-        let second = MessageId(peerId: PeerId(2), namespace: 0, id: 1)
-        var snapshot = StorageUsageSnapshot()
-        snapshot.selectedPeers = [first.peerId, second.peerId]
-        snapshot.selectedMessages = [first, another, second]
+        var snapshot = selecting([first, another, second])
 
         snapshot.clearPeer(first.peerId)
 

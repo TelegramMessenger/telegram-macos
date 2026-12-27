@@ -69,7 +69,7 @@ pub(crate) enum Op {
     Jump,
     Choice { gate: Gate, at_start: bool, other: u32, other_gate: Gate, is_free: bool },
     Pick(u32),
-    Run { inner: u32, table: u32, leave: Gate, repeat: Repeat, is_firm: bool },
+    Run { inner: u32, table: u32, leave: Gate, repeat: Repeat, is_firm: bool, is_edged: bool },
     Enter(u32),
     Loop { gate: Gate, sure: Option<u32>, glide: Option<Glide>, body: u32, leave: Gate, repeat: Repeat, slot: u32 },
     Look { body: u32, negative: bool, saves: bool },
@@ -118,6 +118,7 @@ pub(crate) struct Program {
     pub(crate) leading_run: Option<u32>,
     pub(crate) echo: Option<u32>,
     pub(crate) ignores_case: bool,
+    pub(crate) starts_at_edge: bool,
 }
 
 impl Outline {
@@ -139,6 +140,7 @@ impl Outline {
         let kept = self.references | u16::from(pattern.keeps_lead && self.groups > 0) << 1;
         let quotes = node.quotes(pattern.ignores_case);
         let mut writer = Writer { kept, quotes, steps: vec![Step { op: Op::Accept, next: 0, cost: 1 }], picks: Vec::new(), loops: 0 };
+        let starts_at_edge = matches!(&node, Node::Loop(body, Repeat { least: 1.., .. }) if is_edged(body));
         let entry = writer.emit(&node, 0, First::ANYTHING, tables).0;
         writer.steps.shrink_to_fit();
         let start = self.start;
@@ -167,6 +169,7 @@ impl Outline {
             leading_run: if self.references == 0 { writer.leading_run(entry) } else { None },
             echo: writer.echo(entry, &tables.sets),
             ignores_case: pattern.ignores_case,
+            starts_at_edge,
             steps: writer.steps,
             picks: writer.picks,
         }
@@ -190,6 +193,17 @@ fn sure_bytes(body: &Node, follow: First) -> ByteSet {
         let others = others.fold(follow.set, |others, (_, first)| others.union(*first));
         result.union(set.common(others.inverted()))
     })
+}
+
+fn is_edged(body: &Node) -> bool {
+    let is_word = |node: &Node| matches!(node, Node::Bytes(set) if set.common(ByteSet::WORDS) == *set);
+    let Node::Sequence(items) = body else { return false };
+    let items = match &items[..] {
+        [Node::Loop(first, Repeat { most: 1, .. }), rest @ ..] if matches!(**first, Node::Bytes(set) if !set.meets(ByteSet::WORDS)) => rest,
+        items => items,
+    };
+    let [Node::WordEdge, head, Node::Loop(tail, Repeat { most: UNLIMITED, greedy: true, .. })] = items else { return false };
+    is_word(head) && is_word(tail)
 }
 
 fn ways<'a>(node: &'a Node, result: &mut Vec<&'a Node>) {
@@ -359,10 +373,11 @@ impl Writer {
                     let stop = follow.set.inverted();
                     let inner = tables.place(if repeat.greedy { stop } else { set.common(stop) });
                     let is_firm = !follow.set.meets(*set);
-                    let run = Op::Run { inner, table: tables.place(*set), leave, repeat: *repeat, is_firm };
+                    let run = Op::Run { inner, table: tables.place(*set), leave, repeat: *repeat, is_firm, is_edged: false };
                     return (self.add(run, next), first());
                 }
                 let slot = self.loops;
+                let edged = is_edged(body);
                 self.loops += 1;
                 let start = body.first(body.first(follow).or(follow));
                 let sure = if repeat.greedy && repeat.most == UNLIMITED { sure_bytes(body, follow) } else { ByteSet::EMPTY };
@@ -373,6 +388,9 @@ impl Writer {
                 let index = self.add(Op::Accept, next);
                 let body = self.emit(body, index, start.or(follow), tables).0;
                 self.steps[index as usize].op = Op::Loop { gate, sure, glide, body, leave, repeat: *repeat, slot };
+                if repeat.greedy && !follow.set.meets(ByteSet::WORDS) && edged {
+                    self.close_words(index);
+                }
                 (self.add(Op::Enter(slot), index), first())
             }
             Node::Reference(group) => (self.add(Op::Reference(self.slot(*group)), next), First::ANYTHING),
@@ -382,6 +400,16 @@ impl Writer {
             Node::LineEnd => (self.add(Op::Check(Check::LineEnd), next), first()),
             Node::WordEdge => (self.add(Op::Check(Check::WordEdge), next), follow),
             Node::WordInside => (self.add(Op::Check(Check::WordInside), next), follow),
+        }
+    }
+
+    fn close_words(&mut self, after: u32) {
+        for step in &mut self.steps {
+            if step.next == after
+                && let Op::Run { is_firm, is_edged, .. } = &mut step.op
+            {
+                (*is_firm, *is_edged) = (true, true);
+            }
         }
     }
 

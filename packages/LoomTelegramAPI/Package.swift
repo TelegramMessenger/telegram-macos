@@ -11,11 +11,12 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(
             name: "LoomTelegramAPI",
-            dependencies: [.product(name: "LoomCore", package: "Loom")],
+            dependencies: [.product(name: "LoomCore", package: "Loom"), "TelegramRust"],
             plugins: [.plugin(name: "AppDataPlugin")]
         ),
         .plugin(name: "AppDataPlugin", capability: .buildTool()),

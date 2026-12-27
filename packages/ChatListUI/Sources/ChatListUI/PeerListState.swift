@@ -104,6 +104,7 @@ public struct PeerListState : Equatable {
 
     public var proxySettings: ProxySettings
     public var connectionStatus: ConnectionStatus
+    public var hasPasscode = false
     public var splitState: SplitViewState
     public var searchState: SearchFieldState = .None
     public var searchQuery: String = ""

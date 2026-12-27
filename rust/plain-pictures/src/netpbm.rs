@@ -91,6 +91,24 @@ impl<'a> NetpbmPicture<'a> {
             samples: Samples::default(),
             row: vec![0; self.width * self.channels()],
         };
+        if self.is_text
+            && self.tones != Tones::Bits
+            && self.width * self.height >= 1 << 20
+            && crate::limits::is_valid_target(self.size(), target)
+            && std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)
+        {
+            let text = Text { bytes: self.bytes, place: self.offset };
+            let offsets = text.row_offsets(self.width * self.channels(), self.height, is_cancelled)?;
+            if !offsets.is_empty() {
+                return drawn(sizes, true, is_cancelled, shrink, start, |reader, part, y| {
+                    if y == part.rows().start {
+                        reader.text.place = offsets[y];
+                        reader.samples = Samples::default();
+                    }
+                    self.draw(reader, part, y)
+                });
+            }
+        }
         let draw = |reader: &mut Reader, part: &mut Part, y| self.draw(reader, part, y);
         drawn(sizes, !self.is_text, is_cancelled, shrink, start, draw)
     }

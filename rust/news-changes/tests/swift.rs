@@ -44,6 +44,30 @@ fn rows(field: &str) -> Vec<Row> {
 }
 
 #[test]
+fn common_posts_keep_their_order_across_insertions_and_deletions() {
+    let left = rows("9,0,6,2,7,3,5");
+    let right = rows("0,6,8,2,7,3");
+    let update = changes(&left, &right, true);
+    assert_eq!(update.deleted, [0, 6]);
+    assert_eq!(update.inserted, [2]);
+    assert_eq!(update.retained, [(1, 0), (2, 1), (3, 3), (4, 4), (5, 5)]);
+    assert!(!update.save_visible);
+
+    assert!(changes(&left, &rows("0,8,2,7,3"), true).save_visible);
+    assert!(changes(&left, &rows("8,0,6,2,7,3"), true).save_visible);
+    assert!(!changes(&left, &rows("8,0,6,2,7,3"), false).save_visible);
+}
+
+#[test]
+fn a_repeated_position_breaks_an_increasing_run() {
+    let update = changes(&rows("0,1,1,2,3,4"), &rows("0,1,1,3,2,4"), true);
+    assert_eq!(update.deleted, [1, 4]);
+    assert_eq!(update.inserted, [1, 3]);
+    assert_eq!(update.retained, [(0, 0), (2, 2), (3, 4), (5, 5)]);
+    assert!(update.save_visible);
+}
+
+#[test]
 fn matches_swift() {
     let extra = std::env::var_os("NEWS_CASES").map(|path| std::fs::read_to_string(path).unwrap());
     for line in extra

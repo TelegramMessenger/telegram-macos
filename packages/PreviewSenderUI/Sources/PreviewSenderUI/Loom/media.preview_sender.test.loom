@@ -593,12 +593,13 @@ test "single photo reserves its entire non-scrolling chrome only in the expanded
     expect(!includeDialogChrome || element("captionInput").frame.x == element("captionHint").frame.x)
     expect(!includeDialogChrome || element("captionInput").frame.x == 28)
     expect(!includeDialogChrome || element("row.p").frame.width == 308)
+    tap(includeDialogChrome ? "pedit" : "row.p")
     handle("optionPicked", args: ["file"])
     expectCall("app.setAttachmentMode", args: ["file"])
     handle("optionPicked", args: ["media"])
     expectCall("app.setAttachmentMode", args: ["media"])
     handle("editPicked", args: [["key": "p", "action": "edit"]])
-    expectCall("app.editAttachment", args: ["p"])
+    expectCall("app.editAttachment", args: ["p"], count: 2)
 }
 
 test "document mode keeps a prepared photo thumbnail and restores the interactive preview" {

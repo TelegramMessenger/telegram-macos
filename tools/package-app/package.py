@@ -813,9 +813,10 @@ def smoke(package, program, arguments):
 
 
 class App:
-    def __init__(self, tree):
+    def __init__(self, tree, jobs=None):
         description = json.loads((tree / "package.json").read_text("utf-8"))
         self.tree = tree
+        self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
         self.licenses = description["licenses"]
         self.library_licences = description.get("libraries")
@@ -853,8 +854,9 @@ class App:
 
     def build_with_script(self, configuration):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
+        jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         run(sys.executable, "-B", self.engine, engine)
-        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine)
+        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)
             self.files = script.files(engine)
@@ -864,25 +866,27 @@ class App:
     def build(self, configuration="release"):
         if self.script:
             return self.build_with_script(configuration)
+        jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         folders = {**self.crates, self.window["variable"]: self.window["crate"]}
         targets = {name: Path(os.environ.get(name, self.tree / folder / "target/release")).resolve() for name, folder in folders.items()}
         for name, folder in self.crates.items():
-            run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", targets[name].parent, cwd=self.tree / folder)
+            run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", targets[name].parent, *jobs, cwd=self.tree / folder)
         window, library = targets[self.window["variable"]], LIBRARY(self.window["library"])
         link = ["--", "-C", f"link-arg=-Wl,{LINK}{library}"] if LINK else []
-        run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", window.parent, *link, cwd=self.tree / self.window["crate"])
+        run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", window.parent, *jobs, *link, cwd=self.tree / self.window["crate"])
         if SYSTEM == "Windows":
             shutil.copy2(window / f"{library}.lib", window / Path(library).with_suffix(".lib"))
         command = ["swift", "build", "-c", configuration, *(["--static-swift-stdlib"] if SYSTEM == "Linux" else [])]
         environment = os.environ | {name: path.as_posix() for name, path in targets.items()} | {"CLIENT_PACKAGE": "1"}
         for program in self.programs:
-            run(*command, "--product", program.removesuffix(".exe"), cwd=self.tree, env=environment)
+            run(*command, "--product", program.removesuffix(".exe"), *jobs, cwd=self.tree, env=environment)
         products = Path(run(*command, "--show-bin-path", cwd=self.tree, env=environment, capture_output=True, encoding="utf-8").stdout.strip())
         return products, window / library
 
     def copy_helper_files(self, output):
         with tempfile.TemporaryDirectory() as staged:
-            load(self.script).build_helpers(Path(staged), os.cpu_count() or 1)
+            jobs = self.jobs if self.jobs is not None else os.cpu_count() or 1
+            load(self.script).build_helpers(Path(staged), jobs)
             for path in Path(staged).iterdir():
                 if path.name in self.programs or path.suffix.lower() == ".dll":
                     continue
@@ -923,15 +927,18 @@ def main():
     parser.add_argument("output", type=Path, metavar="new folder")
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
+    parser.add_argument("--jobs", type=int, metavar="N", help="parallel build jobs (a positive integer, defaults to each build step's own limit)")
     parser.add_argument("--feed", metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
     parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
     parser.add_argument("--oldest-system", action="store_true", help="Linux: stop when a file of the package needs a newer glibc or libstdc++ than \"oldest\" in package.json names")
     parser.add_argument("--setup", action="store_true", help="on Windows, make a setup program beside the zip; it needs Inno Setup 6")
     options = parser.parse_args()
+    if options.jobs is not None and options.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint}")
-    app = App(options.tree.resolve())
+    app = App(options.tree.resolve(), jobs=options.jobs)
     if app.script and SYSTEM == "Darwin":
         sys.exit(f"{app.script.name} builds packages for Linux and Windows only")
     if options.oldest_system and (SYSTEM != "Linux" or not app.oldest):

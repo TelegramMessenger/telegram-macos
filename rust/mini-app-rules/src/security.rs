@@ -193,13 +193,16 @@ pub fn origin_of(address: &str) -> Option<String> {
     origin(url.scheme.as_deref(), url.host.as_deref(), url.port)
 }
 
-pub fn is_www_counterpart(launch: &str, target: &str) -> Option<bool> {
-    Some(counterparts(&url::parse(launch)?, &url::parse(target)?))
+#[derive(Clone, Copy)]
+pub struct Site<'a> {
+    pub scheme: Option<&'a str>,
+    pub host: Option<&'a str>,
+    pub port: Option<i64>,
 }
 
-fn counterparts(launch: &url::Url, target: &url::Url) -> bool {
-    let scheme = |url: &url::Url| url.scheme.as_deref().map(lowercased);
-    let host = |url: &url::Url| url.host.as_deref().map(lowercased).filter(|host| !host.is_empty());
+pub fn is_www_counterpart(launch: Site, target: Site) -> bool {
+    let scheme = |site: Site| site.scheme.map(lowercased);
+    let host = |site: Site| site.host.map(lowercased).filter(|host| !host.is_empty());
     let Some(first) = scheme(launch).filter(|scheme| scheme == "https" || scheme == "http") else {
         return false;
     };

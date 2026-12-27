@@ -5,6 +5,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 PYTHON = (3, 10)
 SWIFT = (6, 2)
@@ -121,7 +123,6 @@ def linux_problems(tools, libraries):
 
 
 def windows_link_problems(root):
-    # Source archives and non-Git fixtures have no index to inspect.
     if not (root / ".git").exists():
         return []
     def git(*args):
@@ -140,7 +141,6 @@ def windows_link_problems(root):
         meta, name = entry.split(b"\t", 1)
         _, oid, stage = meta.split()
         name = os.fsdecode(name)
-        # Tests are not built by default; InlineStickersShare generates this source on Windows.
         if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/") or name == "packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift":
             continue
         path = root / name
@@ -186,6 +186,22 @@ def interrupted_builds(folders, system):
     return [f"{folder / arch} is left from a build that stopped before its end, remove it: {remove(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
 
 
+def windows_sdk_problems():
+    if os.environ.get("SDKROOT") or shutil.which("swift") is None:
+        return []
+    try:
+        with tempfile.TemporaryDirectory(prefix="telegram-swift-sdk-") as folder:
+            Path(folder, "Package.swift").write_text(
+                '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Probe")\n', encoding="utf-8")
+            probe = subprocess.run(["swift", "package", "--package-path", folder, "--manifest-cache", "none", "dump-package"],
+                                   capture_output=True, encoding="utf-8", errors="replace", timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if probe.returncode and "unable to load standard library" in probe.stderr:
+        return ["Swift cannot load its Windows standard library: set SDKROOT to the installed Windows.sdk directory and run the build again"]
+    return []
+
+
 def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems, hints = [], []
     unfinished = bool(engine) and (engine / "cache/unfinished").exists()
@@ -195,6 +211,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     if shutil.which("git") is None:
         problems.append("git is not on PATH: install Git")
     check_version("swift", r"Swift version (\d+)\.(\d+)", SWIFT, "from https://swift.org/install", problems, hints)
+    if system == "Windows":
+        problems += windows_sdk_problems()
     if shutil.which("plutil") is None:
         problems.append("plutil is not on PATH: add the binary property list converter from the Swift toolchain (on macOS, the system plutil)")
     check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)

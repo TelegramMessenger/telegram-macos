@@ -209,7 +209,8 @@ impl JsonText {
 
     pub fn messages(&mut self, messages: &[&[Node]]) {
         let nodes: usize = messages.iter().map(|message| message.len()).sum();
-        let count = threads().min(nodes / NODES_PER_THREAD);
+        let most = nodes / NODES_PER_THREAD;
+        let count = if most < 2 { most } else { threads().min(most) };
         if count < 2 {
             for message in messages {
                 self.message(message);

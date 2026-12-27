@@ -12,7 +12,11 @@ pub struct Plane<'a> {
     pub stride: usize,
 }
 
-impl Plane<'_> {
+impl<'a> Plane<'a> {
+    pub(crate) fn row(self, row: usize, width: usize) -> &'a [u8] {
+        &self.bytes[row * self.stride..][..width]
+    }
+
     pub(crate) fn offset(self, start: usize, across: bool) -> Self {
         let at = if across { start } else { start * self.stride };
         Self { bytes: &self.bytes[at..], ..self }
@@ -38,7 +42,7 @@ impl<'a> Shown<'a> {
     }
 
     fn row(&self, row: usize) -> &'a [u8] {
-        &self.plane.bytes[row * self.plane.stride..][..self.whole.width]
+        self.plane.row(row, self.whole.width)
     }
 
     pub fn read<const COUNT: usize>(

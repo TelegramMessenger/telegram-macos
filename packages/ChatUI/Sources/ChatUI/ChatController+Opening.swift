@@ -78,12 +78,12 @@ extension ChatController {
             let delivery = analyticsContext?.beginPresentation()
             defer { delivery?.end() }
             guard let navigation, chat.canPresent?() != false else { return }
-            let current = binding(navigation.controller)
-            if visit == nil, current?.newsRecommendationVisit == nil, current?.chatLocation == location, chat.additional, current?.mode == .history || current?.mode.threadMode != nil {
-                if let analyticsContext { current?.inheritAnalyticsContext(analyticsContext) }
-                current?.scrollup(force: true)
-                current?.chatInteraction.invokeInitialAction(action: chat.action)
-                return
+            if visit == nil, let current = binding(navigation.controller), current.newsRecommendationVisit == nil, chat.additional || context.isExternal, current.mode == chat.mode, chat.mode == .history || chat.mode.threadMode != nil,
+               current.chatLocation.peerId == location.peerId, current.chatLocation.threadId == location.threadId {
+                if let analyticsContext { current.inheritAnalyticsContext(analyticsContext) }
+                if let focus = chat.focus { current.chatInteraction.focusMessageId(nil, focus, .CenterEmpty) } else { current.scrollup(force: true) }
+                current.chatInteraction.invokeInitialAction(action: chat.action)
+                return chat.opened(navigation.controller)
             }
             let page = child(analyticsContext) {
                 LoomScreens.controller("chat.screen", context: context, state: ["additional": .bool(chat.additional)], native: ["location": location, "mode": chat.mode, "focus": chat.focus as Any, "action": chat.action as Any, "holder": chat.holder as Any]) as! LoomScreenController
@@ -92,10 +92,8 @@ extension ChatController {
             controller.newsRecommendationVisit = visit
             if let present = chat.present {
                 present(navigation, page)
-            } else if let canPresent = chat.canPresent {
-                navigation.push(page, chat.animated, style: chat.style, while: canPresent)
             } else {
-                navigation.push(page, chat.animated, style: chat.style)
+                navigation.push(page, chat.animated, style: chat.style, while: chat.canPresent ?? { true })
             }
             chat.opened(page)
         }
@@ -142,13 +140,7 @@ extension ChatController {
             chat.inheritAnalyticsContext(analyticsContext)
             presentation?.end()
         } else {
-            page.analyticsContext = analyticsContext
-            (page as? LoomScreenModal)?.screen.analyticsContext = analyticsContext
-            let onDeinit = page.onDeinit
-            page.onDeinit = {
-                onDeinit?()
-                presentation?.end()
-            }
+            page.adoptAnalyticsPresentation(analyticsContext, presentation: presentation)
         }
         return page
     }

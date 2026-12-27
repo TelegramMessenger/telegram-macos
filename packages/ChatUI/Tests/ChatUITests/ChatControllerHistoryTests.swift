@@ -119,6 +119,7 @@ final class OpenChat {
 
     var chat: ChatController<LoomMediaTestContext> { ChatController<LoomMediaTestContext>.binding(page)! }
     var history: ChatLoomHistoryModel { chat.chatHistory }
+    var lookingUpDate: Bool { (Mirror(reflecting: chat.tasks).descendant("disposables") as? [ChatTask: Disposable])?[.date] != nil }
     var state: ChatPresentationInterfaceState { chat.chatInteraction.presentation }
 
     @discardableResult func reach(within seconds: TimeInterval = 10, _ done: () -> Bool) -> Bool {
@@ -183,6 +184,10 @@ final class OpenChat {
         }
         chat.chatInteraction.saveState()
         XCTAssertTrue(reach { self.savedText(in: peer) == text })
+    }
+
+    func shownMessage(_ id: Int32) throws -> Message {
+        try XCTUnwrap(history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == id })
     }
 
     func savedText(in peer: Peer) -> String {
@@ -506,14 +511,29 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(Set(drawn.values.map(\.count)), [2])
     }
 
+    func testJumpToDateScrollsToTheFirstLoadedDay() throws {
+        let chat = try openAnna(35)
+        XCTAssertFalse(chat.shown.contains(1))
+        chat.chat.chatInteraction.jumpToDate(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_790_000_060)))
+        XCTAssertTrue(chat.reach { chat.shown.first == 1 })
+    }
+
+    func testJumpToDateLooksUpAPartiallyLoadedDay() throws {
+        let chat = try openAnna()
+        let view = try XCTUnwrap(chat.chat.historyView?.originalView)
+        XCTAssertNotNil(view.earlierId)
+        let first = try XCTUnwrap(view.entries.first?.message.timestamp)
+        chat.chat.chatInteraction.jumpToDate(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(first))))
+        XCTAssertTrue(chat.lookingUpDate)
+    }
+
     func testJumpToDateSearchesInsideATopic() throws {
         let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
         chat.seed([forum, boris], (1 ... 60).map { message($0, in: forum, from: boris, thread: 2) })
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: MessageId(peerId: forum.id, namespace: cloud, id: 2))))
-        func isSearching() -> Bool { (Mirror(reflecting: chat.chat.tasks).descendant("disposables") as? [ChatTask: Disposable])?[.date] != nil }
-        XCTAssertFalse(isSearching())
+        XCTAssertFalse(chat.lookingUpDate)
         chat.chat.chatInteraction.jumpToDate(Date(timeIntervalSince1970: 1_790_000_600))
-        XCTAssertTrue(isSearching())
+        XCTAssertTrue(chat.lookingUpDate)
     }
 
     func testChatKeepsTheUnreadDividerWhileReading() throws {
@@ -896,7 +916,7 @@ extension ChatHistoryMediaModeTests {
                 chat.type("abc", forwarding: [forwarded], in: anna)
                 var deleted: [MessageId] = []
                 interaction.deleteMessages = { ids, _ in deleted += ids }
-                let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
+                let edited = try chat.shownMessage(30)
                 interaction.update {
                     $0.updatedInterfaceState {
                         $0.withEditMessage(edited).withUpdatedInputState(ChatTextInputState(inputText: edit))
@@ -914,6 +934,23 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(chat.text, "abc", label)
                 XCTAssertEqual(chat.sent.count, 1, label)
             }
+        }
+    }
+
+    func testATextFromOutsideBecomesTheDraftAndLeavesAnEdit() throws {
+        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5), text = ChatTextInputState(inputText: "from outside")
+        for (action, draft, forwards) in [
+            (.forward(messageIds: [forwarded], text: nil, behavior: .automatic), "abc", [forwarded]),
+            (.forward(messageIds: [forwarded], text: text, behavior: .automatic), "from outside", [forwarded]),
+            (.inputText(text: text, behavior: .automatic), "from outside", [])
+        ] as [(ChatInitialAction, String, [MessageId])] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction, edited = try chat.shownMessage(30)
+            chat.type("abc", in: anna)
+            interaction.update { $0.updatedInterfaceState { $0.withEditMessage(edited).withUpdatedInputState(ChatTextInputState(inputText: "changed")) } }
+            interaction.invokeInitialAction(action: action)
+            XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "changed")
+            XCTAssertEqual(chat.text, draft)
+            XCTAssertEqual(chat.forwards, forwards)
         }
     }
 
@@ -969,7 +1006,7 @@ extension ChatHistoryMediaModeTests {
 
     func testAnEditOpenedRightAfterATextIsClosedByIt() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-        let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
+        let edited = try chat.shownMessage(30)
         chat.type("abc", in: anna)
         interaction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })

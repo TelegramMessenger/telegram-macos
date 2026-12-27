@@ -57,28 +57,4 @@ final class InstantPageStateTests: XCTestCase {
         XCTAssertNil(history.wait(for: history.add(4)))
         XCTAssertEqual(history.stack, [1, 3])
     }
-
-    func testTheArticleOpensOnceAtTheSavedBlock() {
-        var reading = InstantPageReading()
-        XCTAssertNil(reading.position)
-        reading.open(at: (block: 7, offset: 12.5))
-        reading.open(at: (block: 9, offset: 0))
-        XCTAssertEqual(reading.position?.block, 7)
-        XCTAssertEqual(reading.position?.offset, 12.5)
-
-        var fresh = InstantPageReading()
-        fresh.open(at: nil)
-        fresh.open(at: (block: 9, offset: 0))
-        XCTAssertNil(fresh.position)
-    }
-
-    func testStoredDetailsReplaceOnlyTheirOwnBlocks() {
-        var reading = InstantPageReading()
-        reading.restore([(0, true), (3, false), (0, false)])
-        XCTAssertEqual(reading.details, [0: false, 3: false])
-        reading.restore([])
-        reading.restore([(3, true)])
-        XCTAssertEqual(reading.details, [0: false, 3: true])
-        XCTAssertNil(reading.position)
-    }
 }

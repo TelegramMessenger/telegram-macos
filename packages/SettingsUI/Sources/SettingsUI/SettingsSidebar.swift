@@ -24,7 +24,7 @@ func attachAccountPicker<Context: AccountContextProtocol>(_ context: Context, sc
     let data = SettingsRootData(context: context)
     let root = screen.hostObject("settings.sidebar") { SettingsRootLoom(context: context, data: data, fallback: images) }
     root.attach(screen)
-    data.start()
+    data.combineSettings()
 }
 
 final class SettingsRootHost: LoomBoundLibrary {

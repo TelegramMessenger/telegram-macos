@@ -211,6 +211,16 @@ fn address<const N: usize>(bytes: Option<[u8; N]>, public: fn([u8; N]) -> bool) 
     )
 }
 
+fn site(link: &str) -> security::Site<'_> {
+    let (scheme, rest) = link.split_once("://").map_or((None, link), |(scheme, rest)| (Some(scheme), rest));
+    let address = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let (host, port) = match address.rsplit_once(':') {
+        Some((host, port)) if port.parse::<i64>().is_ok() => (host, port.parse().ok()),
+        _ => (address, None),
+    };
+    security::Site { scheme, host: Some(host), port }
+}
+
 fn addresses(kind: &str, words_in: &mut Words) -> Option<String> {
     let none = || "none".to_owned();
     Some(match kind {
@@ -220,7 +230,7 @@ fn addresses(kind: &str, words_in: &mut Words) -> Option<String> {
         "originUrl" => optional(security::origin_of(&words_in.string())),
         "www" => {
             let (launch, target) = (words_in.string(), words_in.string());
-            security::is_www_counterpart(&launch, &target).map_or_else(none, flag)
+            flag(security::is_www_counterpart(site(&launch), site(&target)))
         }
         "tgLink" => {
             let (path, prefix) = (words_in.string(), words_in.string());

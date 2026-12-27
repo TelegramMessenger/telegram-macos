@@ -12,6 +12,10 @@ final class BrowserEmojiStatusAction {
     typealias Failure = MiniAppEmojiStatusParameters.Failure
     typealias Parameters = MiniAppEmojiStatusParameters
 
+    static func parse(parsed data: MiniAppPayload?, timestamp: Int32) -> Result<Parameters, Failure> {
+        MiniAppBridgeRules.parseEmojiStatus(parsed: data, timestamp: timestamp)
+    }
+
     static func parse(_ data: [String: Any]?, timestamp: Int32) -> Result<Parameters, Failure> {
         MiniAppBridgeRules.parseEmojiStatus(data, timestamp: timestamp)
     }

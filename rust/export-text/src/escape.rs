@@ -117,7 +117,16 @@ const fn json_table() -> Table {
 }
 
 fn is_page_mark(byte: u8) -> bool {
-    matches!(byte, b'&' | b'<' | b'>' | b'"')
+    (byte == b'&') | (byte == b'<') | (byte == b'>') | (byte == b'"')
+}
+
+fn write_html(text: &[u8], table: &Table, is_mark: impl Fn(u8) -> bool, out: &mut Vec<u8>) {
+    let (blocks, rest) = text.as_chunks::<BLOCK>();
+    if blocks.iter().any(|block| has(block, &is_mark)) || rest.iter().any(|&b| is_mark(b)) {
+        replace(text, table, is_mark, out);
+    } else {
+        out.extend_from_slice(text);
+    }
 }
 
 impl Marks {
@@ -146,11 +155,11 @@ impl Marks {
     fn write_short(self, text: &str, out: &mut Vec<u8>) {
         let (text, table) = (text.as_bytes(), self.table());
         match self {
-            Self::Page => replace(text, table, is_page_mark, out),
+            Self::Page => write_html(text, table, is_page_mark, out),
             Self::Lines => replace(text, table, |byte| is_page_mark(byte) | (byte == b'\n'), out),
             Self::Rich => replace(text, table, |byte| matches!(byte, b'&' | b'<' | b'>'), out),
             Self::Attribute => replace(text, table, |byte| is_page_mark(byte) | (byte == b'\''), out),
-            Self::Path => replace(text, table, |byte| is_page_mark(byte) | matches!(byte, b'%' | b'#'), out),
+            Self::Path => write_html(text, table, |byte| is_page_mark(byte) | (byte == b'%') | (byte == b'#'), out),
             Self::Script => {
                 replace(text, table, |byte| matches!(byte, b'\\' | b'\'' | b'"' | b'\n' | b'\r' | b'<' | b'>'), out)
             }

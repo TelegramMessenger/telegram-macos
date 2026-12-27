@@ -132,6 +132,25 @@ fn only_smaller_pictures_of_at_most_8192_a_side_are_drawn() {
 }
 
 #[test]
+fn text_rows_can_start_inside_one_long_line() {
+    let (width, height) = (1025, 1024);
+    let mut bytes = format!("P3 {width} {height} 255\n").into_bytes();
+    for y in 0..height {
+        let pixel = format!("{} 1 207 ", y % 256);
+        bytes.extend(pixel.as_bytes().repeat(width));
+    }
+    let paint = |bytes| {
+        let picture = Picture::new(bytes)?;
+        picture.pixels(picture.size(), &|| false)
+    };
+    let pixels = paint(&bytes).unwrap();
+    for (y, row) in pixels.chunks_exact(width * 4).enumerate() {
+        assert!(row.as_chunks::<4>().0.iter().all(|p| *p == [207, 1, y as u8, 255]));
+    }
+    assert!(paint(&bytes[..bytes.len() - 4]).is_none());
+}
+
+#[test]
 fn every_check_for_a_stop_ends_the_work() {
     let files = [
         [b"P2 9 40 255\n".as_slice(), &b"7 ".repeat(360)].concat(),

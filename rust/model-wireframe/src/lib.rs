@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 use std::num::NonZeroUsize;
+use std::sync::{Mutex, PoisonError};
+use std::thread;
 
 pub const DEFAULT_MOST_TRIANGLES: NonZeroUsize = NonZeroUsize::new(100_000).unwrap();
 const BASIS: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -16,6 +18,16 @@ pub struct MeshInput<'a> {
     pub texcoords: &'a [f32],
     pub indices: &'a [u32],
     pub material: i32,
+}
+
+impl MeshInput<'_> {
+    fn has_normals(&self) -> bool {
+        self.normals.len() == self.positions.len()
+    }
+
+    fn has_texcoords(&self) -> bool {
+        self.texcoords.len() == self.positions.len() / 3 * 2
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,11 +78,40 @@ pub fn wireframe(
     }
     let step = triangles.div_ceil(most_triangles.get()).max(1);
     let mut result = reserved(meshes.len())?;
-    for mesh in meshes {
-        let expanded = expand(*mesh, step, half_width)?;
-        if !expanded.indices.is_empty() {
-            result.push(expanded);
+    let limit = (triangles / step / 16_384).min(meshes.len()).min(8);
+    let workers = if limit < 2 {
+        1
+    } else {
+        thread::available_parallelism().map_or(1, |n| n.get().min(limit))
+    };
+    for &mesh in meshes {
+        let mut wire = allocate(mesh, step)?;
+        if workers == 1 {
+            expand(mesh, step, half_width, &mut wire);
+            if wire.indices.is_empty() {
+                continue;
+            }
         }
+        result.push(wire);
+    }
+    if workers > 1 {
+        let jobs = Mutex::new(meshes.iter().zip(&mut result));
+        let work = || {
+            loop {
+                let job = jobs.lock().unwrap_or_else(PoisonError::into_inner).next();
+                let Some((&mesh, slot)) = job else { break };
+                expand(mesh, step, half_width, slot);
+            }
+        };
+        thread::scope(|scope| {
+            for _ in 1..workers {
+                if thread::Builder::new().spawn_scoped(scope, work).is_err() {
+                    break;
+                }
+            }
+            work();
+        });
+        result.retain(|wire| !wire.indices.is_empty());
     }
     Ok(result)
 }
@@ -83,22 +124,26 @@ fn reserved<T>(len: usize) -> Result<Vec<T>, WireframeError> {
     Ok(values)
 }
 
-fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32) -> Result<Mesh, WireframeError> {
+fn allocate(mesh: MeshInput<'_>, step: usize) -> Result<Mesh, WireframeError> {
+    let capacity = (mesh.indices.len() / 3).div_ceil(step) * 6;
+    Ok(Mesh {
+        positions: reserved(capacity * 3)?,
+        normals: reserved(if mesh.has_normals() { capacity * 3 } else { 0 })?,
+        texcoords: reserved(if mesh.has_texcoords() {
+            capacity * 2
+        } else {
+            0
+        })?,
+        indices: reserved(capacity * 3)?,
+        material: mesh.material,
+    })
+}
+
+fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32, wire: &mut Mesh) {
     let (positions, _) = mesh.positions.as_chunks::<3>();
     let (normals, _) = mesh.normals.as_chunks::<3>();
     let (texcoords, _) = mesh.texcoords.as_chunks::<2>();
-    let has_normals = mesh.normals.len() == mesh.positions.len();
-    let has_texcoords = mesh.texcoords.len() == positions.len() * 2;
     let (triangles, _) = mesh.indices.as_chunks::<3>();
-    let capacity = triangles.len().div_ceil(step) * 6;
-    let mut wire = Mesh {
-        positions: reserved(capacity * 3)?,
-        normals: reserved(if has_normals { capacity * 3 } else { 0 })?,
-        texcoords: reserved(if has_texcoords { capacity * 2 } else { 0 })?,
-        indices: reserved(capacity * 3)?,
-        material: mesh.material,
-    };
-
     for triangle in triangles.iter().step_by(step) {
         let [a, b, c] = triangle.map(|index| index as usize);
         let (Some(&a_position), Some(&b_position), Some(&c_position)) =
@@ -118,7 +163,7 @@ fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32) -> Result<Mesh, Wir
             corners,
             inner,
         );
-        if has_normals {
+        if mesh.has_normals() {
             let corners = [normals[a], normals[b], normals[c]];
             append_frame(
                 &mut wire.normals,
@@ -127,7 +172,7 @@ fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32) -> Result<Mesh, Wir
                 inner,
             );
         }
-        if has_texcoords {
+        if mesh.has_texcoords() {
             let corners = [texcoords[a], texcoords[b], texcoords[c]];
             append_frame(
                 &mut wire.texcoords,
@@ -139,8 +184,6 @@ fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32) -> Result<Mesh, Wir
         wire.indices
             .extend_from_slice(&INDICES.map(|index| base + index));
     }
-
-    Ok(wire)
 }
 
 fn outer_positions(corners: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
@@ -148,8 +191,7 @@ fn outer_positions(corners: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
         let bits = corners[0][i].to_bits() & corners[1][i].to_bits() & corners[2][i].to_bits();
         f32::from_bits(bits & 0x8000_0000)
     });
-    corners
-        .map(|corner| std::array::from_fn(|i| if corner[i] == 0.0 { zero[i] } else { corner[i] }))
+    corners.map(|corner| std::array::from_fn(|i| corner[i] + zero[i]))
 }
 
 fn inner_weights([a, b, c]: [[f32; 3]; 3], half_width: f32) -> Option<[[f32; 3]; 3]> {
@@ -236,6 +278,14 @@ mod tests {
     }
 
     #[test]
+    fn outer_zero_is_negative_only_if_all_three_signs_are_negative() {
+        let corners = [[-0.0, -0.0, 0.0], [-1.0, 1.0, -1.0], [-2.0, -2.0, -2.0]];
+        let outer = outer_positions(corners);
+        assert_eq!(outer[0].map(f32::to_bits), [(-0.0f32).to_bits(), 0, 0]);
+        assert_eq!(outer[1..], corners[1..]);
+    }
+
+    #[test]
     fn sampling_uses_total_triangle_count_and_restarts_at_each_mesh() {
         let mut left = triangle();
         left.indices = [0, 1, 2].repeat(3);
@@ -273,6 +323,28 @@ mod tests {
         assert_eq!(result[0].indices, INDICES);
         assert!(result[0].normals.is_empty());
         assert!(result[0].texcoords.is_empty());
+    }
+
+    #[test]
+    fn keeps_material_order_across_large_meshes_and_skips_empty_parts() {
+        let mut face = triangle();
+        face.indices = [0, 1, 2, 0, 0, 0].repeat(16_385);
+        face.indices.extend([0, 0, 0]);
+        let empty = MeshInput {
+            indices: &[],
+            ..face.as_input()
+        };
+        let last = MeshInput {
+            material: 7,
+            ..face.as_input()
+        };
+        let meshes = [face.as_input(), empty, last];
+        let result = wireframe(&meshes, 0.1, NonZeroUsize::new(50_000).unwrap()).unwrap();
+        assert_eq!(result.len(), 2);
+        assert_eq!([result[0].material, result[1].material], [3, 7]);
+        for mesh in result {
+            assert_eq!(mesh.indices.len(), 16_385 * INDICES.len());
+        }
     }
 
     #[test]
