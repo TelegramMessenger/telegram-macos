@@ -290,7 +290,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         guard let shell else { return nil }
         shell.handle("overlays", [.double(Double(tabController.contentBottomInset)), .double(Double(tabFooterHeight)),
                                   .bool(connectingChrome?.metrics == .bool(true)), updateChrome?.metrics ?? .null,
-                                  listBottom.map { .double(Double($0)) } ?? .null])
+                                  listBottom.map { .double(Double($0)) } ?? .null, .bool(LoomSkinHost.token("dockedBars", screen: "main.shell") == 1)])
         guard case let .record(rect)? = shell.currentState["updateRect"],
               let x = rect["x"]?.asDouble, let y = rect["y"]?.asDouble,
               let width = rect["width"]?.asDouble, let height = rect["height"]?.asDouble else { return nil }
