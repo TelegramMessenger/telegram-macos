@@ -235,10 +235,10 @@ public enum Sender {
                 return previewForFile(path, isSecretRelated: isSecretRelated, account: account)
             }
 
-            func file(mimeType: String, resource: TelegramMediaResource, previews: [TelegramMediaImageRepresentation], attributes: [TelegramMediaFileAttribute], videoCover: TelegramMediaImage? = nil) -> TelegramMediaFile {
+            func file(mimeType: String, resource: TelegramMediaResource, previews: [TelegramMediaImageRepresentation], attributes: [TelegramMediaFileAttribute], videoCover: TelegramMediaImage? = nil, size: Int64? = nil) -> TelegramMediaFile {
                 return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil,
                                          resource: resource, previewRepresentations: previews, videoThumbnails: [], videoCover: videoCover,
-                                         immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attributes, alternativeRepresentations: [])
+                                         immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: [])
             }
 
             func fileMedia(isMedia: Bool) -> TelegramMediaFile {
@@ -305,7 +305,8 @@ public enum Sender {
                         videoCover = nil
                         resource = LocalFileGifMediaResource(randomId: randomId, path: path)
                     }
-                    media = file(mimeType: "video/mp4", resource: resource, previews: previews(path), attributes: attributes, videoCover: videoCover)
+                    let pictures = previews(path)
+                    media = file(mimeType: "video/mp4", resource: resource, previews: pictures, attributes: attributes, videoCover: videoCover, size: pictures.isEmpty ? fileSize(source) : nil)
                 } else {
                     media = fileMedia(isMedia: !mimeType.hasPrefix("video"))
                 }
