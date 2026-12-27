@@ -1,5 +1,6 @@
 import Foundation
 import FoundationUtils
+import Localization
 import LocalizedDateFormatting
 import Strings
 import TelegramCore
@@ -100,32 +101,28 @@ public func stringForMediumDate(timestamp: Int32) -> String {
     return mediumDateByMonth[monthIndex]("\(timeinfo.tm_mday)", time)
 }
 
+private var displayLocale: Locale { SystemLanguage.formats(for: appCurrentLanguage.languageCode) }
+
 public func stringForDistance(distance: Double) -> String {
-    Platform.current.distanceString(meters: distance)
+    Platform.current.distanceString(meters: distance, locale: displayLocale)
 }
 
 public extension TelegramBirthday {
     var formatted: String { formatBirthdayToString(day: Int(day), month: Int(month), year: year.flatMap(Int.init)) ?? "" }
 }
 
-func formatBirthdayToString(day: Int, month: Int, year: Int?, locale: Locale = SystemLanguage.formats) -> String? {
+func formatBirthdayToString(day: Int, month: Int, year: Int?, locale: Locale = displayLocale) -> String? {
     guard let utc = TimeZone(secondsFromGMT: 0) else { return nil }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = utc
-    let dateYear = year ?? TelegramBirthday.yearForNoYear
-    guard let date = calendar.date(from: DateComponents(year: dateYear, month: month, day: day)) else { return nil }
-    let components = calendar.dateComponents([.year, .month, .day], from: date)
-    guard components.year == dateYear, components.month == month, components.day == day else { return nil }
+    let components = DateComponents(year: year ?? TelegramBirthday.yearForNoYear, month: month, day: day)
+    guard components.isValidDate(in: calendar), let date = calendar.date(from: components) else { return nil }
     let dateFormatter = FormatterCache.dateFormatter((year == nil ? "birthday.day." : "birthday.date.") + locale.identifier) { formatter in
         formatter.locale = locale
         formatter.calendar = calendar
         formatter.timeZone = utc
-        if year == nil {
-            formatter.setLocalizedDateFormatFromTemplate("MMMd")
-        } else {
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-        }
+        if year == nil { formatter.setLocalizedDateFormatFromTemplate("MMMd") }
+        else { formatter.dateStyle = .medium }
     }
     return dateFormatter.string(from: date)
 }

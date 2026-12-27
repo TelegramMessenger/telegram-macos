@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 import XCTest
@@ -67,9 +68,11 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(second.contains("<a href=\"messages.html#go_to_message1\">this message</a>"))
     }
 
-    func testEveryPageShowsTheDateOfItsFirstMessage() throws {
+    func testEveryPageShowsTheFirstDateInTheAppLanguage() throws {
+        defer { SystemLanguage.refresh() }
+        SystemLanguage.refresh(SystemLanguage(preferred: ["ru-RU"], hours: "h23"))
         let directory = try makeDirectory()
-        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2, locale: Locale(identifier: "en_US"))
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
         var message = ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A")
         try writer.begin()
         for id in 1 ... 5 {
@@ -77,28 +80,27 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             try writer.appendMessage(message)
         }
         _ = try writer.finish()
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.dateFormat = "d MMMM yyyy"
-        let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
+        let day = Calendar(identifier: .gregorian).component(.day, from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
 
         for name in ["messages.html", "messages2.html", "messages3.html"] {
             let page = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
-            XCTAssertEqual(page.components(separatedBy: "\n\(date)\n").count, 2, name)
+            XCTAssertEqual(page.components(separatedBy: "\n\(day) November 2023\n").count, 2, name)
+            XCTAssertTrue(page.contains("title=\"\(day) November 2023, "), name)
         }
     }
 
-    func testDatesUseTheLanguageOfTheSystem() throws {
-        for (identifier, month) in [("ru-RU", "ноября"), ("de-DE", "November"), ("fr-FR", "novembre"), ("ja-JP", "11月")] {
+    func testDatesUseTheGivenLocale() throws {
+        for (identifier, month) in [("ru-RU", "ноября"), ("de-DE", "November"), ("fr-FR", "novembre"), ("ja-JP", "11月"), ("en-GB@hours=h12", "November")] {
             let directory = try makeDirectory()
             let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", locale: Locale(identifier: identifier))
             try writer.begin()
             try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A"))
             let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-            let day = Calendar(identifier: .gregorian).component(.day, from: Date(timeIntervalSince1970: 1_700_000_000))
-
+            let date = Date(timeIntervalSince1970: 1_700_000_000)
+            let day = Calendar(identifier: .gregorian).component(.day, from: date)
+            let time = SystemLanguage.string(from: date, dateStyle: .none, timeStyle: .medium, locale: Locale(identifier: identifier))
             XCTAssertTrue(page.contains("\n\(day) \(month) 2023\n"), identifier)
-            XCTAssertTrue(page.contains("title=\"\(day) \(month) 2023, "), identifier)
+            XCTAssertTrue(page.contains("title=\"\(day) \(month) 2023, \(time)\""), identifier)
         }
     }
 

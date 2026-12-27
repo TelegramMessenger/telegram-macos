@@ -316,7 +316,7 @@ private final class FullExportRun {
                     thumbPath = paths.thumbPath
                 }
                 metas.append(StoryMeta(timestamp: item.timestamp, text: item.text, mediaType: mediaType, mediaPath: mediaPath))
-                gridItems.append(ExportStoryGridItem(mediaSrc: mediaPath, thumbSrc: thumbPath ?? mediaPath, isVideo: isVideo, caption: item.text, dateBadge: storyDateBadge(item.timestamp), colorIndex: colorIndexForInt(Int64(item.id))))
+                gridItems.append(ExportStoryGridItem(mediaSrc: mediaPath, thumbSrc: thumbPath ?? mediaPath, isVideo: isVideo, caption: item.text, dateBadge: formatDate(item.timestamp, time: .none), colorIndex: colorIndexForInt(Int64(item.id))))
             }
             if overview != nil {
                 overview?.writeStoriesGrid(fileName: "stories.html", title: "Story archive", about: nil, items: gridItems)
@@ -666,13 +666,6 @@ private final class FullExportRun {
         return blockingFirst(signal, timeout: 180.0) ?? []
     }
 
-    private func storyDateBadge(_ timestamp: Int32) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = SystemLanguage.formats
-        formatter.dateFormat = "d MMM yyyy"
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-    }
-
     private func downloadStoryMedia(_ item: EngineStoryItem, index: Int, peerReference: PeerReference) -> (mediaPath: String?, thumbPath: String?) {
         let media = item.media._asMedia()
 
@@ -788,8 +781,8 @@ private final class FullExportRun {
         return downloadedForExport(resource, reference, in: context.account.postbox.mediaBox, for: location, as: type, timeout: timeout, isCancelled: { isCancelled })
     }
 
-    private func formatDate(_ timestamp: Int32) -> String {
-        SystemLanguage.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)), dateStyle: .medium, timeStyle: .short)
+    private func formatDate(_ timestamp: Int32, time: DateFormatter.Style = .short) -> String {
+        SystemLanguage.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)), dateStyle: .medium, timeStyle: time, locale: exportLocale)
     }
 
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {
