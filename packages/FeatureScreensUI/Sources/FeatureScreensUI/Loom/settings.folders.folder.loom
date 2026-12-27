@@ -285,9 +285,9 @@ on deleteLinkResult(ok) {
     if !ok { ui.info(l10n("UnknownError")) }
 }
 
-component ThumbIcon(name, textInset, thumbInset, height, id = nil) {
+component ThumbIcon(name, textInset, thumbInset, height, id = nil, tile = "") {
     HStack(spacing: 0) {
-        RowIcon(name: name).padding(top: 0, trailing: 0).id(id)
+        RowIcon(name: name, tile: tile).padding(top: 0, trailing: 0).id(id)
     }.justify(.start).padding(leading: thumbInset).frame(width: textInset, height: height).pixelCenter("round")
 }
 
@@ -371,7 +371,7 @@ component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, row
         if canAdd {
             ZStack(alignment: .bottom) {
                 Row(id: addId, height: 41) {
-                    ThumbIcon(name: "icon.chatFilterAdd", textInset: leadingFolderIcon() ? 38 : 46, thumbInset: leadingFolderIcon() ? 0 : 4, height: 41, id: addId + ".icon")
+                    ThumbIcon(name: "icon.chatFilterAdd", textInset: leadingFolderIcon() ? 38 : 46, thumbInset: leadingFolderIcon() ? 0 : 4, height: 41, id: addId + ".icon", tile: kind == "exclude" ? "remove" : "")
                     RowTitle(text: addTitle, color: "accent")
                     Spacer()
                 }.onTap { if kind == "include" { folderEditor.addInclude() } else { folderEditor.addExclude() } }
