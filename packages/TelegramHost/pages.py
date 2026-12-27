@@ -358,7 +358,10 @@ def shows(page):
 
 
 def differs(day, night):
-    return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
+    if day["end"] != "opened" or night["end"] != "opened":
+        return False
+    fields = ("kinds", "count", "missing", "silent", "actions")
+    return any(day.get(key) != night.get(key) for key in fields) or shows(day) != shows(night)
 
 
 def diagnostics(page):
