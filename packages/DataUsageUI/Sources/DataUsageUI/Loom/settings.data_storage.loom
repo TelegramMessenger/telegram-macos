@@ -20,6 +20,7 @@ import dates from "telegram:dates"
 state data = ["ready": false] from dataStorage.state()
 state systemProxy = nil from proxy.system()
 state locale = nil from app.locale()
+state theme = nil from app.theme()
 state focus = ""
 state speech = ["ready": false] from transcription.settings()
 state loaded = false
@@ -79,7 +80,7 @@ on willAppear() {
     dataStorage.refreshUsage()
     transcription.refresh()
 }
-func usageIcon(id) = id == "storage" ? "icon.dataStorageUsage" : "icon.dataNetworkUsage"
+func usageIcon(id) = (theme.monochrome == true ? "gray:" : "") + (id == "storage" ? "icon.dataStorageUsage" : "icon.dataNetworkUsage")
 
 on resetConfirmed() {
     savedSources = [:]

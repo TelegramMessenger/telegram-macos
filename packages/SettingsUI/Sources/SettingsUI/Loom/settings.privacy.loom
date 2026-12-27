@@ -22,6 +22,7 @@ state premium = false from account.isPremium()
 state sending = [] from account.privacySending()
 state archiveTouched = false
 state locale = nil from app.locale()
+state theme = nil from app.theme()
 state focus = ""
 state busy = ""
 state secretChoice = nil
@@ -213,7 +214,7 @@ component PrivacyRow(id, title, value, loading, shimmerWidth, height) {
 component IconRow(id, icon, title, value = "", loading = false, shimmerWidth = 40) {
     PrivacyRow(id: id, title: title, value: value, loading: loading, shimmerWidth: shimmerWidth, height: 39) {
         if id == "hiddenChats" {
-            RowTile(variant: .symbol, name: "eye.slash.fill", fill: "#5856D6")
+            RowTile(variant: .symbol, name: "eye.slash.fill", fill: theme.monochrome == true ? "#676767" : "#5856D6")
         } else if groupedSecurity {
             FlatSettingsIcon(name: icon).id(id + ".plate")
         } else if platedIcons[icon] != nil {

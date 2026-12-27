@@ -162,3 +162,10 @@ test "switching on with nothing saved uses the default photo and video choices a
     expectCall("dataStorage.reset", count: 1)
     expect(state("savedSources") == [:])
 }
+
+test "the usage icons are gray in a monochrome theme" {
+    set(theme: ["monochrome": false])
+    expect(usageIcon("storage") == "icon.dataStorageUsage" && usageIcon("network") == "icon.dataNetworkUsage")
+    set(theme: ["monochrome": true])
+    expect(usageIcon("storage") == "gray:icon.dataStorageUsage" && usageIcon("network") == "gray:icon.dataNetworkUsage")
+}
