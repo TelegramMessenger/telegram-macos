@@ -316,6 +316,10 @@ name = "path-raster"
 version = "0.1.0"
 
 [[package]]
+name = "portable-sound-queue"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-agent-markup"
 version = "0.1.0"
 
