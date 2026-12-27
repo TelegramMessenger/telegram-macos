@@ -17,7 +17,7 @@ component DeleteButton(key, canDelete, isInteractiveMedia) {
     if canDelete {
         ImageButton(image: isInteractiveMedia ? "theme:Icon_Editor_Delete:text" : "theme:Icon_PreviewSenderDelete:accentIcon", width: 27, height: 30, scale: 1.03, hardImage: true, animated: false)
             .accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
-            .onTap { emit("delete", key) }
+            .takesFocus(false).onTap { emit("delete", key) }
             .id(key + "delete")
     }
 }
@@ -27,12 +27,12 @@ component BarItems(key, canEdit, isVideo, canDelete, isInteractiveMedia) {
         HStack(spacing: 0) {
             ImageButton(image: isVideo ? "theme:Icon_EditVideoCrop:text" : "theme:Icon_Editor_Crop:text", width: 27, height: 30, scale: 1.03, hardImage: true, animated: false)
                 .accessibility(l10n(isVideo ? "VoiceOver.Common.Edit" : "VoiceOver.Common.Crop"), role: "button")
-                .onTap { emit("edit", key) }
+                .takesFocus(false).onTap { emit("edit", key) }
                 .id(key + "crop")
             if !isVideo {
                 ImageButton(image: "theme:Icon_Editor_Paint:text", width: 27, height: 30, scale: 1.03, hardImage: true, animated: false)
                     .accessibility(l10n("VoiceOver.Common.Draw"), role: "button")
-                    .onTap { emit("paint", key) }
+                    .takesFocus(false).onTap { emit("paint", key) }
                     .id(key + "paint")
             }
             DeleteButton(key: key, canDelete: canDelete, isInteractiveMedia: isInteractiveMedia)
@@ -67,13 +67,13 @@ component PreviewEditBar(key, canEdit, isVideo, canDelete, isInteractiveMedia) {
 component AttachmentMore(key, facts, file) {
     SheetIconButton(image: "theme:Icon_ChatActions:white", appearance: file ? "fileMore" : "mediaMore")
         .accessibility(l10n("VoiceOver.Common.More"), role: "button")
-        .onTap { emit("showEditMenu", key, attachmentActions(facts, 0, 1)) }.id(key + "more")
+        .takesFocus(false).onTap { emit("showEditMenu", key, attachmentActions(facts, 0, 1)) }.id(key + "more")
 }
 
 component AttachmentRemove(key, file, single) {
     SheetIconButton(image: "theme:Icon_Pip_Close:white", appearance: file ? "fileRemove" : "mediaRemove")
         .accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
-        .onTap { if single { emit("close") } else { emit("delete", key) } }.id(key + "delete")
+        .takesFocus(false).onTap { if single { emit("close") } else { emit("delete", key) } }.id(key + "delete")
 }
 
 component AttachmentButtons(key, facts, file, single, vertical = false) {
