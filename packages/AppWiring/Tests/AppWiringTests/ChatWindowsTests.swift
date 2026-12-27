@@ -84,9 +84,13 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertTrue(own.isVisible)
         let owner = try XCTUnwrap(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
         XCTAssertTrue(owner.isExternal && owner.hostWindow === made[0])
-        XCTAssertEqual(AppActions.perform(.groupCallIsExternalChatOpen, owner), true)
-        XCTAssertEqual(AppActions.perform(.groupCallIsExternalChatOpen, parents[0]), false)
+        XCTAssertEqual([owner, parents[0]].map { AppActions.perform(.groupCallIsExternalChatOpen, $0) }, [true, false])
+        (owner.bindings.rootNavigation().controller as? LoomScreenController)?.hasUnsavedInput = true
         made[0].close()
+        XCTAssertTrue(made[0].isVisible)
+        parents[0].sharedContext.lock.update { $0.isPasscodeLocked = true }
+        made[0].close()
+        parents[0].sharedContext.lock.update { $0.isPasscodeLocked = false }
         XCTAssertFalse(made[0].isVisible)
         XCTAssertNil(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
         XCTAssertEqual(AppActions.perform(.groupCallIsExternalChatOpen, owner), false)

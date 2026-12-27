@@ -521,11 +521,11 @@ public extension ModalPresentable {
 
 public extension LoomNavigationHost {
     var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
-    func asksBeforeReplacing(keeping count: Int = 0, then replace: @escaping () -> Void) -> Bool {
-        stack.dropFirst(count).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
+    func asksBeforeReplacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], then replace: @escaping () -> Void) -> Bool {
+        (stack.dropFirst(count) + boxes.flatMap { ($0 as? LoomNavigationHost)?.stack ?? ($0 as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
     }
-    func replacing(keeping count: Int = 0, _ replace: @escaping () -> Void) {
-        if !asksBeforeReplacing(keeping: count, then: replace) { replace() }
+    func replacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], _ replace: @escaping () -> Void) {
+        if !asksBeforeReplacing(keeping: count, under: boxes, then: replace) { replace() }
     }
 }
 
