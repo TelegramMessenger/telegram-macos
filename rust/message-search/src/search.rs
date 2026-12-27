@@ -147,17 +147,30 @@ impl<'a> Batch<'a> {
             score += 0.5 / (1.0 + days / 30.0);
             candidate.score = (score * 1000.0).round() / 1000.0;
         }
-        candidates.sort_by(|a, b| {
+        let rank = |a: &Candidate, b: &Candidate| {
             let (left, right) = (&self.messages[a.index], &self.messages[b.index]);
             b.score
                 .total_cmp(&a.score)
                 .then_with(|| right.timestamp.cmp(&left.timestamp))
                 .then_with(|| normalized(right.id).cmp(&normalized(left.id)))
-        });
+                .then_with(|| a.index.cmp(&b.index))
+        };
         let start = (search.offset.clamp(0, candidates.len() as i64)) as usize;
         let end = (start + search.count.clamp(1, 200) as usize).min(candidates.len());
         page.next_offset = (end < candidates.len()).then_some(end);
         page.terms = terms.iter().map(|&(_, word)| word.to_owned()).collect();
+        if start == end {
+            return page;
+        }
+        if !candidates.is_sorted_by(|a, b| rank(a, b).is_le()) {
+            if end < candidates.len() {
+                candidates.select_nth_unstable_by(end, rank);
+            }
+            if start > 0 {
+                candidates[..end].select_nth_unstable_by(start - 1, rank);
+            }
+            candidates[start..end].sort_unstable_by(rank);
+        }
         page.hits = candidates[start..end]
             .iter()
             .map(|c| Hit {
