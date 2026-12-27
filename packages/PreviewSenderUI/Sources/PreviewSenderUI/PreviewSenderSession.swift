@@ -2302,8 +2302,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         let session = self.session
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         LoomAttachmentCommand.install(libraries, height: { key, width in
-            guard let item = session.rowItem(forKey: key) as? MediaPreviewRowItem else { return .null }
-            return .double(ChatLayoutUtils.contentSize(for: item.media, with: width).height)
+            (session.rowItem(forKey: key) as? MediaPreviewRowItem).map { .double(ChatLayoutUtils.contentSize(for: $0.media, with: width, isFile: $0.facts.kind == "file").height) } ?? .null
         }, perform: session.apply)
 
         (screen.environment, screen.libraries, screen.images) = (environment, libraries, session.images)
