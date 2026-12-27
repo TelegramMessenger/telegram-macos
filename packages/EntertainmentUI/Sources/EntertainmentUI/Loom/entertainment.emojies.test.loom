@@ -1,3 +1,40 @@
+test "text in the message keeps the arrows and Return until an emoji is marked" {
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄"]]]])
+    handle("messageInput", args: ["", false])
+    key("down")
+    key("right")
+    handle("messageInput", args: ["hi", false])
+    key("return")
+    key("up")
+    key("left")
+    expect(cursor == nil)
+    expectCall("ui.pass", count: 3)
+    expectCall("emojiPanel.insertEmoji", count: 0)
+    handle("messageInput", args: ["", false])
+    key("down")
+    expect(cursor.item.emoji == "😀")
+    handle("messageInput", args: ["", true])
+    expect(cursor == nil)
+}
+
+test "a second emoji follows the first one until the message changes" {
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄"]]]])
+    key("down")
+    key("return")
+    handle("messageInput", args: ["😀", false])
+    key("down")
+    key("right")
+    key("return")
+    expectCall("emojiPanel.insertEmoji", count: 2)
+    handle("messageInput", args: ["😀😃", false])
+    key("down")
+    handle("messageInput", args: ["😀😃hi", false])
+    key("return")
+    key("down")
+    expect(cursor == nil)
+    expectCall("emojiPanel.insertEmoji", count: 2)
+}
+
 test "the chat composer keeps its caret keys while the emoji panel is open" {
     set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃"]]]])
     handle("hostWillAppear")
