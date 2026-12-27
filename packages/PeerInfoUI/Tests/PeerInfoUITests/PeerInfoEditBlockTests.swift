@@ -41,7 +41,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
     }
 
     private func namesEditing(_ get: @escaping () -> UserInfoEditingState, _ set: @escaping (UserInfoEditingState) -> Void) -> PeerInfoEditEditing {
-        PeerInfoEditEditing(draft: { PeerInfoEditEditing.namesDraft(get()) }, input: { id, text, entities in
+        PeerInfoEditEditing(draft: { .record(get().texts) }, input: { id, text, entities in
             var d = get()
             if id == .firstName { d.editingFirstName = text } else if id == .lastName { d.editingLastName = text } else if id == .note { d.editingNotes = .init(text: text, entities: ChatTextRecords.messageEntities(text, entities)) }
             set(d)
@@ -163,7 +163,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
             let nameCard = PeerInfoEditCard(section: 0, fields: nameEntries(firstName: draft.editingFirstName ?? "", lastName: draft.editingLastName ?? "", bot: bot).compactMap(\.editField))
             let noteField = PeerInfoEditField(section: 1, id: .note, text: "Note", viewType: .singleItem, entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
             let cards = bot ? [nameCard] : [nameCard, PeerInfoEditCard(section: 1, fields: [noteField], gapHeight: 16)]
-            let runtime = PeerInfoEditPageRuntime.make(document, record: PeerInfoLoomEditItem.makeRecord(session: 1, cards: cards, draft: PeerInfoEditEditing.namesDraft(draft), presentation: theme), editing: namesEditing({ draft }, { draft = $0 }))
+            let runtime = PeerInfoEditPageRuntime.make(document, record: PeerInfoLoomEditItem.makeRecord(session: 1, cards: cards, draft: .record(draft.texts), presentation: theme), editing: namesEditing({ draft }, { draft = $0 }))
             XCTAssertTrue(runtime.handle("input", ["firstName", "New name"]) && runtime.handle("input", ["lastName", ""]))
             XCTAssertEqual(draft, .init(editingFirstName: "New name", editingLastName: "", editingNotes: note))
             if !bot {

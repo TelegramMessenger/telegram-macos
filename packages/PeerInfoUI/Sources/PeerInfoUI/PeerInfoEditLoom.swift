@@ -71,20 +71,13 @@ struct PeerInfoEditEditing {
         (self.draft, self.onInput) = (draft, input)
     }
 
-    static func namesDraft(_ draft: UserInfoEditingState) -> Value {
-        .record(["firstName": draft.editingFirstName.map(Value.string) ?? .null,
-                 "lastName": draft.editingLastName.map(Value.string) ?? .null,
-                 "note": draft.editingNotes.map { .string($0.text) } ?? .null,
-                 "entities": ChatTextRecords.records(draft.editingNotes?.entities ?? [])])
-    }
-
     init?<Context: AccountContextProtocol>(_ arguments: PeerInfoArguments<Context>, session: Int) {
         if let arguments = arguments as? UserInfoArguments<Context> {
             self.draft = { [weak arguments] in
                 guard let arguments, let state = arguments.state as? UserInfoState,
                       arguments.acceptsLoomEditInput(session: session, savingData: state.savingData),
                       let draft = state.editingState else { return nil }
-                return Self.namesDraft(draft)
+                return .record(draft.texts)
             }
             self.onInput = { [weak arguments] id, text, entities in
                 guard let arguments, let state = arguments.state as? UserInfoState,
@@ -103,7 +96,7 @@ struct PeerInfoEditEditing {
                 guard let managed, managed.loomEditSession == session, let state = managed.state as? PeerInfoManagedState,
                       managed.acceptsLoomEditInput(session: session, savingData: state.savingData),
                       let draft = state.editingState else { return nil }
-                return .record(["title": draft.editingName.map(Value.string) ?? .null, "about": .string(draft.editingDescriptionText)])
+                return .record(draft.texts)
             }
             self.onInput = { [weak managed] id, text, _ in
                 guard let managed, managed.loomEditSession == session, let state = managed.state as? PeerInfoManagedState,

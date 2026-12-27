@@ -51,6 +51,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
     var avatarExpandedDidChange: (() -> Void)?
     private let editSession = Atomic<PeerInfoEditSession?>(value: nil)
+    var opened: LoomRecord = [:]
     var loomEditSession: Int { editSession.with { $0?.id ?? 0 } }
     func beginLoomEditSession() { _ = editSession.modify { PeerInfoEditSession(id: ($0?.id ?? 0) + 1) } }
     func loomEditSession(matching id: Int) -> PeerInfoEditSession? { editSession.with { $0?.id == id ? $0 : nil } }
@@ -204,7 +205,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
     private let editRequest = MetaDisposable()
 
-    func submitEdits(_ requests: [Signal<Never, UpdateError>], controller: PeerInfoSession<Context>, progress: Bool = true, failure: @escaping () -> Void) {
+    func submitEdits(_ requests: [Signal<Never, UpdateError>], of draft: LoomRecord, controller: PeerInfoSession<Context>, progress: Bool = true, failure: @escaping () -> Void) {
+        opened = LoomRecord(opened.dictionary.filter { $0.value == draft[$0.key] })
         let signal = PeerInfoEditSession.saving(requests), session = ownedLoomEditSession
         let restore = controller.loomEditSaveFailureHandler(self)
         let id = session?.id
