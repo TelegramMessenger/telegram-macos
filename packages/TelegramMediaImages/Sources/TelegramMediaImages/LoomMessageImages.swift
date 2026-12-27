@@ -149,13 +149,7 @@ public enum LoomMessageImages {
     }
 
     public static func emoji(postbox: Postbox, file: TelegramMediaFile, scale: CGFloat) -> Source {
-        let reference: FileMediaReference
-        if let pack = file.stickerReference ?? file.emojiReference {
-            reference = .stickerPack(stickerPack: pack, media: file)
-        } else {
-            reference = .standalone(media: file)
-        }
-        return sticker(postbox: postbox, reference: reference, scale: scale, fits: true)
+        return sticker(postbox: postbox, reference: file.packFileReference, scale: scale, fits: true)
     }
 
     public static func staticSticker(postbox: Postbox, reference: FileMediaReference, scale: CGFloat) -> Source {
