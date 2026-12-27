@@ -4,6 +4,7 @@ mod adjustments;
 mod enhancement;
 mod filters;
 mod pixel_average;
+mod power;
 mod reduction;
 mod vignette_grain;
 
@@ -11,6 +12,7 @@ pub use adjustments::{AdjustmentFilter, PictureAdjustments};
 pub use enhancement::Enhancement;
 pub use filters::{ColorCube, Curve, Gaussian, HighlightsAndShadows, WhiteBalance};
 pub use pixel_average::{averaged, averaged_into, averaged_strided};
+pub use power::{srgb_decode_all, srgb_encode_all};
 pub use reduction::{Reduction, ReductionAxis, TileKey, TilePlan, Tiles};
 pub use vignette_grain::VignetteAndGrain;
 
