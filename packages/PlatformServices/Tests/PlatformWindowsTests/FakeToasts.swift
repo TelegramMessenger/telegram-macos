@@ -107,13 +107,8 @@ final class PlainToasts: WindowsToastBus {
     func removeAll() { toasts.removeAll() }
 }
 
-final class PlayedSounds: PlatformSounds {
-    private(set) var played: [String] = []
-
-    func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
-    func beep() {}
-    func playSystemSound(contentsOf url: URL) -> Bool { played.append(url.path); return true }
-    func sound(named name: String) -> PlatformSound? { played.append(name); return nil }
-    func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { nil }
-    func sound(data: Data) -> PlatformSound? { nil }
+final class PlayedSounds: StandInSounds {
+    var played: [String] { log }
+    override func playSystemSound(contentsOf url: URL) -> Bool { log.append(url.path); return true }
+    override func sound(named name: String) -> PlatformSound? { log.append(name); return nil }
 }

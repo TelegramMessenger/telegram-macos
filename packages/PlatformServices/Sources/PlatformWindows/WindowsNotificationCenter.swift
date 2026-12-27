@@ -49,10 +49,6 @@ public final class WindowsNotificationCenter: DesktopNotifications {
         self.pictures = WindowsToastPictures(folder: pictures)
         super.init(label: "org.telegram.windows-notifications", isolate: isolate, deliver: deliver, sounds: sounds, soundPause: soundPause)
         keep(bus.observe { [weak self] arguments, input in self?.onQueue { $0.respond(arguments, input) } })
-        onQueue {
-            $0.bus.removeAll()
-            $0.pictures.removeAll()
-        }
         withSetting { _ in }
     }
 
@@ -87,6 +83,13 @@ public final class WindowsNotificationCenter: DesktopNotifications {
         }
     }
 
+    public override func removeEarlierRuns() {
+        bus.removeAll()
+        pictures.removeAll()
+    }
+
+    public override func removeShown() { for (key, record) in records { remove(key, record) } }
+
     private func withSetting(_ body: @escaping (WindowsToastSetting) -> Void) {
         onQueue(ifReleased: { body(.unavailable) }) { center in
             let setting = center.bus.setting
@@ -96,6 +99,7 @@ public final class WindowsNotificationCenter: DesktopNotifications {
     }
 
     private func show(_ request: PlatformNotificationRequest) throws -> PlatformDeliveredNotification {
+        limitToThisRun()
         let key = Key(request)
         let notification = PlatformDeliveredNotification(request)
         let playsTone = request.soundFile != nil && bus.isUnrestricted
