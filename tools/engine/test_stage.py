@@ -13,7 +13,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import files
@@ -665,11 +665,38 @@ class ToolTests(FolderTests):
 
 
 class PublicSourcesTests(unittest.TestCase):
+    def test_each_rename_checks_the_result_of_the_previous_one(self):
+        absent = Mock()
+        rules = [
+            (("first",), re.compile("first"), "later"),
+            (("first",), absent, "unused"),
+            (("later",), re.compile("later"), "done"),
+        ]
+        self.assertEqual(stage.renamed("first", rules), "done")
+        absent.sub.assert_not_called()
+
+    def test_literal_checks_preserve_swift_matches_and_unicode_boundaries(self):
+        rules = stage.COMMON_RENAMES + stage.RENAMES
+        samples = [
+            "import CryptoKit", "import LocalAuthentication\n", "import Security", "import Darwin", "import CoreGraphics",
+            "let thread = pthread_self()", "clock_gettime_nsec_np(CLOCK_REALTIME)", "NSMutableString()", "options: .mappedRead",
+            "#elseif os(macOS)\n    sound = desktopSound", "Darwin.open(path)", "éopen(path) 🐝open(path) .open(path)",
+            "stat()", "statfs()", "tm()", "stat(path)", "statfs(path)", "a: stat,", "b: statfs)", "c: tm = now",
+            "__darwin_ino64_t", "truncate(self.partialPath, size)", *stage.POSIX_TYPES, *stage.POSIX_ALIASES, *stage.POSIX_VALUES,
+            *(name + "(fd)" for name in stage.POSIX_CALLS),
+        ]
+        for source in samples:
+            with self.subTest(source=source):
+                expected = source
+                for _, pattern, replacement in rules:
+                    expected = pattern.sub(replacement, expected)
+                self.assertNotEqual(expected, source)
+                self.assertEqual(stage.renamed(source, rules), expected)
+
     def test_open_files_are_listed_neither_by_the_pinned_nor_by_the_public_sources(self):
         for body in ("    for fd in 0 ..< maxFd {\n        errno = 0;\n    }\n", "    var fd: Int32 = 0\n    while fd < maxFd {\n        fd += 1\n    }\n"):
             text = f"public func printOpenFiles() {{\n{body}}}\n\nstruct FileIdentity {{\n}}\n"
-            for pattern, replacement in stage.COMMON_RENAMES:
-                text = pattern.sub(replacement, text)
+            text = stage.renamed(text, stage.COMMON_RENAMES)
             self.assertEqual(text, "public func printOpenFiles() {\n}\n\nstruct FileIdentity {\n}\n")
 
     def test_account_list_is_saved_by_the_pinned_and_by_the_public_sources(self):
@@ -677,8 +704,7 @@ class PublicSourcesTests(unittest.TestCase):
         saved = "(PlatformFiles.save([UInt8](data), to: URL(fileURLWithPath: self.atomicStatePath)) ? () : { throw CocoaError(.fileWriteUnknown) }())"
         for source in ("            try {}\n            self.currentAtomicStateUpdated = false\n", "            if let _ = try? {} {{\n            }} else {{\n"):
             text = source.format(write)
-            for pattern, replacement in stage.COMMON_RENAMES:
-                text = pattern.sub(replacement, text)
+            text = stage.renamed(text, stage.COMMON_RENAMES)
             self.assertEqual(text, source.format(saved))
 
 

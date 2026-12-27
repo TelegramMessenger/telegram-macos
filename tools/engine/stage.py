@@ -76,35 +76,43 @@ DROPPED = [
 
 POSIX_CALLS = "open close read write pread pwrite lseek ftruncate fsync fcntl flock lstat fstat unlink rename mkdir rmdir opendir readdir closedir link utime chmod usleep gettimeofday localtime_r gmtime_r timegm getpid getuid".split()
 POSIX_TYPES = "dirent DIR utimbuf timeval".split()
+POSIX_ALIASES = "mode_t dev_t ino_t off_t useconds_t".split()
 POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT S_IFDIR S_IFREG S_IFLNK S_IRWXU S_IRUSR S_IWUSR S_IXUSR LOCK_SH LOCK_EX LOCK_NB LOCK_UN F_GETFD F_GETPATH F_FULLFSYNC DT_UNKNOWN DT_DIR DT_REG DT_LNK".split()
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
-    (re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
-    (re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
-    (re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
-    (re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
-    (re.compile(r"(?<=: )(stat|statfs|tm)\b(?=\s*(?:[,){=]|$))", re.M), r"posix_\1"),
-    (re.compile(r"(?<![\w.])(" + "|".join(POSIX_TYPES) + r")\b(?=[()>?]|$)", re.M), r"posix_\1"),
-    (re.compile(r"(?<![\w.])(mode_t|dev_t|ino_t|off_t|useconds_t)\b"), r"posix_\1"),
-    (re.compile(r"\b__darwin_ino64_t\b"), "posix_ino_t"),
-    (re.compile(r"(?<![\w.])truncate(?=\(self\.partialPath)"), "posix_truncate"),
-    (re.compile(r"(?<![\w.])(" + "|".join(POSIX_VALUES) + r")\b"), r"POSIX_\1"),
+    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (("Darwin.",), re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (("stat()", "statfs()", "tm()"), re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
+    (("stat(", "statfs("), re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
+    ((": stat", ": tm"), re.compile(r"(?<=: )(stat|statfs|tm)\b(?=\s*(?:[,){=]|$))", re.M), r"posix_\1"),
+    (POSIX_TYPES, re.compile(r"(?<![\w.])(" + "|".join(POSIX_TYPES) + r")\b(?=[()>?]|$)", re.M), r"posix_\1"),
+    (POSIX_ALIASES, re.compile(r"(?<![\w.])(" + "|".join(POSIX_ALIASES) + r")\b"), r"posix_\1"),
+    (("__darwin_ino64_t",), re.compile(r"\b__darwin_ino64_t\b"), "posix_ino_t"),
+    (("truncate(",), re.compile(r"(?<![\w.])truncate(?=\(self\.partialPath)"), "posix_truncate"),
+    (POSIX_VALUES, re.compile(r"(?<![\w.])(" + "|".join(POSIX_VALUES) + r")\b"), r"POSIX_\1"),
 ]
 
 COMMON_RENAMES = [
-    (re.compile(r"^import CryptoKit$", re.M), "import PortableCrypto"),
-    (re.compile(r"^import LocalAuthentication\n", re.M), ""),
-    (re.compile(r"^import (Darwin|Security)$", re.M), r"#if canImport(\1)\nimport \1\n#endif"),
-    (re.compile(r"^import CoreGraphics$", re.M), "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nimport Foundation\n#endif"),
-    (re.compile(r"\blet thread = pthread_self\(\)"), "let thread: pthread_t! = pthread_self()"),
-    (re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
-    (re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
-    (re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
-    (re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
-    (re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
-    (re.compile(r"\bdata\.write\((to: URL\(fileURLWithPath: self\.atomicStatePath\)), options: \[\.atomic\]\)"), r"(PlatformFiles.save([UInt8](data), \1) ? () : { throw CocoaError(.fileWriteUnknown) }())"),
+    (("import CryptoKit",), re.compile(r"^import CryptoKit$", re.M), "import PortableCrypto"),
+    (("import LocalAuthentication",), re.compile(r"^import LocalAuthentication\n", re.M), ""),
+    (("import Darwin", "import Security"), re.compile(r"^import (Darwin|Security)$", re.M), r"#if canImport(\1)\nimport \1\n#endif"),
+    (("import CoreGraphics",), re.compile(r"^import CoreGraphics$", re.M), "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nimport Foundation\n#endif"),
+    (("pthread_self(",), re.compile(r"\blet thread = pthread_self\(\)"), "let thread: pthread_t! = pthread_self()"),
+    (("clock_gettime_nsec_np(",), re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
+    (("NSMutableString(",), re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
+    ((".mappedRead",), re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
+    (("desktopSound",), re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
+    (("printOpenFiles(",), re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
+    (("atomicStatePath",), re.compile(r"\bdata\.write\((to: URL\(fileURLWithPath: self\.atomicStatePath\)), options: \[\.atomic\]\)"), r"(PlatformFiles.save([UInt8](data), \1) ? () : { throw CocoaError(.fileWriteUnknown) }())"),
 ]
+
+
+def renamed(text, rules):
+    for literals, pattern, replacement in rules:
+        if any(literal in text for literal in literals):
+            text = pattern.sub(replacement, text)
+    return text
 
 
 def run(*command, cwd=None, **options):
@@ -232,11 +240,10 @@ def build_engine(base, cache):
         if shim.is_dir():
             copy(shim, base / "Sources" / shim.name)
     for module in [*SWIFT_SOURCES, "FlatSerialization", "TelegramApi"]:
+        rules = COMMON_RENAMES + RENAMES if module in POSIX_MODULES else COMMON_RENAMES
         for path in (base / "Sources" / module).rglob("*.swift"):
             text = read(path)
-            changed = text
-            for pattern, replacement in COMMON_RENAMES + (RENAMES if module in POSIX_MODULES else []):
-                changed = pattern.sub(replacement, changed)
+            changed = renamed(text, rules)
             for name in set(re.findall(r"^ {4,}func (\w+)\(", text, re.M)) & set(POSIX_CALLS):
                 if f" {name}(" in text and not re.search(rf"\b{name}\((?:fd|self\.fd|descriptor)\b", text):
                     changed = changed.replace(f"posix_{name}(", f"{name}(")
