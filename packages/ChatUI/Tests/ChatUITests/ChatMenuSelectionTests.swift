@@ -160,6 +160,7 @@ extension ChatHistoryMediaModeTests {
         let place: (Int, Int?, CGFloat) throws -> CGPoint
         let beside: (Int) throws -> CGPoint
         let drag: (CGPoint, CGPoint) throws -> Void
+        let click: (CGPoint, Int) -> Void
         let menu: (CGPoint) throws -> [ContextMenuItem]
         let openWindow: (ChatInteraction) -> Void
 
@@ -242,6 +243,8 @@ extension ChatHistoryMediaModeTests {
             send(.mouseDragged, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
             send(.mouseDragged, end)
             send(.mouseUp, end)
+        }, click: { point, count in
+            for clicks in 1 ... count { [.mouseDown, .mouseUp].forEach { window.mouse($0, at: point, clicks: clicks) } }
         }, menu: { point in
             var opened: [ContextMenuItem]?
             LoomAppMenuHooks.customPresenter = { menu, _ in opened = menu.items; return true }
@@ -329,6 +332,16 @@ extension ChatHistoryMediaModeTests {
             let text = try XCTUnwrap(copied { item.handler?() }.string(forType: .string))
             XCTAssertTrue(text.contains("open first") && text.contains("open last") && !text.contains("secret"), text)
             XCTAssertNil(copySelected(try rows.menu(rows.point(1, 6))))
+        }
+    }
+
+    func testKeyboardCopiesNoTextOfAProtectedMessage() throws {
+        try withRows(5134, [Line(text: "open words"), Line(text: "secret words", flags: .CopyProtected)]) { rows in
+            for (row, clicks, text) in [(0, 2, "words"), (0, 3, "open words"), (1, 2, nil), (1, 3, nil)] as [(Int, Int, String?)] {
+                rows.click(try rows.point(row, -4), clicks)
+                XCTAssertFalse(selectManager.isEmpty)
+                XCTAssertEqual(copied { selectManager.copy() }.string(forType: .string), text)
+            }
         }
     }
 

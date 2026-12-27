@@ -61,42 +61,18 @@ final class SelectManager {
 
     private var ranges:Atomic<[RangeEntry]> = Atomic(value: [])
 
-    private final class SelectionOrder {
-        var positions: [AnyHashable: Int] = [:]
-    }
+    private let selectionOrder = Atomic<[AnyHashable: Int]>(value: [:])
 
-    private let selectionOrder = Atomic(value: SelectionOrder())
-
-    @discardableResult private func registerSelection(_ stableId: AnyHashable) -> Bool {
-        var inserted = false
-        _ = selectionOrder.modify { order in
-            if order.positions[stableId] == nil {
-                order.positions[stableId] = order.positions.count
-                inserted = true
-            }
-            return order
-        }
-        return inserted
-    }
-
-    func add(range: NSRange, layout: ChatDrawnSelectableText, header: String?, stableId: AnyHashable, index: Int) {
-        add(range: range, selection: layout.selectionHolder, value: layout.value, header: header, stableId: stableId, index: index)
-    }
-
-    func add(range: NSRange, layout: ChatDrawnSelectableText, copyHeader: ChatSelectionCopyHeader?, stableId: AnyHashable, index: Int) {
-        add(range: range, selection: layout.selectionHolder, value: layout.value, header: nil, copyHeader: copyHeader, stableId: stableId, index: index)
+    func add(range: NSRange, layout: ChatDrawnSelectableText, header: String? = nil, copyHeader: ChatSelectionCopyHeader? = nil, stableId: AnyHashable, index: Int) {
+        add(range: range, selection: layout.selectionHolder, value: layout.value, header: header, copyHeader: copyHeader, stableId: stableId, index: index)
     }
 
     fileprivate func add(range: NSRange, selection: ChatTextSelectionHolder?, value: ChatTextValue, header: String?, copyHeader: ChatSelectionCopyHeader? = nil, stableId: AnyHashable, index: Int) {
-        let isNewRow = registerSelection(stableId)
+        _ = selectionOrder.modify { $0.merging([stableId: $0.count]) { known, _ in known } }
         _ = ranges.modify { ranges in
             var ranges = ranges
             let value = RangeEntry(stableId: stableId, selection: selection, container: SelectContainer(value: value, range: range, index: index, header: header, copyHeader: copyHeader))
-            if !isNewRow, let index = ranges.firstIndex(where: { $0.stableId == stableId }) {
-                ranges.insert(value, at: index)
-            } else {
-                ranges.append(value)
-            }
+            ranges.insert(value, at: ranges.firstIndex { $0.stableId == stableId } ?? ranges.endIndex)
             return ranges
         }
     }
@@ -115,10 +91,7 @@ final class SelectManager {
     }
 
     func removeAll() {
-        _ = selectionOrder.modify { order in
-            order.positions.removeAll()
-            return order
-        }
+        _ = selectionOrder.swap([:])
         _ = ranges.modify { ranges in
             for entry in ranges {
                 entry.clearHighlight()
@@ -145,7 +118,7 @@ final class SelectManager {
         let ranges = ranges.with { $0.map { ($0.stableId, $0.container) } }
         guard !ranges.isEmpty else { return ("", nil) }
 
-        let positions = selectionOrder.with { $0.positions }
+        let positions = selectionOrder.with { $0 }
         var rowNumbers: [AnyHashable: Int] = [:]
         var fragments: [String?] = []
         var copies: [ChatTextCopy?] = []
@@ -190,10 +163,18 @@ final class SelectManager {
         return (result, copying ? ChatTextCopy(text: copied, attributes: copiedAttributes) : nil)
     }
 
+    private func protectedMessage(_ cachedData: CachedPeerData?) -> Message? {
+        ranges.with { $0.compactMap { $0.container.copyHeader?.message }.first { ChatCompactRowHelpers.mediaProtected($0, cachedData: cachedData) } }
+    }
+
     func copy(for chatInteraction: ChatInteraction? = nil) {
         let chatInteraction = chatInteraction ?? self.chatInteraction
         if let window = chatInteraction?.interactionContext.window, let peer = chatInteraction?.peer, peer.isCopyProtected(cachedData: chatInteraction?.presentation.cachedData) {
             showProtectedCopyAlert(peer, for: window)
+            return
+        }
+        if let message = protectedMessage(chatInteraction?.presentation.cachedData) {
+            if let window = chatInteraction?.interactionContext.window { showProtectedCopyAlert(message, for: window) }
             return
         }
         
