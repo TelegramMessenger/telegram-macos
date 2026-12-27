@@ -23,8 +23,8 @@ struct PeerInfoManagedState: PeerInfoState {
 class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
     let updatePhotoDisposable = MetaDisposable()
     private let welcome = MetaDisposable()
-    deinit { welcome.dispose() }
     let visibilitySetupDisposable = MetaDisposable()
+    deinit { [updatePhotoDisposable, welcome, visibilitySetupDisposable].forEach { $0.dispose() } }
 
     var isBroadcastInfo: Bool { false }
 
@@ -104,12 +104,13 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
 
     func updateAvatarPreview(_ update: (PeerInfoUpdatingPhotoState?) -> PeerInfoUpdatingPhotoState?) { updateState { $0.updatingPhotoState = update($0.updatingPhotoState) } }
 
+    override func hasEdits(_ view: PeerView) -> Bool {
+        peerInfoManagedChanges((state as? PeerInfoManagedState)?.editingState, view: view, includesBasicGroups: !isBroadcastInfo).changed
+    }
+
     override func dismissEdition() {
         welcome.set(nil)
-        updateState {
-            $0.savingData = false
-            $0.editingState = nil
-        }
+        updateState { ($0.savingData, $0.editingState) = (false, nil) }
     }
 
     func updateEditingName(_ name: String, refreshRows: Bool = true) {
@@ -154,7 +155,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         let changes = peerInfoManagedChanges(draft, view: peerView, includesBasicGroups: !isBroadcastInfo)
         guard !changes.invalid else { return false }
         let signatures = draft?.signatureFlags, translate = draft?.autoTranslate
-        guard changes.changed || signatures != nil || translate != nil else { dismissEdition(); return true }
+        guard changes.changed else { dismissEdition(); return true }
         updateState { $0.savingData = true }
         let title: Signal<Void, NoError> = changes.title.map {
             context.engine.peers.updatePeerTitle(peerId: peerId, title: $0) |> `catch` { _ in .complete() }
@@ -170,8 +171,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
 }
 
 func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, view: PeerView, includesBasicGroups: Bool) -> (title: String?, description: String?, invalid: Bool, changed: Bool) {
-    guard let draft, let peer = view.peers[view.peerId] else { return (nil, nil, false, false) }
-    guard peer is TelegramChannel || (includesBasicGroups && peer is TelegramGroup) else { return (nil, nil, false, false) }
+    guard let draft, let peer = view.peers[view.peerId], peer is TelegramChannel || (includesBasicGroups && peer is TelegramGroup) else { return (nil, nil, false, false) }
     let currentDescription = (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedGroupData)?.about
     let changes = PeerInfoStructure.record("managedChanges", [
         "title": draft.editingName.map(Value.string) ?? .null,
@@ -180,5 +180,5 @@ func peerInfoManagedChanges(_ draft: PeerInfoManagedEditingState?, view: PeerVie
         "originalDescription": currentDescription.map(Value.string) ?? .null,
         "cached": .bool(view.cachedData is CachedChannelData || view.cachedData is CachedGroupData),
     ])
-    return (changes["title"]?.asString, changes["description"]?.asString, changes["invalid"] != .bool(false), changes["changed"] == .bool(true))
+    return (changes["title"]?.asString, changes["description"]?.asString, changes["invalid"] != .bool(false), changes["changed"] == .bool(true) || draft.signatureFlags != nil || draft.autoTranslate != nil)
 }
