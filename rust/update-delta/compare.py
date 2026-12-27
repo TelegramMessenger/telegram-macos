@@ -39,20 +39,37 @@ func answer(_ old: [UInt8], _ patch: [UInt8]) -> Bool {
     }
 }
 
+func member(_ packed: [UInt8], _ size: Int) -> Bool {
+    output = [UInt8](repeating: 0, count: size)
+    do {
+        var decoder = try Bzip2Decoder(packed, in: 0 ..< packed.count)
+        try decoder.read(into: &output, at: 0, count: size)
+        try decoder.finish()
+        return true
+    } catch {
+        output = []
+        return false
+    }
+}
+
+func run(_ old: [UInt8], _ patch: [UInt8], _ first: String) -> Bool {
+    first.hasPrefix("member:") ? member(patch, Int(first.dropFirst(7))!) : answer(old, patch)
+}
+
 let times = CommandLine.arguments.count > 1 ? Int(CommandLine.arguments[1])! : 0
 while let line = readLine() {
     let paths = line.split(separator: " ").map(String.init)
-    let old = [UInt8](try! Data(contentsOf: URL(fileURLWithPath: paths[0])))
+    let old = paths[0].hasPrefix("member:") ? [] : [UInt8](try! Data(contentsOf: URL(fileURLWithPath: paths[0])))
     let patch = [UInt8](try! Data(contentsOf: URL(fileURLWithPath: paths[1])))
     if times == 0 {
-        let done = answer(old, patch)
+        let done = run(old, patch, paths[0])
         print("\(done) \(output.count) \(String(digest(output), radix: 16))")
         continue
     }
     var taken = [Double]()
     for _ in 0 ..< times {
         let start = DispatchTime.now().uptimeNanoseconds
-        _ = answer(old, patch)
+        _ = run(old, patch, paths[0])
         taken.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
     }
     taken.sort()
@@ -139,6 +156,15 @@ def cases(folder, small, large):
     for index in range(large):
         base = bases[index % len(bases)]
         add(olds[-1], base if index < len(bases) else damaged(dice, base))
+    members = [content(dice, length) for length in (0, 1, 70000, 3_000_000)]
+    members += [content(dice, dice.randrange(17 << 20, 22 << 20)) for _ in range(4)]
+    for plain in members:
+        packed = bz2.compress(plain, dice.choice((1, 9)))
+        for index in range(12 if len(plain) > 16 << 20 else 200):
+            path = folder / f"member{len(lines)}"
+            path.write_bytes(packed if index == 0 else damaged(dice, packed))
+            size = max(0, len(plain) + (dice.choice((-1, 1)) if index % 7 == 3 else 0))
+            lines.append(f"member:{size} {path}")
     return lines
 
 

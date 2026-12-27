@@ -1,5 +1,5 @@
 use crate::{
-    Bzip2Decoder, DeltaLimits,
+    Bzip2Decoder, DeltaLimits, ahead,
     table::{Node, Table},
 };
 use std::{
@@ -154,17 +154,21 @@ fn expand_zlib(
 }
 
 fn expand_bzip2(bytes: &[u8], size: usize, output: &mut Vec<u8>) -> bool {
-    let Ok(mut decoder) = Bzip2Decoder::new(bytes) else {
-        return false;
-    };
-    while output.len() < size {
-        let start = output.len();
-        output.resize(size.min(start + (1 << 16)), 0);
-        if decoder.read_exact(&mut output[start..]).is_err() {
+    let threads = ahead::threads(size);
+    ahead::with(Some(bytes), threads, threads, |ahead| {
+        let Ok(mut decoder) = Bzip2Decoder::new(bytes) else {
             return false;
+        };
+        decoder.ahead = ahead;
+        while output.len() < size {
+            let start = output.len();
+            output.resize(size.min(start + (1 << 16)), 0);
+            if decoder.read_exact(&mut output[start..]).is_err() {
+                return false;
+            }
         }
-    }
-    decoder.finish().is_ok()
+        decoder.finish().is_ok()
+    })
 }
 
 impl<'a> Entry<'a> {
