@@ -105,3 +105,20 @@ test "a new time away can be chosen once the server has the last one" {
     tap("accountTimeout")
     expectCall("ui.menu", count: 1)
 }
+
+test "allowing mini apps is shown in the gifts privacy summary" {
+    set(groupedSecurity: false, data: ["loaded": true, "privacy": [
+        "gifts": ["mode": "nobody", "allowed": [], "premium": false, "bots": true],
+        "groupInvitations": ["mode": "nobody", "allowed": [], "premium": true, "bots": false]
+    ]])
+    expect(contains(element("gifts").text, "Mini-apps") && !contains(element("gifts").text, "Nobody"))
+    expect(contains(element("groupInvitations").text, "Premium"))
+    expect(privacyText(["mode": "nobody", "allowed": [2], "premium": false, "bots": true]) == "Nobody (+2), Mini-apps")
+    expect(privacyText(["mode": "contacts", "allowed": [], "denied": [], "premium": false, "bots": true]) == "My Contacts, Mini-apps")
+    expect(privacyText(["mode": "contacts", "allowed": [1], "denied": [2], "premium": false, "bots": true]) == "My Contacts (-2, +1), Mini-apps")
+    expect(privacyText(["mode": "nobody", "allowed": [], "premium": false, "bots": false]) == "Nobody")
+    set(groupedSecurity: true)
+    expect(privacyText(["mode": "nobody", "allowed": [], "premium": false, "bots": true]) == "Mini-Apps")
+    expect(privacyText(["mode": "nobody", "allowed": [2], "premium": false, "bots": true]) == "Mini-Apps (+2)")
+    expect(privacyText(["mode": "contacts", "allowed": [], "denied": [], "premium": false, "bots": true]) == "My contacts & Mini-Apps")
+}
