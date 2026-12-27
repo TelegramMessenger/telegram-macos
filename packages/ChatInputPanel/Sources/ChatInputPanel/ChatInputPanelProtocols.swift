@@ -14,7 +14,7 @@ import InputDataUI
 
 public protocol ChatInputRichDraftPreview: AnyObject {
     var screen: LoomEmbeddedScreen { get }
-    var maxContentHeight: CGFloat { get set }
+    var maxContentHeight: () -> CGFloat { get set }
     var onSend: (() -> Void)? { get set }
     var onEditorHeightChange: (() -> Void)? { get set }
     var onEditorContentChange: (() -> Void)? { get set }

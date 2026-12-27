@@ -12,10 +12,6 @@ import RichTextEditorViews
 import InstantPageRendering
 import TelegramTheme
 
-enum ChatRichDraftPreviewDefaults {
-    static let maximumHeight: CGFloat = 180
-}
-
 final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     private static let source = LoomScreenSource.bundled(id: "chat.input.rich-draft.readonly", bundle: .module)
     let screen: LoomEmbeddedScreen
@@ -25,7 +21,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     private weak var chatInteraction: ChatInteraction?
     private var publishedViewport: Value = .null
 
-    var maxContentHeight: CGFloat = ChatRichDraftPreviewDefaults.maximumHeight
+    var maxContentHeight: () -> CGFloat = { 180 }
     var richDraftVInset: CGFloat { CGFloat(screen.view.runtime.value(of: "verticalInset")?.asDouble ?? 0) }
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
@@ -99,7 +95,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
             let layout = layoutInstantPageV2(webpage: webpage, instantPage: instantPage, boundingWidth: pageWidth, horizontalInset: 0, theme: ipTheme)
             let bottom = layout.items.map { $0.frame.maxY }.max() ?? layout.contentSize.height
             guard runtime.handle("fitDraft", [.double(width), .double(pageWidth), .double(layout.contentSize.height), .double(bottom),
-                                              .double(maxContentHeight), .bool(reservesScroller)]),
+                                              .double(maxContentHeight()), .bool(reservesScroller)]),
                   let viewport = runtime.value(of: "viewport") else { return nil }
             return (layout, viewport)
         }

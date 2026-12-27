@@ -27,7 +27,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     private var configured = false
     private var publishedViewport: Value = .null
 
-    var maxContentHeight: CGFloat = ChatRichDraftPreviewDefaults.maximumHeight
+    var maxContentHeight: () -> CGFloat = { 180 }
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
@@ -82,7 +82,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
 
     func relayout(width: CGFloat) -> CGFloat {
         let runtime = screen.view.runtime
-        guard runtime.handle("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight)]),
+        guard runtime.handle("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight())]),
               let viewport = runtime.value(of: "viewport"),
               case let .record(metrics) = viewport else { return 0 }
         if viewport != publishedViewport {
