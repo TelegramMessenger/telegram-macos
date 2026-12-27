@@ -28,9 +28,9 @@ private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.Cloud
 
 private let offer = ChatInterfaceState.ChannelSuggestPost(amount: .init(amount: .init(value: 10, nanos: 0), currency: .stars), date: 1_900_000_000, mode: .new)
 
-private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil) -> TelegramChannel {
+private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil, banned: TelegramChatBannedRightsFlags? = nil) -> TelegramChannel {
     func peerId(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
-    return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), linkedMonoforumId: linked.map(peerId))
+    return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), defaultBannedRights: banned.map { .init(flags: $0, untilDate: .max) }, linkedMonoforumId: linked.map(peerId))
 }
 
 private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
@@ -1009,6 +1009,22 @@ extension ChatHistoryMediaModeTests {
         view.inputView.inputDidUpdateLayout(animated: false)
         XCTAssertEqual(chat.chat.chatInteraction.bottomInset.with { $0 }, lines)
         XCTAssertEqual(inset(width: 900), line)
+    }
+
+    func testTheChatSendsTheNextTextAfterAForwardThatCouldNotGo() throws {
+        let file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")]), files = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
+        for (text, gone, banned, sent) in [("", [5, 6], nil, []), ("abc", [5, 6], nil, ["abc"]), ("", [5], nil, ["6"]), ("", [], .banSendFiles, []), ("abc", [], .banSendFiles, ["abc"])] as [(String, [Int32], TelegramChatBannedRightsFlags?, [String])] {
+            let chat = try makeChat(), interaction = { chat.chat.chatInteraction }, group = channel(71, .group(.init(flags: [])), banned: banned), label = "\(text) \(gone) \(banned != nil)"
+            chat.seed([group, anna], (1 ... 30).map { message($0, in: group, from: anna) } + [5, 6].map { message($0, in: anna, text: "\($0)", media: [file]) })
+            chat.open(group)
+            chat.type(text, forwarding: files, in: group)
+            chat.delete(anna, gone)
+            interaction().sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { !interaction().isPreparingForwardSend && chat.sent.map(\.text) == sent }, label)
+            chat.type("note", in: group)
+            interaction().sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["note"] + sent }, label)
+        }
     }
 
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {
