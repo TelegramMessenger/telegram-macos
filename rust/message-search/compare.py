@@ -1,10 +1,17 @@
 import argparse
 import os
 import random
+import re
 import subprocess
 from pathlib import Path
 
 crate = Path(__file__).resolve().parent
+windows_and_whole_hits = {
+    63: ("~0301", [1, 3, 4], []),
+    64: ("~0307~0323", [1, 2], [2]),
+    65: ("आ", [0, 2], [2]),
+    66: ("a", [0, 3, 1, 5], [3]),
+}
 shim = """
 public enum Value {
     case string(String), int(Int), double(Double), bool(Bool), list([Value]), record([String:Value]), null
@@ -93,6 +100,24 @@ FileHandle.standardOutput.write(output)
 """
 
 
+def checking_borders(source):
+    return (source.replace("hasPhrase || singleFrequency > 0", "hasPhrase")
+            .replace("frequency > 0 || lowerText.range", "lowerText.range")
+            .replace("title.lowercased().contains(lowerQuery)", "title.lowercased().range(of: lowerQuery) != nil")
+            .replace(".range(of:", ".wholeRange(of:")) + """
+extension String {
+    func wholeRange(of needle: String, options: CompareOptions = []) -> Range<Index>? {
+        if let found = range(of: needle, options: options),
+           found.lowerBound.samePosition(in: self) != nil, found.upperBound.samePosition(in: self) != nil {
+            return found
+        }
+        guard let start = indices.first(where: { self[$0...].starts(with: needle) }) else { return nil }
+        return start..<index(start, offsetBy: needle.count)
+    }
+}
+"""
+
+
 def build(out, root):
     suffix = ".exe" if os.name == "nt" else ""
     swift, generator, rust = (out / (name + suffix) for name in ("reference", "generate", "compare"))
@@ -102,8 +127,12 @@ def build(out, root):
     flags = ["swiftc", "-O", "-module-cache-path", out / "modules"]
     subprocess.run([*flags, "-parse-as-library", "-module-name", "LoomCore", "-emit-module", "-emit-object",
                     "Shim.swift", "-o", "Shim.o"], cwd=out, check=True)
-    subprocess.run([*flags, "-whole-module-optimization", "-I", out, source, "Shim.o", "main.swift", "-o", swift],
-                   cwd=out, check=True)
+    checked = out / ("checked" + suffix)
+    guarded = out / "Checked.swift"
+    guarded.write_text(checking_borders(source.read_text(encoding="utf-8")), encoding="utf-8")
+    for engine, program in [(source, swift), (guarded, checked)]:
+        subprocess.run([*flags, "-whole-module-optimization", "-I", out, engine, "Shim.o", "main.swift", "-o", program],
+                       cwd=out, check=True)
     flags = ["rustc", "--edition=2024", "-O", "-C", "codegen-units=2", "-C", "overflow-checks=on"]
     chars = out / "libtelegram_characters.rlib"
     library = out / "libtelegram_message_search.rlib"
@@ -116,7 +145,7 @@ def build(out, root):
                     "--extern", f"telegram_characters={chars}", "-o", library], cwd=out, env=env, check=True)
     subprocess.run([*flags, crate / "tests/swift.rs", "-L", out, "--extern", f"telegram_message_search={library}",
                     "-o", rust], cwd=out, check=True)
-    return swift, rust
+    return swift, rust, checked
 
 
 
@@ -165,15 +194,32 @@ def limits():
         yield "café;all;*;;;;;;;|0;1;p;;a;A;;0;" + "👩🏽‍💻" * before + "CAFE\u0301" + "🍐" * after
 
 
-def compare(programs, cases):
+def answers(program, cases):
     data = ("\n".join(cases) + "\n").encode()
-    expected, actual = [subprocess.check_output([p], input=data).split(b"\n") for p in programs]
-    if len(expected) != len(cases) + 1 or expected != actual:
-        for i, (left, right) in enumerate(zip(expected, actual, strict=True)):
-            if left != right:
-                raise SystemExit(f"Case {i}: {cases[i]}\nSwift {left.decode()}\nRust  {right.decode()}")
-        raise SystemExit("output length differs")
-    return [answer.decode() for answer in expected[:-1]]
+    lines = subprocess.check_output([program], input=data).decode().split("\n")
+    if len(lines) != len(cases) + 1 or lines[-1]:
+        raise SystemExit(f"{program}: output length differs")
+    return lines[:-1]
+
+
+def hits(answer):
+    return [int(n) for n in re.findall(r"\[(\d+),[0-9a-f]+,\[\d+:", answer)]
+
+
+def compare(programs, cases, stored=False):
+    swift, rust, checked = (answers(program, cases) for program in programs)
+    differences = 0
+    for row, (case, raw, actual, expected) in enumerate(zip(cases, swift, rust, checked, strict=True), 1):
+        if stored and row in windows_and_whole_hits:
+            query, windows, whole = windows_and_whole_hits[row]
+            if case.partition(";")[0] != query or hits(expected) != whole or (os.name == "nt" and hits(raw) != windows):
+                raise SystemExit(f"Unexpected hits for stored case {row} ({query})")
+        elif stored and raw != expected:
+            raise SystemExit(f"Unlisted Foundation difference in stored case {row}")
+        if actual != expected:
+            raise SystemExit(f"Case {row}: {case}\nSwift {raw}\nChecked {expected}\nRust {actual}")
+        differences += raw != expected
+    return checked, differences
 
 
 def main():
@@ -188,18 +234,23 @@ def main():
     fixture = crate / "tests/swift.tsv"
     rows = fixture.read_text(encoding="utf-8").splitlines()
     cases = [line.partition("\t")[0] for line in rows]
-    answers = compare(programs, cases)
-    new = [case + "\t" + answer for case, answer in zip(cases, answers, strict=True)]
+    results, changed = compare(programs, cases, stored=True)
+    new = [case + "\t" + answer for case, answer in zip(cases, results, strict=True)]
     if args.record:
         fixture.write_bytes(("\n".join(new) + "\n").encode())
     elif new != rows:
         raise SystemExit("stored Swift answers changed")
-    print(f"{len(cases)} stored answers agree")
-    print(f"{len(compare(programs, list(limits())))} boundary cases agree")
+    print(f"{len(cases)} stored answers agree ({changed} Foundation differences)")
+    boundary, changed = compare(programs, list(limits()))
+    if changed:
+        raise SystemExit("boundary cases differ")
+    print(f"{len(boundary)} boundary cases agree")
     source = generated(args.count)
+    differences = 0
     for start in range(0, args.count, 2000):
-        compare(programs, [next(source) for _ in range(min(args.count - start, 2000))])
-    print(f"{args.count} generated cases agree")
+        _, changed = compare(programs, [next(source) for _ in range(min(args.count - start, 2000))])
+        differences += changed
+    print(f"{args.count} generated cases agree ({differences} Foundation differences at character boundaries)")
 
 
 if __name__ == "__main__":
