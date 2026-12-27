@@ -1207,6 +1207,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-wav-pcm"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
 
