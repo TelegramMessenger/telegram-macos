@@ -149,7 +149,7 @@ def count(log):
 def count_xcode(text):
     compiled = re.findall(r"^SwiftCompile normal \S+ (/.+\.swift) \(in target '([^']+)'", text, re.M)
     per_target = {}
-    for _, target in compiled:
+    for _, target in dict.fromkeys(compiled):
         per_target[target] = per_target.get(target, 0) + 1
     steps, _, summary = text.partition("Build Timing Summary")
     timing = re.findall(r"^(\w[\w ]*?) \((\d+) tasks?\) \| ([\d.]+) seconds", summary, re.M)
