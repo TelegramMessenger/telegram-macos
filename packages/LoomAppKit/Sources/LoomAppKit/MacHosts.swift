@@ -123,12 +123,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 
     func layOut(_ host: LoomPlatformView) { host.layoutSubtreeIfNeeded() }
-    func linkText(at hit: LoomPlatformView?) -> LoomPlatformView? {
-        var anchor = hit
-        while let view = anchor, !(view is LoomAttributedText) { anchor = view.superview }
-        return anchor
-    }
-
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval {
         sequence(first: host) { $0.superview }.compactMap(\.layer).reduce(now) { end, layer in
             (layer.animationKeys() ?? []).compactMap(layer.animation).reduce(end) { end, animation in

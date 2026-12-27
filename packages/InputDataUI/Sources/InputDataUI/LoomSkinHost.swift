@@ -375,7 +375,7 @@ public final class LoomSkinBoxChrome {
               case let .record(spec)? = screen.slotValue(slot),
               spec["hidden"]?.isTruthy != true, let name = spec["image"]?.asString,
               let image = screen.environment.context.theme.images?(name) else { return nil }
-        return ModalHeaderData(image: image, handler: { [weak screen] in screen?.handleAnchoredAtClickedControl("boxMenu") }, isCloseButton: false, accessibilityLabel: spec["label"].map { screen.localize($0.text) })
+        return ModalHeaderData(image: image, handler: { [weak screen] in screen?.handle("boxMenu") }, isCloseButton: false, accessibilityLabel: spec["label"].map { screen.localize($0.text) })
     }
     private static func drawsOwnHeader(_ page: LoomScreenHost) -> Bool {
         page.barHeight == 0 && (page as? LoomScreenController).map { Self.text($0, "titleState")?.isEmpty != false && $0.defaultBarTitle.isEmpty } ?? true
