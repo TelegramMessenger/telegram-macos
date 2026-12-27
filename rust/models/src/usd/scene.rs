@@ -1,3 +1,4 @@
+use super::bytes::Bytes;
 use super::files::{self, Files};
 use super::gprim;
 use super::material;
@@ -34,12 +35,17 @@ struct Scene<'a, 'r> {
     material_indices: HashMap<String, i32>,
 }
 
-pub fn payload(bytes: &[u8], limits: Limits, resources: &dyn Resources, threads: usize) -> Result<Payload, Error> {
+pub fn payload<'a>(
+    bytes: &'a [u8],
+    limits: Limits,
+    resources: &'a dyn Resources,
+    threads: usize,
+) -> Result<Payload, Error> {
     let mut files =
         Files::new(usize::try_from(limits.max_file_size).unwrap_or(usize::MAX), files::is_archive(bytes), resources);
     files.threads = threads;
     let mut symbols = Symbols::new();
-    let (layer, name) = files.layer(bytes, "", 0, &mut symbols)?;
+    let (layer, name) = files.layer(Bytes::new(bytes), "", 0, &mut symbols)?;
     let stage = Stage::new(layer, name, symbols, files)?;
     let scene = Scene {
         stage,

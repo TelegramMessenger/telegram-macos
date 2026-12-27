@@ -152,6 +152,15 @@ impl NumberView<'_> {
         }
     }
 
+    pub fn part<const WIDTH: usize>(&self, start: usize) -> [f32; WIDTH] {
+        if let NumberView::Borrowed(Numbers::F32(values)) = self
+            && let Some(part) = values[start..].first_chunk()
+        {
+            return *part;
+        }
+        std::array::from_fn(|index| self.get_f32(start + index))
+    }
+
     pub fn get_int(&self, index: usize) -> i64 {
         match self {
             NumberView::Borrowed(values) => values.get_int(index),
