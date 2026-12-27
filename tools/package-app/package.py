@@ -403,23 +403,69 @@ def system_licence(path):
     return None, None
 
 
+def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
+    pacman = shutil.which("pacman")
+    if not pacman:
+        return False
+
+    def query(*arguments: str) -> str | None:
+        done = subprocess.run([pacman, *arguments], capture_output=True, text=True,
+                              env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
+        return done.stdout if done.returncode == 0 else None
+
+    owner = (query("-Qoq", "--", str(Path(path).resolve())) or "").strip()
+    if not re.fullmatch(r"[a-zA-Z0-9@._+-]+", owner) or owner in (".", ".."):
+        return False
+    if owner in copied:
+        return True
+    package_licenses = Path("/usr/share/licenses") / owner
+    package_files = query("-Qlq", "--", owner)
+    if package_files is None:
+        return False
+    listed = [Path(name) for name in package_files.splitlines()
+              if name.startswith(f"{package_licenses}/") and not name.endswith("/")]
+    if not all(file.is_file() for file in listed):
+        return False
+    declared = re.search(r"^Licenses[ \t]*:[ \t]*(.+)$", query("-Qi", "--", owner) or "", re.M)
+    identifiers = re.split(r"[ \t]{2,}", declared[1].strip()) if declared else []
+    common = Path("/usr/share/licenses/spdx")
+    shared = [common / f"{name}.txt" for name in identifiers if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+-]*", name)]
+    shared = [file for file in shared if file.is_file()]
+    if not listed and (not shared or len(shared) != len(identifiers)):
+        return False
+    destination = folder / "arch" / owner
+    for source in listed + shared:
+        base = package_licenses if source.is_relative_to(package_licenses) else common.parent
+        target = destination / source.relative_to(base)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    copied.add(owner)
+    return True
+
+
 def library_licences(output, found, own):
     folder = output / "licenses"
     folder.mkdir(exist_ok=True)
+    missing = []
+    copied = set()
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
             if absent or not own[name]:
-                sys.exit(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
+                missing.append(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
             continue
         target, source = system_licence(path)
         if not source or not source.is_file():
-            sys.exit(f"no licence for {name} from {path}: name its files under libraries in package.json")
+            if source or not copy_pacman_licences(path, folder, copied):
+                missing.append(f"no licence for {name} from {path}: name its files under libraries in package.json")
+            continue
         shutil.copy2(source, folder / target)
         for common in set(re.findall(rb"/usr/share/common-licenses/([\w.+-]*[\w+])", source.read_bytes())):
             if (COMMON_LICENCES / common.decode()).is_file():
                 (folder / "common-licenses").mkdir(exist_ok=True)
                 shutil.copy2(COMMON_LICENCES / common.decode(), folder / "common-licenses" / common.decode())
+    if missing:
+        sys.exit("\n".join(missing))
 
 
 def rust_licences(output, folders):
