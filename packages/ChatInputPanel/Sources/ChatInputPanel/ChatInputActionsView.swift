@@ -56,6 +56,7 @@ final class ChatInputActionsModel {
     var onPlaceholderUpdate: (() -> Void)?
     private var document: ChatInputDocumentHost? { screen.documentHost }
     private var entertainmentPopover: LoomPopoverHandle?
+    private var entertainmentOpenedByPress = false
     private let hover = MetaDisposable()
 
     var window: PlatformWindow? { screen.hostWindow }
@@ -88,7 +89,7 @@ final class ChatInputActionsModel {
         case "toggleSidebar":
             self.closeEntertainment()
             self.chatInteraction.toggleSidebar()
-        case "openEntertainment": self.showEntertainment()
+        case "openEntertainment": self.toggleEntertainmentFromPress()
         case "setKeyboardClosed": ChatInputActionsShared.setKeyboardClosed(payload["closed"] == .bool(true), self.chatInteraction)
         case "toggleMute":
             ChatInputActionsShared.toggleMute(self.chatInteraction)
@@ -183,7 +184,20 @@ final class ChatInputActionsModel {
         onPlaceholderUpdate?()
     }
 
+    private func toggleEntertainmentFromPress() {
+        if let popover = entertainmentPopover, popover.isShown {
+            if entertainmentOpenedByPress { closeEntertainment() } else { showEntertainment(hovering: true) }
+            return
+        }
+        if let popover = entertainmentPopover, entertainmentOpenedByPress, popover.consumeOutsideDismiss() {
+            entertainmentOpenedByPress = false
+            return
+        }
+        showEntertainment()
+    }
+
     func showEntertainment(hovering: Bool = false) {
+        entertainmentOpenedByPress = !hovering
         guard shown("entertainments") != nil, let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
         let content = window?.contentHost, anchor = region.view.rect(region.rect, toHost: content)
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
@@ -211,5 +225,8 @@ final class ChatInputActionsModel {
         }, edge: .maxX, inset: NSPoint(x: x, y: y), animation: popover["reveal"]?.isTruthy == true ? .bottomRight : .classic)
     }
 
-    func closeEntertainment() { entertainmentPopover?.close(animated: false) }
+    func closeEntertainment() {
+        entertainmentOpenedByPress = false
+        entertainmentPopover?.close(animated: false)
+    }
 }

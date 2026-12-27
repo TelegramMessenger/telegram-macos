@@ -78,6 +78,13 @@ public final class LoomPopoverHandle {
     private var themeBinding: LoomChromeTheme?
     public private(set) var isShown = false
     public var isActive: Bool { controller != nil }
+    public private(set) var dismissedByOutsidePress = false
+
+    public func consumeOutsideDismiss() -> Bool {
+        guard dismissedByOutsidePress else { return false }
+        dismissedByOutsidePress = false
+        return true
+    }
 
     fileprivate init(_ controller: LoomScreenHost, _ window: HandlerWindow, _ control: LoomPresentationHost?, _ anchor: @escaping () -> InteractionContentAnchor.Region?, _ region: InteractionContentAnchor.Region) {
         (self.controller, self.window, self.control, self.anchor) = (controller, window, control, anchor)
@@ -153,7 +160,13 @@ public final class LoomPopoverHandle {
         for event in [PlatformEventKind.mouseDown, .mouseUp, .scroll] {
             window.set(event, with: self, priority: .high) { [weak self] _ in
                 guard let self else { return .invokeNext }
-                if !self.containsPointer() { self.close() } else if event == .mouseDown { return .rejected }
+                if !self.containsPointer() {
+                    if event == .mouseDown {
+                        self.dismissedByOutsidePress = true
+                        DispatchQueue.main.async { [weak self] in self?.dismissedByOutsidePress = false }
+                    }
+                    self.close()
+                } else if event == .mouseDown { return .rejected }
                 return .invokeNext
             }
         }
