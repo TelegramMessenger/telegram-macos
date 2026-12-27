@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod bgra;
 mod bitmap;
 mod canvas;
 mod cells;
@@ -22,6 +23,7 @@ mod tiff;
 mod unpack;
 mod ycbcr;
 
+pub use bgra::Painter;
 pub use bitmap::WindowsBitmap;
 pub use canvas::Size;
 pub use host::Host;

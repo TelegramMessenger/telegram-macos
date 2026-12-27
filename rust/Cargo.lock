@@ -70,6 +70,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-images"
 version = "0.1.0"
+dependencies = [
+ "telegram-tiff-pictures",
+]
 
 [[package]]
 name = "telegram-models"
