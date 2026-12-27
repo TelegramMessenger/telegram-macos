@@ -367,6 +367,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-text-reveal"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-text-runs"
 version = "0.1.0"
 
