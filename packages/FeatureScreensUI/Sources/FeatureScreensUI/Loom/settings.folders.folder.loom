@@ -404,8 +404,8 @@ SettingsPage(ready: data.ready, sections: [
                 HStack(spacing: 0, alignment: .bottom) {
                     ListSectionCaption(text: l10n("ChatList.Filter.Name.Header"))
                     Spacer()
-                    FolderAnimationToggle()
-                }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34).fillWidth()
+                    if count(titleEntities) > 0 { FolderAnimationToggle() }
+                }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34).frame(minHeight: 27).fillWidth()
             }
             Card(trailing: 0) {
                 if compact {
