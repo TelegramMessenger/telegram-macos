@@ -113,7 +113,3 @@ test "missing capture selections with default-first inventory keep the default" 
     expect(state("devices").selected.input == "mic-saved" && state("devices").selected.camera == "cam-saved")
     expectCall("calls.setDevice", count: 0)
 }
-
-test "the box of the Desktop skin takes the name of its Settings row" {
-    expect(contains(["", "AccountSettings.SpeakersAndCamera"], state("boxTitle")))
-}

@@ -39,9 +39,12 @@ extension LoomAppDataAccountBackend {
 public extension PeerId { var avatarName: String { "peer:\(toInt64())" } }
 public extension TelegramMediaFile { var stickerName: String { "sticker:\(fileId.id)" } }
 
-struct LoomAppDataRecords {
+public struct LoomAppDataRecords {
     let accountPeerId: PeerId
     var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
+    public init(accountPeerId: PeerId, entityRecords: @escaping ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }) {
+        (self.accountPeerId, self.entityRecords) = (accountPeerId, entityRecords)
+    }
     static func peerId(_ value: Value) -> PeerId? { peerId(value.text) }
     static func peerId(_ value: String) -> PeerId? {
         guard let packed = Int64(value), (0..<(1 << 59)).contains(packed) else { return nil }
@@ -68,7 +71,7 @@ struct LoomAppDataRecords {
 
     func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: peer.id.avatarName, fields: fields) }
     static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
-    func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
+    public func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
         var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, deleted = false, directMessages = false, paidMessageStars: Value = .null
         var monoforumId: Value = .null
         switch peer {

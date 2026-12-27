@@ -13,8 +13,9 @@ import time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from fnmatch import fnmatch
 from functools import cache, cached_property
-from itertools import chain
+from itertools import chain, tee
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
@@ -65,9 +66,18 @@ class Code:
         libraries = json.loads((PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json").read_text(encoding="utf-8"))
         self.bindings = {library["name"]: library["binding"] for library in libraries if "binding" in library}
 
-    def place(self, function):
+    def place(self, function, candidates=None):
+        library, dot, _ = function.partition(".")
+        prefix = f'"{library}.'
+        literal = f'"{function}"'
         for files, answer in ((self.linked, "caller"), (self.others, "package"), (self.mac, "mac")):
-            file = next((file for file, text in files.items() if f'"{function}"' in text), None)
+            sources = files.items()
+            if candidates is not None and dot:
+                key = answer, library
+                if key not in candidates:
+                    candidates[key] = ((file, text) for file, text in sources if prefix in text)
+                sources, candidates[key] = tee(candidates[key])
+            file = next((file for file, text in sources if literal in text), None)
             if file:
                 return answer, file.relative_to(PACKAGES).parts[0] if answer != "mac" else file.name
         return "nowhere", ""
@@ -91,9 +101,12 @@ class Code:
                 host = re.split(r"\n(?=[^\s#])", text[start.end():], maxsplit=1)[0]
                 body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
                 if body:
-                    guards = " ".join(re.findall(r"guard (.*?) else", body[2], re.S))
-                    inputs = re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
+                    guards = ", ".join(re.findall(r"guard (.*?) else", body[2], re.S))
+                    binding = r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.'
+                    inputs = re.findall(binding + r'(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
                     needed.update(key for lookup, key in inputs if key not in supplied[lookup])
+                    direct_state = binding + r'state\["(\w+)"\](?:\??\.\w+)*(?:\([\w.():]+\))?\s*(?=,|$)'
+                    needed.update(key for key in re.findall(direct_state, guards) if key not in sample["state"])
         return sorted(needed)
 
     def unset(self):
@@ -121,7 +134,11 @@ class Code:
 
 
 def swift(folder):
-    files = folder.rglob("*.swift") if folder.name == "Telegram-Mac" else (file for file in folder.rglob("*.swift") if not {"Tests", ".build"} & set(file.relative_to(folder).parts))
+    files = []
+    for directory, subdirectories, names in os.walk(folder):
+        if folder.name != "Telegram-Mac":
+            subdirectories[:] = [name for name in subdirectories if name not in {"Tests", ".build"}]
+        files.extend(Path(directory, name) for name in names if fnmatch(name, "*.swift"))
     return {file: file.read_text(encoding="utf-8") for file in sorted(files) if file.is_file()}
 
 
@@ -130,6 +147,8 @@ def request(page, source):
     first = page["id"].split(".")[0]
     chat = GROUP if first.startswith(GROUPS) else CHANNEL if first.startswith(CHANNELS) else USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
+    if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
+        given["peer"] = str(chat)
     return {"id": page["id"], "state": given} | ({"peer": chat} if "peer" in slots else {})
 
 
@@ -314,7 +333,8 @@ def reason(page, header, source, code):
         bound = log.binding
         if bound:
             return "no: `" + bound.split("is bound to ")[1].split(",")[0] + "` is not in the program"
-        absent = [name for name in header.get("requires", []) if name != "account" and name not in PEERS]
+        sample = request({"id": ""} | header, source)
+        absent = [name for name in header.get("requires", []) if name != "account" and name not in sample["state"]]
         needed = absent or code.natives(header, source)
         return "no: needs " + names(needed) + " from its caller" if needed else "no: its library refuses the sample account"
     return "yes"
@@ -387,9 +407,13 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
+    missing_names = {name for results in runs.values() for page in pages for name in missing_functions(results[page])}
+    libraries = Counter(name.partition(".")[0] for name in missing_names)
+    candidates = {}
+
     @cache
     def locate(function):
-        return code.place(function)
+        return code.place(function, candidates if libraries[function.partition(".")[0]] > 1 else None)
 
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
     separate, mac = False, defaultdict(set)

@@ -1,0 +1,102 @@
+mod answer;
+mod cases;
+mod pictures;
+#[path = "../support/random.rs"]
+mod random;
+#[path = "../support/recorded.rs"]
+mod support;
+
+use answer::{answer, image};
+use cases::{Case, random, recorded};
+use pictures::{ANGLED, PICTURES};
+use std::path::PathBuf;
+use std::{env, fs};
+use support::compare;
+use telegram_svg::Error;
+use telegram_svg::color::Limits;
+
+const ANSWERS: &str = include_str!("answers.txt");
+const WORK: [usize; 5] = [8943, 3409, 6046, 2993, 14092];
+
+#[test]
+fn pictures_are_those_of_the_swift_version() {
+    let compared = compare(ANSWERS, recorded(), |_| false, |case| answer(&image(case)));
+    assert_eq!(compared, 4644);
+}
+
+#[test]
+fn pictures_with_angles_are_near_those_of_the_swift_version() {
+    let lines = include_str!("angles.txt").lines();
+    assert_eq!(lines.clone().count(), ANGLED.len());
+    for (picture, line) in ANGLED.iter().zip(lines) {
+        let digits: Vec<u32> = line.chars().map(|digit| digit.to_digit(16).expect("a digit")).collect();
+        let expected = digits.chunks(2).map(|pair| (pair[0] << 4 | pair[1]) as u8);
+        let Some(Ok(image)) = image(&Case::sized(*picture, 16.0)) else {
+            panic!("{picture} is not drawn");
+        };
+        assert_eq!(image.pixels.len(), expected.len());
+        let most = image.pixels.iter().zip(expected).map(|(value, expected)| value.abs_diff(expected)).max();
+        assert!(most <= Some(2), "{most:?} {picture}");
+    }
+}
+
+#[test]
+fn the_least_work_is_that_of_the_swift_version() {
+    for (picture, work) in PICTURES.iter().zip(WORK) {
+        let limited =
+            |work| image(&Case { limits: Some(Limits { work, bytes: 1 << 28 }), ..Case::sized(*picture, 90.0) });
+        assert!(matches!(limited(work), Some(Ok(_))), "{work}");
+        assert_eq!(limited(work - 1), Some(Err(Error::Refused)), "{work}");
+    }
+}
+
+#[test]
+fn max_work_keeps_the_same_pixels() {
+    for &picture in PICTURES {
+        let default = image(&Case::sized(picture, 90.0));
+        let limits = Limits { work: usize::MAX, ..Limits::PICTURE };
+        let extended = image(&Case { limits: Some(limits), ..Case::sized(picture, 90.0) });
+        assert!(matches!(default, Some(Ok(_))));
+        assert_eq!(extended, default);
+    }
+}
+
+#[test]
+fn what_cannot_be_drawn_yet_is_told() {
+    let pattern = "<pattern id='a' width='9' height='9'><path d='M0 0h5v5z'/></pattern>";
+    let bodies = [
+        "<text x='9' y='30'>text</text>",
+        "<mask id='a'><circle r='50'/></mask><g mask='url(#a)'><circle r='50'/></g>",
+        "<filter id='a'><feGaussianBlur stdDeviation='3'/></filter><circle r='50' filter='url(#a)'/>",
+        &format!("{pattern}<circle r='50' fill='url(#a)'/>"),
+        "<marker id='a' markerWidth='9' markerHeight='9'><path d='M0 0h5v5z'/></marker><path d='M9 9h50' marker-end='url(#a)'/>",
+    ];
+    for body in bodies {
+        let shown = Case::sized(format!("<svg viewBox='0 0 100 100'>{body}</svg>"), 100.0);
+        assert_eq!(image(&shown), Some(Err(Error::LeftOut)), "{body}");
+        let hidden = Case::sized(format!("<svg viewBox='0 0 100 100'><g display='none'>{body}</g></svg>"), 100.0);
+        assert!(matches!(image(&hidden), Some(Ok(_))), "{body}");
+    }
+}
+
+#[test]
+fn any_document_is_drawn_or_refused() {
+    let mut drawn = 0;
+    for case in random(5, 400) {
+        if let Some(Ok(image)) = image(&case) {
+            assert_eq!(image.pixels.len(), image.width * image.height * 4);
+            drawn += 1;
+        }
+    }
+    assert!(drawn > 100, "{drawn}");
+}
+
+#[test]
+#[ignore = "writes the cases for the Swift version into the folder named by SVG_CASES"]
+fn write_the_cases() {
+    let folder = PathBuf::from(env::var_os("SVG_CASES").expect("SVG_CASES names a folder"));
+    let cases: Vec<u8> = recorded().iter().flat_map(|(_, cases)| cases).flat_map(Case::frame).collect();
+    let angled: Vec<u8> = ANGLED.iter().flat_map(|picture| Case::sized(*picture, 16.0).frame()).collect();
+    fs::write(folder.join("cases.bin"), cases).expect("the cases are written");
+    fs::write(folder.join("angles.bin"), angled).expect("the cases are written");
+}

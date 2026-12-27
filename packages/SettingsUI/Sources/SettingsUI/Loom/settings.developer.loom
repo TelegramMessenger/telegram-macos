@@ -16,7 +16,7 @@ let sampleUpdates = [
     ["v": "13.6.0 (283800)", "n": "New:\n- Dictator's dictation can learn your own words: add terms and heard-to-written replacements on the Dictation page\n- Copy Last Dictation in the Dock menu and the menu bar recovers a dictation whose paste missed its field\n- Pick the local Whisper model, from tiny to large-v3-turbo\n- Whisper can detect the dictation language itself\nImproved:\n- 2D scenes, text reveal animations, long data lists and chip fields run faster\n- Dictator does less background work while idle and in long chats\n- Chat history scrolls and resizes with less work\n- Floating avatars and date headers animate without extra allocations\n- Leaner app: about 116,000 lines of code removed, with no features removed\nFixed:\n- Text in the update message can be selected and copied\n- Go Back on the security alert closes the chat\n- The video source picker no longer shows a white bar in the light theme"],
 ]
 
-state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "freshLogin": false, "debugWebApp": false, "downloads": nil, "simulateSpeedLimit": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
+state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "freshLogin": false, "debugWebApp": false, "downloads": nil, "simulateSpeedLimit": false, "showPeerId": false, "showRedraws": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
 
 component DevSwitch(title, on, id) {
     PressRow { HStack(spacing: 0) { Label(text: title, role: .row).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
@@ -96,6 +96,7 @@ SettingsPage(ready: settings.ready, sections: [
     ["header": l10n("Developer.Settings.Interface"), "rows": [
         ["kind": "dev", "id": "nativeGraphicContext", "title": l10n("Developer.Settings.NativeGraphicContext")],
         ["kind": "dev", "id": "showPeerId", "title": l10n("Developer.Settings.ShowPeerId")],
+        ["kind": "dev", "id": "showRedraws", "title": l10n("Developer.Settings.ShowRedraws")],
         ["kind": "dev", "id": "newsSkipReadHistory", "title": l10n("Developer.Settings.NewsSkipReadHistory"), "hidden": !settings.newsFeed]
     ]],
     ["header": l10n("Developer.Settings.Animations"), "rows": [["kind": "dev", "id": "animateInputEmoji", "title": l10n("Developer.Settings.AnimateInputEmoji")]]],

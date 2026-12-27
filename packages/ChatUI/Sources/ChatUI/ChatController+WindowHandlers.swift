@@ -2,6 +2,7 @@ import InAppSettings
 import InputView
 import Foundation; import InputTextView
 import InputDataUI
+import PlatformServices
 import LoomCore
 import Strings
 import LoomNavigation; import LoomUI; import TelegramTheme
@@ -58,12 +59,7 @@ private enum ChatWindowInputPresentation {
 }
 
 extension ChatController {
-    private var acceptsHistoryKeys: Bool {
-        let window = self.window
-        let modal = window.map { LoomModals.has(in: $0) } ?? false
-        let outside = window != nil && !modal && isTextFocusOutsideInput
-        return ChatWindowInputPresentation.choose(.historyWindow, window != nil, modal, outside) == .invoke
-    }
+    private var acceptsHistoryKeys: Bool { ChatWindowInputPresentation.choose(.historyWindow, window != nil, isTextFocusOutsideInput) == .invoke }
 
     private func scrollHistory(_ scroll: (ChatHistoryViewport) -> Void) -> KeyHandlerResult {
         let choice = ChatWindowInputPresentation.choose(.historyScroll, acceptsHistoryKeys, chatInteraction.presentation.effectiveInput.inputText.isEmpty)
@@ -113,73 +109,53 @@ extension ChatController {
     }
 
     func installWindowHandlers() {
-        self.context.window.set(.UpArrow, nil, with: self, priority: .low) { [weak self] event -> KeyHandlerResult in
-            self?.editOrScrollHistory(command: event.modifiers.contains(.command)) ?? .rejected
+        let window = context.window
+        func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags? = nil, priority: HandlerPriority = .low, _ action: @escaping (ChatController, PlatformInputEvent) -> KeyHandlerResult) {
+            window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: window, of: page) { [weak self] event in self.map { action($0, event) } ?? .rejected })
+        }
+        func on(_ command: String, in window: HandlerWindow, _ action: @escaping (ChatController, PlatformInputEvent?) -> KeyHandlerResult) {
+            window.set(shortcut: command, with: self, priority: .medium, handler: LoomModals.pageKey(in: window, of: page) { [weak self] event in self.map { action($0, event) } ?? .rejected })
         }
 
-        let historyKeys: [(key: KeyboardKey, command: Bool, action: (ChatController) -> KeyHandlerResult)] = [
-            (.DownArrow, false, { $0.scrollHistory { $0.scrollDown() } }),
-            (.PageUp, false, { $0.scrollHistory { $0.scrollPage(up: true) } }),
-            (.PageDown, false, { $0.scrollHistory { $0.scrollPage(up: false) } }),
-            (.UpArrow, true, { $0.stepReply(up: true) }),
-            (.DownArrow, true, { $0.stepReply(up: false) }),
-            (.Delete, false, { $0.deleteSelectionKeyAction(forward: false) }),
-            (.ForwardDelete, false, { $0.deleteSelectionKeyAction(forward: true) }),
-        ]
-        for item in historyKeys {
-            self.context.window.set(item.key, item.command ? [.command] : nil, with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-                self.map(item.action) ?? .rejected
-            }
-        }
+        on(.UpArrow) { $0.editOrScrollHistory(command: $1.modifiers.contains(.command)) }
+        on(.DownArrow) { chat, _ in chat.scrollHistory { $0.scrollDown() } }
+        on(.PageUp) { chat, _ in chat.scrollHistory { $0.scrollPage(up: true) } }
+        on(.PageDown) { chat, _ in chat.scrollHistory { $0.scrollPage(up: false) } }
+        on(.UpArrow, .command) { chat, _ in chat.stepReply(up: true) }
+        on(.DownArrow, .command) { chat, _ in chat.stepReply(up: false) }
+        on(.Delete) { chat, _ in chat.deleteSelectionKeyAction(forward: false) }
+        on(.ForwardDelete) { chat, _ in chat.deleteSelectionKeyAction(forward: true) }
 
-        self.context.window.set(.Tab, nil, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
-            guard let self else { return .rejected }
-            let modal = LoomModals.has()
-            let inputView = modal ? nil : self.genericView.inputView.textView.responder
-            let focused = inputView.map { self.context.window.focusTarget === $0 } ?? false
-            let choice = ChatWindowInputPresentation.choose(.tabFocus, modal, focused)
-            if choice == .invoke, let inputView { _ = self.context.window.makeFirstResponder(inputView) }
+        on(.Tab, priority: .high) { chat, _ in
+            let window = chat.context.window, input = chat.genericView.inputView.textView.responder
+            let choice = ChatWindowInputPresentation.choose(.tabFocus, window.focusTarget === input)
+            if choice == .invoke { _ = window.makeFirstResponder(input) }
             return choice.keyResult
         }
 
-        self.context.window.set(shortcut: "search_in_chat", with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
-            guard let self else { return .rejected }
-            let scheduled = self.mode == .scheduled
-            let choice = ChatWindowInputPresentation.choose(.searchFocus, scheduled, !scheduled && self.searchAvailable, self.chatInteraction.presentation.searchMode.inSearch)
-            switch choice {
-            case .openSearch:
-                self.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
-                return .invoked
-            case .focusSearch:
-                self.genericView.header.applySearchResponder()
-                return .invoked
-            default:
-                return choice.keyResult
-            }
+        on("search_in_chat", in: window) { chat, _ in
+            let scheduled = chat.mode == .scheduled
+            let choice = ChatWindowInputPresentation.choose(.searchFocus, scheduled, !scheduled && chat.searchAvailable, chat.chatInteraction.presentation.searchMode.inSearch)
+            if choice == .openSearch { chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
+            if choice == .focusSearch { chat.genericView.header.applySearchResponder() }
+            return choice == .reject ? .rejected : .invoked
         }
 
-        self.context.window.set(.O, [.command], with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
-            self?.chatInteraction.attachFiles(.media)
+        on(.O, .command, priority: .medium) { chat, _ in
+            chat.chatInteraction.attachFiles(.media)
             return .invoked
         }
 
-        self.context.window.set(shortcut: "toggle_mute_chat", with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
-            guard let self, self.chatInteraction.presentation.peer != nil else { return .rejected }
-            let peerId = self.chatInteraction.presentation.peer?.associatedPeerId ?? self.chatLocation.peerId
-            _ = PeerMuteRules.toggle(self.context.engine, peerId: peerId, threadId: self.chatLocation.threadId).start()
+        on("toggle_mute_chat", in: window) { chat, _ in
+            guard let peer = chat.chatInteraction.presentation.peer else { return .rejected }
+            _ = PeerMuteRules.toggle(chat.context.engine, peerId: peer.associatedPeerId ?? chat.chatLocation.peerId, threadId: chat.chatLocation.threadId).start()
             return .invoked
         }
 
-        self.context.window.set(.All, nil, with: self, priority: .low) { [weak self] event -> KeyHandlerResult in
-            guard let self, self.acceptsHistoryKeys else { return .rejected }
-            return self.genericView.inputView.textView.inputViewProcessFormat(event) ? .invoked : .rejected
-        }
+        on(.All) { $0.acceptsHistoryKeys && $0.genericView.inputView.textView.inputViewProcessFormat($1) ? .invoked : .rejected }
 
-        let ownWindow = self.window.flatMap { $0 === context.window ? nil : $0 }
-        for window in [context.window, ownWindow].compactMap({ $0 }) {
-            window.set(shortcut: "edit_media", with: self, priority: .medium) { [weak self] event in
-                event?.isARepeat == true ? .invoked : self?.startRecordingShortcut() ?? .rejected
-            }
+        for window in [window, self.window.flatMap { $0 === window ? nil : $0 }].compactMap({ $0 }) {
+            on("edit_media", in: window) { $1?.isARepeat == true ? .invoked : $0.startRecordingShortcut() }
         }
 
         self.context.window.set(.mouseMoved, with: self, priority: .low) { [weak self] _ in

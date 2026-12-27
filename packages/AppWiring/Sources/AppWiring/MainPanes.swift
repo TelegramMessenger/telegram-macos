@@ -162,11 +162,11 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public func installKeys(in window: any HandlerWindow) {
         self.window = window
         let context = context
-        func on(_ command: String, priority: HandlerPriority = .low, _ action: @escaping () -> Void) {
-            window.set(shortcut: command, with: self, priority: priority) { _ in action(); return .invoked }
+        func on(_ command: String, _ action: @escaping () -> Void) {
+            window.set(shortcut: command, with: self, handler: LoomModals.pageKey(in: window) { _ in action(); return .invoked })
         }
-        func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags, priority: HandlerPriority = .low, _ action: @escaping () -> KeyHandlerResult) {
-            window.set(key, modifiers, with: self, priority: priority) { _ in action() }
+        func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags, _ action: @escaping (PlatformInputEvent) -> Void) {
+            window.set(key, modifiers, with: self, LoomModals.pageKey(in: window) { action($0); return .invoked })
         }
         on("open_saved_messages") { [weak pages] in
             if let pages { LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], presentation: .push, navigation: pages) }
@@ -174,36 +174,33 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         on("show_chats") { [weak shell] in shell?.showChatList() }
         on("show_calls") { [weak shell] in shell?.showCalls() }
         on("show_settings") { [weak shell] in shell?.showPreferences() }
-        on("switch_account", priority: .supreme) { LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]) }
+        window.set(shortcut: "switch_account", with: self, priority: .supreme) { _ in LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]); return .invoked }
         Self.installQuickSearch(in: window, context: context, for: self)
         Self.installSearch("global_search", in: window, context: context, for: self) { [weak shell] _, event in
             if event?.kind == .keyDown { Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch)) }
             shell?.focusSearch(animated: true)
         }
-        on(.Slash, .command) { LoomScreens.open("settings.shortcuts", context: context, presentation: .push); return .invoked }
+        on(.Slash, .command) { _ in LoomScreens.open("settings.shortcuts", context: context, presentation: .push) }
         for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
-            window.set(key, key == .Minus ? [.command, .option] : .command, with: self) { [weak shell] event in
-                shell?.openChat(index, force: event.modifiers.contains(.option)); return .invoked
-            }
+            on(key, key == .Minus ? [.command, .option] : .command) { [weak shell] in shell?.openChat(index, force: $0.modifiers.contains(.option)) }
             guard key != .Minus else { continue }
-            on(key, .control) {
+            on(key, .control) { _ in
                 _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
                     if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }
                 })
-                return .invoked
             }
         }
         weak var switcher: AltTabSwitcher?
         var recent: AltTabSwitcherData?
         subscriptions.add((preloadAltTabSwitcherData(context: context) |> deliverOnMainQueue).start(next: { recent = $0 }))
-        on(.Tab, .control, priority: .supreme) {
+        window.set(.Tab, .control, with: self, priority: .supreme) { [weak window] _ in
             if let switcher, switcher.isLoaded() { switcher.selectNext(); return .invoked }
-            guard let data = recent, !data.isEmpty else { return .rejected }
+            guard let window, !LoomModals.blocksContent(in: window), let data = recent, !data.isEmpty else { return .rejected }
             let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers]) as? LoomScreenModal
             switcher = modal?.screen.host()
             return .invoked
         }
-        on(.Tab, [.control, .shift], priority: .supreme) {
+        window.set(.Tab, [.control, .shift], with: self, priority: .supreme) { _ in
             guard let switcher, switcher.isLoaded() else { return .rejected }
             switcher.selectPrevious()
             return .invoked
@@ -263,7 +260,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         let listOnRight = isListOnRight(in: state), fullScreen = isFullScreen(), titlebar = LoomSkinHost.titlebar != nil
         shell.root.insets = NSEdgeInsets()
         let foldersAtEdge = hasFolders && !listOnRight && !foldersOnRight
-        folderColumn?.setWindowFacts(SidebarWindowFacts(atLeadingEdge: foldersAtEdge, underWindowButtons: layout.foldersUnderWindowButtons, fullScreen: fullScreen, skinTitlebar: titlebar), animated: animated)
+        folderColumn?.setWindowFacts(SidebarWindowFacts(atLeadingEdge: foldersAtEdge && Hosts.current.controlsInset > 0, underWindowButtons: layout.foldersUnderWindowButtons, fullScreen: fullScreen, skinTitlebar: titlebar), animated: animated)
         let leadingWidth = foldersAtEdge ? foldersWidth(for: state) : 0
         let controlsInset = !fullScreen && !titlebar && !(state == .single && !hasFolders) ? Hosts.current.controlsInset : 0
         let listInset = listOnRight ? 0 : max(0, controlsInset - leadingWidth - shell.root.insets.left)

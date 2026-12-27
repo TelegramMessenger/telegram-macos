@@ -86,6 +86,11 @@ pub extern "C" fn pc_web_proxy_want(wanted: bool) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn pc_web_proxy_renew() {
+    send(Order::Renew);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pc_proxy_check(
     kind: i32, place: *const u8, place_length: usize, port: u16, user: *const u8, user_length: usize, key: *const u8, key_length: usize, datacenter: i16, address: *const u8, address_length: usize,
 ) -> i32 {

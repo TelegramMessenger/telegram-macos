@@ -4,17 +4,10 @@ import XCTest
 @testable import AvatarEditorUI
 
 final class AvatarVideoSessionTests: XCTestCase {
-    private var previous: PlatformServicing?
+    private let platform = Platform.current
 
-    override func setUp() {
-        previous = Platform.current
-        Platform.install(Platform.headless())
-    }
-
-    override func tearDown() {
-        if let previous { Platform.install(previous) }
-        previous = nil
-    }
+    override func setUp() { Platform.install(Platform.headless()) }
+    override func tearDown() { Platform.install(platform) }
 
     func testVideoEditorIsNotOfferedWhenThePlatformCannotOpenTheFile() {
         XCTAssertNil(EditedAvatarVideo(path: NSTemporaryDirectory() + "avatar_missing_\(UUID().uuidString).mp4"))

@@ -6,7 +6,6 @@ import ColorPalette
 import SwiftSignalKit
 import Postbox
 import TelegramIconsTheme
-import LoomUI
 import ThemeInk
 
 public typealias TelegramThemeInk = ThemeInk

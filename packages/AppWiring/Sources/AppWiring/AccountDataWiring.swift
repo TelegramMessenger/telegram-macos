@@ -76,18 +76,6 @@ public extension LoomAppDataAccountHooks {
             let window = context.window, clear = L.peerInfo.confirmClear
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
         }
-        callEntry = CallHistory.entry
-        redial = { [weak context] peerId, messageId, conference in
-            context.map { CallHistory.redial(context: $0, peerId: peerId, messageId: messageId, conference: conference) } ?? .fail("failed")
-        }
-        callLogsDirectory = callLogsPath(account: account)
-        callIdentities = GroupCallIdentity.records
-        newConference = { [weak context] create in
-            if let context { showNewCallModal(context: context, create: create) }
-        }
-        joinConference = { [weak context] info, reference in
-            if let context { _ = context.sharedContext.callHost.joinConference(context, info, reference).startStandalone() }
-        }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
         }
@@ -136,18 +124,6 @@ public extension LoomAppDataAccountHooks {
         chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
         moderation = binding("messages.moderation", \GroupMessageSelection.binding)
         composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
-        sharedFolder = binding("sharedFolder") { (scope: SharedFolderBinding) in
-            var slug: String?, updates: ChatFolderUpdates?, filter: ChatListFilter?
-            switch scope.content {
-            case let .join(value, _): slug = value
-            case let .joinChats(value, _, current): updates = value; filter = current
-            case let .remove(current, _, _), let .sharedLinks(current, _): filter = current
-            }
-            return (scope.peers, slug, updates, filter, scope.managesLinks, scope.changes.get(), scope.link, scope.change, scope.limits, { ChatListUI.peerCanBeSharedInFolder($0) })
-        }
-        folderLink = binding("folderLink") { (link: FolderLinkBinding) in
-            (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
-        }
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
         premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         paidReaction = binding("paidReaction", \PaidReactionTarget.binding)

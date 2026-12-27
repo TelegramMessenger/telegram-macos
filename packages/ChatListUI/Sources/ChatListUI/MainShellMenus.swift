@@ -73,7 +73,7 @@ extension MainShellCore {
                 LoomScreens.open("settings.passcode_settings", context: self.context, presentation: .push)
             case "toggleMute":
                 let time = Int32(Date().timeIntervalSince1970 + 2 * 60 * 60)
-                _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.withUpdatedMuteUntil(muted ? 0 : time) }).start()
+                _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.with(\.muteUntil, muted ? 0 : time) }).start()
             case let action?:
                 self?.performSettingsAction(action)
             default:

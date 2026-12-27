@@ -150,7 +150,10 @@ on excludeAd(adId, all, snapshot) {
 
 on searchMenuPick(id) { emit("searchMenuSelection", id) }
 on searchMenuHover(id) { emit("searchMenuHover", id) }
-on rowMenu(m) { ui.menu("searchMenuPick", rowMenus.rowMenu(m), "searchMenuHover") }
+on rowMenu(m) {
+    let items = rowMenus.rowMenu(m)
+    ui.menu("searchMenuPick", items, "searchMenuHover", rowMenus.rowMenuPlacement(items))
+}
 on messageSourcePick(pick) { emit("messageSource", pick[0], pick[1], pick[2]) }
 
 func sectionTitle(section) =

@@ -43,6 +43,9 @@ pub fn again(
     encoder: &mut impl Encoder,
     output: &mut Vec<u8>,
 ) -> Option<Message> {
+    if bytes.is_empty() {
+        return Some(message);
+    }
     let (mut reader, mut sound) = (Reader::open(bytes)?, [0; LARGEST_SOUND]);
     while let Some(sound) = reader.next(decoder, &mut sound) {
         if !message.write(sound, encoder, output) {

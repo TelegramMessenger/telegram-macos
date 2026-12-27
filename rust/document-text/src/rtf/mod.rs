@@ -1,0 +1,674 @@
+use crate::{CodePage, Refused, address::is_safe};
+use std::collections::HashMap;
+use telegram_characters::is_same;
+mod flat;
+pub use flat::read_rtfd;
+
+pub struct RichText {
+    pub text: String,
+    pub runs: Vec<Run>,
+    pub links: Vec<String>,
+    pub font_names: Vec<String>,
+}
+
+pub struct Run {
+    pub location: u32,
+    pub length: u32,
+    pub font: Option<usize>,
+    pub size: Option<f64>,
+    pub bold: bool,
+    pub italic: bool,
+    pub monospaced: bool,
+    pub underline: Option<u16>,
+    pub strikethrough: Option<u16>,
+    pub foreground: Option<[f64; 4]>,
+    pub background: Option<[f64; 4]>,
+    pub link: Option<usize>,
+    pub alignment: Option<u8>,
+}
+
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Destination {
+    #[default]
+    Text,
+    Skip,
+    Fonts,
+    Colors,
+    Exact,
+    Instruction,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Style {
+    font: i32,
+    size: i32,
+    bold: bool,
+    italic: bool,
+    underline: u16,
+    strike: u16,
+    foreground: i32,
+    background: i32,
+    link: Option<usize>,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            font: -1,
+            size: 24,
+            bold: false,
+            italic: false,
+            underline: 0,
+            strike: 0,
+            foreground: 0,
+            background: 0,
+            link: None,
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct State {
+    style: Style,
+    alignment: Option<u8>,
+    dest: Destination,
+    fallback: u8,
+    field: Option<usize>,
+    owns: bool,
+    picture: bool,
+}
+
+#[derive(Default)]
+struct Font {
+    name: Option<usize>,
+    page: Option<CodePage>,
+    fixed: bool,
+    bold: bool,
+    italic: bool,
+}
+
+struct Piece {
+    start: usize,
+    style: Style,
+    alignment: Option<u8>,
+}
+
+struct Reader<'a, F> {
+    rest: &'a [u8],
+    sanitized: bool,
+    ask: F,
+    state: State,
+    stack: Vec<State>,
+    text: Vec<u16>,
+    pieces: Vec<Piece>,
+    paragraph: usize,
+    starts_run: bool,
+    fonts: HashMap<i32, Font>,
+    font: Option<(i32, Font)>,
+    font_name: Vec<u16>,
+    names: Vec<String>,
+    default_font: i32,
+    colors: Vec<Option<[f64; 4]>>,
+    exact: Vec<Option<[f64; 4]>>,
+    color: Option<[f64; 4]>,
+    components: Option<usize>,
+    exact_color: [f64; 4],
+    links: Vec<String>,
+    link_bytes: usize,
+    instruction: Vec<u16>,
+    page: CodePage,
+    pending: Vec<u8>,
+    decoded: Vec<u8>,
+    pair: bool,
+    skip: u8,
+    optional: bool,
+}
+
+const MOST_RUNS: usize = 16384;
+const OPAQUE: [f64; 4] = [0., 0., 0., 1.];
+
+pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<RichText> {
+    if !data.starts_with(br"{\rtf") || data.len() > if sanitized { 2_097_152 } else { 64 << 20 } {
+        return None;
+    }
+    let mut reader = Reader {
+        rest: data,
+        sanitized,
+        ask,
+        state: State { fallback: 1, ..State::default() },
+        stack: Vec::with_capacity(16),
+        text: Vec::with_capacity(data.len().min(4096)),
+        pieces: Vec::new(),
+        paragraph: 0,
+        starts_run: true,
+        fonts: HashMap::new(),
+        font: None,
+        font_name: Vec::new(),
+        names: Vec::new(),
+        default_font: 0,
+        colors: Vec::new(),
+        exact: Vec::new(),
+        color: None,
+        components: None,
+        exact_color: OPAQUE,
+        links: Vec::new(),
+        link_bytes: 0,
+        instruction: Vec::new(),
+        page: CodePage::new(1252),
+        pending: Vec::new(),
+        decoded: Vec::new(),
+        pair: false,
+        skip: 0,
+        optional: false,
+    };
+    reader.parse().ok()?;
+    Some(reader.output())
+}
+
+impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
+    fn parse(&mut self) -> Result<(), Refused> {
+        while let Some((&b, rest)) = self.rest.split_first() {
+            self.rest = rest;
+            match b {
+                b'{' | b'}' => {
+                    if b == b'}' && self.stack.len() <= 1 {
+                        break;
+                    }
+                    self.flush()?;
+                    self.skip = 0;
+                    self.optional = false;
+                    if b == b'{' {
+                        if self.stack.len() == 256 {
+                            return Err(Refused);
+                        }
+                        self.stack.push(self.state);
+                        self.state.owns = false;
+                    } else {
+                        let inner = self.state;
+                        self.state = self.stack.pop().ok_or(Refused)?;
+                        self.starts_run = true;
+                        if inner.dest == Destination::Fonts {
+                            self.finish_font()
+                        }
+                        if inner.owns && inner.dest == Destination::Instruction {
+                            self.state.field = self.link();
+                            self.instruction.clear();
+                        }
+                        if inner.owns && inner.picture {
+                            self.skip = 1
+                        }
+                    }
+                }
+                b'\\' => self.control()?,
+                _ if self.state.dest == Destination::Skip => {
+                    let n = rest.iter().position(|b| matches!(b, b'{' | b'}' | b'\\')).unwrap_or(rest.len());
+                    self.rest = &rest[n..];
+                }
+                0 | 10 | 13 => {}
+                _ => self.character(b)?,
+            }
+        }
+        self.flush()?;
+        self.end_paragraph()
+    }
+
+    fn link(&mut self) -> Option<usize> {
+        let mut words = self.instruction.as_slice();
+        let (kind, _) = field_part(&mut words)?;
+        let (address, switch) = field_part(&mut words)?;
+        if switch
+            || address.is_empty()
+            || kind.to_uppercase() != "HYPERLINK"
+            || address.len() > 8192
+            || self.sanitized && !is_safe(address.as_bytes(), &mut self.ask)
+        {
+            return None;
+        }
+        if self.links.last().is_none_or(|last| !is_same(last, &address)) {
+            self.links.push(address)
+        }
+        Some(self.links.len() - 1)
+    }
+
+    fn page(&self) -> CodePage {
+        let font = if self.state.dest == Destination::Fonts {
+            self.font.as_ref().map(|(_, f)| f)
+        } else {
+            self.fonts.get(&self.state.style.font)
+        };
+        font.and_then(|f| f.page).unwrap_or(self.page)
+    }
+
+    fn character(&mut self, b: u8) -> Result<(), Refused> {
+        if self.state.dest == Destination::Skip {
+            return Ok(());
+        }
+        if self.skip > 0 {
+            self.skip -= 1;
+            return Ok(());
+        }
+        if b >= 128 || self.pair {
+            let page = self.page();
+            self.pair = !self.pair && page.opens_pair(b);
+            self.pending.push(b);
+            if !page.is_wide() {
+                self.flush()?
+            }
+            Ok(())
+        } else {
+            self.append(b.into())
+        }
+    }
+
+    fn flush(&mut self) -> Result<(), Refused> {
+        self.pair = false;
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let mut decoded = std::mem::take(&mut self.decoded);
+        decoded.clear();
+        self.page().decode(&self.pending, &mut decoded);
+        self.pending.clear();
+        for unit in std::str::from_utf8(&decoded).map_err(|_| Refused)?.encode_utf16() {
+            self.unit(unit)?
+        }
+        self.decoded = decoded;
+        Ok(())
+    }
+
+    fn append(&mut self, u: u16) -> Result<(), Refused> {
+        if !self.pending.is_empty() {
+            self.flush()?
+        }
+        self.unit(u)
+    }
+
+    fn unit(&mut self, u: u16) -> Result<(), Refused> {
+        match self.state.dest {
+            Destination::Skip => {}
+            Destination::Instruction => {
+                if self.instruction.len() < 16384 {
+                    self.instruction.push(u)
+                }
+            }
+            Destination::Fonts => {
+                if u == 59 {
+                    self.finish_font()
+                } else if self.font.is_some() && self.font_name.len() < 128 {
+                    self.font_name.push(u)
+                }
+            }
+            Destination::Colors => {
+                if u == 59 {
+                    if self.colors.len() < 4096 {
+                        self.colors.push(self.color)
+                    }
+                    self.color = None;
+                }
+            }
+            Destination::Exact => {
+                if u == 59 {
+                    if self.exact.len() < 4096 {
+                        self.exact.push(self.components.filter(|&n| n >= 3).map(|_| self.exact_color))
+                    }
+                    self.components = None;
+                }
+            }
+            Destination::Text => {
+                if u == 0 || self.sanitized && u == 0xfffc {
+                    return Ok(());
+                }
+                if self.text.len() >= if self.sanitized { 400_000 } else { 1 << 20 } {
+                    return Err(Refused);
+                }
+                if self.starts_run {
+                    self.open_run()?
+                }
+                self.text.push(u);
+            }
+        }
+        Ok(())
+    }
+
+    fn close_surrogate(&mut self) {
+        if let Some(last @ 0xd800..=0xdbff) = self.text.last_mut() {
+            *last = 0xfffd
+        }
+    }
+
+    fn open_run(&mut self) -> Result<(), Refused> {
+        self.starts_run = false;
+        let mut style = self.state.style;
+        if self.pieces.len() == self.paragraph || self.pieces.last().is_none_or(|p| p.style != style) {
+            if self.pieces.len() > MOST_RUNS {
+                return Err(Refused);
+            }
+            self.close_surrogate();
+            if let Some(i) = style.link {
+                let n = self.links[i].len();
+                if self.link_bytes + n > 2_097_152 { style.link = None } else { self.link_bytes += n }
+            }
+            self.pieces.push(Piece { start: self.text.len(), style, alignment: None });
+        }
+        Ok(())
+    }
+
+    fn end_paragraph(&mut self) -> Result<(), Refused> {
+        self.close_surrogate();
+        for piece in &mut self.pieces[self.paragraph..] {
+            piece.alignment = self.state.alignment
+        }
+        if self.paragraph > 0 && self.paragraph < self.pieces.len() {
+            let a = &self.pieces[self.paragraph - 1];
+            let b = &self.pieces[self.paragraph];
+            if a.style == b.style && a.alignment == b.alignment {
+                self.pieces.remove(self.paragraph);
+            }
+        }
+        if self.pieces.len() > MOST_RUNS {
+            return Err(Refused);
+        }
+        self.paragraph = self.pieces.len();
+        self.starts_run = true;
+        Ok(())
+    }
+
+    fn newline(&mut self) -> Result<(), Refused> {
+        self.append(10)?;
+        if self.state.dest == Destination::Text {
+            self.end_paragraph()?
+        }
+        Ok(())
+    }
+
+    fn control(&mut self) -> Result<(), Refused> {
+        let Some((&b, rest)) = self.rest.split_first() else { return Ok(()) };
+        if !b.is_ascii_alphabetic() {
+            self.rest = rest;
+            if b == b'\'' {
+                if let [a, b, tail @ ..] = rest
+                    && let (Some(a), Some(b)) = ((*a as char).to_digit(16), (*b as char).to_digit(16))
+                {
+                    self.rest = tail;
+                    self.character((a * 16 + b) as u8)?;
+                }
+            } else if self.skip > 0 {
+                self.skip -= 1
+            } else {
+                match b {
+                    b'*' => self.optional = true,
+                    b'~' => self.append(160)?,
+                    b'_' => self.append(0x2011)?,
+                    10 | 13 => self.newline()?,
+                    b'\\' | b'{' | b'}' => self.append(b.into())?,
+                    _ => {}
+                }
+            }
+            return Ok(());
+        }
+        self.flush()?;
+        let n = self.rest.iter().take_while(|b| b.is_ascii_alphabetic()).count();
+        let (word, mut tail) = self.rest.split_at(n);
+        let negative = tail.first() == Some(&b'-');
+        let mut digits = &tail[usize::from(negative)..];
+        let mut value = None;
+        while let [d @ b'0'..=b'9', next @ ..] = digits {
+            let v: i32 = value.unwrap_or(0);
+            value = Some(v.saturating_mul(10).saturating_add(i32::from(d - b'0')));
+            digits = next;
+        }
+        if value.is_some() {
+            tail = digits
+        }
+        if negative {
+            value = value.map(|v| -v)
+        }
+        self.rest = tail.strip_prefix(b" ").unwrap_or(tail);
+        let marked = std::mem::take(&mut self.optional);
+        if word == b"bin" {
+            self.rest = &self.rest[(value.unwrap_or(0).max(0) as usize).min(self.rest.len())..];
+            self.skip = 0;
+        } else if self.state.dest != Destination::Skip {
+            self.skip = 0;
+            self.perform(word, value, marked)?;
+        }
+        Ok(())
+    }
+
+    fn enter(&mut self, dest: Destination) {
+        self.state.dest = dest;
+        self.state.owns = true
+    }
+    fn perform(&mut self, word: &[u8], value: Option<i32>, marked: bool) -> Result<(), Refused> {
+        let v = value.unwrap_or(0);
+        let on = value != Some(0);
+        match word {
+            b"u" => {
+                if value.is_some() {
+                    self.append(v as u16)?;
+                    self.skip = self.state.fallback
+                }
+                return Ok(());
+            }
+            b"uc" => {
+                self.state.fallback = value.unwrap_or(1).clamp(0, 255) as u8;
+                return Ok(());
+            }
+            b"par" | b"cell" | b"nestcell" => self.newline()?,
+            b"sect" => self.end_paragraph()?,
+            b"stylesheet" | b"info" | b"pict" | b"header" | b"headerl" | b"headerr" | b"headerf" | b"footer"
+            | b"footerl" | b"footerr" | b"footerf" | b"footnote" | b"listtext" | b"pntext" | b"object" | b"comment"
+            | b"nonshppict" | b"sp" | b"falt" | b"panose" | b"xe" | b"tc" | b"ftnsep" | b"ftnsepc" | b"aftnsep"
+            | b"aftnsepc" => self.enter(Destination::Skip),
+            b"NeXTGraphic" => {
+                self.enter(Destination::Skip);
+                self.state.picture = true
+            }
+            b"cs" => return Ok(()),
+            b"ansicpg" => self.page = CodePage::new(value.unwrap_or(1252).into()),
+            b"ansi" => self.page = CodePage::new(1252),
+            b"mac" => self.page = CodePage::new(10000),
+            b"pc" => self.page = CodePage::new(437),
+            b"pca" => self.page = CodePage::new(850),
+            b"fonttbl" => self.enter(Destination::Fonts),
+            b"colortbl" => self.enter(Destination::Colors),
+            b"expandedcolortbl" => self.enter(Destination::Exact),
+            b"cssrgb" | b"csgenericrgb" => {
+                self.components = Some(0);
+                self.exact_color = OPAQUE
+            }
+            b"cspthree" | b"csgray" => self.components = None,
+            b"c" => {
+                if let Some(n) = &mut self.components
+                    && *n < 4
+                {
+                    self.exact_color[*n] = f64::from(v.clamp(0, 100000)) / 100000.;
+                    *n += 1
+                }
+            }
+            b"red" | b"green" | b"blue" => {
+                let i = match word {
+                    b"red" => 0,
+                    b"green" => 1,
+                    _ => 2,
+                };
+                self.color.get_or_insert(OPAQUE)[i] = f64::from(v.clamp(0, 255)) / 255.;
+            }
+            b"field" => {
+                if self.state.dest == Destination::Instruction {
+                    self.enter(Destination::Skip)
+                } else {
+                    self.state.field = self.state.style.link
+                }
+            }
+            b"fldinst" => {
+                self.instruction.clear();
+                self.enter(Destination::Instruction)
+            }
+            b"fldrslt" => self.state.style.link = self.state.field,
+            b"deff" => self.default_font = v,
+            b"f" if self.state.dest == Destination::Fonts => {
+                self.finish_font();
+                self.font = Some((v, Font::default()))
+            }
+            b"f" => self.state.style.font = v,
+            b"fmodern" | b"fprq" => {
+                if let Some((_, f)) = &mut self.font {
+                    f.fixed |= word == b"fmodern" || value == Some(1)
+                }
+            }
+            b"fcharset" | b"cpg" => {
+                if let Some((_, f)) = &mut self.font {
+                    let page = value.map(i64::from);
+                    f.page =
+                        if word == b"cpg" { page } else { page.and_then(CodePage::for_charset) }.map(CodePage::new);
+                }
+            }
+            b"plain" => {
+                self.state.style = Style { link: self.state.style.link, font: self.default_font, ..Style::default() }
+            }
+            b"fs" => self.state.style.size = value.unwrap_or(24),
+            b"b" => self.state.style.bold = on,
+            b"i" => self.state.style.italic = on,
+            b"cf" => self.state.style.foreground = v,
+            b"cb" | b"highlight" | b"chcbpat" => self.state.style.background = v,
+            b"pard" => self.state.alignment = Some(0),
+            b"fi" | b"li" | b"ri" | b"sa" | b"sb" | b"sl" | b"tx" | b"ls" | b"ilvl" | b"intbl" => {
+                self.state.alignment.get_or_insert(0);
+            }
+            b"line" => return self.append(0x2028),
+            b"tab" => return self.append(0x09),
+            b"page" => return self.append(0x0c),
+            b"emdash" => return self.append(0x2014),
+            b"endash" => return self.append(0x2013),
+            b"bullet" => return self.append(0x2022),
+            b"lquote" => return self.append(0x2018),
+            b"rquote" => return self.append(0x2019),
+            b"ldblquote" => return self.append(0x201c),
+            b"rdblquote" => return self.append(0x201d),
+            b"emspace" => return self.append(0x2003),
+            b"enspace" => return self.append(0x2002),
+            b"zwj" => return self.append(0x200d),
+            b"zwnj" => return self.append(0x200c),
+            b"ul" => self.state.style.underline = if on { 1 } else { 0 },
+            b"ulw" => self.state.style.underline = if on { 0x8001 } else { 0 },
+            b"uld" => self.state.style.underline = if on { 0x101 } else { 0 },
+            b"uldash" => self.state.style.underline = if on { 0x201 } else { 0 },
+            b"uldashd" => self.state.style.underline = if on { 0x301 } else { 0 },
+            b"uldashdd" => self.state.style.underline = if on { 0x401 } else { 0 },
+            b"uldb" => self.state.style.underline = if on { 9 } else { 0 },
+            b"ulth" => self.state.style.underline = if on { 2 } else { 0 },
+            b"ulhwave" => self.state.style.underline = if on { 2 } else { 0 },
+            b"ulthd" => self.state.style.underline = if on { 0x102 } else { 0 },
+            b"ululdbwave" => self.state.style.underline = if on { 9 } else { 0 },
+            b"ulwave" => self.state.style.underline = if on { 1 } else { 0 },
+            b"ulnone" => self.state.style.underline = 0,
+            b"strike" => self.state.style.strike = if on { 1 } else { 0 },
+            b"striked" => self.state.style.strike = if on { 9 } else { 0 },
+            b"ql" => self.state.alignment = Some(0),
+            b"qc" => self.state.alignment = Some(1),
+            b"qr" => self.state.alignment = Some(2),
+            b"qj" => self.state.alignment = Some(3),
+            b"qnatural" => self.state.alignment = Some(4),
+            _ => {
+                if marked {
+                    self.enter(Destination::Skip)
+                }
+                return Ok(());
+            }
+        }
+        self.starts_run = true;
+        Ok(())
+    }
+
+    fn finish_font(&mut self) {
+        let Some((number, mut font)) = self.font.take() else { return };
+        let raw = String::from_utf16_lossy(&self.font_name);
+        self.font_name.clear();
+        if self.fonts.len() >= 4096 && !self.fonts.contains_key(&number) {
+            return;
+        }
+        let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
+        let family = name.to_lowercase();
+        font.fixed |= [
+            "andale mono",
+            "cascadia",
+            "consolas",
+            "courier",
+            "dejavu sans mono",
+            "jetbrains mono",
+            "liberation mono",
+            "lucida console",
+            "menlo",
+            "monaco",
+            "sf mono",
+            "sfmono",
+        ]
+        .iter()
+        .any(|prefix| family.starts_with(prefix));
+        if let Some((_, suffix)) = family.rsplit_once('-') {
+            font.bold = suffix.contains("bold");
+            font.italic = suffix.contains("italic") || suffix.contains("oblique");
+        }
+        if !name.is_empty() && name.len() <= 256 {
+            if let Some(index) = self.fonts.get(&number).and_then(|f| f.name) {
+                self.names[index] = name.to_owned();
+                font.name = Some(index);
+            } else {
+                font.name = Some(self.names.len());
+                self.names.push(name.to_owned());
+            }
+        }
+        self.fonts.insert(number, font);
+    }
+
+    fn color(&self, n: i32, plain: f64) -> Option<[f64; 4]> {
+        if n <= 0 || n as usize >= self.colors.len() {
+            return None;
+        }
+        self.exact
+            .get(n as usize)
+            .copied()
+            .flatten()
+            .or_else(|| self.colors[n as usize].filter(|c| *c != [plain, plain, plain, 1.]))
+    }
+
+    fn output(self) -> RichText {
+        let runs = self
+            .pieces
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let end = self.pieces.get(i + 1).map_or(self.text.len(), |p| p.start);
+                let s = p.style;
+                let f = self.fonts.get(&s.font);
+                Run {
+                    location: p.start as u32,
+                    length: (end - p.start) as u32,
+                    font: f.and_then(|f| f.name),
+                    size: (2..=1024).contains(&s.size).then(|| f64::from(s.size) / 2.),
+                    bold: s.bold || f.is_some_and(|f| f.bold),
+                    italic: s.italic || f.is_some_and(|f| f.italic),
+                    monospaced: f.is_some_and(|f| f.fixed),
+                    underline: (s.underline != 0).then_some(s.underline),
+                    strikethrough: (s.strike != 0).then_some(s.strike),
+                    foreground: self.color(s.foreground, 0.),
+                    background: self.color(s.background, 1.),
+                    link: s.link,
+                    alignment: p.alignment,
+                }
+            })
+            .collect();
+        RichText { text: String::from_utf16_lossy(&self.text), runs, links: self.links, font_names: self.names }
+    }
+}
+
+fn field_part(rest: &mut &[u16]) -> Option<(String, bool)> {
+    let start = rest.iter().position(|&u| u > 32)?;
+    let first = rest[start];
+    let quoted = first == 34;
+    let tail = &rest[start + usize::from(quoted)..];
+    let n = tail.iter().position(|&u| if quoted { u == 34 } else { u <= 32 }).unwrap_or(tail.len());
+    *rest = &tail[(n + usize::from(quoted)).min(tail.len())..];
+    Some((String::from_utf16_lossy(&tail[..n]), first == 92))
+}

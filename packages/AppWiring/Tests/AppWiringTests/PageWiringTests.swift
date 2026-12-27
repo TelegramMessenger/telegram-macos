@@ -9,10 +9,12 @@ import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
+import HiddenChats
 import InlineStickerLayer
 @testable import InlineStickers
 @testable import InputDataUI
 import InstantPageRendering
+import InstantPageUI
 import LocalAnimations
 import Localization
 import LockdownDialogs
@@ -91,6 +93,28 @@ final class PageWiringTests: WiringTestCase {
             transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
         }
         return WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+    }
+
+    func testTheSettingsOfAHiddenChannelStayClosed() throws {
+        AppHooks.install { nil }
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), key = Value.peerKey(id), context = try channelAccount(id, server: PendingPageServer(""))
+        defer { context.cleanup() }
+        var shown: [Value] = [.null, .null], errors: [Value] = [], stops: [() -> Void] = []
+        let writes: [(String, LoomAppDataWrite, [Value])] = [("channel.visibility", .setVisibility, [key, ["approve": true]]), ("channel.discussion", .setDiscussionLink, [key, "", false]),
+                                                             ("channel.reactions", .setReactions, [key, ["allowed": "all"]]), ("forum.topic", .createForumTopic, [key, "Plans", .null, .null])]
+        let pages = try writes.map { try XCTUnwrap(LoomScreens.configuration($0.0, account: context, state: ["peerId": key, "peer": key, "threadId": "1"])?.hosts.first as? any LoomPageBackend, $0.0) }
+        for (index, read) in [LoomAppDataRead.visibility, .discussionLink].enumerated() {
+            stops.append(try XCTUnwrap(pages[index].observe(try XCTUnwrap(LoomReadRequest(read, [key])), LoomCall(trust: .app) { _, _ in }, context.loomAppData) { shown[index] = $0.value }))
+        }
+        waitUntil("Both pages show the channel") { (try? LoomRecordFields(shown[0]))?["kind"] == "broadcast" && (try? LoomRecordFields(shown[1]))?["mainCanPin"] == true }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([id]) }.start()
+        waitUntil("A hidden channel shows nothing") { shown == [.null, .null] }
+        for (page, write) in zip(pages, writes) {
+            let token = LoomCallToken { if case let .failure(error) = $0 { errors.append(error.value) } }
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write.1, write.2)), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), write.0)
+        }
+        waitUntil("A hidden channel can't be changed") { errors == ["hidden", "hidden", "hidden", "hidden"] }
+        stops.forEach { $0() }
     }
 
     func testThePagesThatCreateAChatSayWhyTheServerRefused() throws {
@@ -222,6 +246,55 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    func testTheInstantViewAnswersForTheArticleThatItShows() throws {
+        AppHooks.install { nil }
+        let context = try account(), call = LoomCall(trust: .app) { _, _ in }, url = "https://example.com/lake"
+        let article = InstantPage(blocks: [.title(.plain("Lake")), .paragraph(.plain("Open"))], media: [:], isComplete: true, rtl: false, url: url, views: nil)
+        let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: url, hash: 1, type: "article", websiteName: "Lake Station", title: "Lake", text: nil, embedUrl: nil, embedType: nil, embedSize: nil,
+            duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: article)
+        let session = try XCTUnwrap(InstantViewBrowserSession(context: context, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(content)), url: url, anchor: nil))
+        let page = try XCTUnwrap(session.currentArticle), font = try XCTUnwrap(LoomScreens.configuration("instantPage.instantView", account: context)?.hosts.first as? any LoomPageBackend)
+        var shown: [LoomAppDataRead: Value] = [:]
+        let stops = try [(page as any LoomPageBackend, LoomAppDataRead.articleDocument, []), (page, .articleTables, [[]]), (page, .articleMedia, []), (page, .articleAudio, []), (font, .articleSerif, [])].map { host, read, args in
+            try XCTUnwrap(host.observe(XCTUnwrap(LoomReadRequest(read, args), read.rawValue), call, context.loomAppData) { shown[read] = $0.value }, read.rawValue)
+        }
+        defer { stops.forEach { $0() } }
+        func document() -> LoomRecordFields? { try? LoomRecordFields(shown[.articleDocument]) }
+        waitUntil("The article is shown in the usual font") { document()?["pageUrl"] == .string(url) && shown[.articleSerif] == false }
+        let usual = document()?["fonts"]
+        XCTAssertTrue(font.perform(try XCTUnwrap(LoomActionRequest(.setArticleSerif, [true])), call, context.loomAppData))
+        waitUntil("The article follows the font of the account") { shown[.articleSerif] == true && document()?["fonts"] != usual }
+    }
+
+    func testThePremiumPagesAnswerForTheOfferAndTheLimitTheyWereOpenedWith() throws {
+        AppHooks.install { nil }
+        let context = try account(), call = LoomCall(trust: .app) { _, _ in }, me = context.peerId, friend = PeerId(77)
+        let year = PremiumPromoConfiguration.PremiumProductOption(isCurrent: false, months: 12, currency: "USD", amount: 3588, botUrl: "", transactionId: nil, availableForUpgrade: false, storeProductId: nil)
+        var promo = PremiumPromoConfiguration.defaultValue
+        promo.premiumProductOptions = [year]
+        _ = context.account.postbox.transaction { [promo] transaction in
+            transaction.setPreferencesEntry(key: PreferencesKeys.premiumPromo, value: PreferencesEntry(promo))
+            transaction.setPinnedItemIds(groupId: .root, itemIds: [.peer(me), .peer(friend)])
+        }.start()
+        func answer(_ name: String, _ read: LoomAppDataRead, _ args: [Value] = [], source: PremiumLogEventsSource = .settings) throws -> LoomRecordFields {
+            let page = try XCTUnwrap(LoomScreens.configuration(name, account: context, state: [:], native: ["source": source])?.hosts.first as? any LoomPageBackend, name)
+            var value: Value?
+            let stop = try XCTUnwrap(page.observe(XCTUnwrap(LoomReadRequest(read, args)), call, context.loomAppData) { value = $0.value }, name)
+            defer { stop() }
+            waitUntil("\(name) answers") { value != nil }
+            return try LoomRecordFields(value)
+        }
+        for (source, kind, sent) in [(.settings, "settings", nil), (.deeplink("ad"), "other", nil), (.gift(from: me, to: friend, months: 30, slug: nil, unclaimed: false), "gift", true),
+                                     (.gift(from: friend, to: me, months: 30, slug: "code", unclaimed: true), "gift", false)] as [(PremiumLogEventsSource, Value, Value?)] {
+            let shown = try answer("premium.boarding", .premiumBoarding, source: source)
+            XCTAssertEqual([shown["source"], shown["periods"]], [kind, [["months": 12, "amount": 3588, "currency": "USD"]]])
+            XCTAssertEqual((try? LoomRecordFields(shown["gift"]))?["sent"], sent)
+        }
+        for (kind, count) in [("pinned", 2), ("favedStickers", 0), ("none", .null)] as [(Value, Value)] {
+            XCTAssertEqual(try answer("premium.limit", .limitUsage, [kind]).record, ["kind": kind, "count": count])
+        }
+    }
+
     func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {
         func speak(_ code: String, _ texts: [String: String]) {
             applyUILocalization(.init(primaryComponent: .init(languageCode: code, localizedName: code, localization: .init(version: 1, entries: texts.map { .string(key: $0, value: $1) }), customPluralizationCode: nil), secondaryComponent: nil))
@@ -238,6 +311,7 @@ final class PageWiringTests: WiringTestCase {
     func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowSavedToDownloads))
+        XCTAssertTrue(GroupCallRoom.self is any LoomPageBackend.Type && GroupCallSettingsInput.self is any LoomPageBackend.Type)
         XCTAssertNil(GroupCallScreenUIHooks.findRichInput(LoomHostView(frame: .zero), "missing"))
         XCTAssertFalse(FeatureNavigationHooks.hasFeatureModal(.previewSender, nil))
     }
@@ -296,7 +370,7 @@ final class PageWiringTests: WiringTestCase {
         for scale in [1, 2] {
             System.updateScaleFactor(CGFloat(scale))
             control.update(element, theme: .light, animated: false)
-            waitUntil("a picture at \(scale)") { (control.view.layer?.sublayers?.last?.contents as? LoomPixelImage)?.width == 40 * scale }
+            waitUntil("a picture at \(scale)") { control.view.layer?.sublayers?.last?.contents.map { ($0 as! LoomPixelImage).width } == 40 * scale }
         }
     }
 

@@ -52,7 +52,3 @@ test "the sections are as far apart as on the other pages" {
     expect(element("spellWhileTyping").frame.y - element("liteMode").frame.y - element("liteMode").frame.height > 44)
     expect(element("emojiReplacements").frame.y - element("smartQuotes").frame.y - element("smartQuotes").frame.height > 44)
 }
-
-test "the box of the Desktop skin takes the name of its Settings row" {
-    expect(contains(["", "AccountSettings.Advanced"], state("boxTitle")))
-}

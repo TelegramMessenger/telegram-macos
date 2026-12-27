@@ -6,14 +6,17 @@ meta width = 320
 meta height = 300
 meta analytics = "app.link_input"
 meta returnKey = "primary"
+meta typeFocus = "url"
 
 import app
 import ui
 
+state labeledFields = accountInfoLayout == 1
 state text = ""
 state url = ""
 state defaultURL = nil
 state decodedDefaultURL = nil
+state givenURL = ""
 state hosts = []
 
 func detectLink(candidate) {
@@ -35,11 +38,22 @@ on appear() {
     if decodedDefaultURL == nil {
         app.clipboardURL("clipboard")
     } else {
-        url = decodedDefaultURL
+        givenURL = decodedDefaultURL
+        url = givenURL
     }
 }
 
-on clipboard(value) { if url == "" { url = value ?? "" } }
+on appeared() {
+    if url == givenURL { ui.focus(text == "" ? "text" : "url", true) }
+}
+
+on clipboard(value) {
+    if url == "" && value != nil {
+        givenURL = value
+        url = givenURL
+        if focusedField == "url" { ui.focus("url", true) }
+    }
+}
 
 on fieldKey(name, id, send) {
     if name == "tab" {
@@ -75,8 +89,8 @@ on primary() {
 }
 
 FormPage(sections: [
-    ["header": l10n("InputFormatter.Text.Header"), "rows": [
+    ["header": labeledFields ? nil : l10n("InputFormatter.Text.Header"), "rows": [
         ["kind": "input", "id": "text", "value": $text, "placeholder": l10n("InputFormatter.Text.Placeholder"), "limit": 10000, "counter": true]]],
-    ["header": l10n("InputFormatter.URL.Header"), "rows": [
+    ["header": labeledFields ? nil : l10n("InputFormatter.URL.Header"), "rows": [
         ["kind": "input", "id": "url", "value": $url, "placeholder": l10n("InputFormatter.URL.Placeholder"), "limit": 10000, "counter": true]]]
 ])

@@ -1,6 +1,8 @@
 use crate::RATE;
 
 const OUTPUT: i64 = RATE as i64;
+const ALWAYS_ALLOWED: u64 = 1 << 20;
+const MOST_TIMES: u64 = 6;
 
 #[derive(Clone, Copy, Debug)]
 enum Way {
@@ -32,19 +34,21 @@ impl Rate {
     }
 
     pub fn room(&self, sound: &[u8]) -> usize {
+        self.count(sound).unwrap_or(0)
+    }
+
+    fn count(&self, sound: &[u8]) -> Option<usize> {
         let steps = (sound.len() / 2).saturating_sub(usize::from(self.previous.is_none()));
-        match self.way {
-            Way::Double => steps * 2,
-            Way::Triple => steps * 3,
-            Way::Straight(input) => {
-                (steps as u64).saturating_mul(OUTPUT as u64).saturating_sub(self.phase as u64).div_ceil(input as u64)
-                    as usize
-            }
-        }
+        let Way::Straight(input) = self.way else {
+            return Some(steps * if matches!(self.way, Way::Double) { 2 } else { 3 });
+        };
+        let steps = steps as u64;
+        let count = steps.saturating_mul(OUTPUT as u64).saturating_sub(self.phase as u64).div_ceil(input as u64);
+        (count <= ALWAYS_ALLOWED.max(steps.saturating_mul(MOST_TIMES))).then_some(count as usize)
     }
 
     pub fn convert(&mut self, sound: &[u8], output: &mut [i16]) -> Option<usize> {
-        let count = self.room(sound);
+        let count = self.count(sound)?;
         let output = output.get_mut(..count)?;
         let (sound, _) = sound.as_chunks::<2>();
         let Some((first, others)) = sound.split_first() else { return Some(0) };

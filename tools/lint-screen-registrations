@@ -7,6 +7,8 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from swift_masking import mask_source
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CATALOG = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
@@ -36,6 +38,9 @@ def scan(root):
     for path in tracked(root, "packages/*.swift", "Telegram-Mac/*.swift"):
         with open(os.path.join(root, path), encoding="utf-8", errors="replace") as file:
             source = file.read()
+        if "LoomScreenRegistry" not in source and "LoomBoundLibrary" not in source:
+            continue
+        source = mask_source(source)
         if "LoomScreenRegistry" in source and (count := len(CALL.findall(source))):
             calls[path] = count
         if "LoomBoundLibrary" in source and "/Sources/" in path:

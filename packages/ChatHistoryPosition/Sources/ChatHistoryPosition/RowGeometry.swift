@@ -5,7 +5,7 @@ struct RowHitStamp: Equatable {
     static let none = RowHitStamp(lineage: 0, edits: 0)
 }
 
-public struct RowHit: Hashable {
+public struct RowHit: Equatable {
     public var key: RowKey {
         didSet { stamp = .none }
     }
@@ -28,15 +28,6 @@ public struct RowHit: Hashable {
 
     public static func == (a: RowHit, b: RowHit) -> Bool {
         a.key == b.key && a.index == b.index && a.topPx == b.topPx && a.heightPx == b.heightPx && a.flags == b.flags && a.order == b.order
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(key)
-        hasher.combine(index)
-        hasher.combine(topPx)
-        hasher.combine(heightPx)
-        hasher.combine(flags)
-        hasher.combine(order)
     }
 
     public var bottomPx: Px { topPx + heightPx }

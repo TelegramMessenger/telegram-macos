@@ -60,12 +60,14 @@ public struct MessageBubbleStyle: Hashable {
     public let fontSize: CGFloat?
     public let metaFontSize: CGFloat?
     let underlinesLinks: Bool
+    let servicePill: Bool
 
     public init(tokens: [String: Int], tail: String?) {
         shape = MessageBubbleShape(tokens: tokens, tail: tail)
         fontSize = tokens["fontSize"].map { CGFloat($0) }
         metaFontSize = tokens["metaFontSize"].map { CGFloat($0) }
         underlinesLinks = tokens["bubbleLinkUnderline"] != 0
+        servicePill = tokens["servicePill"] == 1
     }
 
     private static let lock = NSLock()

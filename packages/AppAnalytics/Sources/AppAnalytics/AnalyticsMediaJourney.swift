@@ -7,10 +7,10 @@ private final class WeakAnalyticsMediaSubmissionGroup {
     }
 }
 
-public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
+public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatMediaCompose
 
-    private enum Stage {
+    enum Stage {
         case acquiring
         case preparing
         case ready
@@ -25,41 +25,36 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
     let scope: AnalyticsScope?
     private let context: AnalyticsContext
     var flow: AnalyticsFlow<Spec>?
-    private var stage: Stage?
+    var stage: Stage?
+    var retryPending = false
+    var retryCount = 0
     private var hasAttachments = false
-    private var retryCount = 0
-    private var submissionWasBlocked = false
     private var expectedParts = 0
     private var partResults: [Int: PartResult] = [:]
     private var groups: [Int: WeakAnalyticsMediaSubmissionGroup] = [:]
 
     public init(context: AnalyticsContext, entry: Spec.EntryPoint, mode: Spec.MediaMode, via: AnalyticsValues.Via? = nil, source: AnalyticsScreen? = nil) {
         self.context = context
-        self.scope = source?.isAnalyticsExcluded == true ? nil : context.scope
-        scope?.perform {
-            guard let analytics = context.analytics, !context.isExcluded else { return }
-            let flow = AnalyticsFlow<Spec>(analytics: analytics, scope: scope, source: source)
-            flow.set(entryPoint: entry)
-            flow.set(mediaMode: mode)
-            flow.set(via: via)
-            flow.set(attachmentCount: ._0)
-            flow.set(retryCount: ._0)
-            flow.step(.acquire)
-            self.flow = flow
+        self.scope = Self.eligibleScope(for: context, source: source)
+        start(context: context, source: source, prepare: {
+            $0.set(entryPoint: entry)
+            $0.set(mediaMode: mode)
+            $0.set(via: via)
+            $0.set(attachmentCount: ._0)
+            $0.set(retryCount: ._0)
+            $0.step(.acquire)
+        }, activate: { _ in
             stage = .acquiring
-            scope?.observe(self)
-        }
+        })
     }
 
-    public func restrict(to context: AnalyticsContext) {
-        scope?.policy.sync {
-            if context.isExcluded || context.scope !== scope { discard() }
-        }
-    }
+    private var isEditable: Bool { stage != nil && stage != .submitting }
+
+    public func restrict(to context: AnalyticsContext) { restrictScope(to: context) }
 
     public func selected(count: Int, mode: Spec.MediaMode) {
         scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
+            guard isEditable else { return }
             guard count >= 0 else {
                 discard()
                 return
@@ -74,25 +69,12 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
         }
     }
 
-    public func preparing() {
-        scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
-            self.stage = .preparing
-            flow?.step(.prepare)
-        }
-    }
-
-    public func previewShown() {
-        scope?.perform {
-            guard let stage = stage, stage != .submitting, hasAttachments else { return }
-            self.stage = .ready
-            flow?.step(.preview)
-        }
-    }
+    public func preparing() { transition(when: { isEditable }, to: .preparing, step: .prepare) }
+    public func previewShown() { transition(when: { isEditable && hasAttachments }, to: .ready, step: .preview) }
 
     public func step(_ step: Spec.Step) {
         scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
+            guard isEditable else { return }
             switch step {
             case .addPaste, .addDrop, .addPicker, .addPasteUnchanged, .addDropUnchanged, .removeMedia, .reorderMedia,
                  .openCoverPicker, .cancelCoverPicker, .applyCover, .removeCover,
@@ -118,7 +100,7 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
 
     public func blocked(_ reason: Spec.LastBlocker) {
         scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
+            guard isEditable else { return }
             flow?.set(lastBlocker: reason)
             flow?.step(.blocked)
         }
@@ -126,39 +108,35 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
 
     public func retry() {
         scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
-            submissionWasBlocked = false
-            retryCount = min(retryCount + 1, 4)
-            let bucket: Spec.RetryCount = retryCount == 1 ? ._1 : retryCount < 4 ? ._2_3 : ._4_plus
-            flow?.set(retryCount: bucket)
-            flow?.step(.retry)
+            guard isEditable else { return }
+            recordRetry(param: .retryCount, step: .retry)
         }
     }
 
     public func submissionBlocked(_ reason: Spec.LastBlocker) {
         scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
-            submissionWasBlocked = true
+            guard isEditable else { return }
+            retryPending = true
             blocked(reason)
         }
     }
 
     public func retrySubmissionIfBlocked() {
         scope?.perform {
-            guard submissionWasBlocked else { return }
-            retry()
+            guard isEditable else { return }
+            consumeRetry(param: .retryCount, step: .retry)
         }
     }
 
     public func beginSubmission(parts: Int, via: Spec.SubmitVia, scheduled: Bool, silent: Bool) -> AnalyticsMediaSubmission? {
-        return scope?.perform { () -> AnalyticsMediaSubmission? in
+        scope?.perform { () -> AnalyticsMediaSubmission? in
             guard stage == .ready, hasAttachments else { return nil }
             guard (1...256).contains(parts) else {
                 discard()
                 return nil
             }
             expectedParts = parts
-            submissionWasBlocked = false
+            retryPending = false
             stage = .submitting
             flow?.set(submitVia: via)
             flow?.set(scheduled: scheduled)
@@ -168,25 +146,11 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
         } ?? nil
     }
 
-    public func cancel() {
-        scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
-        }
-    }
-
-    public func fail(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard let stage = stage, stage != .submitting else { return }
-            flow?.set(lastBlocker: reason)
-            flow?.step(.blocked)
-            finish(.fail)
-        }
-    }
+    public func cancel() { finishStep(when: { isEditable }, step: .cancel, outcome: .cancelled) }
+    public func fail(_ reason: Spec.LastBlocker) { finishStep(when: { isEditable }, step: .blocked, outcome: .fail) { $0.set(lastBlocker: reason) } }
 
     fileprivate var submissionContext: AnalyticsContext {
-        return context.policy.sync {
+        context.policy.sync {
             guard stage == .submitting, context.policy.accepts(scope) else {
                 return context.analytics?.unresolvedContext() ?? Analytics.shared.unresolvedContext()
             }
@@ -225,6 +189,11 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
         } ?? nil
     }
 
+    fileprivate static func aggregate<Results: Collection>(_ results: Results) -> Spec.SubmissionResult where Results.Element == Spec.SubmissionResult {
+        if results.allSatisfy({ $0 == .accepted }) { return .accepted }
+        return results.contains { $0 != .rejected } ? .partiallyAccepted : .rejected
+    }
+
     private func resolve(part: Int, result: PartResult?) {
         scope?.perform {
             guard stage == .submitting else { return }
@@ -247,27 +216,21 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
                 discard()
                 return
             }
-            if results.allSatisfy({ $0 == .accepted }) {
-                flow?.set(submissionResult: .accepted)
-                flow?.step(.accepted)
-                finish(.success)
+            let outcome = Self.aggregate(results)
+            if outcome == .accepted {
+                finish(step: .accepted, .success) { $0.set(submissionResult: .accepted) }
             } else {
-                let partial = results.contains { $0 != .rejected }
-                flow?.set(submissionResult: partial ? .partiallyAccepted : .rejected)
-                flow?.set(lastBlocker: .enqueueRejected)
-                flow?.step(partial ? .partiallyAccepted : .rejected)
-                finish(.fail)
+                finish(step: outcome == .partiallyAccepted ? .partiallyAccepted : .rejected) {
+                    $0.set(submissionResult: outcome)
+                    $0.set(lastBlocker: .enqueueRejected)
+                }
             }
         }
     }
 
     func revokeAnalytics() {
-        flow?.discard()
-        flow = nil
-        stage = nil
+        resetRetryFlow()
         hasAttachments = false
-        retryCount = 0
-        submissionWasBlocked = false
         expectedParts = 0
         partResults.removeAll()
         let groups = self.groups.values.compactMap { $0.value }
@@ -277,21 +240,7 @@ public final class AnalyticsMediaJourney: AnalyticsFlowJourney {
         }
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            count += partResults.count
-            count += retryCount
-            count += expectedParts
-            if stage != nil {
-                count += 1
-            }
-            if submissionWasBlocked {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil, retryPending], extra: partResults.count + retryCount + expectedParts) }
 
     private static func bucket(_ count: Int) -> Spec.AttachmentCount {
         switch count {
@@ -366,13 +315,7 @@ public final class AnalyticsMediaSubmissionGroup: AnalyticsRevocable {
             }
             results[index] = result
             guard results.count == count else { return }
-            if results.values.allSatisfy({ $0 == .accepted }) {
-                finish(.accepted)
-            } else if results.values.contains(where: { $0 != .rejected }) {
-                finish(.partiallyAccepted)
-            } else {
-                finish(.rejected)
-            }
+            finish(AnalyticsMediaJourney.aggregate(results.values))
         }
     }
 

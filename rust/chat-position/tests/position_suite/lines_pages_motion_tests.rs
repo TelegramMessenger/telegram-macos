@@ -1,6 +1,6 @@
 use telegram_chat_position::*;
 
-use super::support::harness::{assert_approx, default_tolerance, key, run_checked, DEFAULT_INVARIANTS};
+use super::support::harness::{assert_approx, default_tolerance, key, run, run_checked, DEFAULT_INVARIANTS};
 use super::support::invariants::InvariantId;
 use super::support::scenario::{InsertSpec, JumpSpec, LocationSpec, RowRef, Scenario, ScenarioEvent, ScenarioStart, SimInput};
 use super::support::world::{Viewport, World};
@@ -84,6 +84,27 @@ fn testInsetsViewportAndScaleChanges() {
     );
     assert_eq!(c106.decisions().iter().rev().find(|(_, f)| *f == 20).and_then(|(d, _)| d.instant_reason), Some(InstantReason::Scale));
     c106.assert_placed(key(100), viewport.top_pt, 39, 1.0, "C106");
+}
+
+#[test]
+fn testAViewThatGetsHigherAndLowerAgainKeepsThePlaceAtTheStartOfTheChat() {
+    for (event, moved) in [
+        (ScenarioEvent::Viewport(950.0), 0.0),
+        (ScenarioEvent::Incoming { height_pt: 90.0 }, 0.0),
+        (ScenarioEvent::Input(SimInput::Wheel(0)), 0.0),
+        (ScenarioEvent::Scale(1), 0.0),
+        (ScenarioEvent::Insert { count: 1, height_pt: 100.0, at: InsertSpec::Before(RowRef::R(0)) }, -260.0),
+    ] {
+        let name = format!("{event:?}");
+        let start = run(
+            Scenario::new("start", ScenarioStart::Reading(0, 40.0), 80)
+                .at(20, ScenarioEvent::Viewport(1100.0))
+                .at(40, event)
+                .at(60, ScenarioEvent::Viewport(800.0)),
+            PositionConfiguration::new(),
+        );
+        assert_approx(start.result.displacement(key(2), 19, 79).unwrap_or(f64::NAN), moved, 0.5, &name);
+    }
 }
 
 #[test]

@@ -134,9 +134,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testRefreshKeepsTextKitFallbackFontsWithoutEditingTheEntireDraft() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (_, view, storage) = try composer()
         let text = "abc אבג 😃 中文测试 हिन्दी e\u{301} العربية xyz 😃 אבג abc"
         storage.setAttributedString(NSAttributedString(string: text, attributes: [.font: LoomFont.normal(13)]))
         let selection = (text as NSString).range(of: "😃")
@@ -463,9 +461,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testEmojiOverlaysFollowVisibleRunsAndReuseViewsAcrossLayout() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (input, view, storage) = try composer()
         var created = 0
         input.emojiLayerProvider = { _, size, _ in
             created += 1
@@ -524,6 +520,27 @@ class ComposerEditorRefreshTests: XCTestCase {
         }
     }
 
+    private func composer(_ text: String? = nil) throws -> (ChatInputTextView, PlatformTextEditor, NSMutableAttributedString) {
+        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
+        let storage = try XCTUnwrap(input.textView.textStorage)
+        if let text { storage.setAttributedString(NSAttributedString(string: text, attributes: [.font: LoomFont.systemFont(ofSize: 13)])) }
+        return (input, input.textView, storage)
+    }
+
+    private func typeBeforeASpoiler(in input: ChatInputTextView) throws -> (LoomHostLayer, CGRect) {
+        let view = input.textView
+        try XCTUnwrap(view.textStorage).addAttribute(TextInputAttributes.spoiler, value: 1, range: NSRange(location: 2, length: 4))
+        view.setSelectedRange(NSRange(location: 1, length: 0))
+        input.updateTextContainerInset()
+        let layer = try XCTUnwrap(hiddenTexts(in: input).first).layer
+        let before = try XCTUnwrap(spoilerRects(in: input).first)
+        view.insertText("bc", replacementRange: view.selectedRange())
+        XCTAssertEqual(view.string, "abc hide")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 0))
+        XCTAssertTrue(hiddenTexts(in: input).first?.layer === layer)
+        return (layer, before)
+    }
+
     private func spoilerRects(in input: ChatInputTextView) throws -> [CGRect] {
         try XCTUnwrap(hiddenTexts(in: input).first).rects
     }
@@ -572,9 +589,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testDisjointSpoilersShareDustWithoutCoveringTheGap() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (input, _, storage) = try composer()
         let text = "hide visible 👩🏽‍🚀 secret"
         storage.setAttributedString(NSAttributedString(string: text, attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
         let first = (text as NSString).range(of: "hide")
@@ -603,9 +618,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testLargeSpoilersKeepTheirParticleBudget() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (input, _, storage) = try composer()
         let block = String(repeating: "a line of hidden text\n", count: 100)
         let text = block + "visible\n" + block
         storage.setAttributedString(NSAttributedString(string: text, attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
@@ -621,9 +634,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testHiddenSpoilerKeepsItsEmitterAndTracksTextSizeAndColor() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (input, view, storage) = try composer()
         let range = NSRange(location: 0, length: 4)
         storage.setAttributedString(NSAttributedString(string: "hide more", attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
         storage.addAttribute(TextInputAttributes.spoiler, value: 1, range: range)
@@ -649,21 +660,8 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testTypingRepositionsTheSameMaskBeforeReturningAndDeletingClearsIt() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
-        storage.setAttributedString(NSAttributedString(string: "a hide", attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
-        storage.addAttribute(TextInputAttributes.spoiler, value: 1, range: NSRange(location: 2, length: 4))
-        view.setSelectedRange(NSRange(location: 1, length: 0))
-        input.updateTextContainerInset()
-        let layer = try XCTUnwrap(hiddenTexts(in: input).first).layer
-        let before = try XCTUnwrap(spoilerRects(in: input).first)
-
-        view.insertText("bc", replacementRange: view.selectedRange())
-
-        XCTAssertEqual(view.string, "abc hide")
-        XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 0))
-        XCTAssertTrue(hiddenTexts(in: input).first?.layer === layer)
+        let (input, view, _) = try composer("a hide")
+        let (layer, before) = try typeBeforeASpoiler(in: input)
         let after = try XCTUnwrap(spoilerRects(in: input).first)
         XCTAssertGreaterThan(after.minX, before.minX)
         XCTAssertEqual(after.width, before.width, accuracy: 0.01)
@@ -673,29 +671,14 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testInsertionUpdatesSpoilerGeometryWithoutAnEditDelegate() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
+        let (input, view, _) = try composer("a hide")
         withoutTextChanges(view)
-        let storage = try XCTUnwrap(view.textStorage)
-        storage.setAttributedString(NSAttributedString(string: "a hide", attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
-        storage.addAttribute(TextInputAttributes.spoiler, value: 1, range: NSRange(location: 2, length: 4))
-        view.setSelectedRange(NSRange(location: 1, length: 0))
-        input.updateTextContainerInset()
-        let layer = try XCTUnwrap(hiddenTexts(in: input).first).layer
-        let before = try XCTUnwrap(spoilerRects(in: input).first)
-
-        view.insertText("bc", replacementRange: view.selectedRange())
-
-        XCTAssertEqual(view.string, "abc hide")
-        XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 0))
-        XCTAssertTrue(hiddenTexts(in: input).first?.layer === layer)
+        let (layer, before) = try typeBeforeASpoiler(in: input)
         XCTAssertGreaterThan(try XCTUnwrap(spoilerRects(in: input).first).minX, before.minX)
     }
 
     func testRightToLeftSpoilerCoversTheTextInsteadOfExtendingPastIt() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (input, view, storage) = try composer()
         storage.setAttributedString(NSAttributedString(string: "אבגדה", attributes: [.font: LoomFont.systemFont(ofSize: 13), TextInputAttributes.spoiler: 1]))
         view.layout.complete()
         input.updateTextElements()
@@ -709,9 +692,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     func testWrappedSpoilerUsesVisualRangesOnceAcrossScriptsAndCombinedEmoji() throws {
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
+        let (input, view, storage) = try composer()
         let line = "office 👩🏽‍🚀 مرحبا e\u{301} 🇦🇪 "
         storage.setAttributedString(NSAttributedString(string: String(repeating: line, count: 8), attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
         for range in [NSRange(location: 7, length: "👩🏽‍🚀".utf16.count), NSRange(location: 0, length: storage.length)] {

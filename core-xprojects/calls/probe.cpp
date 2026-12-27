@@ -10,9 +10,13 @@
 #include "call_objects.h"
 #include "modules/video_capture/video_capture_impl.h"
 #include "rtc_base/thread.h"
+#include "group/GroupInstanceCustomImpl.h"
+#include "group/GroupInstanceReferenceImpl.h"
+#include "modules/audio_device/include/audio_device_default.h"
 #include "v2/InstanceV2CompatImpl.h"
 #include "v2/InstanceV2Impl.h"
 #include "v2/InstanceV2ReferenceImpl.h"
+#include "../../packages/TelegramCallsCore/Sources/CCallEngine/call_microphone.h"
 #ifdef _WIN32
 #include "rtc_base/win/scoped_com_initializer.h"
 #include "rtc_base/win32_socket_init.h"
@@ -183,6 +187,36 @@ static bool readsPhotos() {
     return takes(photo(16, 16, 2, 1, true), 16, 16) && shows(true, 240, 16);
 }
 
+class Microphone : public webrtc::webrtc_impl::AudioDeviceModuleDefault<AudioDeviceModule> {
+public:
+    int32_t MicrophoneMuteIsAvailable(bool *available) override {
+        *available = true;
+        return 0;
+    }
+    int32_t SetMicrophoneMute(bool) override {
+        isSwitched = true;
+        return 0;
+    }
+
+    bool isSwitched = false;
+};
+
+template <typename Engine>
+static bool leavesMicrophoneOn() {
+    const auto microphone = webrtc::make_ref_counted<Microphone>();
+    Engine engine({
+        .threads = tgcalls::StaticThreads::getThreads(),
+        .networkStateUpdated = [](tgcalls::GroupNetworkState) {},
+        .createAudioDeviceModule = [&](webrtc::TaskQueueFactory *) { return webrtc::make_ref_counted<call_engine::SharedMicrophone>(microphone); },
+    });
+    engine.setIsMuted(false);
+    engine.setIsMuted(true);
+    std::promise<void> stopped;
+    engine.stop([&] { stopped.set_value(); });
+    stopped.get_future().wait();
+    return !microphone->isSwitched;
+}
+
 int main() {
 #ifdef _WIN32
     const webrtc::ScopedCOMInitializer com(webrtc::ScopedCOMInitializer::kMTA);
@@ -203,6 +237,10 @@ int main() {
     }
     if (!readsPhotos()) {
         std::cerr << "a camera that sends JPEG gives no picture or wrong colours" << std::endl;
+        return 1;
+    }
+    if (!leavesMicrophoneOn<tgcalls::GroupInstanceCustomImpl>() || !leavesMicrophoneOn<tgcalls::GroupInstanceReferenceImpl>()) {
+        std::cerr << "muting in a group call mutes the microphone of the whole computer" << std::endl;
         return 1;
     }
     tgcalls::Register<tgcalls::InstanceV2Impl>();

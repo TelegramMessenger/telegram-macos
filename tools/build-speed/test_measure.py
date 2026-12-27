@@ -133,17 +133,38 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
             measure.count_swiftpm(ninja + swiftpm), measure.count_swiftpm(swiftpm)
         )
 
-    def test_the_targets_of_swiftpm_6_4_are_counted_and_its_files_are_unknown(self):
-        log = "\n".join(["[1\u2009/\u20095] SettingsUI", "warning: a warning", "[5\u2009/\u20098] SettingsUI",
-                         "[7\u2009/\u20099] SettingsUI_SettingsUI", "[9\u2009/\u20099] Telegram-product", "Build complete! (17.05 secs)", ""])
+    def test_swiftpm_progress_does_not_identify_build_steps(self) -> None:
+        log = (
+            "[4784\u2009/\u20095753] ChatUI_ChatUI\n"
+            "[6010\u2009/\u20096043] ChatUI\n"
+            "[6011\u2009/\u20096044] ChatUI\n"
+            "[6048\u2009/\u20096051] Telegram-product\n"
+            "[6051\u2009/\u20096051] Telegram-product\n"
+            "Build complete! (1,669.79 secs)\n"
+        )
         counted = measure.count_swiftpm(log)
-        self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (None, 1, ["Telegram"]))
+        self.assertIsNone(counted["swift_files"])
+        self.assertIsNone(counted["modules_rebuilt"])
+        self.assertIsNone(counted["targets_relinked"])
+        self.assertEqual(counted["relinked"], [])
+        self.assertEqual(counted["progress_target_count"], 1)
+        self.assertEqual(counted["progress_products"], ["Telegram"])
 
-    def test_a_product_that_swiftpm_6_4_names_again_is_one_link(self):
-        log = "\n".join(["[3\u2009/\u20099] loom-plans-product", "[4\u2009/\u20099] LoomTelegram", "[6\u2009/\u20099] loom-plans-product",
-                         "[8\u2009/\u20099] LoomTelegram-product", "[9\u2009/\u20099] loom-plans-product", ""])
+    def test_swiftpm_product_progress_keeps_first_seen_order_without_implying_links(self) -> None:
+        log = (
+            "[4637\u2009/\u20095751] loom-plans-product\n"
+            "[4644\u2009/\u20095753] loom-screens-product\n"
+            "[4647\u2009/\u20095753] loom-plans-product\n"
+            "[4648\u2009/\u20095753] loom-screens-product\n"
+            "[5424\u2009/\u20095907] MessageTypes-product\n"
+            "[5680\u2009/\u20095965] MessageTypes-product\n"
+        )
         counted = measure.count_swiftpm(log)
-        self.assertEqual((counted["targets_relinked"], counted["relinked"]), (2, ["loom-plans", "LoomTelegram"]))
+        self.assertIsNone(counted["modules_rebuilt"])
+        self.assertIsNone(counted["targets_relinked"])
+        self.assertEqual(counted["relinked"], [])
+        self.assertEqual(counted["progress_target_count"], 0)
+        self.assertEqual(counted["progress_products"], ["loom-plans", "loom-screens", "MessageTypes"])
 
     @patch.object(measure, "MAC", False)
     def test_utf8_log_is_counted_in_a_non_utf8_locale(self):
@@ -153,7 +174,7 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
             log.write_bytes(log_text.encode("utf-8"))
             with patch.object(measure, "open", side_effect=open_in_cp1251, create=True):
                 counted = measure.count(log)
-            self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]),
+            self.assertEqual((counted["swift_files"], counted["progress_target_count"], counted["progress_products"]),
                              (None, 1, ["Telegram"]))
 
     @patch.object(measure, "MAC", False)
@@ -173,7 +194,7 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
                 stdout.flush()
                 rendered = terminal.getvalue().decode("cp1251")
             self.assertEqual(Path(result["log"]).read_bytes(), log_text.encode("utf-8"))
-            self.assertEqual(result["relinked"], ["Telegram"])
+            self.assertEqual(result["progress_products"], ["Telegram"])
             self.assertIn(r"error: \u2603", rendered)
 
     def test_a_build_that_did_nothing_counts_nothing(self):

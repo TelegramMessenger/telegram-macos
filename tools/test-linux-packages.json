@@ -107,6 +107,14 @@
         "MediaDecodeSessionTests"
       ],
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
+    },
+    "WidgetRenderXPC": {
+      "targets": [
+        "WidgetRenderXPC",
+        "WidgetServiceProbe",
+        "WidgetRenderProcessTests"
+      ],
+      "skips": "the widget client and its process tests need the packages/Loom and third-party/widget-sandbox submodules"
     }
   },
   "only": {
@@ -114,13 +122,13 @@
   },
   "blocked": {
     "CallsMediaIsolation": "its helpers and tests need FFmpeg and the call library, which the CI image does not have; the rest is C++ for the call library and Objective-C++ for the Mac",
-    "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
-    "ImageDecodeXPC": "needs the submodule Loom, which the CI job does not have",
+    "DocumentXPC": "needs the Loom submodule for LoomWireBytes",
+    "ImageDecodeXPC": "needs Loom and a Rust build of loom-media for ImageDecodeService and its tests",
     "LiveCaptions": "its helper needs the library of core-xprojects/tinyasr/build.sh, which the CI job does not build; without it the manifest offers only the client",
-    "LoomCompilerXPC": "needs the submodule Loom, which the CI job does not have",
-    "LoomPlugins": "needs the submodule Loom, which the CI job does not have",
+    "LoomCompilerXPC": "needs Loom and Python for the generated app data bindings",
+    "LoomPlugins": "needs Loom and Python for the generated app data bindings",
     "TelegramHost": "links the Rust libraries of tools/engine and of the window in Loom, which the CI job does not build; packages/TelegramHost/build.py --test builds and tests it",
-    "TelegramXPC": "needs the submodules Loom, regex, libprisma and tlottie and a Rust build of tlottie, which the CI job does not have",
+    "TelegramXPC": "needs the submodules Loom, regex, libprisma and tlottie and a Rust build of tlottie",
     "WalletEngine": "needs the Rust library of core-xprojects/wallet-engine, which the CI job does not build"
   }
 }

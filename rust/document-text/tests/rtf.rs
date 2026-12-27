@@ -1,0 +1,162 @@
+mod common;
+use common::{Case, Random, compare};
+use std::fmt::Write;
+use telegram_document_text::rtf::{self, RichText};
+
+fn answer(value: Option<RichText>) -> Vec<u8> {
+    let Some(value) = value else { return vec![b'-'] };
+    let mut out = format!("{} {} ", value.text.len(), value.text);
+    for r in value.runs {
+        write!(out, "\n{} {} ", r.location, r.length).unwrap();
+        let string = |s: &String| format!("{} {} ", s.len(), s);
+        let number = |n: u16| format!("{n} ");
+        let float = |n: f64| format!("{:x},", n.to_bits());
+        out.push_str(&r.font.map_or_else(|| "- ".into(), |f| string(&value.font_names[f])));
+        out.push_str(&r.size.map_or_else(|| "-".into(), float));
+        let flags = u8::from(r.bold) + 2 * u8::from(r.italic) + 4 * u8::from(r.monospaced);
+        write!(out, " {flags} ").unwrap();
+        for n in [r.underline, r.strikethrough] {
+            out.push_str(&n.map_or_else(|| "- ".into(), number))
+        }
+        for color in [r.foreground, r.background] {
+            if let Some(c) = color {
+                for n in c {
+                    out.push_str(&float(n))
+                }
+            } else {
+                out.push('-')
+            }
+            out.push(' ');
+        }
+        out.push_str(&r.link.map_or_else(|| "- ".into(), |i| string(&value.links[i])));
+        out.push_str(&r.alignment.map_or_else(|| "- ".into(), |n| number(n.into())));
+    }
+    out.into_bytes()
+}
+
+fn document(body: &str) -> Vec<u8> {
+    format!("{{\\rtf1 {body}}}").into_bytes()
+}
+
+fn cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    let mut add = |bytes: Vec<u8>| {
+        cases.push(("rtf:0".to_string(), bytes.clone()));
+        cases.push(("rtf:1".to_string(), bytes));
+    };
+    let mut random = Random::new(0xbaf56789);
+    let atoms = &[
+        r"\b ",
+        r"\i0 ",
+        r"\plain ",
+        r"\ulw ",
+        r"\strike ",
+        r"\strike0 ",
+        r"\ulnone ",
+        r"\qc ",
+        r"\ql ",
+        r"\par ",
+        r"\sect ",
+        r"\line ",
+        r"\bin2 ",
+        r"\uc0 ",
+        r"\u-4?",
+        r"\u-10179?",
+        r"\u-8704?",
+        r"\u0 ",
+        r"\u999999999999999?",
+        r"\f1 ",
+        r"\fs35 ",
+        r"\fi1 ",
+        r"\fs9999 ",
+        r"\cf1 ",
+        r"\cb1 ",
+        r"\tab ",
+        r"\~",
+        r"\_",
+        r"\'",
+        r"\'82",
+        r"\'42",
+        r"\'a0",
+        r"\*",
+        r"\unknown ",
+        r"\NeXTGraphic ",
+        r"{\pict x{y}}",
+        r"{\*\unknown a}",
+        r"{\colortbl;\red3;}",
+        r"{\fonttbl{\f1 Menlo;}}",
+        r"{\b x}",
+        r"\ansicpg932 ",
+        r"\ansicpg65001 ",
+        "abc",
+        "{}",
+        "{",
+        "}",
+        "\n",
+        "\0",
+        "😀",
+        "字",
+    ];
+    for _ in 0..2500 {
+        let n = random.below(50);
+        let mut d = document(&(0..n).map(|_| random.pick(atoms)).collect::<String>());
+        if random.below(3) == 0 {
+            let at = random.below(d.len());
+            d[at] = random.below(256) as u8;
+        }
+        add(d)
+    }
+    for sample in [
+        r"{\fonttbl{\f0\froman Times;}{\f1\fmodern Menlo-BoldItalic;}}\deff1\plain test\fs31\pard\qc Hello\par\qr next",
+        r"{\colortbl;\red1\green200\blue300;\red255;}{\*\expandedcolortbl;\cssrgb\c25000\c0\c60000\c50000;}\cf1\cb2 a\uldb b",
+        r#"{\field{\*\fldinst HYPERLINK "https://example.org/a"}{\fldrslt Hello}}{\field{\fldinst HYPERLINK file:///foo}{\fldrslt No}}"#,
+        r"\ansicpg932 \'82\'a0\'82\b \'a2\par\uc2\u-10179??\u-8704??\line x",
+        r"{\*\NeXTGraphic name}x{\pict\bin5 {}\\?}y\{z\} \~\_",
+        r"{\fonttbl{\f3\fcharset204 \'e0;}}\f3 \'ef\'f0\'e8\'e2\'e5\'f2\sect\fs-1 x",
+    ] {
+        let d = document(sample);
+        for n in 0..=d.len() {
+            add(d[..n].to_vec())
+        }
+    }
+    for page in [
+        437, 850, 866, 874, 932, 936, 949, 950, 1250, 1251, 1252, 1253, 1254, 1255, 1256, 1257, 1258, 10000, 10007,
+        65001, 0,
+    ] {
+        for b in 128..=255 {
+            let mut d = format!("{{\\rtf1\\ansicpg{page} ").into_bytes();
+            d.extend([b, 0x41, b, 0x80, b, 0x5c, b'~', b'}']);
+            add(d);
+        }
+    }
+    cases
+}
+
+#[test]
+fn rich_text_matches_swift() {
+    let (wide, shared): (Vec<_>, Vec<_>) =
+        cases().into_iter().partition(|(_, d)| d.windows(9).any(|p| p == br"\ansicpg9"));
+    let read = |mode: &str, input: &[u8]| answer(rtf::read(input, mode == "rtf:1", |_| panic!("unexpected address")));
+    compare("rtf", &shared, read);
+    compare(if cfg!(windows) { "rtf-windows" } else { "rtf-wide" }, &wide, read);
+}
+
+#[test]
+fn limits_match_swift() {
+    let mut cases = Vec::new();
+    for offset in [-1, 0, 1] {
+        for (limit, atom) in [(255, "{"), (16384, "{\\b x}y"), (400000, "x"), (4096, "\\red3;")] {
+            let count = (limit + offset) as usize;
+            let body = match limit {
+                4096 => format!("{{\\colortbl;{}}}\\cf4095 x", atom.repeat(count - 1)),
+                16384 => format!("{}{}", atom.repeat(count / 2), if count % 2 == 1 { "{\\b x}" } else { "" }),
+                _ => atom.repeat(count),
+            };
+            cases.push(("rtf:1".into(), document(&body)));
+        }
+        cases.push(("rtf:0".into(), document(&"x".repeat((1048576 + offset) as usize))));
+        cases
+            .push(("rtf:1".into(), document(&format!("{{\\pict {}}}x", "a".repeat((2097152 + offset - 17) as usize)))));
+    }
+    compare("rtf-limits", &cases, |mode, input| answer(rtf::read(input, mode == "rtf:1", |_| false)))
+}

@@ -129,7 +129,7 @@ private final class PictureInPictureSession {
     func openGallery() {
         viewer.isReached.set(false)
         panel.makeWay(for: viewer.window, landing: restoreRect, while: { [viewer] in GalleryUI.viewer === viewer }) { [viewer] in viewer.isReached.set(true) }
-        showGalleryFromPip(item: item, gallery: viewer)
+        if GalleryUI.viewer == nil { viewer.show(ignoreStableId: item.stableId) }
     }
 
     deinit {

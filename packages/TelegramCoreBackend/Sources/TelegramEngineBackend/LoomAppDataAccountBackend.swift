@@ -49,6 +49,11 @@ public protocol LoomPageBackend: AnyObject {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
 }
+public extension LoomPageBackend {
+    func observe(_: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
+    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+}
 public protocol LoomBackendFeatures: LoomPageBackend {
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
     func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
@@ -72,13 +77,7 @@ public struct LoomAppDataAccountHooks {
     public var chatThemes: (LoomCall) -> ChatThemes? = { _ in nil }
     public var moderation: (LoomCall) -> Moderation? = { _ in nil }
     public var composeRich: (LoomCall) -> Composition? = { _ in nil }
-    public var callEntry: (Message, [Message], Peer, String, [String]) -> Value = { _, _, _, _, _ in .null }
-    public var redial: (PeerId, MessageId, GroupCallInfo?) -> Signal<Void, String> = { _, _, _ in .fail("failed") }
-    public var newConference: (@escaping () -> Signal<EngineCreatedGroupCall, CreateConferenceCallError>) -> Void = { _ in Self.unset("newConference", nil) }
     public var recommendation: (EnginePeer, Int32?) -> Value = { _, _ in .null }
-    public var callIdentities: ([FoundPeer], Peer, Peer) -> Value = { _, _, _ in .null }
-    public var joinConference: (GroupCallInfo, InternalGroupCallReference) -> Void = { _, _ in Self.unset("joinConference", nil) }
-    public var callLogsDirectory: String?
     public var openMiniApp: (EnginePeer) -> Bool = { _ in false }
     public var pickAutoremoveChats: (Int32, @escaping ([PeerId]) -> Signal<Never, NoError>) -> Void = { _, _ in }
     public package(set) var present: ([Peer], LoomCall) -> Void = { _, _ in }
@@ -133,7 +132,6 @@ public struct LoomAppDataAccountHooks {
     public var crafting: (LoomCall) -> CraftSource? = { _ in nil }, giftCatalog: (LoomCall) -> GiftCatalog? = { _ in nil }
     public var premiumOrder: (LoomCall) -> PremiumOrder? = { _ in nil }, starInvoice: (LoomCall) -> StarInvoice? = { _ in nil }
     public var shipping: (LoomCall) -> Shipping? = { _ in nil }, paidReaction: (LoomCall) -> PaidReaction? = { _ in nil }
-    public var sharedFolder: (LoomCall) -> SharedFolder? = { _ in nil }, folderLink: (LoomCall) -> FolderLink? = { _ in nil }
     public typealias GiftCard = (String, ProfileGiftsContext.State.StarGift) -> Value
     public var giftCard: (LoomCall) -> GiftCard? = { _ in nil }
     public var savedChatChanged: (LoomAppDataAction, PeerId) -> Void = { _, _ in }
@@ -196,7 +194,6 @@ public struct LoomAppDataAccountHooks {
     public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
     package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in Self.unset("openPrivacyLimited", nil) }
     public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
-    package var passwordFlow: (LoomCall) -> LoomPasswordFlow? = { _ in nil }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
@@ -225,19 +222,17 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         currentAgentSettings = settings
         return settings
     }
-    var linkAuthorizations: [String: LinkAuthorization] = [:], gameSources: [String: GameSource] = [:]
     var openStories: [String: LiveSession] = [:]
     var webPages: [String: LiveSession] = [:], browsers: [String: Browser] = [:], pendingWebApps: [String: () -> Void] = [:]
     var transfers: [String: TransferSource] = [:]
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
-    private var articles: [String: (String, Value, @escaping (Value) -> Void) -> () -> Void] = [:]
-    var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:]
-    var storyEditors: [String: StoryEditor] = [:], callHistory: RecentCalls?
+    var storyEditors: [String: StoryEditor] = [:]
     private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
-    var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:], shownInactiveChannels: [PeerId: EnginePeer] = [:]
+    var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
     public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
+    public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
     func register<T>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, [String: T]>, _ value: T) -> (key: String, close: () -> Void) {
         let key = UUID().uuidString
         self[keyPath: path][key] = value
@@ -269,7 +264,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .dialogRows {
             return hooks.dialogs(call)?.observe { emit(LoomAppDataUpdate($0)) } ?? {}
         }
-        if case let .premiumBoarding(source) = requestRead.fields { return observePremiumBoarding(.record(source), call: call, emit: emit) }
         if read == .crafting, let source = hooks.crafting(call) { return crafting(source, emit) }
         if read == .giftCatalog, let origin = call.origin, let assets = hooks.giftCatalog(call) { return catalog(ObjectIdentifier(origin), assets, emit) }
         if case let .giftVariants(id) = requestRead.fields {
@@ -391,7 +385,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             emit(LoomAppDataUpdate(hooks.shipping(call)?.initial ?? .null))
             return {}
         }
-        if let stop = startFolderSharing(requestRead.fields, call, emit) { return stop }
         guard case let .inventory(peer) = requestRead.fields else { return start(requestRead, emit) }
         guard let id = peerId(.string(peer)), let origin = call.origin else { emit(.emptyUpdate); return {} }
         let key = ObjectIdentifier(origin)
@@ -529,7 +522,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return profile.observe(call, combineLatest(user, channel) |> map { pair, channel in (pair.0?._asPeer() as? TelegramUser, pair.1 as? CachedUserData, channel) }, emit)
         }
         if read == .themeCatalog, let manager = hooks.accountManager {
-            let data = combineLatest(themeUnmodifiedSettings(accountManager: manager), autoNightSettings(accountManager: manager),
+            let data = combineLatest(themeSettingsView(accountManager: manager), autoNightSettings(accountManager: manager),
                                      engine.resources.applicationIcons(), dockSettings(accountManager: manager))
             return hooks.themeCatalog(call, data, emit)
         }
@@ -899,27 +892,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let record = read == .forum ? LoomAppDataRecords.forum : LoomAppDataRecords.permissions
             return engine.data.subscribe(EngineItem.Peer.Peer(id: id)) |> map { LoomAppDataUpdate(record($0)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
-        case .visibility(let inputId): return visiblePeer(inputId) { self.peerVisibility($0) }
-        case .discussionCandidates:
-            let groups = engine.peers.availableGroupsForChannelDiscussion() |> `catch` { _ -> Signal<[EnginePeer], NoError> in .single([]) }
-            return combineLatest(groups, hooks.visibility) |> map { groups, visibility in
-                let peers = groups.map { $0._asPeer() }.filter { visibility.isVisible($0.id) }
-                return LoomAppDataUpdate(.list(peers.map { .peerKey($0.id) }), native: peers)
-            }
-        case .discussionLink(let inputId): return visiblePeer(inputId) { id in
-            combineLatest(engine.loomProfileView(peerId: id), hooks.visibility) |> map { view, visibility in
-                let main = peerViewMainPeer(view) as? TelegramChannel
-                let linked = Self.discussionPeerId(view.cachedData).flatMap { visibility.isVisible($0) ? view.peers[$0] : nil }
-                let isBroadcast: Bool
-                if case .broadcast = (linked as? TelegramChannel)?.info { isBroadcast = true } else { isBroadcast = false }
-                return LoomAppDataUpdate([
-                    "id": .string(linked.map { String($0.id.toInt64()) } ?? ""),
-                    "channel": .bool(isBroadcast),
-                    "mainCanPin": .bool(main?.hasPermission(.pinMessages) ?? false),
-                    "linkedCanPin": .bool((linked as? TelegramChannel)?.hasPermission(.pinMessages) ?? false)
-                ], native: linked.map { [$0] })
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        }
         case .contactLink(let inputEnabled, _): return updates(inputEnabled ? engine.loomContactLinks() : .single(.null))
         case .nonContactFee(let inputEnabled):
             guard inputEnabled else { return .single(LoomAppDataUpdate(.null)) }
@@ -1030,16 +1002,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             } |> map { countries in LoomAppDataUpdate(.list(countries.map { LoomAppDataRecords.country($0, flag: emojiFlagForISOCountryCode($0.id)) })) }
         case .defaultTimer: return engine.data.subscribe(EngineItem.Configuration.GlobalAutoremoveTimeout()) |> map { LoomAppDataUpdate(["seconds": .int(Int($0 ?? 0))]) }
         case .archiveSettings: return archiveSettings.updates()
-        case .blockedPeers:
-            guard let blocked = hooks.context?.blockedPeersContext else { return nil }
-            return combineLatest(blocked.state, hooks.visibility) |> map { state, visibility in
-                let peers = state.peers.compactMap { visibility.isVisible($0.peerId) ? $0.peer : nil }
-                return LoomAppDataUpdate(.record(["loading": .bool(state.isLoadingMore), "canLoadMore": .bool(state.canLoadMore),
-                    "ids": .list(peers.map { .peerKey($0.id) }), "peers": .list(peers.map { records.namedPeer(EnginePeer($0), id: $0.id.toInt64()) })
-                ]), native: peers)
-            }
         case .myBoosts: return myBoosts(records)
-        case .inactiveChannels: return inactiveChannels(records)
         case .termsOfService: return termsOfService()
         case .checkPublicName, .checkUsername:
             let name: String, target: PeerId?
@@ -1071,7 +1034,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
             }
         case .linkPreview(let inputSession, let inputUrl): return linkPreviews[inputSession].map { updates($0(inputUrl)) }
-        case .game(let inputSource): return gameSources[inputSource]?.updates
         case .storyViewer(let inputSession), .webAppPage(let inputSession): return (read == .storyViewer ? openStories : webPages)[inputSession].map { observe($0.state) }
         case .webAppTabs(let inputSession), .webAppFind(let inputSession):
             guard let browser = browsers[inputSession] else { return nil }
@@ -1079,34 +1041,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return updates((read == .webAppTabs ? browser.tabs : browser.find))
         case .storyComposer(let inputSession): return storyEditors[inputSession].map { observe($0.state) }
         case .storyMentions(let inputSession, let inputQuery): return storyEditors[inputSession].map { storyMentions($0, query: inputQuery) }
-        case .articleDocument(let key), .articleTables(let key, _), .articleAudio(let key), .articleMedia(let key):
-            let widths = if case .articleTables(_, let widths) = requestRead.fields { Value.list(widths) } else { Value.null }
-            guard let subscribe = articles[key] else { return nil }
-            return observe { subscribe(read.rawValue, widths, $0) }
-        case .articleSerif: return ivAppearance(postbox: engine.account.postbox) |> map { LoomAppDataUpdate(.bool($0.fontSerif)) }
-        case .recentCalls: return recentCalls()
-        case .displayAs(let inputPeerId):
-            guard let id = peerId(inputPeerId) else { return nil }
-            let identities = hooks.callIdentities
-            return visible(id, combineLatest(engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: id),
-                engine.data.subscribe(EngineItem.Peer.Peer(id: accountPeerId), EngineItem.Peer.Peer(id: id))) |> map { peers, pair in
-                guard let account = pair.0?._asPeer(), let chat = pair.1?._asPeer() else { return .emptyUpdate }
-                return LoomAppDataUpdate(identities(peers, account, chat), native: [account] + peers.map { $0.peer._asPeer() })
-            })
-        case .room(let key, _), .roomLevels(let key), .roomConnection(let key):
-            guard let room = rooms[key] else { return nil }
-            if case .room(_, let count) = requestRead.fields { return observe { room.state(count, $0) } }
-            return observe(read == .roomLevels ? room.levels : room.connection)
-        case .groupSettings(let inputSession), .groupCaptions(let inputSession), .groupCredentials(let inputSession):
-            guard let active = activeCalls[inputSession] else { return nil }
-            if read == .groupCaptions { return updates(active.captions) }
-            if read == .groupCredentials {
-                return active.credentials.get() |> map { credentials in
-                    guard let credentials else { return .emptyUpdate }
-                    return LoomAppDataUpdate(LoomAppData.streamCredentials(url: credentials.url, key: credentials.streamKey))
-                }
-            }
-            return updates(active.settings)
         case .streamCredentials(let inputPeerId):
             guard let id = peerId((inputPeerId.map(Value.int) ?? .null)) else { return nil }
             return visible(id, engine.calls.getGroupCallStreamCredentials(peerId: id, isLiveStream: true, revokePreviousCredentials: false)
@@ -1299,7 +1233,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let shown = peers.compactMap { $0 }.filter { $0.id == me || visibility.isVisible($0.id) }
                 return LoomAppDataUpdate(.list(shown.map { records.peer($0, presence: nil) }), native: shown.map { $0._asPeer() })
             }
-        case .limitUsage(let inputKind, let inputGroup): return limitUsage(inputKind, group: inputGroup.asInt ?? 0)
         case .messageFee(let inputId): return visiblePeer(inputId, messageFee)
         case .affiliatePrograms(let inputId, let inputDemo): return visiblePeer(inputId) { affiliatePrograms($0, demo: inputDemo, records) }
         case .affiliateProgram(let inputId, let inputBotId):
@@ -1752,7 +1685,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 result.insert(result.remove(at: from), at: to)
                 return result
             }.startStandalone()
-        case .dismissUpdates, .leaveFolder: performFolderSharing(requestAction.fields, call)
+        case let .dismissUpdates(folderId):
+            if let id = folderId.flatMap(Int32.init(exactly:)) { _ = engine.peers.hideChatFolderUpdates(folderId: id).startStandalone() }
         case .loadInventory, .sortInventory, .filterInventory:
             if let origin = call.origin, let inventory = inventories[ObjectIdentifier(origin)] { Self.arrange(inventory, requestAction) }
         case .unhideSaved(let inputId), .deleteSaved(let inputId):
@@ -1779,7 +1713,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 _ = engine.notices.dismissServerProvidedSuggestion(suggestion: suggestion.id).startStandalone()
             } else if Value.string(inputNotice) == "systemDeprecated", let manager = hooks.accountManager {
                 let until = Int32(clamping: Int(Date().timeIntervalSince1970) + 31 * 86400)
-                _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.withUpdatedDeprecatedNotice(until) }.startStandalone()
+                _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.with(\.deprecatedNotice, until) }.startStandalone()
             }
         case .reviewSession(let inputId, let inputAccept):
             guard let id = Int64(inputId), id != 0 else { return }
@@ -1810,16 +1744,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 whenVisible(id) { [engine] in _ = engine.peers.updateChannelMembersHidden(peerId: id, value: inputHidden).startStandalone() }
             }
         case .loadPollTimeline(let inputPeerId, let id): if let peerId = peerId(inputPeerId) { pollStats[cloudMessage(peerId, id)]?.loadVotesGraph() }
-        case .newConference: newConference()
-        case .deleteRecentCalls(let inputMessageIds, let inputForEveryone):
-            guard let history = callHistory else { return }
-            let ids = inputMessageIds.compactMap { history.messages[$0] }
-            guard ids.count == inputMessageIds.count else { return }
-            _ = engine.messages.deleteMessagesInteractively(messageIds: ids, type: inputForEveryone ? .forEveryone : .forLocalPeer).startStandalone()
-        case .authorizeLink(let inputSource, let inputRequest): linkAuthorizations[inputSource]?.start(inputRequest)
-        case .shareGameScore(let inputSource): gameSources[inputSource]?.shareScore()
-        case .roomLeave(let inputSession, _), .roomToggleSpeaker(let inputSession), .roomStartVoiceChat(let inputSession), .roomToggleReminder(let inputSession, _), .roomStopRecording(let inputSession), .roomInvitePeer(let inputSession, _), .roomSendMessage(let inputSession, _, _), .roomLoadMore(let inputSession), .roomRaiseHand(let inputSession, _), .roomSendStripReaction(let inputSession, _, _), .roomMutePeer(let inputSession, _, _), .roomSetVolume(let inputSession, _, _, _), .roomRemoveFromCall(let inputSession, _), .roomDiscardInvite(let inputSession, _):
-            if let room = rooms[inputSession] { requestAction.performRoom(room.perform) }
         case .viewerMessage(let inputSession, let key), .viewerPeer(let inputSession, let key), .viewerLink(let inputSession, let key), .viewerDelete(let inputSession, let key), .viewerPin(let inputSession, let key), .viewerReact(let inputSession, let key), .viewerStealth(let inputSession, let key), .viewerArchive(let inputSession, let key), .viewerOpenPost(let inputSession, let key):
             openStories[inputSession]?.requests.start(action, key)
         case .webBiometry(let inputSession, let key), .webSetBiometry(let inputSession, let key), .webActiveAttachment(let inputSession, let key), .webRequestedButton(let inputSession, let key), .webReadStorage(let inputSession, let key), .webWriteStorage(let inputSession, let key), .webClearStorage(let inputSession, let key), .webCanSend(let inputSession, let key), .webAllowSend(let inputSession, let key), .webBlocked(let inputSession, let key), .webShareContact(let inputSession, let key), .webCustomMethod(let inputSession, let key), .webSendData(let inputSession, let key), .webEnableSensitive(let inputSession, let key):
@@ -1828,29 +1752,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setSponsoredEnabled(let inputEnabled): _ = engine.accountData.updateAdMessagesEnabled(enabled: inputEnabled).startStandalone()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
-        case .setArticleSerif(let serif):
-            _ = updateInstantViewAppearanceSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedFontSerif(serif) }.startStandalone()
-        case .setGroupTitle(let session, _, _), .joinGroupAs(let session, _), .setGroupComments(let session, _), .recordGroup(let session, _, _, _), .muteNewMembers(let session, _), .setInputMode(let session, _), .setNoiseSuppression(let session, _), .setGroupCaptions(let session, _), .resetGroupLink(let session):
-            guard let active = activeCalls[session] else { return }
-            switch requestAction.fields {
-            case .setGroupTitle(_, let title, let force): active.edit(.title(title, force))
-            case .joinGroupAs(_, let key): if let id = peerId(.string(key)) { active.edit(.identity(id)) }
-            case .setGroupComments(_, let on): active.edit(.comments(on))
-            case .recordGroup(_, let on, let title, let portrait): active.edit(.record(on, title, portrait))
-            case .muteNewMembers(_, let muted): active.edit(.mute(muted))
-            case .setInputMode(_, let mode): active.edit(.input(mode))
-            case .setNoiseSuppression(_, let on): active.edit(.noise(on))
-            case .setGroupCaptions(_, let on): active.edit(.captions(on))
-            case .resetGroupLink: active.edit(.resetLink)
-            default: break
-            }
-        case .rateCall: rateCall(requestAction)
-        case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
-        case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
-        case .deleteStyle: deleteStyle(requestAction, call)
-        case .twoStepConfiguration, .twoStepCheck, .twoStepConfirmEmail, .twoStepDisable, .twoStepAbort, .twoStepRecoveryCode, .twoStepRecover,
-             .twoStepReset, .twoStepDeclineReset, .twoStepForgetNew, .twoStepHoldPassword, .twoStepMatchPassword, .twoStepSetPassword, .twoStepSetEmail:
-            hooks.passwordFlow(call)?.perform(requestAction, call, engine, hooks.secretText)
         case .selectPrivacyMode(let inputMode): hooks.privacyRule?.select(call, inputMode)
         case .privacyExceptions(let inputList, let inputTitle): hooks.privacyRule?.exceptions(call, inputList, inputTitle)
         case .savePrivacyRule(let inputSelection): hooks.privacyRule?.save(call, inputSelection)
@@ -1903,20 +1804,20 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setUsername(let inputName): _ = engine.peers.updateAddressName(domain: .account, name: (inputName ?? "")).startStandalone()
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
-            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedEmojiStickerSuggestionMode(mode) }.startStandalone()
+            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
         case .setStickerLoop(let inputEnabled):
-            _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedLoopAnimatedStickers(inputEnabled) }.startStandalone()
+            _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.loopAnimatedStickers, inputEnabled) }.startStandalone()
         case .setPasscodeTimeout(let seconds):
             guard let accountManager = hooks.accountManager else { return }
-            _ = updatePasscodeSettings(accountManager, { $0.withUpdatedTimeout(seconds < 0 ? nil : Int32(seconds)) }).start()
+            _ = updatePasscodeSettings(accountManager, { $0.with(\.timeout, seconds < 0 ? nil : Int32(seconds)) }).start()
         case .setPasscodeTouchId(let inputOn):
             guard let accountManager = hooks.accountManager else { return }
-            _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.withUpdatedTouchId(inputOn) }).start()
+            _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.with(\.useTouchId, inputOn) }).start()
         case .resetNetworkUsage:
             networkUsageResets += 1
             networkUsageRevision.set(networkUsageResets)
         case .togglePackOrder:
-            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedDynamicPackOrder(!$0.dynamicPackOrder) }.startStandalone()
+            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.dynamicPackOrder, !$0.dynamicPackOrder) }.startStandalone()
         case .pageDialogs(let inputDirection): hooks.dialogs(call)?.page(inputDirection == "top")
         case .movePinned(let from, let to):
             guard let window = hooks.dialogs(call), let move = window.move(from, to) else { return }
@@ -1946,7 +1847,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setDefaultTimer(let inputSeconds):
             if let seconds = Int32(Value.int(inputSeconds).text) { _ = engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds).startStandalone() }
         case .setArchiveField(let inputKey, let inputOn): archiveSettings.set(inputKey, inputOn)
-        case .loadBlockedPeers: hooks.context?.blockedPeersContext.loadMore()
         case .setNewsTranslation(let inputLanguage, let inputExceptions):
             _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
         case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
@@ -2030,7 +1930,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
             guard !peers.isEmpty else { return call.reply(.null) }
             complete(call, engine.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers, update: { _, updated in updated }) })
-        case .joinFolderInvite, .exportLink, .removeLink, .editLink, .deleteLink: writeFolderSharing(requestWrite.fields, call)
         case .revokePublicName(let inputPeerId):
             guard let id = peerId(inputPeerId) else { return call.fail("failed") }
             let eligible = combineLatest(engine.peers.adminedPublicChannels(), hooks.visibility) |> take(1)
@@ -2144,12 +2043,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 sale.refresh()
                 call.reply(.null)
             })
-        case .roomRemoveParticipant(let inputSession, let inputPeerId):
-            guard let room = rooms[inputSession], let id = room.peer, let member = peerId(inputPeerId) else { return call.fail("peer") }
-            if id.namespace == Namespaces.Peer.CloudChannel {
-                room.ban(id, member)
-                call.reply()
-            } else { complete(call, engine.peers.removePeerMember(peerId: id, memberId: member)) }
         case .setBanned(let key, let user, _), .addMember(let key, let user):
             guard let id = peerId(.string(key)), let member = peerId(.string(user)) else { return call.fail("failed") }
             let banned = if case .setBanned(_, _, true) = requestWrite.fields { true } else { false }
@@ -2190,16 +2083,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.contacts.importContact(firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                          noteText: note, noteEntities: hooks.textEntities(note, Value.list(inputNoteEntities))) |> take(1),
                      value: { peerId in peerId.map { .peerKey($0) } ?? .null })
-        case .endGroup(let inputSession):
-            guard let active = activeCalls[inputSession] else { return call.fail("call") }
-            complete(call, active.end())
-        case .revokeGroupKey(let inputSession):
-            guard let active = activeCalls[inputSession], let peerId = active.streamPeer else { return call.fail("peer") }
-            complete(call, engine.calls.getGroupCallStreamCredentials(peerId: peerId, isLiveStream: false, revokePreviousCredentials: true)
-                |> afterNext { active.credentials.set(.single($0)) })
-        case .redial(let inputId): redial(inputId, call)
-        case .joinConference(let key): conference(key, revoke: nil, call)
-        case .revokeConferenceLink(let key, let link): conference(key, revoke: link, call)
         case .joinInvite(let inputHash): joinInvite(inputHash, call)
         case .resolve(let inputUsername):
             let visibility = hooks.visibility
@@ -2222,7 +2105,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }, completed: { call.reply() })
         case let .applyBoosts(peer, slots): applyBoosts(peer, slots, call)
         case let .boost(peer, slot): applyFreeBoost(peer, slot, call)
-        case .addBotAdmin: addBotAdmin(requestWrite, call)
         case .setDataSensitive: setDataSensitive(requestWrite, call)
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
@@ -2240,7 +2122,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 else { call.fail(.string(result)) }
             }
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
-        case let .leaveChannels(ids): leaveChannels(ids, call)
         case .chooseThemePalette: hooks.choosePalette(call)
         case .removeFallbackPhoto: complete(call, engine.accountData.removeFallbackPhoto(reference: nil))
         case let .clearPaymentInfo(includeShipping, payment):
@@ -2257,7 +2138,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .deletePasskey(let inputId): complete(call, engine.auth.deletePasskey(id: inputId) |> take(1), value: Value.bool)
         case .updateTheme(let title, let slug): saveTheme(title, slug: slug, call)
         case .createTheme(let title): saveTheme(title, slug: nil, call)
-        case .customStyleSlugs, .styleExample, .createStyle, .editStyle: styleWrite(requestWrite, call)
         case .acceptTerms(let inputId):
             guard shownTerms.contains(inputId) else { return call.fail("invalid") }
             complete(call, engine.accountData.acceptTermsOfService(id: inputId))
@@ -2325,7 +2205,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .linkCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -2334,9 +2214,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     private func write(on id: PeerId, _ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         switch requestWrite.fields {
-        case .unblock:
-            guard let blocked = hooks.context?.blockedPeersContext else { return call.fail("unsupported") }
-            complete(call, blocked.remove(peerId: id))
         case .addContact(_, let inputFirstName, let inputLastName, let inputPhone, let note, let inputSharePhone, let inputNoteEntities):
             complete(call, engine.contacts.addContactInteractively(peerId: id, firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                                   noteText: note, noteEntities: hooks.textEntities(note, (inputNoteEntities.map(Value.list) ?? .null)), addToPrivacyExceptions: inputSharePhone))
@@ -2386,21 +2263,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 if case .adminRequired = $0 { return "adminRequired" }
                 return "failed"
             })
-        case .linkCommunity(_, let inputPeerId, let inputVisible):
-            guard let peer = peerId(inputPeerId) else { return call.fail("invalid") }
-            whenVisible(peer, otherwise: { call.fail("hidden") }) { [weak self] in
-                guard let self else { return }
-                let signal = self.engine.peers.toggleCommunityPeerLink(communityId: id, peerId: peer, action: .link(visible: inputVisible))
-                call.onCancel((signal |> deliverOnMainQueue).start(error: { error in
-                    switch error {
-                    case .requestCreated: call.reply(["status": "requested"])
-                    case .peersTooMuch: call.fail("peersTooMuch")
-                    case .adminRequired: call.fail("adminRequired")
-                    case .generic: call.fail("failed")
-                    case let .serverProvided(text): call.reply(["status": "rejected", "text": .string(text)])
-                    }
-                }, completed: { call.reply(["status": "linked"]) }).dispose)
-            }
         case .setCommunityAdmin(_, let inputMember, let inputRights):
             guard let member = peerId(inputMember) else { return call.fail("invalid") }
             whenVisible(member, otherwise: { call.fail("hidden") }) { [weak self] in
@@ -2425,54 +2287,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 guard let linked = Self.discussionPeerId(view.cachedData) else { return .fail(.generic) }
                 return engine.peers.updateGroupDiscussionForChannel(channelId: linked, groupId: nil)
             })
-        case .setDiscussionLink(_, let inputGroup, let inputMakeHistoryVisible):
-            let target = inputGroup.isEmpty ? nil : peerId(inputGroup)
-            let run: () -> Void = { [weak self] in
-                guard let self else { return }
-                let engine = self.engine
-                func update(_ group: PeerId?) -> Signal<Bool, (String, PeerId?)> {
-                    engine.peers.updateGroupDiscussionForChannel(channelId: id, groupId: group) |> mapError { error in
-                        switch error {
-                        case .groupHistoryIsCurrentlyPrivate: return ("privateHistory", group)
-                        case .hasNotPermissions: return ("noPermission", group)
-                        default: return ("error", group)
-                        }
-                    }
-                }
-                let signal: Signal<Bool, (String, PeerId?)>
-                if let target, target.namespace == Namespaces.Peer.CloudGroup {
-                    signal = engine.peers.convertGroupToSupergroup(peerId: target)
-                        |> mapError { ($0 == .tooManyChannels ? "channelLimit" : "error", target) }
-                        |> mapToSignal(update)
-                } else if inputMakeHistoryVisible, let target {
-                    signal = engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: target, historyAvailableForNewMembers: true)
-                        |> mapError { ($0 == .hasNotPermissions ? "noPermission" : "error", target) }
-                        |> mapToSignal { _ in update(target) }
-                } else {
-                    signal = update(target)
-                }
-                call.onCancel((signal |> deliverOnMainQueue).start(next: {
-                    call.reply(.bool($0))
-                }, error: { reason, group in
-                    call.fail(.record(["reason": .string(reason), "group": .string(group.map { String($0.toInt64()) } ?? "")]))
-                }).dispose)
-            }
-            if let target { whenVisible(target, otherwise: { call.fail(.record(["reason": "error", "group": ""])) }, run) } else { run() }
         case .setForum(_, let inputEnabled, let inputTabs, let inputSidebar):
             complete(call, engine.peers.setChannelForumMode(id: id, isForum: inputEnabled, displayForumAsTabs: inputTabs, displayForumAsSidebar: inputSidebar))
-        case .createForumTopic(_, let inputTitle, let inputIcon, let inputColor):
-            let colors: [Int32] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F]
-            let color = inputColor.flatMap(Int32.init(exactly:)) ?? colors.randomElement()!
-            let icon = inputIcon.flatMap(Int64.init)
-            complete(call, engine.peers.createForumChannelTopic(id: id, title: inputTitle, iconColor: color, iconFileId: icon), value: { .string(String($0)) }, error: { "\($0)" })
-        case .editForumTopic(_, let inputThreadId, let inputTitle, let inputIcon, let inputHidden):
-            guard let threadId = Int64(inputThreadId) else { return call.fail("invalid") }
-            let icon = inputIcon.flatMap(Int64.init)
-            let edit = inputTitle.map { engine.peers.editForumChannelTopic(id: id, threadId: threadId, title: $0, iconFileId: icon) } ?? .complete()
-            let visibility = inputHidden.map { engine.peers.setForumChannelTopicHidden(id: id, threadId: threadId, isHidden: $0) } ?? .complete()
-            complete(call, edit |> then(visibility), error: { "\($0)" })
-        case .setVisibility(_, let inputSettings):
-            setPeerVisibility(id, inputSettings, call)
         case .setMemberRank(_, let inputMember, let inputRank):
             guard let member = peerId(inputMember) else { return call.fail("invalid") }
             let rank = inputRank.isEmpty ? nil : inputRank
@@ -2482,22 +2298,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let request = participant.flatMap { self.hooks.context?.peerChannelMemberCategoriesContextsManager.updateChatRank(peerId: id, memberId: member, rank: rank, participant: $0) } ?? (self.engine.peers.updateChatRank(peerId: id, userId: member, rank: rank) |> map { _ in () })
                 self.complete(call, request)
             }
-        case .setReactions(_, let fields):
-            let allowed: PeerAllowedReactions
-            switch fields["allowed"] {
-            case .string("all")?: allowed = .all
-            case .string("empty")?: allowed = .empty
-            case let .list(items)?: allowed = .limited(items.compactMap(Self.reaction))
-            default: return call.fail("invalid")
-            }
-            let stars: Bool?
-            if case let .bool(flag)? = fields["starsAllowed"] { stars = flag } else { stars = nil }
-            let settings = PeerReactionSettings(
-                allowedReactions: allowed,
-                maxReactionCount: fields["maxReactionCount"]?.asInt.flatMap(Int32.init(exactly:)),
-                starsAllowed: stars
-            )
-            complete(call, engine.peers.updatePeerReactionSettings(peerId: id, reactionSettings: settings), error: { $0 == .boostRequired ? "boostRequired" : "failed" })
         case .addMembers(_, let inputIds):
             let memberIds = (inputIds).compactMap(peerId)
             guard !memberIds.isEmpty else { return call.fail("invalid") }
@@ -2588,6 +2388,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if let custom = fields["custom"]?.asString.flatMap(Int64.init), custom != 0 { return .custom(custom) }
         if fields["stars"] == true { return .stars }
         return nil
+    }
+    static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
+        guard case let .known(id)? = (data as? CachedChannelData)?.linkedDiscussionPeerId else { return nil }
+        return id
     }
     public func whenVisible(_ id: PeerId, otherwise: @escaping () -> Void = {}, _ perform: @escaping () -> Void) {
         guard id != engine.account.peerId else { return perform() }
@@ -2726,43 +2530,6 @@ extension LoomAppDataAccountBackend {
             call.reply(.record(fields))
         }).dispose)
     }
-    private func addBotAdmin(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
-        guard case .addBotAdmin(let inputId, let inputBot, let inputAdmin, let inputRights, let inputRank) = requestWrite.fields else { return }
-        guard let chatId = peerId(inputId), let botId = peerId(inputBot) else { return call.fail(["ok": false, "memberError": "generic"]) }
-        let isAdmin = inputAdmin, flags = AdminRight.flags(named: inputRights.map(\.text)), rank = inputRank
-        enum AddError: Error { case group, member(AddChannelMemberError), convert(ConvertGroupToSupergroupError), rights(UpdateChannelAdminRightsError, PeerId?) }
-        let request: Signal<PeerId, AddError>
-        if isAdmin {
-            let promote: (PeerId, PeerId?) -> Signal<PeerId, AddError> = { [weak context = hooks.context] target, upgraded in
-                (context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: target, memberId: botId, adminRights: .init(rights: flags), rank: rank, guardBotId: nil) ?? .fail(.generic)) |> map { _ in target } |> mapError { AddError.rights($0, upgraded) }
-            }
-            if chatId.namespace == Namespaces.Peer.CloudGroup {
-                request = engine.peers.convertGroupToSupergroup(peerId: chatId) |> mapError(AddError.convert) |> deliverOnMainQueue
-                    |> mapToSignal { upgraded in promote(upgraded, upgraded) }
-            } else {
-                request = promote(chatId, nil)
-            }
-        } else if chatId.namespace == Namespaces.Peer.CloudGroup {
-            request = engine.peers.addGroupMember(peerId: chatId, memberId: botId) |> mapError { _ in AddError.group } |> map { chatId }
-        } else {
-            request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembers(peerId: chatId, memberIds: [botId]) ?? .fail(.generic)) |> map { _ in chatId } |> mapError(AddError.member)
-        }
-        call.waiveTimeout()
-        call.onCancel((request |> deliverOnMainQueue).start(next: { id in
-            call.reply(["ok": true, "peerId": .string(String(id.toInt64()))])
-        }, error: { error in
-            switch error {
-            case .convert(.tooManyChannels): call.fail(["ok": false, "inactive": true])
-            case let .rights(error, upgraded):
-                var fields: [String: Value] = ["ok": false, "rightsError": .string(error.code)]
-                if let upgraded { fields["peerId"] = .string(String(upgraded.toInt64())) }
-                call.fail(.record(fields))
-            case let .member(error): call.fail(["ok": false, "memberError": .string(Self.detailedMemberError(error))])
-            case .group, .convert(.generic): call.fail(["ok": false, "memberError": "generic"])
-            }
-        }).dispose)
-    }
-    static func detailedMemberError(_ error: AddChannelMemberError) -> String { error.code }
     private func termsOfService() -> AppDataSignal {
         var pinned: TermsOfServiceUpdate?
         return engine.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue |> map { [weak self] current in
@@ -2814,25 +2581,5 @@ extension LoomAppDataAccountBackend {
             "messagePeerId": info.messageId.map { .peerKey($0.peerId) } ?? .null,
             "messageId": info.messageId.map { .integer($0.id) } ?? .null, "date": .integer(info.date),
             "months": .integer(info.months), "usedDate": .optionalInt(info.usedDate), "isGiveaway": .bool(info.isGiveaway)]
-    }
-}
-
-extension LoomAppDataAccountBackend {
-    public func article<State: Codable>(_ type: State.Type, subscribe: @escaping (String, Value, @escaping (Value) -> Void) -> () -> Void) -> (
-        String, () -> Void, Signal<InstantViewAppearance, NoError>, (TelegramMediaWebpage) -> Signal<State?, NoError>, (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>
-    ) {
-        let (key, close) = register(\.articles, subscribe)
-        return (key, close, ivAppearance(postbox: engine.account.postbox),
-                { [engine] in engine.storedArticleState($0.webpageId.id, type) }, { [engine] in actualizedWebpage(account: engine.account, webpage: $0) })
-    }
-}
-
-private extension TelegramEngine {
-    func storedArticleState<State: Codable>(_ id: Int64, _ type: State.Type) -> Signal<State?, NoError> {
-        account.postbox.transaction { transaction in
-            let key = ValueBoxKey(length: 8)
-            key.setInt64(0, value: id)
-            return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, key: key))?.get(type)
-        }
     }
 }

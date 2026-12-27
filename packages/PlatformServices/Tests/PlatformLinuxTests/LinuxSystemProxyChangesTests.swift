@@ -12,13 +12,6 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
         func lookUpProxies(for uri: String, _ reply: @escaping @Sendable (PortalProxyReply) -> Void) { reply(.proxies(lock.withLock { entries })) }
     }
 
-    private final class Network: PlatformNetwork {
-        func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-            queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false, address: Data([10, 0, 0, 1]))) }
-            return PlatformBlockObservation {}
-        }
-    }
-
     private var settings = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
@@ -79,7 +72,7 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
         let bus = Bus(), used = expectation(description: "proxy"), left = expectation(description: "direct")
         let choice = try XCTUnwrap(UserDefaults(suiteName: settings.lastPathComponent))
         defer { choice.removePersistentDomain(forName: settings.lastPathComponent) }
-        let follower = SystemProxyFollower(service: proxy(bus), network: Network(), url: try XCTUnwrap(URL(string: "https://149.154.167.50")), settings: choice)
+        let follower = SystemProxyFollower(service: proxy(bus), network: PortableNetwork(), url: try XCTUnwrap(URL(string: "https://149.154.167.50")), settings: choice)
         let observation = follower.observe {
             if $0.route == .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)) { used.fulfill() }
             if $0.route == .direct { left.fulfill() }

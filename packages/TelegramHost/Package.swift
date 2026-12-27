@@ -5,7 +5,7 @@ import PackageDescription
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let androidLibrary = Context.environment["LOOM_ANDROID_HOST"]
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "CallsUI", "FeatureNavigation", "FoundationUtils", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
+let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "CallsUI", "ChatHistoryModel", "FeatureNavigation", "FoundationUtils", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
 let shared = ["AvatarEditorUI", "ChatCore", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "ModelPreviewUI", "WebAppUI"]
 
@@ -45,7 +45,7 @@ let linuxTests = ["CodeColoursTests.swift", "LottieHooksTests.swift", "PictureHe
 let platformPackages: [Package.Dependency] = androidLibrary == nil ? [.package(name: "PlatformMac", path: "../PlatformMac")] : []
 let platform: [Target.Dependency] = services
 let ownFilms = androidLibrary == nil ? ["StartFilms.swift"] : []
-let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SendWindowSizeTests.swift", "SpeechTests.swift", "StartChatWindowsTests.swift"]
+let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SendWindowSizeTests.swift", "SpeechTests.swift", "StartArrivalsTests.swift", "StartChatWindowsTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
 let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LinuxPortal", package: "LoomDesktop")]
@@ -57,7 +57,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatHistoryModel", "ChatInputPanel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatInputPanel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
@@ -98,7 +98,7 @@ let package = Package(
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
-        ] + ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "FeatureNavigation", "InputDataUI", "InputTextView", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LocalAnimations", "LottiePlayer", "MediaDecodeXPC", "PlatformServices", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + screens.map { .product(name: $0, package: $0) } + services + linuxStart, exclude: ownFilms),
+        ] + ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "ChatHistoryModel", "FeatureNavigation", "InputDataUI", "InputTextView", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LocalAnimations", "LottiePlayer", "MediaDecodeXPC", "PlatformServices", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + screens.map { .product(name: $0, package: $0) } + services + linuxStart, exclude: ownFilms),
         .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
                           linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux, .macOS, .windows]))]),
         .testTarget(name: "DeviceNameTests", dependencies: [

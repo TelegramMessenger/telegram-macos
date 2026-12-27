@@ -47,7 +47,6 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
         messageText = messageText.spoiler(NSRange(entity.range))
     }
     
-    
     if !showsSpoilers, message.id.peerId == servicePeerId || message.id.peerId == verifyCodePeerId, message.id.namespace == Namespaces.Message.Cloud {
         for range in loginCodeRanges(in: messageText) {
             messageText = messageText.spoiler(range)
@@ -200,7 +199,6 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
         }
     }
     
-
     if notifications, message.flags.contains(.Incoming), message.storyAttribute != nil {
         return (text: L.notification.storyReply(messageText), justSpoiled: justSpoiled)
     }

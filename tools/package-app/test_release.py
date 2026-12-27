@@ -1,4 +1,5 @@
 import io
+import os
 import plistlib
 import shutil
 import struct
@@ -32,21 +33,29 @@ class ReleaseTests(unittest.TestCase):
         self.folder = Path(scratch.name)
         self.key = KEY
 
-    def package(self, name, program, **changes):
+    def package(self, name, program, *, program_root=None, extra_root=False, directory_entry=False, **changes):
         information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875", "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key, **changes}
         path = self.folder / name
         root = name.split(".")[0]
         files = {
             f"{root}/Telegram_Strings.resources/Info.plist": b"another",
             f"{root}/Info.plist": plistlib.dumps({key: value for key, value in information.items() if value is not None}),
-            f"{root}/{'Telegram.exe' if name.endswith('.zip') else 'Telegram.bin'}": program,
+            f"{program_root or root}/{'Telegram.exe' if name.endswith('.zip') else 'Telegram.bin'}": program,
         }
+        if extra_root:
+            files["other/readme.txt"] = b"unrelated"
         if name.endswith(".zip"):
             with zipfile.ZipFile(path, "w") as archive:
+                if directory_entry:
+                    archive.writestr(root + "/", b"")
                 for file, data in files.items():
                     archive.writestr(file, data)
             return path
         with tarfile.open(path, "w:gz") as archive:
+            if directory_entry:
+                directory = tarfile.TarInfo(root)
+                directory.type = tarfile.DIRTYPE
+                archive.addfile(directory)
             for file, data in files.items():
                 member = tarfile.TarInfo(file)
                 member.size = len(data)
@@ -89,6 +98,64 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual([one.get("length") for one in enclosures], [str(path.stat().st_size) for path in packages])
         self.assertEqual(signer.call_args.args[0], "sign-feed")
 
+    def test_failed_feed_signing_leaves_output_alone(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        output = self.folder / "versions.xml"
+
+        def fail(command, *args):
+            if command == "sign-feed":
+                args[0].write_bytes(b"incomplete feed")
+                raise SystemExit("feed signing failed")
+            return self.stand_in(command, *args)
+
+        for previous in (None, b"previous feed"):
+            with self.subTest(previous=previous):
+                if previous is not None:
+                    output.write_bytes(previous)
+                before = set(self.folder.iterdir())
+                with patch.object(release, "signer", side_effect=fail), self.assertRaisesRegex(SystemExit, "feed signing failed"):
+                    self.run_script(package)
+                self.assertEqual(set(self.folder.iterdir()), before)
+                if previous is not None:
+                    self.assertEqual(output.read_bytes(), previous)
+
+    def test_read_only_feed_is_not_replaced(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous feed")
+        output.chmod(0o444)
+        self.addCleanup(output.chmod, 0o600)
+        if os.access(output, os.W_OK):
+            self.skipTest("the current user can still write to a read-only file")
+        with patch.object(release, "signer", side_effect=self.stand_in), self.assertRaisesRegex(SystemExit, "not writable"):
+            self.run_script(package)
+        self.assertEqual(output.read_bytes(), b"previous feed")
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX permissions and symlinks")
+    def test_publish_replaces_link_target_only_after_signing(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        target = self.folder / "published.xml"
+        target.write_bytes(b"previous feed")
+        target.chmod(0o640)
+        output = self.folder / "versions.xml"
+        output.symlink_to(target.name)
+
+        def finish(command, *args):
+            if command == "sign-feed":
+                self.assertEqual(output.read_bytes(), b"previous feed")
+                self.assertIsNotNone(ElementTree.parse(args[0]).find("channel/item/enclosure"))
+                args[0].write_bytes(b"finished feed")
+                return ""
+            return self.stand_in(command, *args)
+
+        before = set(self.folder.iterdir())
+        with patch.object(release, "signer", side_effect=finish):
+            self.run_script(package)
+        self.assertEqual(set(self.folder.iterdir()), before)
+        self.assertTrue(output.is_symlink())
+        self.assertEqual(target.read_bytes(), b"finished feed")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))
         cases = [
@@ -103,6 +170,27 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, message):
                     self.run_script(first, package)
                 signer.assert_not_called()
+
+    def test_explicit_app_directory_is_allowed(self):
+        packages = [
+            self.package("windows.zip", windows_program(0x8664), directory_entry=True),
+            self.package("linux.tar.gz", linux_program(62), directory_entry=True),
+        ]
+        with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+            output = self.run_script(*packages)
+        self.assertEqual(signer.call_count, 4)
+        self.assertEqual(len(ElementTree.parse(output).findall("channel/item/enclosure")), 2)
+
+    def test_packages_with_more_than_one_root_are_refused_before_signing(self):
+        for name, program in [("windows.zip", windows_program(0x8664)), ("linux.tar.gz", linux_program(62))]:
+            for changes in [{"program_root": "other"}, {"extra_root": True}]:
+                with self.subTest(name=name, changes=changes):
+                    package = self.package(name, program, **changes)
+                    with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                        with self.assertRaisesRegex(SystemExit, "is not a package"):
+                            self.run_script(package)
+                        signer.assert_not_called()
+                    self.assertFalse((self.folder / "versions.xml").exists())
 
     def test_other_files_and_addresses_are_refused(self):
         broken = self.folder / "broken.zip"

@@ -1,8 +1,5 @@
 import Foundation
 import PlatformServices
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 
 public struct PortalNetworkStatus: Equatable {
     public static let localOnly: UInt32 = 1
@@ -27,7 +24,7 @@ public protocol PortalNetworkBus: AnyObject {
     func onNetworkChange(_ handler: @escaping () -> Void) -> PlatformObservation
 }
 
-public final class PortalNetwork: PlatformNetwork {
+public final class PortalNetwork: PortableNetwork {
     private let bus: PortalNetworkBus
     private let address: () -> Data?
     private let pauses: [TimeInterval]
@@ -38,7 +35,7 @@ public final class PortalNetwork: PlatformNetwork {
         (self.bus, self.address, self.pauses, self.schedule) = (bus, address, pauses, schedule)
     }
 
-    public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
+    public override func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: handler), rounds = Rounds()
         let read: () -> Void = { [weak watch, bus, address] in
             watch?.refresh { reply in bus.readNetworkStatus { reply($0?.path(from: address()) ?? .unknown) } }
@@ -54,12 +51,6 @@ public final class PortalNetwork: PlatformNetwork {
         read()
         return watch
     }
-
-    #if canImport(FoundationNetworking)
-    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
-        PortableNetworkSession.make(configuration, handlers: handlers)
-    }
-    #endif
 
     private static func ask(again pauses: ArraySlice<TimeInterval>, in round: Int, of rounds: Rounds, on queue: DispatchQueue,
                             schedule: @escaping (DispatchQueue, TimeInterval, @escaping () -> Void) -> Void, _ read: @escaping () -> Void) {

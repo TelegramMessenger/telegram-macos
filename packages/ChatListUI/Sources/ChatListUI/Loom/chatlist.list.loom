@@ -65,7 +65,10 @@ on preview(id) { app.activateRow(id, "preview") }
 on community(id) { app.activateRow(id, "community") }
 on topic(id) { app.activateRow(id, "topic") }
 on rowMenuItems(items) { ui.menu("rowMenuPick", items, "rowMenuHover") }
-on rowMenu(m) { ui.menu("rowMenuPick", rowMenus.rowMenu(m), "rowMenuHover") }
+on rowMenu(m) {
+    let items = rowMenus.rowMenu(m)
+    ui.menu("rowMenuPick", items, "rowMenuHover", rowMenus.rowMenuPlacement(items))
+}
 on rowMenuPick(id) { app.rowMenuChoice(id, false) }
 on rowMenuHover(id) { app.rowMenuChoice(id, true) }
 on scrollEnd() { chats.pageDialogs("bottom") }
@@ -193,7 +196,7 @@ func fittingTags(items, layout) {
 
 func senderLimits(chat) = [rowFields.senderMax(chat, listWidth()), rowFields.topicMax(chat, listWidth())]
 
-component SenderLine(chat, sender, active) {
+component SenderLine(chat, sender, active, limit = nil) {
     if chat.topic != "" {
         let limits = senderLimits(chat)
         HStack(spacing: 0, alignment: .top) {
@@ -202,7 +205,7 @@ component SenderLine(chat, sender, active) {
             ChatListText(text: chat.topic, role: .sender, active: active).lineLimit(1).frame(maxWidth: limits[1])
         }
     } else {
-        ChatListRichText(spans: sender, role: .sender, active: active, smooth: smoothText).lineLimit(1)
+        ChatListRichText(spans: sender, role: .sender, active: active, smooth: smoothText).lineLimit(1).frame(maxWidth: limit)
     }
 }
 
@@ -212,8 +215,7 @@ component ChatPreviewThumbnail(media) {
 
 component ChatPreviewMessage(chat, active, lines) {
     let media = chat.mediaPreviews ?? []
-    let mediaCount = min(3, count(media))
-    let indent = (rowFields.storyReply(chat) ? 20 : 0) + (mediaCount > 0 ? mediaCount * 18 + 3 : 0)
+    let indent = rowFields.previewIndent(chat)
     ZStack(alignment: .topLeading) {
         if count(chat.text) > 0 {
             ChatListRichText(spans: rowFields.preview(chat, active), role: .preview, active: active, smooth: smoothText)
@@ -222,7 +224,7 @@ component ChatPreviewMessage(chat, active, lines) {
         if indent > 0 {
             HStack(spacing: 2, alignment: .top) {
                 if rowFields.storyReply(chat) {
-                    Icon(name: active ? "icon.chatListStoryReplyActive" : "icon.chatListStoryReply")
+                    marks.StoryReplyMark(active: active)
                 }
                 for item in slice(media, 0, 3) key item.image {
                     ChatPreviewThumbnail(media: item)
@@ -288,7 +290,7 @@ component ChatPreview(chat, active, topicsActive, hasTags, sender, hasSender = f
     } else {
         if hasTags {
             HStack(spacing: 3, alignment: .top) {
-                if hasSender { SenderLine(chat: chat, sender: sender, active: active) }
+                if hasSender { SenderLine(chat: chat, sender: sender, active: active, limit: rowFields.taggedSenderMax(chat, listWidth())) }
                 ChatPreviewMessage(chat: chat, active: active, lines: 1).grow()
             }.margin(top: hasSender ? 1 : 0).fillWidth()
         } else {
@@ -661,7 +663,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                             if showBadges || (!basePreview && miniApp != nil) {
                                 ZStack(alignment: .bottomTrailing) {
                                     ChatBadges(chat: chat, active: active, unread: unread).margin(leading: basePreview && !unread ? -3 : 0, bottom: -1)
-                                }.padding(trailing: 3).frame(minWidth: basePreview || miniApp != nil ? previewReserve(chat) : nil).fillHeight()
+                                }.padding(trailing: 3).frame(minWidth: basePreview || miniApp != nil ? previewReserve(chat) : nil).fillHeight().id("badges-" + chat.id)
                             } else if !basePreview { Spacer().frame(width: 3) }
                         }.frame(height: 32).fillWidth()
                     }.keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")

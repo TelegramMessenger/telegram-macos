@@ -148,7 +148,7 @@ state curveChannel = 0
 
 on windowSize(width, height) {
     let available = min(790, max(360, height - 28))
-    let fitted = min(max(260, width - 24), max(260, (available - 88) * 9 / 16 + 20))
+    let fitted = min(max(260, width - 24), max(388, (available - 88) * 9 / 16 + 20))
     modalSize = [fitted, min(available, (fitted - 20) * 16 / 9 + 88)]
     emit("viewport", modalSize[0], modalSize[1])
 }
@@ -908,11 +908,11 @@ ZStack(alignment: .topLeading) {
     let editorFooterY = bottom + 11.0
     let editorFooterH = 36.0
     let closeSize = isEditor ? editorFooterH : cameraIcon
-    let closeX = isEditor ? sceneX : sceneMaxX - controlInset - closeSize
-    let closeY = isEditor ? editorFooterY : top
-    let footerW = min(w - 20.0, max(sceneW, 320.0))
+    let footerW = min(w - 20.0, max(sceneW, isEditor ? 368.0 : 320.0))
     let footerL = (w - footerW) / 2.0
     let footerR = footerL + footerW
+    let closeX = isEditor ? footerL : sceneMaxX - controlInset - closeSize
+    let closeY = isEditor ? editorFooterY : top
     let shutterX = sceneMidX - 34.0
     let shutterY = bottom - 82.0
     let shutterMidY = shutterY + 34.0
@@ -980,12 +980,12 @@ ZStack(alignment: .topLeading) {
     let panelH = adjSection == 3 ? 137.0 : 184.0
     let panelY = bottom + 53.0 - panelH
     let panelFooterY = max(0.0, panelH - 48.0)
-    let modesW = min(280.0, max(1.0, sceneW - 102.0))
-    let tintBandW = min(216.0, max(1.0, sceneW - 32.0))
-    let swatchDia = min(24.0, max(1.0, (sceneW - 32.0 - 35.0) / 8.0))
+    let modesW = min(280.0, max(1.0, footerW - 88.0))
+    let tintBandW = min(216.0, max(1.0, footerW - 32.0))
+    let swatchDia = min(24.0, max(1.0, (footerW - 32.0 - 35.0) / 8.0))
     let swatchRowW = 8.0 * swatchDia + 35.0
     let tintSpacing = max(0.0, panelFooterY - 40.0 - swatchDia - 26.0) / 4.0
-    let blurStep = min(80.0, sceneW / 3.0)
+    let blurStep = min(80.0, footerW / 3.0)
     let collageCancelX = footerL + 4.0
     let collageDoneX = footerR - 4.0 - iconSize
     let collageTrackX = collageCancelX + iconSize + 8.0
@@ -1500,27 +1500,27 @@ ZStack(alignment: .topLeading) {
                             ZStack(alignment: .topLeading) {
                                 Label(title, role: .smallStrong, tone: .onColor)
                                     .lineLimit(1)
-                                    .frame(width: max(1.0, sceneW - 80.0), height: 14.0)
+                                    .frame(width: max(1.0, footerW - 80.0), height: 14.0)
                                     .margin(leading: 14.0, top: 4.0)
                                 StoryEditorLabel(adjustmentLabel(value), kind: "value")
                                     .frame(width: 48.0, height: 14.0)
-                                    .margin(leading: max(0.0, sceneW - 62.0), top: 4.0).id("adjustValue_\(tool)")
+                                    .margin(leading: max(0.0, footerW - 62.0), top: 4.0).id("adjustValue_\(tool)")
                                 StorySlider(id: tool, position: value, min: adjustmentMinimum(tool), max: 1.0, kind: "adjust")
-                                    .frame(width: max(1.0, sceneW - 26.0), height: 22.0)
+                                    .frame(width: max(1.0, footerW - 26.0), height: 22.0)
                                     .margin(leading: 13.0, top: 18.0)
                                     .accessibility(title)
                                     .id("adjust_\(tool)")
-                            }.frame(width: sceneW, height: 42.0)
+                            }.frame(width: footerW, height: 42.0)
                         }
                     }.padding(bottom: 6)
-                }.frame(width: sceneW, height: max(1.0, panelFooterY - 6.0)).margin(top: 3.0).id("adjustScroll")
+                }.frame(width: footerW, height: max(1.0, panelFooterY - 6.0)).margin(top: 3.0).id("adjustScroll")
             }
 
             if adjSection == 1 {
                 ZStack(alignment: .topLeading) {
                     StorySegments(id: "tintBands", titles: [l10n("Story.CreationRendering.Shadows"), l10n("Story.CreationRendering.Highlights")], selected: tintBand)
                         .frame(width: tintBandW, height: 40.0)
-                        .margin(leading: (sceneW - tintBandW) / 2.0, top: tintSpacing)
+                        .margin(leading: (footerW - tintBandW) / 2.0, top: tintSpacing)
                         .id("tintBands")
 
                     let palette = tintPalette(tintBand)
@@ -1538,21 +1538,21 @@ ZStack(alignment: .topLeading) {
                                 }
                         }
                     }.frame(width: swatchRowW, height: swatchDia)
-                        .margin(leading: (sceneW - swatchRowW) / 2.0, top: tintSpacing + 40.0 + tintSpacing)
+                        .margin(leading: (footerW - swatchRowW) / 2.0, top: tintSpacing + 40.0 + tintSpacing)
 
                     StorySlider(id: "tintIntensity", position: tintIntensity, kind: "plain", color: tintColor >= 0 ? tintHex(tintColor) : "")
-                        .frame(width: max(1.0, sceneW - 32.0), height: 26.0)
+                        .frame(width: max(1.0, footerW - 32.0), height: 26.0)
                         .disabled(tintColor < 0).opacity(tintColor < 0 ? 0.42 : 1)
                         .margin(leading: 16.0, top: tintSpacing + 40.0 + tintSpacing + swatchDia + tintSpacing)
                         .accessibility(l10n("StoryCreationAdjustmentsView.TintIntensity"))
                         .id("tintIntensity")
-                }.frame(width: sceneW, height: panelFooterY)
+                }.frame(width: footerW, height: panelFooterY)
             }
 
             if adjSection == 2 {
                 ZStack(alignment: .topLeading) {
                     StoryEditorLabel(l10n("StoryCreationAdjustmentsView.Blur"), kind: "heading")
-                        .frame(width: sceneW, height: 16.0)
+                        .frame(width: footerW, height: 16.0)
                         .margin(top: 8.0)
 
                     for option in [
@@ -1561,7 +1561,7 @@ ZStack(alignment: .topLeading) {
                         ["mode": 2, "id": "blurLinear", "art": "BlurLinear", "title": l10n("Story.CreationRendering.Linear")]
                     ] key option.mode {
                         let selected = blurMode() == option.mode
-                        let center = sceneW / 2.0 + (option.mode - 1) * blurStep
+                        let center = footerW / 2.0 + (option.mode - 1) * blurStep
                         ToolbarIconButton(
                             img: creatorArtwork(option.art, selected ? "yellow" : "white"),
                             w: 46.0, h: 35.0, selected: selected, label: option.title, value: selected ? "1" : "0"
@@ -1574,12 +1574,12 @@ ZStack(alignment: .topLeading) {
                     }
 
                     StorySlider(id: "blurIntensity", position: blurIntensity(), kind: blurMode() == 0 ? "plain" : "adjust")
-                        .frame(width: max(1.0, sceneW - 44.0), height: 25.0)
+                        .frame(width: max(1.0, footerW - 44.0), height: 25.0)
                         .disabled(blurMode() == 0).opacity(blurMode() == 0 ? 0.42 : 1)
                         .margin(leading: 22.0, top: 87.0)
                         .accessibility(l10n("StoryCreationAdjustmentsView.BlurIntensity"))
                         .id("blurIntensity")
-                }.frame(width: sceneW, height: panelFooterY)
+                }.frame(width: footerW, height: panelFooterY)
             }
 
             if adjSection == 3 {
@@ -1590,19 +1590,19 @@ ZStack(alignment: .topLeading) {
                         l10n("Story.CreationRendering.Green"),
                         l10n("Story.CreationRendering.Blue")
                     ], selected: curveChannel)
-                        .frame(width: max(1.0, sceneW - 24.0), height: 40.0)
+                        .frame(width: max(1.0, footerW - 24.0), height: 40.0)
                         .margin(leading: 12.0, top: 4.0)
                         .id("curveChannels")
 
-                    let histogram = histogramPath(s.histograms[curveChannel] ?? [], max(1.0, sceneW - 24.0), max(1.0, panelFooterY - 54.0))
+                    let histogram = histogramPath(s.histograms[curveChannel] ?? [], max(1.0, footerW - 24.0), max(1.0, panelFooterY - 54.0))
                     if histogram != "" {
                         StoryHistogram(path: histogram, channel: curveChannel)
-                            .frame(width: max(1.0, sceneW - 24.0), height: max(1.0, panelFooterY - 54.0))
+                            .frame(width: max(1.0, footerW - 24.0), height: max(1.0, panelFooterY - 54.0))
                             .margin(leading: 12.0, top: 49.0)
                             .accessibility(role: "none")
                             .id("curveHistogram")
                     }
-                }.frame(width: sceneW, height: panelFooterY)
+                }.frame(width: footerW, height: panelFooterY)
             }
 
             CancelIconButton(size: iconSize).margin(leading: 7.0, top: panelFooterY + 6.0).id("adjustCancel").onTap {
@@ -1616,14 +1616,14 @@ ZStack(alignment: .topLeading) {
                 l10n("StoryCreationAdjustmentsView.Curves")
             ], selected: adjSection)
                 .frame(width: modesW, height: 40.0)
-                .margin(leading: (sceneW - modesW) / 2.0, top: panelFooterY + 4.0)
+                .margin(leading: (footerW - modesW) / 2.0, top: panelFooterY + 4.0)
                 .id("adjustmentModes")
 
-            DoneIconButton(size: iconSize, kind: "confirm").margin(leading: sceneW - 43.0, top: panelFooterY + 6.0).id("adjustDone").onTap {
+            DoneIconButton(size: iconSize, kind: "confirm").margin(leading: footerW - 43.0, top: panelFooterY + 6.0).id("adjustDone").onTap {
                 ui.publish(["finishAdjustments", true])
             }
-        }.frame(width: sceneW, height: panelH)
-            .margin(leading: sceneX, top: panelY)
+        }.frame(width: footerW, height: panelH)
+            .margin(leading: footerL, top: panelY)
             .id("adjustmentsPanel")
     }
 

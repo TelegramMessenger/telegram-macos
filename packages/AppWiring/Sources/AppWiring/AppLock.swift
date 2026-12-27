@@ -63,7 +63,7 @@ public final class AppLock {
         ]
         let keyed = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidBecomeKey), object: nil, queue: nil) { [weak self] in self?.installShortcut(in: $0.object) }
         observations.append(PlatformBlockObservation { NotificationCenter.default.removeObserver(keyed) })
-        installShortcut(in: Platform.current.application.keyWindow)
+        Platform.current.application.openWindows.forEach(installShortcut(in:))
         if workspace.isScreenLocked == true {
             absences = [.screenDidLock]
             update { $0.isScreenLocked = true }
@@ -119,6 +119,7 @@ public final class AppLock {
         var value = state
         change(&value)
         if value.isLocked, !state.isLocked { MediaBoxPlaintextLeaseStore.shared.purgeAll() }
+        if value.isPasscodeLocked, !state.isPasscodeLocked { DeliveredNotifications.lock() }
         host?.willChange(value)
         state = value
         host?.didChange()

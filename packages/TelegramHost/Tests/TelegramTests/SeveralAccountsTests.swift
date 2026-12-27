@@ -5,6 +5,7 @@ import ChatCore
 import LoomCore
 import LoomSignalBridge
 import LoomUI
+import NetworkPrimitives
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -61,13 +62,38 @@ extension OpenAccounts.Host {
 }
 
 class OfflineAccountsTestCase: XCTestCase {
+    final class Server: OfflineServer {
+        var answer: (String) -> Any? = { _ in nil }
+        private let queue = Queue(name: "OfflineAccountsTestCase.Server")
+        private let log = Atomic<[String]>(value: [])
+
+        var asked: [String] { log.with { $0 } }
+
+        override func add(_ request: NetworkEngineRequest) -> Disposable {
+            let name = request.metadata.description
+            _ = log.modify { $0 + [name] }
+            guard let answer = answer(name) else { return EmptyDisposable }
+            queue.justDispatch {
+                guard let error = answer as? MTRpcError else {
+                    return request.completed(.success(NetworkEngineResponse(result: BoxedMessage(answer), info: NetworkEngineResponseInfo(timestamp: Date().timeIntervalSince1970, networkType: 0, duration: 0.01))))
+                }
+                if !request.shouldContinueAfterError(NetworkEngineErrorContext(floodWaitSeconds: 0, floodWaitErrorText: nil, internalServerErrorCount: 1)) {
+                    request.completed(.failure(NetworkEngineRequestFailure(error: error, info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
+                }
+            }
+            return EmptyDisposable
+        }
+    }
+
     static var loggers: [Logger] = []
 
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
+    let server = Server()
     var shared: StartShared!
+    lazy var window = PortableWindow(size: CGSize(width: 900, height: 640))
 
     func offlineHost() -> OpenAccounts.Host {
-        .offline(at: folder.path, manager: shared.accountManager)
+        .offline(at: folder.path, manager: shared.accountManager, server: server)
     }
 
     func signIn(_ id: Int64, state: PreferencesEntry? = nil) throws {
@@ -82,7 +108,6 @@ class OfflineAccountsTestCase: XCTestCase {
 }
 
 final class SeveralAccountsTests: OfflineAccountsTestCase {
-    private let window = PortableWindow(size: CGSize(width: 900, height: 640))
     private var libraries: StartLibraries!
 
     override func setUpWithError() throws {

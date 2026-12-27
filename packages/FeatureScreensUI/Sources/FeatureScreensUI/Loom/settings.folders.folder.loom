@@ -336,7 +336,7 @@ component FolderAnimationToggle() {
     let animationTitle = l10n(nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")
     TextButtonFrame(title: animationTitle) {
         Label(animationTitle, role: "primary").lineLimit(1)
-    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 0 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
+    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 5 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
 }
 
 component FolderIconButton(size) {
@@ -411,7 +411,9 @@ SettingsPage(ready: data.ready, sections: [
                         FolderIconButton(size: 44)
                         ZStack(alignment: .topTrailing) {
                             FolderNameInput(padded: false)
-                            FolderAnimationToggle()
+                            if count(titleEntities) > 0 {
+                                FolderAnimationToggle()
+                            }
                         }.grow()
                     }.padding(leading: rowInset, top: 12, bottom: 12, trailing: rowInset).fillWidth()
                 } else {

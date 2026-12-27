@@ -216,14 +216,6 @@ final class GalleryVideoPlayback {
         return false
     }
 
-    func setIsStreamable(_ value: Bool) {
-        set(["streamable": .bool(value)])
-    }
-
-    func setIsControlsLimited(_ value: Bool) {
-        set(["isControlsLimited": .bool(value)])
-    }
-
     enum StyleFlag: String {
         case isPip, isFullscreen
     }
@@ -447,7 +439,7 @@ final class GalleryVideoPlayback {
         windowProvider?() ?? loomView?.hostWindow
     }
 
-    private func set(_ values: [String: Value]) {
+    func set(_ values: [String: Value]) {
         for (key, value) in values {
             snapshot[key] = value
         }

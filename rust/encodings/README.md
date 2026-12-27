@@ -6,7 +6,7 @@ Turns the bytes of old documents and contact cards into text.
 - `CodePage` reads the code pages of RTF. An unknown code becomes U+FFFD.
 - `Charset` reads the charsets that a contact card names: ISO 8859, Windows, KOI8, Mac Roman, Shift JIS, EUC-JP, GB 18030, Big5 and EUC-KR. An unknown or cut code refuses the whole text.
 
-Both read Shift JIS, GB 18030, Big5 and EUC-KR from the same four tables in `src/tables`. Where the two differ, the difference is a line in `src/charsets.rs`: GB 18030 has newer letters in 101 places and codes of four bytes, EUC-KR has only the part from A1 to FE.
+Both read Shift JIS, GB 18030, Big5 and EUC-KR from the same four tables in `src/tables`. Where the two differ, the difference is a line in `src/charsets.rs`: GB 18030 has newer letters in 101 places and codes of four bytes, EUC-KR has only the part from A1 to FE, and all charsets are read alike on every system, while a code page follows Windows there.
 
 ## Tests
 

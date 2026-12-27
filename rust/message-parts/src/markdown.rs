@@ -1,0 +1,118 @@
+use crate::{Kind, Mark, whitespace};
+use std::borrow::Cow;
+use telegram_draft_marks::{Match, scan};
+
+fn accepts(found: &Match, groups: &[&[Mark]]) -> bool {
+    let start = found.full.start as isize;
+    let end = found.full.end as isize;
+    for group in groups {
+        let first = group.partition_point(|m| m.end <= start);
+        let past = group.partition_point(|m| m.start < end);
+        if first == past {
+            continue;
+        }
+        let left = group[first].start;
+        let right = group[past - 1].end;
+        let allowed = match (group[first].kind, found.kind) {
+            (Kind::Quote, _) => past == first + 1 && left <= start && right >= end,
+            (Kind::Pre, Kind::Pre) => left >= found.body.start as isize && right <= end,
+            (Kind::Pre, _) => false,
+            (_, Kind::Pre | Kind::Code) => {
+                left >= found.body.start as isize && right <= found.body.end as isize
+            }
+            _ => false,
+        };
+        if !allowed {
+            return false;
+        }
+    }
+    true
+}
+
+fn language(found: &mut Match, text: &[u16]) -> String {
+    let mut language = String::new();
+    let body = &text[found.body.clone()];
+    if let Some(n) = body.iter().position(|&u| u == 10)
+        && n > 0
+        && body[n..].iter().any(|&u| !whitespace(u))
+    {
+        let name = String::from_utf16_lossy(&body[..n]);
+        if name.chars().all(|c| match c as u32 {
+            0..=127 => c.is_ascii_alphanumeric() || "+#-._".contains(c),
+            0x200c
+            | 0x200d
+            | 0x24b6..=0x24e9
+            | 0x1f130..=0x1f189
+            | 0x1f3fb..=0x1f3ff
+            | 0xe0020..=0xe007f => false,
+            _ => c.is_alphanumeric() || telegram_characters::joins_the_last(c),
+        }) {
+            language = name;
+            found.body.start += n;
+        }
+    }
+    if found.body.len() > 1 && text[found.body.start] == 10 {
+        found.body.start += 1;
+    }
+    language
+}
+
+pub(super) fn apply(
+    text: &[u16],
+    local: &[Mark],
+    output: &mut Vec<u16>,
+    languages: &mut Vec<Cow<str>>,
+    marks: &mut Vec<Mark>,
+) {
+    let mut copied = 0;
+    let mut removed = 0;
+    let mut edits = Vec::new();
+    let groups: Vec<_> = local.chunk_by(|a, b| a.kind == b.kind).collect();
+    for mut found in scan(text) {
+        if !accepts(&found, &groups) {
+            continue;
+        }
+        let payload = if found.kind == Kind::Pre {
+            languages.push(language(&mut found, text).into());
+            languages.len() - 1
+        } else {
+            0
+        };
+        output.extend_from_slice(&text[copied..found.full.start]);
+        output.extend_from_slice(&text[found.body.clone()]);
+        copied = found.full.end;
+        let start = (found.full.start - removed) as isize;
+        marks.push(Mark {
+            start,
+            end: start + found.body.len() as isize,
+            payload,
+            kind: found.kind,
+        });
+        removed += found.full.len() - found.body.len();
+        if !local.is_empty() {
+            edits.push((
+                found.full.start as isize..found.full.end as isize,
+                removed as isize,
+            ));
+        }
+    }
+    output.extend_from_slice(&text[copied..]);
+    let shift = |at| {
+        let count = edits.partition_point(|(range, _)| range.end <= at);
+        if count == 0 { 0 } else { edits[count - 1].1 }
+    };
+    for mark in local {
+        let i = edits.partition_point(|(range, _)| range.end <= mark.start);
+        if edits
+            .get(i)
+            .is_some_and(|(r, _)| r.start < mark.start && mark.end <= r.end)
+        {
+            continue;
+        }
+        marks.push(Mark {
+            start: mark.start - shift(mark.start),
+            end: mark.end - shift(mark.end),
+            ..*mark
+        });
+    }
+}

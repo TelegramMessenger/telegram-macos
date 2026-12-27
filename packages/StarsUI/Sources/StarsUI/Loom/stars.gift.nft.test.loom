@@ -1,7 +1,7 @@
 test "owned menu and header" {
     fixture("owned")
-    expect(element("dismiss").frame.x == 10 || element("dismiss").frame.x == element("header").frame.width - 45)
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("dismiss").frame.x == 10 || element("dismiss").frame.x == element("header").frame.width - 42)
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "pin", "title": "Pin", "icon": "menu_pin"],
@@ -33,7 +33,7 @@ test "gift preview rotates independent traits and fades only after the first fra
 
 test "creator menu and header" {
     fixture("creator")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "pin", "title": "Unpin", "icon": "menu_unpin"],
@@ -45,7 +45,7 @@ test "creator menu and header" {
 
 test "hidden menu and header" {
     fixture("hidden")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -59,7 +59,7 @@ test "hidden menu and header" {
 
 test "starsListing menu and header" {
     fixture("starsListing")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -71,7 +71,7 @@ test "starsListing menu and header" {
 
 test "fragmentListing menu and header" {
     fixture("fragmentListing")
-    expect(element("header").frame.height == 274 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 274 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -83,7 +83,7 @@ test "fragmentListing menu and header" {
 
 test "fixedListing menu and header" {
     fixture("fixedListing")
-    expect(element("header").frame.height == 344 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 344 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -95,7 +95,7 @@ test "fixedListing menu and header" {
 
 test "unlistedOnchain menu and header" {
     fixture("unlistedOnchain")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -106,7 +106,7 @@ test "unlistedOnchain menu and header" {
 
 test "restrictedOnchain menu and header" {
     fixture("restrictedOnchain")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -116,7 +116,7 @@ test "restrictedOnchain menu and header" {
 
 test "confirming menu and header" {
     fixture("confirming")
-    expect(element("header").frame.height == 248 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 248 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -126,7 +126,7 @@ test "confirming menu and header" {
 
 test "offering menu and header" {
     fixture("offering")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -140,7 +140,7 @@ test "offering menu and header" {
 
 test "peerOffer menu and header" {
     fixture("peerOffer")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -151,7 +151,7 @@ test "peerOffer menu and header" {
 
 test "marketListing menu and header" {
     fixture("marketListing")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "copyLink", "title": "Copy Link", "icon": "menu_copy_link"],
@@ -163,7 +163,7 @@ test "marketListing menu and header" {
 
 test "accepting menu and header" {
     fixture("accepting")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     tap("actionsButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["id": "pin", "title": "Unpin", "icon": "menu_unpin"],
@@ -400,6 +400,11 @@ test "hosted-table table rows" {
     expectCall("gifts.dropOriginal", args: [])
 }
 
+test "the owner's avatar keeps its whole circle beside the name" {
+    fixture("hosted-table")
+    expect(element("value.owner").frame.x > element("avatar.owner").frame.x + element("avatar.owner").frame.width)
+}
+
 test "standalone-table table rows" {
     fixture("standalone-table")
     expect(contains(element("row.owner").text, "Owner"))
@@ -486,7 +491,7 @@ test "generic-table table rows" {
 
 test "managed-action-tiles quick actions" {
     fixture("managed-action-tiles")
-    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(contains(element("action.editPrice").text, "Change Price"))
     expect(contains(element("action.wear").text, "Take off"))
     expect(element("action.editPrice").frame.x < element("action.wear").frame.x)
@@ -498,7 +503,7 @@ test "managed-action-tiles quick actions" {
 
 test "restricted-action-tiles quick actions" {
     fixture("restricted-action-tiles")
-    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(contains(element("action.wear").text, "Wear"))
     tap("action.wear")
     expectCall("gifts.toggleWear", args: ["current"])
@@ -506,13 +511,13 @@ test "restricted-action-tiles quick actions" {
 
 test "confirming-action-tiles quick actions" {
     fixture("confirming-action-tiles")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(!element("ownerActions").exists)
 }
 
 test "stars-action-tiles quick actions" {
     fixture("stars-action-tiles")
-    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(contains(element("action.transfer").text, "Transfer"))
     expect(contains(element("action.wear").text, "Wear"))
     expect(element("action.transfer").frame.x < element("action.wear").frame.x)
@@ -524,7 +529,7 @@ test "stars-action-tiles quick actions" {
 
 test "share-action-tiles quick actions" {
     fixture("share-action-tiles")
-    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(contains(element("action.transfer").text, "Transfer"))
     expect(contains(element("action.wear").text, "Wear"))
     expect(element("action.transfer").frame.x < element("action.wear").frame.x)
@@ -536,7 +541,7 @@ test "share-action-tiles quick actions" {
 
 test "blocked-onchain-action-tiles quick actions" {
     fixture("blocked-onchain-action-tiles")
-    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(contains(element("action.transfer").text, "Transfer"))
     expect(contains(element("action.wear").text, "Wear"))
     expect(element("action.transfer").frame.x < element("action.wear").frame.x)
@@ -546,7 +551,7 @@ test "blocked-onchain-action-tiles quick actions" {
 
 test "nonowner-action-tiles quick actions" {
     fixture("nonowner-action-tiles")
-    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 208 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(!element("ownerActions").exists)
 }
 
@@ -558,7 +563,7 @@ test "preview-action-tiles quick actions" {
 
 test "no-backdrop-action-tiles quick actions" {
     fixture("no-backdrop-action-tiles")
-    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? 16 : 0))
+    expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
     expect(contains(element("action.transfer").text, "Transfer"))
     expect(contains(element("action.wear").text, "Wear"))
     expect(element("action.transfer").frame.x < element("action.wear").frame.x)
@@ -950,7 +955,7 @@ test "a gift upgrade sends the selected name and comment preference" {
 test "collectible quick look uses the configured dialog and action" {
     fixture("external-quick-look")
     handle("appear")
-    expect(dialogWidth == (integratedGift(data) ? 400 : 340))
+    expect(dialogWidth == (integratedGift(data) ? 364 : 340))
     expect(windowInset == (integratedGift(data) ? 20 : nil))
     expect(element("gift.primary").exists == integratedGift(data))
 }

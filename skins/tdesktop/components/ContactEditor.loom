@@ -30,7 +30,7 @@ component ContactEditor(title, avatar, name, phone, labels, focused, filled, inv
                         for item in actions key item.id {
                             HStack(spacing: 20, alignment: .center) {
                                 if iconNames[item.id] != nil {
-                                    ZStack { Image(iconNames[item.id]).frame(width: 33, height: 33).tint("accent") }.frame(width: 22, height: 22)
+                                    ZStack { Image(iconNames[item.id]).frame(width: 33, height: 33).tint("accent") }.frame(width: 22, height: 22).alignsOverflow()
                                 }
                                 Text(item.title).font(size: 15).color(item.id == "reset" ? "red" : accentInk).lineLimit(1).grow()
                             }.padding(h: 26).frame(height: 44).fillWidth().hoverColor("chatListHover").ripple("track")

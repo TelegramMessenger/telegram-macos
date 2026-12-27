@@ -61,7 +61,7 @@ final class MediaFetchPolicyTests: XCTestCase {
         }
 
         let postbox = try OfflineAccount.database(at: root.appendingPathComponent("postbox").path)
-        try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(downloads.path) })
+        try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, downloads.path) })
         let file = makeTestFile(id: 21, mimeType: "image/jpeg", attributes: [.FileName(fileName: "photo.jpg")])
         let script = makeTestFile(id: 22, mimeType: "video/mp4", attributes: [.FileName(fileName: "run.sh")])
         for item in [file, script] { postbox.mediaBox.storeResourceData(item.resource.id, data: Data("photo".utf8), synchronous: true) }

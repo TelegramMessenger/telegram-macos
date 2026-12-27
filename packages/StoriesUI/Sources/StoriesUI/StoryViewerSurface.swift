@@ -1397,30 +1397,9 @@ public enum StoryViewerLoomLibrary {
             if queryChanged { current?.inputView?.updateInputContext(inputContext, result: chatSession.presentation.inputQueryResult, animated: animated) }
 
             let slowMode = value.slowMode
-            if let until = slowMode?.validUntil, until > context.timestamp {
-                let signal = Signal<Void, NoError>.single(Void()) |> then(.single(Void()) |> delay(0.2, queue: .mainQueue()) |> restart)
-                slowModeDisposable.set(signal.start(next: { [weak self] in
-                    guard let self else { return }
-                    if until < self.context.timestamp {
-                        self.arguments?.interaction.update { current in
-                            current.slowMode = slowMode?.withUpdatedTimeout(nil)
-                        }
-                    } else {
-                        self.arguments?.interaction.update { current in
-                            current.slowMode = slowMode?.withUpdatedTimeout(until - self.context.timestamp)
-                        }
-                    }
-                }))
-            } else {
-                slowModeDisposable.set(nil)
-                if let slowMode, slowMode.timeout != nil {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.arguments?.interaction.update { current in
-                            current.slowMode = slowMode.withUpdatedTimeout(nil)
-                        }
-                    }
-                }
-            }
+            slowModeDisposable.set((slowMode?.countdown(now: { [context] in context.serverNow }) ?? .single(nil)).start(next: { [weak self] timeout in
+                self?.arguments?.interaction.update { $0.slowMode = slowMode?.withUpdatedTimeout(timeout) }
+            }))
             updateStage(animated: animated)
         }
 
@@ -1984,16 +1963,8 @@ public enum StoryViewerLoomLibrary {
             let analyticsContext = chatSession.captureAnalyticsContext(inherited: inheritedContext).restricting(peerId: peerId)
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
-            if let timeout = interactions.presentation.slowMode?.timeout {
-                showTooltip(.countdown("slowMode", Int(timeout)))
-                return
-            }
             let slice = stories.stateValue?.slice
-            guard slice?.peer.id == peerId else { return }
-            if let restrictionText = permissionText(from: slice?.peer._asPeer(), for: .banSendText), !canAvoidGroupRestrictions {
-                showTooltip(.restricted(restrictionText))
-                return
-            }
+            guard checkSendRateAndPermission(slice: slice, rights: [.banSendText]), slice?.peer.id == peerId else { return }
             let call = interactions.presentation.mediaCall?.call
             guard interactions.presentation.mediaCall == nil || call != nil else { return }
             let replyIsCurrent = interactions.captureReplyValidity()
@@ -2089,7 +2060,7 @@ public enum StoryViewerLoomLibrary {
                     if !mine || self != nil { shareAction(story) }
                 case "statistics": statisticsAction(story)
                 case "quality":
-                    _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedStoriesQuaility(!highQuality) }.startStandalone()
+                    _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.highQualityStories, !highQuality) }.startStandalone()
                     self?.notice(highQuality ? "qualityLowered" : "qualityRaised")
                 case "premiumQuality":
                     context.showPremium(.stories_quality, features: true, theme: darkAppearance)
@@ -2156,17 +2127,8 @@ public enum StoryViewerLoomLibrary {
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
-            if let timeout = interactions.presentation.slowMode?.timeout {
-                stickerRequest?.fail(.slowMode)
-                showTooltip(.countdown("slowMode", Int(timeout)))
-                return
-            }
+            guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: file), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
             guard slice?.peer.id == peerId else { stickerRequest?.end(); return }
-            if let restrictionText = checkMediaPermission(file, for: slice?.peer._asPeer()), !canAvoidGroupRestrictions {
-                stickerRequest?.fail(.chatPermission)
-                showTooltip(.restricted(restrictionText))
-                return
-            }
             let context = self.context
             sendStoryReply(peerId: peerId, analyticsContext: analyticsContext, tooltip: .media([file]),
                            onRestrict: { stickerRequest?.restrict(to: $0) },

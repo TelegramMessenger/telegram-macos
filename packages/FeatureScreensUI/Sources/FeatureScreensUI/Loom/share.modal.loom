@@ -8,7 +8,7 @@ meta width = 360
 meta height = 400
 meta heightState = "viewportHeight"
 meta size = "fixed"
-meta fitHeight = 600
+meta sizeToWindow = "modalSize"
 meta structuralAnimation = 0
 meta background = "card"
 meta modalBackground = "card"
@@ -30,6 +30,7 @@ import timer from "telegram:timer"
 import nameMark from "telegram:peerStatus"
 
 let recipientHeight = 49
+state modalSize = nil
 state viewportHeight = 400
 state collectible = nil
 state autoremove = nil
@@ -48,6 +49,7 @@ state messagesCount = 1
 state limit = 0
 state placeholderKey = "ShareModal.Search.Placeholder"
 state comment = ""
+state givenComment = ""
 state preview = false
 state commentEntities = []
 state query = ""
@@ -71,6 +73,7 @@ state canConfirm = false
 state ready = false
 state highlighted = ""
 state highlightIndex = 0
+state sendsNow = false
 
 state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
@@ -127,10 +130,15 @@ func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
 func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
+func hasDraft() = !submitting && trim(comment) != "" && comment != givenComment
+
 on appear() {
+    givenComment = comment
     canConfirm = alwaysEnableDone || count(tokens) > 0 || (!defaultsApplied && hasDefaultSelection)
     if autoremove != nil { buttonState = ["title": l10n("GlobalTimer.Select.Apply", timer.timerPeriod(autoremove))] }
 }
+
+on windowSize(width, height) { modalSize = [360, min(600, max(400, height - 100), height - 60)] }
 
 on change(name) {
     if name == "items" && items.ready && shownFolder != folderId {
@@ -186,8 +194,16 @@ on popDest() {
 }
 
 on dismissTapped() {
-    if inDestination() { emit("popDest") } else { ui.done(false) }
+    if inDestination() {
+        emit("popDest")
+    } else if hasDraft() {
+        ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+    } else {
+        ui.done(false)
+    }
 }
+
+on discarded() { ui.done(false) }
 
 on close() { emit("dismissTapped") }
 
@@ -365,10 +381,15 @@ on primary() {
     emit("doSubmit", "normal", 0, "sendButton")
 }
 
+on fieldKey(name, id, send) {
+    sendsNow = send
+    ui.pass()
+}
+
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
     let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil) {
+    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
         ui.pass()

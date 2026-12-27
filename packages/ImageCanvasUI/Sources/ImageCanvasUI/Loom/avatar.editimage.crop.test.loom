@@ -497,6 +497,47 @@ test "Story photos start with a portrait crop" {
     expect(!circle && preset == "9x16" && rh > rw)
 }
 
+test "A story stays portrait through four turns of the photo" {
+    set(story: true, sourceWidth: 640, sourceHeight: 480)
+    handle("canvasSize", args: [648, 648])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(185, 0, 270, 480))
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(105, 80, 270, 480))
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(185, 0, 270, 480))
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(105, 80, 270, 480))
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(185, 0, 270, 480))
+}
+
+test "Four turns at a fractional display scale restore the same story pixels" {
+    set(story: true, sourceWidth: 640, sourceHeight: 480)
+    handle("canvasSize", args: [1120, 540])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(105, 80, 270, 480))
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(185, 0, 270, 480))
+}
+
+test "A wide video cover follows the chosen center but keeps its shape on export" {
+    set(fixedSize: [1920, 1080], sourceWidth: 640, sourceHeight: 480)
+    handle("canvasSize", args: [648, 648])
+    handle("setRect", args: [80, 90, 320, 180, "16x9", true])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(20, 310, 320, 180))
+}
+
 test "Rotating a flipped photo keeps the same corner in the saved crop" {
     set(sourceWidth: 600, sourceHeight: 400)
     handle("canvasSize", args: [608, 608])

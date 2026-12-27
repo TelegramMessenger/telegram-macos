@@ -6,12 +6,9 @@ meta structuralAnimation = 0
 
 state items = []
 
-func dateItems(m) = [
-    ["title": m.fullDate, "id": "copy", "tail": false],
-    ["separator": true],
-    ["title": l10n("Chat.Send.SetReminder"), "icon": "menu_schedule_message", "id": "remind"],
-    ["title": l10n("Chat.Send.AddToCalendar"), "icon": "menu_calendar", "id": "calendar"]
-]
+func dateItems(m) = [["title": m.fullDate, "id": "copy", "tail": false], ["separator": true]]
+    + (m.remind ? [["title": l10n("Chat.Send.SetReminder"), "icon": "menu_schedule_message", "id": "remind"]] : [])
+    + [["title": l10n("Chat.Send.AddToCalendar"), "icon": "menu_calendar", "id": "calendar"]]
 
 func offersTranslation(m) = m.translate && !m.selectionOnly && !m.resolved
 

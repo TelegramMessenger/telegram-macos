@@ -288,6 +288,15 @@ test "compact skin rows preserve the open action" {
     expectCall("app.activateRow", args: ["chat-2", "open"])
 }
 
+test "a long name in a row with tags leaves the unread count in its place" {
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [
+        ["id": "short", "kind": "chat", "inset": 70, "typing": "", "badge": "77", "chatType": "group", "senderName": "Bob", "title": "Lab", "topic": "", "text": [["text": "A photo"]], "mediaPreviews": [["image": "a"]], "tags": [["text": "WORK", "color": "accent"]], "date": "12:04"],
+        ["id": "long", "kind": "chat", "inset": 70, "typing": "", "badge": "77", "chatType": "group", "senderName": "A very long name that goes on and on until the end of the row and then a little further", "title": "Lab", "topic": "", "text": [["text": "A photo"]], "mediaPreviews": [["image": "a"]], "tags": [["text": "WORK", "color": "accent"]], "date": "12:04"]
+    ]])
+    expect(element("badges-short").frame.x > 300)
+    expect(element("badges-long").frame.x == element("badges-short").frame.x)
+}
+
 test "compact skin rows show the button of a mini app in place of the pin" {
     set(tokens: ["chatRowHeight": 62])
     set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
@@ -518,6 +527,19 @@ test "pin moves update the visible order and ignore invalid positions" {
     handle("reorder", args: [1, 1])
     handle("reorder", args: [0, 3])
     expectCall("chats.movePinned", count: 2)
+}
+
+test "a chat menu aligns its opening separator with the pointer only when Open in Window comes first" {
+    handle("rowMenu", args: [["peer": true, "unread": true]])
+    expectCall("ui.menu", args: ["rowMenuPick", [
+        ["title": "Open In Window", "icon": "menu_open_with", "id": ["openInWindow"]],
+        ["separator": true],
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]
+    ], "rowMenuHover", ["firstSeparatorCenter": 7]])
+    handle("rowMenu", args: [["kind": "read", "readable": true, "unread": true]])
+    expectCall("ui.menu", args: ["rowMenuPick", [
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]
+    ], "rowMenuHover", nil])
 }
 
 test "list paging, native file drops and menu actions retain their target" {

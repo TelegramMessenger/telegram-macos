@@ -274,6 +274,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
     if groups.iter().any(|group| group.corners.iter().any(|corner| corner.normal == ABSENT)) {
         let mut corners: Vec<Corner> = groups.iter().flat_map(|group| group.corners.iter().copied()).collect();
         let generated = crease::generate(&source.positions, &mut corners);
+        source.normals_unique = source.normals.is_empty();
         let offset = u32::try_from(source.normals.len() / 3).unwrap_or(u32::MAX);
         let mut start = 0;
         for group in &mut groups {

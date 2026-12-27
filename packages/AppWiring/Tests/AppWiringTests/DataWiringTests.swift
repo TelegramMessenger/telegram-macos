@@ -291,6 +291,13 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertNotNil(made.wallpaperProvider)
     }
 
+    func testTheStartPageHasTheWallpaperOfTheSkin() {
+        LoomSkinHost.wallpaper = (nil, LoomSkinWallpaper(colors: ["#0E1621"], rotation: 0, pattern: false, intensity: 50)); defer { LoomSkinHost.wallpaper = nil }
+        let split = LoomSplit(frame: .zero); show(nightAccentPalette, bubbled: true)
+        WindowAppearance(split: split, pages: navigation).applyTheme()
+        XCTAssertEqual(split.wallpaper, .color(LoomTheme.rgb(0x0E1621)))
+    }
+
     func testPlainGlassTakesTheBackgroundOfTheTheme() {
         show(darkPalette)
         let made = AppTheme.loomTheme(theme)

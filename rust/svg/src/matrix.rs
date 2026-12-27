@@ -19,7 +19,7 @@ impl Matrix {
         Self { a, b, c, d, x, y }
     }
 
-    fn moved(x: f32, y: f32) -> Self {
+    pub fn moved(x: f32, y: f32) -> Self {
         Self::new(1.0, 0.0, 0.0, 1.0, x, y)
     }
 

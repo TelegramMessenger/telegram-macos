@@ -10,7 +10,7 @@ import XCTest
 
 extension XCTestCase {
     func image(_ id: Int64) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 }
 
@@ -139,6 +139,15 @@ final class GalleryEntryTests: XCTestCase {
         let groupEntry = GalleryEntry.media(image(2), 0, groupMessage)
         XCTAssertFalse(groupEntry.canShare(cachedData: nil))
         XCTAssertTrue(groupEntry.isProtected(cachedData: nil))
+    }
+
+    func testTheViewerLaysItselfOutAgainWhenItsWindowChangesSize() throws {
+        let gallery = GalleryViewer(context: GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 1000, height: 700))), media: [image(1)], firstIndex: 0, parent: message(1), cachedPeerData: nil, nil, nil)
+        gallery.pager.prepareForShow(direct: false)
+        gallery.observeKeyWindow()
+        defer { gallery.close(false) }
+        gallery.window.setFrame(CGRect(x: 0, y: 0, width: 700, height: 500), display: true, animate: false)
+        XCTAssertEqual(try XCTUnwrap(gallery.pager.selectedMagnifyView).view.frame.midX, 350, accuracy: 1)
     }
 
     func testTheViewerKnowsAProtectedPrivateChatFromEveryDoor() throws {

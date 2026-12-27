@@ -1,10 +1,13 @@
 import argparse
 import email.utils
+import os
 import plistlib
+import shutil
 import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.parse
 import zipfile
 from pathlib import Path
@@ -41,17 +44,26 @@ def architecture(program):
 
 def beginnings(path, wanted):
     found = {}
+    roots = set()
+
+    def parts_in_root(name):
+        parts = name.split("/")
+        roots.add(parts[0])
+        if parts[0] in ("", ".", "..") or len(roots) != 1:
+            raise ValueError("archive must contain a single app directory")
+        return parts
+
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:
             for name in archive.namelist():
-                parts = name.split("/")
+                parts = parts_in_root(name)
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(name) as file:
                         found[parts[1]] = file.read(1 << 16)
         return found
     with tarfile.open(path) as archive:
         for member in archive:
-            parts = member.name.split("/")
+            parts = parts_in_root(member.name)
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
                 found[parts[1]] = archive.extractfile(member).read(1 << 16)
     return found
@@ -135,8 +147,19 @@ def main():
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
     text = feed(packages, options.address.rstrip("/") + "/", options.notes.read_text("utf-8") if options.notes else "")
-    options.output.write_text(text, "utf-8", newline="\n")
-    signer("sign-feed", options.output, options.key)
+    output = options.output.resolve()
+    if output.exists():
+        if not output.is_file():
+            sys.exit(f"{options.output} is not a regular file")
+        if not os.access(output, os.W_OK):
+            sys.exit(f"{options.output} is not writable")
+    with tempfile.TemporaryDirectory(prefix=".appcast-", dir=output.parent) as folder:
+        staged = Path(folder) / output.name
+        staged.write_text(text, "utf-8", newline="\n")
+        signer("sign-feed", staged, options.key)
+        if output.exists():
+            shutil.copymode(output, staged)
+        staged.replace(output)
     for package in packages:
         print(f"{package['system']}: {package['path'].name}")
     print(f"{options.output}: {packages[0]['version']} ({packages[0]['build']}), publish it last at {packages[0]['feed']}")

@@ -60,7 +60,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         }
     }()
 
-    var isBubbled: Bool { renderType == .bubble && presentation.wallpaper.wallpaper != .none }
+    var isBubbled: Bool { renderType == .bubble && presentation.showsServicePill }
 
     private static let geometry = ChatPresentationDocument("chat.history.separator.layout", bundle: .module)
 
@@ -197,10 +197,9 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
             removeRemoteEmbeddings(from: text)
         }
 
-        let bubbled = renderType == .bubble && presentation.wallpaper.wallpaper != .none
         let sharable = isSharable(message, interaction: interaction)
         let constraints: Value = .record([
-            "bubbled": .bool(bubbled), "wallet": .bool(walletTransferData != nil), "vertical": .bool(entry.additionalData.monoforumState == .vertical),
+            "bubbled": .bool(renderType == .bubble && presentation.showsServicePill), "wallet": .bool(walletTransferData != nil), "vertical": .bool(entry.additionalData.monoforumState == .vertical),
             "photo": .bool(hasPhoto(message, interaction: interaction)), "sharable": .bool(sharable),
             "pinned": .bool(interaction.mode == .pinned), "assistant": .bool(interaction.assistantLayout)
         ])

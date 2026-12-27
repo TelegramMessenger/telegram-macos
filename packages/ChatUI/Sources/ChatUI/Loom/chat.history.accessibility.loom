@@ -26,13 +26,15 @@ func kindNames(type, anonymous) = [
 
 func isText(type) = type == "text" || type == "linkPreview"
 
-func kindLabel(a) {
+func mediaKindLabel(a) {
     let names = kindNames(a.kind.type, a.kind.anonymous == true)
-    return isText(a.kind.type)
-        ? (!a.incoming ? l10n("VoiceOver.Chat.YourMessage") : filled(a.author) ? a.author : l10n("VoiceOver.Chat.Message"))
-        : !a.incoming ? l10n(names[2])
+    return !a.incoming ? l10n(names[2])
         : a.announceAuthor && filled(a.author) ? l10n(names[0], a.author) : l10n(names[1])
 }
+
+func kindLabel(a) = isText(a.kind.type)
+    ? (!a.incoming ? l10n("VoiceOver.Chat.YourMessage") : filled(a.author) ? a.author : l10n("VoiceOver.Chat.Message"))
+    : mediaKindLabel(a)
 
 func replyPrefix(reply) = reply.incoming && filled(reply.author) ? l10n("VoiceOver.Chat.ReplyFrom", reply.author)
     : reply.incoming ? l10n("VoiceOver.Chat.Reply") : l10n("VoiceOver.Chat.ReplyToYourMessage")

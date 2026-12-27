@@ -10,16 +10,19 @@ import TelegramCore
 import XCTest
 
 final class StartNotificationsTests: XCTestCase {
-    private final class LockedWorkspace: PlatformWorkspace {
+    final class LockedWorkspace: PlatformWorkspace {
         let isScreenLocked: Bool? = true, frontmostApplication: PlatformRunningApplication? = nil
-        private(set) var handlers: [PlatformWorkspaceEvent: () -> Void] = [:]
+        private(set) var handlers: [PlatformWorkspaceEvent: () -> Void] = [:], opened: [URL] = []
 
         func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
             handlers[event] = handler
             return PlatformBlockObservation {}
         }
         func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
-        func open(_ url: URL) -> Bool { false }
+        func open(_ url: URL) -> Bool {
+            opened.append(url)
+            return true
+        }
         func open(_ urls: [URL], withApplicationAt application: URL) {}
         func openFile(_ path: String) -> Bool { false }
         func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
@@ -46,10 +49,7 @@ final class StartNotificationsTests: XCTestCase {
         for event in [.screenDidUnlock, .screenDidLock, .sessionDidResignActive, .screenDidUnlock, .sessionDidBecomeActive] as [PlatformWorkspaceEvent] { workspace.handlers[event]?() }
         XCTAssertEqual(states, [true, false, true, false])
 
-        let opened = expectation(description: "The account manager is open")
-        let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
-        wait(for: [opened], timeout: 10)
-        request.dispose()
+        _ = value(combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()))
         try? FileManager.default.removeItem(at: folder)
         withExtendedLifetime(shared) {}
     }

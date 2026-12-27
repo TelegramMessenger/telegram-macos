@@ -6,10 +6,10 @@ public enum AnalyticsStickerSubmissionResult {
     case terminalFailure(AnalyticsFlows.StickersEdit.LastBlocker)
 }
 
-public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
+public final class AnalyticsStickerJourney: AnalyticsRetryFlowJourney {
     public typealias Spec = AnalyticsFlows.StickersEdit
 
-    private enum Stage {
+    enum Stage {
         case acquiringImage
         case acquiringSticker
         case preparing
@@ -22,92 +22,51 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
 
     let scope: AnalyticsScope?
     var flow: AnalyticsFlow<Spec>?
+    var stage: Stage?
+    var retryPending = false
+    var retryCount = 0
     private var entry: Spec.EntryPoint?
-    private var stage: Stage?
     private var destination: Spec.Destination?
-    private var retryPending = false
-    private var retryCount = 0
     private var attempt = 0
 
     public init(context: AnalyticsContext, entry: Spec.EntryPoint, via: AnalyticsValues.Via? = nil, source: AnalyticsScreen? = nil) {
-        scope = source?.isAnalyticsExcluded == true ? nil : context.scope
-        scope?.perform {
-            guard let analytics = context.analytics, !context.isExcluded else { return }
-            let flow = AnalyticsFlow<Spec>(analytics: analytics, scope: scope, source: source)
-            flow.set(entryPoint: entry)
-            flow.set(via: via)
-            flow.set(retryCount: ._0)
-            flow.step(.attempt)
-            guard scope?.isValid == true else { return }
-            self.flow = flow
+        scope = Self.eligibleScope(for: context, source: source)
+        start(context: context, source: source, prepare: {
+            $0.set(entryPoint: entry)
+            $0.set(via: via)
+            $0.set(retryCount: ._0)
+            $0.step(.attempt)
+        }, activate: { flow in
             self.entry = entry
-            scope?.observe(self)
-            switch entry {
-            case .composerCreate:
-                stage = .acquiringImage
-                flow.step(.openImagePicker)
-            case .packAddImage:
-                destination = .existingPack
-                stage = .acquiringImage
-                flow.step(.openImagePicker)
-            case .packAddExisting:
-                destination = .existingPack
-                stage = .acquiringSticker
-                flow.step(.openStickerPicker)
-            case .packReplace:
-                destination = .replacement
-                stage = .acquiringImage
-                flow.step(.openImagePicker)
-            case .packRename:
-                destination = .rename
-                stage = .naming
-                flow.step(.openName)
+            let initial: (Spec.Destination?, Stage, Spec.Step) = switch entry {
+            case .composerCreate: (nil, .acquiringImage, .openImagePicker)
+            case .packAddImage: (.existingPack, .acquiringImage, .openImagePicker)
+            case .packAddExisting: (.existingPack, .acquiringSticker, .openStickerPicker)
+            case .packReplace: (.replacement, .acquiringImage, .openImagePicker)
+            case .packRename: (.rename, .naming, .openName)
             }
+            destination = initial.0
+            stage = initial.1
+            flow.step(initial.2)
             flow.set(destination: destination)
-        }
+        })
     }
 
-    public func imageSelected() {
-        scope?.perform {
-            guard stage == .acquiringImage else { return }
-            stage = .preparing
-            flow?.step(.imageSelected)
-        }
-    }
+    private var canEdit: Bool { entry != .packAddExisting && entry != .packRename }
 
-    public func editorShown() {
-        scope?.perform {
-            guard stage == .preparing || (stage == .ready && entry != .packAddExisting && entry != .packRename) else { return }
-            stage = .editing
-            flow?.step(.openEditor)
-        }
-    }
-
+    public func imageSelected() { transition(from: .acquiringImage, to: .preparing, step: .imageSelected) }
+    public func editorShown() { transition(when: { stage == .preparing || (stage == .ready && canEdit) }, to: .editing, step: .openEditor) }
     public func editorApplied(mode: Spec.ImageMode) {
-        scope?.perform {
-            guard stage == .editing || (stage == .ready && entry != .packAddExisting && entry != .packRename) else { return }
-            stage = .ready
-            flow?.set(imageMode: mode)
-            flow?.step(.applyEditor)
-        }
+        transition(when: { stage == .editing || (stage == .ready && canEdit) }, to: .ready, step: .applyEditor) { $0.set(imageMode: mode) }
     }
-
-    public func existingStickerSelected() {
-        scope?.perform {
-            guard stage == .acquiringSticker else { return }
-            stage = .ready
-            flow?.step(.stickerSelected)
-        }
-    }
+    public func existingStickerSelected() { transition(from: .acquiringSticker, to: .ready, step: .stickerSelected) }
 
     public func chooseDestination(_ destination: Spec.Destination) {
         scope?.perform {
             guard stage == .ready, entry == .composerCreate else { return }
             switch destination {
-            case .send, .favorites, .newPack, .existingPack:
-                break
-            case .replacement, .rename:
-                return
+            case .send, .favorites, .newPack, .existingPack: break
+            case .replacement, .rename: return
             }
             if self.destination != destination {
                 self.destination = destination
@@ -122,13 +81,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
         }
     }
 
-    public func nameAccepted() {
-        scope?.perform {
-            guard stage == .naming else { return }
-            stage = .ready
-            flow?.step(.acceptName)
-        }
-    }
+    public func nameAccepted() { transition(from: .naming, to: .ready, step: .acceptName) }
 
     public func cancelNaming() {
         scope?.perform {
@@ -153,15 +106,11 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
     }
 
     public func fail(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard stage != nil, stage != .submitting else { return }
-            blocked(reason)
-            finish(.fail)
-        }
+        finishStep(when: { stage != nil && stage != .submitting }, step: .blocked, outcome: .fail) { $0.set(lastBlocker: reason) }
     }
 
     public func prepareSend() -> AnalyticsStickerSendRequest? {
-        return scope?.perform {
+        scope?.perform {
             guard stage == .ready, destination == .send else { return nil }
             guard attempt < 256 else {
                 discard()
@@ -187,7 +136,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
     }
 
     fileprivate func commitSend(attempt: Int, scheduled: Bool, silent: Bool) -> AnalyticsStickerSubmission? {
-        return scope?.perform {
+        scope?.perform {
             guard stage == .preparingSend, self.attempt + 1 == attempt else { return nil }
             flow?.set(scheduled: scheduled)
             flow?.set(silent: silent)
@@ -196,42 +145,30 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
     }
 
     fileprivate func cancelSend(attempt: Int) {
-        scope?.perform {
-            guard stage == .preparingSend, self.attempt + 1 == attempt else { return }
-            cancel()
-        }
+        finishStep(when: { stage == .preparingSend && self.attempt + 1 == attempt }, step: .cancel, outcome: .cancelled)
     }
 
     fileprivate func failSend(_ reason: Spec.LastBlocker, attempt: Int) {
-        scope?.perform {
-            guard stage == .preparingSend, self.attempt + 1 == attempt else { return }
-            fail(reason)
-        }
+        finishStep(when: { stage == .preparingSend && self.attempt + 1 == attempt }, step: .blocked, outcome: .fail) { $0.set(lastBlocker: reason) }
     }
 
     fileprivate func restrictSend(to context: AnalyticsContext, attempt: Int) {
-        scope?.policy.sync {
-            guard (stage == .preparingSend && self.attempt + 1 == attempt) || (stage == .submitting && self.attempt == attempt) else { return }
-            if context.scope !== scope || context.isExcluded { discard() }
-        }
+        restrictScope(to: context) { (stage == .preparingSend && self.attempt + 1 == attempt) || (stage == .submitting && self.attempt == attempt) }
     }
 
     fileprivate func endSend(attempt: Int) {
-        scope?.policy.sync {
-            guard stage == .preparingSend, self.attempt + 1 == attempt else { return }
-            discard()
-        }
+        discardIf { stage == .preparingSend && self.attempt + 1 == attempt }
     }
 
     public func beginSubmission() -> AnalyticsStickerSubmission? {
-        return scope?.perform {
+        scope?.perform {
             guard destination != .send else { return nil }
             return beginSubmission(from: .ready)
         } ?? nil
     }
 
     private func beginSubmission(from expectedStage: Stage) -> AnalyticsStickerSubmission? {
-        return scope?.perform {
+        scope?.perform {
             guard stage == expectedStage, destination != nil else { return nil }
             guard attempt < 256 else {
                 discard()
@@ -239,12 +176,7 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
             }
             attempt += 1
             stage = .submitting
-            if retryPending {
-                retryPending = false
-                retryCount = min(retryCount + 1, 4)
-                flow?.set(retryCount: retryCount == 1 ? ._1 : retryCount < 4 ? ._2_3 : ._4_plus)
-                flow?.step(.retry)
-            }
+            consumeRetry(param: .retryCount, step: .retry)
             flow?.step(.submit)
             guard stage == .submitting, scope?.isValid == true else { return nil }
             return AnalyticsStickerSubmission(journey: self, attempt: attempt)
@@ -272,46 +204,18 @@ public final class AnalyticsStickerJourney: AnalyticsFlowJourney {
         }
     }
 
-    fileprivate func end(attempt: Int) {
-        scope?.policy.sync {
-            guard stage == .submitting, self.attempt == attempt else { return }
-            discard()
-        }
-    }
-
-    public func cancel() {
-        scope?.perform {
-            guard stage != nil, stage != .submitting else { return }
-            finish(step: .cancel, .cancelled)
-        }
-    }
-
-    public func endInteraction() {
-        scope?.policy.sync {
-            guard stage != .submitting, stage != .preparingSend else { return }
-            discard()
-        }
-    }
-
-    public func endEditor() {
-        scope?.policy.sync {
-            guard stage != .naming else { return }
-            endInteraction()
-        }
-    }
-
+    fileprivate func end(attempt: Int) { discardIf { stage == .submitting && self.attempt == attempt } }
+    public func cancel() { finishStep(when: { stage != nil && stage != .submitting }, step: .cancel, outcome: .cancelled) }
+    public func endInteraction() { discardIf { stage != .submitting && stage != .preparingSend } }
+    public func endEditor() { discardIf { stage != .naming && stage != .submitting && stage != .preparingSend } }
     public func discard() {
         endObservation()
     }
 
     func revokeAnalytics() {
-        flow?.discard()
-        flow = nil
+        resetRetryFlow()
         entry = nil
-        stage = nil
         destination = nil
-        retryPending = false
-        retryCount = 0
         attempt = 0
     }
 

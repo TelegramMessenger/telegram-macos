@@ -45,6 +45,16 @@ func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFl
 }
 
 @available(macOS 12, *)
+func canvas(_ texts: [String]) -> DocumentCanvasSession {
+    makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: 300)
+}
+
+func tableBlock(_ rows: [Cell]..., header: Bool = false) -> Block {
+    .table(TableBlock(id: BlockID("t"), columns: rows[0].map { _ in ColumnSpec(width: 120) },
+                      rows: rows.enumerated().map { Row(id: BlockID("r\($0.offset)"), isHeader: header && $0.offset == 0, cells: $0.element) }))
+}
+
+@available(macOS 12, *)
 func twoParagraphCanvas() -> DocumentCanvasSession {
     makeCanvas([para("a", "Alpha"), para("b", "Beta")], width: 300, height: 200)
 }

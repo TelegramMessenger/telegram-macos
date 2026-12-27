@@ -2,7 +2,7 @@ use crate::error::Error;
 use crate::limits::Limits;
 use crate::math::{self, Mat3, Mat4};
 use crate::payload::{Clip, Joint, Lighting, Material, Mesh, Payload, Texture};
-use crate::source::{Corner, MeshSource, Resources};
+use crate::source::{ABSENT, Corner, MeshSource, Resources};
 use crate::table::Table;
 use crate::validate::validate;
 use std::collections::HashMap;
@@ -138,7 +138,8 @@ impl<'a> Assembly<'a> {
             .skin
             .as_ref()
             .filter(|skin| skin.indices.len() == vertex_count * 4 && skin.weights.len() == vertex_count * 4);
-        let dense = shared && vertex_count <= corners.len().saturating_mul(4);
+        let mostly_used = vertex_count <= corners.len().saturating_mul(4);
+        let dense = shared && mostly_used;
         let mut builder = MeshBuilder {
             source,
             skin,
@@ -161,47 +162,48 @@ impl<'a> Assembly<'a> {
         let reserve = if dense { vertex_count } else { corners.len() }.min(builder.budget);
         builder.reserve(reserve);
         let mut remap = vec![-1i32; if dense { vertex_count } else { 0 }];
+        let distinct = !dense && mostly_used && all_positions_distinct(corners, position_bound, vertex_count);
+        let by_index = source.normals_unique && mostly_used && with_normals && !with_texcoords;
+        let mut chain = Chain::new(if by_index && !dense && !distinct { vertex_count } else { 0 });
         let mut table = Table::new();
         let mut keys: Vec<[u32; 6]> = Vec::new();
 
-        for triangle in corners.as_chunks::<3>().0 {
-            let (a, b, c) = (triangle[0].position, triangle[1].position, triangle[2].position);
-            if a >= position_bound || b >= position_bound || c >= position_bound || a == b || b == c || a == c {
-                continue;
-            }
-            for step in 0..3 {
-                let corner = triangle[if mirrored { (3 - step) % 3 } else { step }];
-                let index = if dense {
-                    let slot = &mut remap[corner.position as usize];
-                    if *slot < 0 {
-                        *slot = builder.used as i32;
-                    }
-                    *slot as u32
-                } else {
-                    let mut key = [corner.position, 0, 0, 0, 0, 0];
-                    if with_normals {
-                        let at = corner.normal as usize * 3;
-                        key[1] = source.normals[at].to_bits();
-                        key[2] = source.normals[at + 1].to_bits();
-                        key[3] = source.normals[at + 2].to_bits();
-                    }
-                    if with_texcoords {
-                        let at = corner.texcoord as usize * 2;
-                        key[4] = source.texcoords[at].to_bits();
-                        key[5] = source.texcoords[at + 1].to_bits();
-                    }
-                    let word = |high: usize| u64::from(key[high]) << 32 | u64::from(key[high + 1]);
-                    let found = table.index([word(0), word(2), word(4)], keys.len(), |index| keys[index] == key);
-                    if found as usize == keys.len() {
-                        keys.push(key);
-                    }
-                    found
-                };
-                if index == builder.used {
-                    builder.push(corner)?;
+        let order = if mirrored { [0, 2, 1] } else { [0, 1, 2] };
+        if dense {
+            builder.triangles(corners, position_bound, order, |corner, used| {
+                let slot = &mut remap[corner.position as usize];
+                if *slot < 0 {
+                    *slot = used as i32;
                 }
-                builder.mesh.indices.push(index);
-            }
+                *slot as u32
+            })?;
+        } else if distinct {
+            builder.triangles(corners, position_bound, order, |_, used| used)?;
+        } else if by_index {
+            builder.triangles(corners, position_bound, order, |corner, used| {
+                chain.index(corner.position, corner.normal, used)
+            })?;
+        } else {
+            builder.triangles(corners, position_bound, order, |corner, _| {
+                let mut key = [corner.position, 0, 0, 0, 0, 0];
+                if with_normals {
+                    let at = corner.normal as usize * 3;
+                    key[1] = source.normals[at].to_bits();
+                    key[2] = source.normals[at + 1].to_bits();
+                    key[3] = source.normals[at + 2].to_bits();
+                }
+                if with_texcoords {
+                    let at = corner.texcoord as usize * 2;
+                    key[4] = source.texcoords[at].to_bits();
+                    key[5] = source.texcoords[at + 1].to_bits();
+                }
+                let word = |high: usize| u64::from(key[high]) << 32 | u64::from(key[high + 1]);
+                let found = table.index([word(0), word(2), word(4)], keys.len(), |index| keys[index] == key);
+                if found as usize == keys.len() {
+                    keys.push(key);
+                }
+                found
+            })?;
         }
         let MeshBuilder { mesh, used, .. } = builder;
         if mesh.indices.is_empty() {
@@ -227,6 +229,81 @@ impl<'a> Assembly<'a> {
     }
 }
 
+fn all_positions_distinct(corners: &[Corner], bound: u32, vertex_count: usize) -> bool {
+    let mut seen = vec![0u64; vertex_count.div_ceil(64)];
+    for triangle in corners.as_chunks::<3>().0 {
+        let (a, b, c) = (triangle[0].position, triangle[1].position, triangle[2].position);
+        if a >= bound || b >= bound || c >= bound || a == b || b == c || a == c {
+            continue;
+        }
+        for position in [a, b, c] {
+            let (word, bit) = (position as usize / 64, 1u64 << (position % 64));
+            if seen[word] & bit != 0 {
+                return false;
+            }
+            seen[word] |= bit;
+        }
+    }
+    true
+}
+
+const CHAIN_LIMIT: usize = 16;
+
+struct Chain {
+    first: Vec<u32>,
+    nodes: Vec<(u32, u32)>,
+    table: Table,
+    keys: Vec<(u32, u32)>,
+    overflow: Vec<u32>,
+}
+
+impl Chain {
+    fn new(positions: usize) -> Chain {
+        Chain {
+            first: vec![ABSENT; positions],
+            nodes: Vec::new(),
+            table: Table::new(),
+            keys: Vec::new(),
+            overflow: Vec::new(),
+        }
+    }
+
+    #[inline(always)]
+    fn index(&mut self, position: u32, normal: u32, used: u32) -> u32 {
+        let mut node = self.first[position as usize];
+        if node == ABSENT {
+            self.first[position as usize] = used;
+            self.nodes.push((normal, ABSENT));
+            return used;
+        }
+        for _ in 0..CHAIN_LIMIT - 1 {
+            let (known, following) = self.nodes[node as usize];
+            if known == normal {
+                return node;
+            }
+            if following == ABSENT {
+                self.nodes[node as usize].1 = used;
+                self.nodes.push((normal, ABSENT));
+                return used;
+            }
+            node = following;
+        }
+        if self.nodes[node as usize].0 == normal {
+            return node;
+        }
+        let key = (position, normal);
+        let words = [u64::from(position) << 32 | u64::from(normal), 0, 0];
+        let keys = &self.keys;
+        let slot = self.table.index(words, keys.len(), |index| keys[index] == key) as usize;
+        if slot == self.keys.len() {
+            self.keys.push(key);
+            self.overflow.push(used);
+            self.nodes.push((normal, ABSENT));
+        }
+        self.overflow[slot]
+    }
+}
+
 struct MeshBuilder<'s> {
     source: &'s MeshSource,
     skin: Option<&'s crate::source::SkinWeights>,
@@ -240,6 +317,30 @@ struct MeshBuilder<'s> {
 }
 
 impl MeshBuilder<'_> {
+    fn triangles(
+        &mut self,
+        corners: &[Corner],
+        bound: u32,
+        order: [usize; 3],
+        mut index_of: impl FnMut(Corner, u32) -> u32,
+    ) -> Result<(), Error> {
+        for triangle in corners.as_chunks::<3>().0 {
+            let (a, b, c) = (triangle[0].position, triangle[1].position, triangle[2].position);
+            if a >= bound || b >= bound || c >= bound || a == b || b == c || a == c {
+                continue;
+            }
+            for step in order {
+                let corner = triangle[step];
+                let index = index_of(corner, self.used);
+                if index == self.used {
+                    self.push(corner)?;
+                }
+                self.mesh.indices.push(index);
+            }
+        }
+        Ok(())
+    }
+
     fn reserve(&mut self, vertices: usize) {
         self.mesh.positions.reserve(vertices * 3);
         if self.with_normals {

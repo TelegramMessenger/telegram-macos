@@ -4,7 +4,6 @@ import ChatCore
 import HiddenChats
 import InputDataUI
 import LoomCore
-import LoomNavigation
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import Postbox
@@ -66,13 +65,6 @@ extension AccountMediaTests {
     private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
 
     private func openStage() -> CallStage { CallStage(Self.shared, Self.account) }
-
-    private func settles(_ isReady: () -> Bool) -> Bool {
-        Self.wait {
-            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
-            return isReady()
-        }
-    }
 
     private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 
@@ -301,10 +293,10 @@ extension AccountMediaTests {
             return true
         })
         XCTAssertEqual(title, "Alice Cooper")
-        var hooks = LoomAppDataAccountHooks(context: stage.context, visibility: .complete())
-        hooks.connect(stage.context)
-        XCTAssertEqual(hooks.callLogsDirectory, callLogsPath(account: Self.account))
-        let call = try startsACall { hooks.redial(Self.friend, id, nil).start() }
+        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall {
+            page.handle("open", [.string(row)])
+            return EmptyDisposable
+        }
         XCTAssertEqual(call.peerId, Self.friend)
         end(call)
     }

@@ -40,7 +40,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.environment = environment.map { Self.periodEnvironment($0, presentation: presentation) }
         screen.state.merge([
-            "boardingSource": Self.sourceRecord(source),
             "hostStyle": hostStyleRecord(),
             "focus": .string(focus == .toggleAds ? "toggle_ads" : ""),
             "openInitialFeature": .bool(openFeatures),
@@ -53,29 +52,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         if case let .limitedGift(gift) = source { screen.stickers = [gift.file] }
         screen.libraries = LoomTelegramLibraries.requests { [self] in handle($0, args: $1, call: $2) }
         screen.media = { [weak self] element, _ in self?.media(element) }
-    }
-
-    private static func sourceRecord(_ source: PremiumLogEventsSource) -> Value {
-        let kind: String
-        switch source {
-        case .deeplink, .profile, .channel_boost: kind = "other"
-        default: kind = source.value
-        }
-        var record: [String: Value] = ["source": .string(kind), "rawSource": .string(source.value)]
-        switch source {
-        case let .profile(peerId):
-            record["peerId"] = .string(String(peerId.toInt64()))
-        case let .gift(from, to, days, slug, unclaimed):
-            var gift: [String: Value] = ["from": .string(String(from.toInt64())), "to": .string(String(to.toInt64())), "days": .int(Int(days)), "unclaimed": .bool(unclaimed)]
-            if let slug { gift["slug"] = .string(slug) }
-            record["gift"] = .record(gift)
-        case let .limitedGift(gift):
-            record["giftId"] = .string(String(gift.file.fileId.id))
-            if let limit = gift.perUserLimit { record["giftLimit"] = .int(Int(limit.total)) }
-        default:
-            break
-        }
-        return .record(record)
     }
 
     private static func periodEnvironment(_ base: LoomUIEnvironment, presentation: TelegramPresentationTheme) -> LoomUIEnvironment {
@@ -136,30 +112,21 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     public func attach(_ screen: LoomScreenController) {
         if screen.hostModal != nil { screen.adoptAnalytics(analyticsContext) }
         self.screen = screen
-        let media = screen.hostObject("premium.media") { Promise<(PremiumPromoConfiguration, [TelegramMediaFile])>() }
-        disposables.add((media.get() |> deliverOnMainQueue).start(next: { [weak self] promo, stickers in
-            guard let self else { return }
-            self.premiumConfiguration = promo
-            self.stickers = stickers
-            guard !self.preloadedVideos else { return }
-            self.preloadedVideos = true
-            var delayValue: Double = 0
-            for (_, video) in promo.videos {
-                self.disposables.add((preloadVideoPrefix(postbox: self.context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
-                if self.openFeatures { delayValue += 1 }
-            }
-        }))
-        #if APP_STORE
-        let productsPromise = screen.hostObject("premium.storeProducts") { Promise<[(id: String, amount: Int64, currency: String)]>() }
-        disposables.add((context.inAppPurchaseManager.availableProducts |> map { $0.filter(\.isSubscription) } |> deliverOnMainQueue).start(next: { [weak self] products in
-            self?.storeProducts = products
-            productsPromise.set(.single(products.map { ($0.id, $0.priceCurrencyAndAmount.amount, $0.priceCurrencyAndAmount.currency) }))
-        }))
-        #endif
         disposables.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
             guard let self else { return }
             self.screen?.set("hostStyle", self.hostStyleRecord())
         }))
+    }
+
+    func receive(_ promo: PremiumPromoConfiguration, _ stickers: [TelegramMediaFile], _ products: [InAppPurchaseProduct]) {
+        (premiumConfiguration, self.stickers, storeProducts) = (promo, stickers, products)
+        guard !preloadedVideos else { return }
+        preloadedVideos = true
+        var delayValue: Double = 0
+        for (_, video) in promo.videos {
+            disposables.add((preloadVideoPrefix(postbox: context.account.postbox, userLocation: .other, userContentType: .init(file: video), resourceReference: .standalone(resource: video.resource), duration: 3) |> delay(delayValue, queue: .concurrentBackgroundQueue())).start())
+            if openFeatures { delayValue += 1 }
+        }
     }
 
     private func handle(_ command: String, args: [Value], call: LoomCall) {
@@ -244,7 +211,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     }
 
     private func option(for months: Int?) -> PremiumPromoConfiguration.PremiumProductOption? {
-        let supported = premiumConfiguration.premiumProductOptions.filter { [1, 6, 12, 24].contains($0.months) }
+        let supported = premiumConfiguration.premiumProductOptions.filter { Self.supportedMonths.contains($0.months) }
         return supported.first { Int($0.months) == months } ?? supported.first
     }
 

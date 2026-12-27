@@ -8,7 +8,12 @@ extension PositionEngine {
             if scaleChanged { rescale(to: newLines.scale, snapshot: &s) }
             change = LinesChange(old: currentLines, new: newLines, curve: t.linesCurve, scaleChanged: scaleChanged)
         }
+        if case .held(let hold) = mode, !hold.allowsBottomSlack, let change, change.new.pinLinePx < change.old.pinLinePx, case .pinned(let pin) = restingMode(at: offset) {
+            out.release(.yieldAtNewestEdge)
+            mode = .pinned(pin)
+        }
         let fresh = ledger.admit(t.intents)
+        if !fresh.isEmpty || isPinned || offset != oldestEdgeOffset { shortOfStart = 0 }
         out.decision.appliedIntents = fresh.map { $0.id }
         let resolution = navigation.flatMap { nav in nav.isAwaiting ? t.resolutions.first { $0.intentId == nav.id } : nil }
         out.resolution = resolution
@@ -53,6 +58,8 @@ extension PositionEngine {
         }
         if let change = change {
             w = afterLines(change, w, &out)
+            if shortOfStart > 0 { w -= shortOfStart; rebaseModeAnchor(at: w) }
+            shortOfStart = isPinned ? 0 : max(0, oldestEdgeOffset - w)
         }
         if tracking == nil && navigation?.isGliding != true {
             w = clampAndTransition(w, &out)
@@ -81,7 +88,7 @@ extension PositionEngine {
         geometry.rescale(from: old, to: scale)
         navigation?.rescale(from: old, to: scale)
         offset = old.rescale(offset, to: scale)
-        slack = old.rescale(slack, to: scale)
+        (slack, shortOfStart) = (old.rescale(slack, to: scale), old.rescale(shortOfStart, to: scale))
         func rescaled(_ a: Anchor) -> Anchor {
             Anchor(key: a.key, pointPx: old.rescale(a.pointPx, to: scale), line: a.line, distancePx: old.rescale(a.distancePx, to: scale))
         }

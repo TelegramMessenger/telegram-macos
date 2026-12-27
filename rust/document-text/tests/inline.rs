@@ -1,0 +1,171 @@
+mod common;
+use common::{Case, Random, compare};
+use std::fmt::Write;
+use telegram_document_text::{
+    Span,
+    inline::{self, Kind, Labels, Links},
+};
+
+struct System;
+impl Links for System {
+    fn host(&mut self, url: &str) -> Option<String> {
+        let (_, rest) = url.split_once("://").filter(|(scheme, _)| matches!(*scheme, "http" | "https"))?;
+        let host = rest.split(['/', '?', '#']).next()?;
+        if host.is_empty() || host.chars().any(char::is_control) {
+            return None;
+        }
+        Some(host.strip_prefix("www.").unwrap_or(host).replace("%C3%A9", "é"))
+    }
+
+    fn safe(&mut self, url: &str) -> bool {
+        url == "https://%C3%A9.com/x"
+            || url.starts_with("https://example.org/")
+            || url.starts_with("https://www.a.test/")
+    }
+
+    fn detect(&mut self, text: &str) -> Vec<(Span, String)> {
+        let Some(i) = text.find("auto.test") else { return Vec::new() };
+        let start = text[..i].encode_utf16().count();
+        vec![((start..start + 9).into(), "tg://user?id=42".into())]
+    }
+}
+
+fn answer(mode: &str, input: &[u8]) -> Vec<u8> {
+    let mut flags = mode.split(':').skip(1).map(|v| v == "1");
+    let arriving = flags.next().unwrap();
+    let display = flags.next().unwrap();
+    let labels =
+        flags.next().unwrap().then_some(Labels { image_with_alt: "[{alt} from {host}]", image: "[image from {host}]" });
+    let Some(doc) = inline::read(input, arriving, display, labels, &mut System) else { return vec![b'-'] };
+    let mut out = format!("{} {} {}", u8::from(doc.wants_page), doc.text.len(), doc.text);
+    for e in doc.entities {
+        write!(out, "\n{} {} ", e.range.start, e.range.end).unwrap();
+        let kind = match e.kind {
+            Kind::Bold => "B",
+            Kind::Italic => "I",
+            Kind::Code => "C",
+            Kind::Strikethrough => "S",
+            Kind::Spoiler => "H",
+            Kind::BlockQuote => "Q",
+            Kind::Pre(None) => "P",
+            Kind::Pre(Some(span)) => {
+                out.push('P');
+                &doc.strings[span.range()]
+            }
+            Kind::TextUrl(span) => {
+                out.push('U');
+                &doc.strings[span.range()]
+            }
+        };
+        out.push_str(kind)
+    }
+    out.into_bytes()
+}
+
+#[test]
+fn messages_match_swift() {
+    let mut cases: Vec<Case> = Vec::new();
+    let modes = &["inline:0:1:0", "inline:1:1:0", "inline:0:0:0", "inline:0:1:1", "inline:1:1:1"];
+    for sample in [
+        "# Title\n> quote\n```rs\nx\r\n```\n😀**bold**__text__~~s~~||hide||",
+        "`https://a.com`[a](tg://chat?id=8589934593&message=4)[q](tg://user?id=42)",
+        "[x [y](https://a.test/p(q))](https://b.test) [z](tg://chat?id=4294967297)",
+        "[`]` a\\[](_)[x](https://example.org/a\\(b\\)) [l](file:///a)",
+        "![ a ](https://www.a.test/a(b(c)) \"title\")<IMG width='1'>`<img>`",
+        "![x](<https://a.test>)![](bad) [e\u{301}.com](https://%C3%A9.com/x)",
+        "a | b\n:---|---:\n- a\n1. b\n\\(x\\) $a_1$",
+        "auto.test",
+        "a auto.test b",
+        "[a](auto.test",
+        "**auto.test**",
+        "abc\n  ``",
+        "```\nclose",
+        "```\n![skip](https://a.test)\n```\n[link](https://a.test)",
+        "a\u{fffc}b",
+    ] {
+        for mode in modes {
+            for end in 0..=sample.len() {
+                cases.push((mode.to_string(), sample.as_bytes()[..end].to_vec()))
+            }
+        }
+        for le in [false, true] {
+            let bytes = std::iter::once(0xfeff)
+                .chain(sample.encode_utf16())
+                .flat_map(|u| if le { u.to_le_bytes() } else { u.to_be_bytes() })
+                .collect();
+            cases.push(("inline:1:1:1".into(), bytes));
+        }
+    }
+    let atoms = &[
+        "©",
+        "я",
+        "😀",
+        "字",
+        "a",
+        "b",
+        " ",
+        "\n",
+        "\r\n",
+        "\t",
+        "# ",
+        "> ",
+        "- a\n",
+        "1. b\n",
+        "**",
+        "__",
+        "~~",
+        "||",
+        "`",
+        "```",
+        "[",
+        "]",
+        "(",
+        ")",
+        "\\",
+        "[x](",
+        "[y](bad)",
+        "[a](tg://user?id=1)",
+        "[more](https://example.org/)",
+        "![alt](https://www.a.test/a)",
+        "![](",
+        "<IMG>",
+        "<img src=x>",
+        "`<img>`",
+        "[a](https://a.test/b(c))",
+        "```x\nz\n```",
+        "$x^2$",
+        "\\(q\\)",
+        "$$",
+        "|---|---|\n",
+        "auto.test",
+    ];
+    let mut random = Random::new(0x49a15);
+    for _ in 0..4000 {
+        let mode = random.pick(modes);
+        let n = random.below(25);
+        let mut bytes = (0..n).map(|_| random.pick(atoms)).collect::<String>().into_bytes();
+        if !bytes.is_empty() && random.below(9) == 0 {
+            let index = random.below(bytes.len());
+            bytes[index] = random.below(256) as u8
+        }
+        cases.push((mode.to_owned(), bytes));
+    }
+    compare("inline", &cases, answer)
+}
+
+#[test]
+fn limits_match_swift() {
+    let mut cases = Vec::new();
+    for offset in [-1, 0, 1] {
+        let n = (20000 + offset) as usize;
+        cases.push(("inline:0:1:1".into(), "<img>".repeat(n).into_bytes()));
+        cases.push(("inline:0:1:0".into(), "**a** ".repeat(n).into_bytes()));
+        cases.push(("inline:0:1:0".into(), format!("```{}\nx\n```", "y".repeat((256 + offset) as usize)).into_bytes()));
+        cases.push(("inline:0:1:1".into(), vec![b'a'; (400000 + offset) as usize]));
+        cases.push((
+            "inline:0:1:1".into(),
+            format!("![a](https://a.test/{})", r"\(".repeat((99 + offset) as usize)).into_bytes(),
+        ));
+    }
+    compare("inline-limits", &cases, answer)
+}

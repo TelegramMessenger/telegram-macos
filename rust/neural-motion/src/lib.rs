@@ -4,6 +4,7 @@ mod cloud;
 mod math;
 mod mosaic;
 mod raster;
+mod threads;
 
 pub use cloud::{ChatNeuralCloud, ChatNeuralFrame};
 pub use mosaic::{NeuralMosaic, NeuralPixels};

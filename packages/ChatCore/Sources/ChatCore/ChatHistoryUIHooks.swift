@@ -171,7 +171,6 @@ public enum ChatHistoryUIHooks {
         return makeForwardMessagesObject(context, messages, album, lookup, origin)
     }
 
-    public static var checkForUpdates: () -> Void = {}
     public static var makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
     public static var wallet: Any?
 

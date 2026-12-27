@@ -13,7 +13,7 @@ export func counterText(id, count, bot) = (
     id == 7 ? l10n("SharedMedia.SimilarCount_other", count) :
     id == 8 ? l10n("SharedMedia.SimilarBotsCount_other", count) :
     id == -5 ? l10n("SharedMedia.StarGifts_other", count) :
-    id == 9 ? l10n("PeerMedia.Polls") : nil
+    id == 9 ? l10nPlural("PeerInfo.MediaList.Polls", count) : nil
 )
 
 export func profileMediaLabel(id, total, bot) = (

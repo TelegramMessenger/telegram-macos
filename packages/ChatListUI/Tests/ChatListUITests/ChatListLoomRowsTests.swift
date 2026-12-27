@@ -268,10 +268,11 @@ final class ChatListLoomRowsTests: XCTestCase {
             XCTAssertNil(ChatListLoomRows.directPreview(message.withUpdatedId(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 123)).withUpdatedText("Login code: 12345")))
         }
 
-        let draft = EngineChatList.Draft(text: " keep 🙂  ", entities: [MessageTextEntity(range: 6 ..< 8, type: .CustomEmoji(stickerPack: nil, fileId: 99))])
+        let draft = EngineChatList.Draft(text: " keep 🙂  4815", entities: [MessageTextEntity(range: 6 ..< 8, type: .CustomEmoji(stickerPack: nil, fileId: 99)), MessageTextEntity(range: 10 ..< 14, type: .Spoiler)])
         let draftRich = LoomSpans.parse(try XCTUnwrap(ChatListLoomRows.draftCaption(draft)))
         XCTAssertEqual(draftRich.runs.first?.color, .token("red"))
         XCTAssertTrue(draftRich.runs.contains { $0.emoji == "99" })
+        XCTAssertFalse((draftRich.string + chatListPreviewText(accountPeerId: message.id.peerId, for: nil, draft: draft).text).contains("4815"))
         for sample in ["x\u{2028}y", "e\u{301}", String(repeating: "a", count: limit)] {
             XCTAssertNil(ChatListLoomRows.draftCaption(.init(text: sample, entities: [])))
         }

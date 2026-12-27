@@ -543,13 +543,10 @@ final class WindowsPasteboardTests: XCTestCase {
             PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [200, 100, 50, 255])
         )
 
-        var truncated = makeDIBHeader(size: 40, width: 100, height: 100, bitCount: 32, compression: 0)
-        truncated.append(contentsOf: [0, 0, 0, 0])
-        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(truncated))
-
-        var huge = makeDIBHeader(size: 40, width: 20_000, height: 20_000, bitCount: 32, compression: 0)
-        huge.append(contentsOf: [0, 0, 0, 0])
-        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(huge))
+        for (width, height, count) in [(100, 100, 4), (20_000, 20_000, 4), (4096, 4097, 0)] {
+            let header = makeDIBHeader(size: 40, width: Int32(width), height: Int32(height), bitCount: 32, compression: 0)
+            XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(header + Data(count: count)))
+        }
 
         var badMasks = makeDIBHeader(size: 56, width: 1, height: 1, bitCount: 32, compression: 3)
         writeUInt32LE(0x00FF_0000, at: 40, in: &badMasks)
@@ -573,11 +570,16 @@ final class WindowsPasteboardTests: XCTestCase {
     }
 
     func testABitmapOverTheLimitIsHalved() {
+        let white = Data(repeating: 255, count: 4_097 * 4_096 * 4)
+        transport.setExternal([WindowsClipboardEntry(format: .dib, data: makeDIBHeader(size: 40, width: 4_097, height: 4_096, bitCount: 32, compression: 0) + white)])
+        XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: 2_048, height: 2_048, premultipliedRGBA: [UInt8](white.prefix(1 << 24))))
         var dib = makeDIBHeader(size: 40, width: 3, height: -2, bitCount: 32, compression: 0)
         dib.append(contentsOf: [10, 20, 30, 0, 20, 30, 40, 0, 1, 1, 1, 0, 30, 40, 50, 0, 41, 50, 60, 0, 1, 1, 1, 0])
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 6), WindowsClipboardCodec.decodeDIBToPNG(dib))
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 5),
                        PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [45, 35, 25, 255]))
+        XCTAssertNotNil(WindowsClipboardCodec.decodeDIBToPNG(dib + Data(count: (128 << 20) - dib.count)))
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib + Data(count: (128 << 20) - dib.count + 1)))
     }
 
     func testMalformedDIBHeadersAndPixels() {
@@ -591,8 +593,6 @@ final class WindowsPasteboardTests: XCTestCase {
             writeUInt32LE(UInt32(value), at: offset, in: &bad)
             XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(bad), "offset \(offset), value \(value)")
         }
-        let oversized = makeDIBHeader(size: 40, width: 4096, height: 4097, bitCount: 32, compression: 0)
-        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(oversized))
     }
 
     func testAlphaBitfieldsRequireFourCompleteDisjointContiguousMasks() {

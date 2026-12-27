@@ -1,4 +1,4 @@
-use crate::{Decoder, LARGEST_SOUND, RATE, checksum};
+use crate::{Decoder, LARGEST_SOUND, checksum};
 use std::ops::Range;
 
 const HEAD: usize = 27;
@@ -218,10 +218,6 @@ impl<B: AsRef<[u8]>> Reader<B> {
 
     pub fn is_at_end(&self) -> bool {
         self.left == 0
-    }
-
-    pub fn duration(&self) -> f64 {
-        self.left as f64 / RATE as f64
     }
 
     pub fn next<'a>(&mut self, decoder: &mut impl Decoder, sound: &'a mut [i16; LARGEST_SOUND]) -> Option<&'a [i16]> {

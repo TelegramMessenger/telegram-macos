@@ -11,15 +11,6 @@ public struct SomeAccountSettings: Codable, Equatable {
     public static var defaultSettings: SomeAccountSettings {
         return SomeAccountSettings(lastChatReindexTime: nil, appVersion: nil, focusIntentStatusFallback: nil, focusIntentStatusActive: nil, focusIntentStatusEnabled: false)
     }
-    
-    public init(lastChatReindexTime: Int32?, appVersion: String?, focusIntentStatusFallback: Int64?, focusIntentStatusActive: Int64?, focusIntentStatusEnabled: Bool) {
-        self.lastChatReindexTime = lastChatReindexTime
-        self.appVersion = appVersion
-        self.focusIntentStatusFallback = focusIntentStatusFallback
-        self.focusIntentStatusActive = focusIntentStatusActive
-        self.focusIntentStatusEnabled = focusIntentStatusEnabled
-    }
-
 }
 
 public func updateSomeSettingsInteractively(postbox: Postbox, _ f: @escaping (SomeAccountSettings) -> SomeAccountSettings) -> Signal<Void, NoError> {

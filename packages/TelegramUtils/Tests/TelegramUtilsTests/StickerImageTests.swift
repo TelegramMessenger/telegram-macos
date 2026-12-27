@@ -46,18 +46,13 @@ final class StickerImageTests: XCTestCase {
         ]
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: CGSize(width: 43, height: 39), emptyColor: .fill(.init(red: 1, green: 0, blue: 0, alpha: 1)), mirror: true)
         for (index, signal) in signals.enumerated() {
-            let rendered = expectation(description: "Rendered variant \(index)")
-            let disposable = (signal |> deliverOnMainQueue).start(next: { transformation in
-                XCTAssertTrue(transformation.data.fullSizeComplete)
-                XCTAssertNil(transformation.data.thumbnailData)
-                XCTAssertEqual(transformation.data.fullSizeData, Data([UInt8(index + 1)]))
-                XCTAssertTrue(transformation.data.fullSizeIdentity?.contains(representations[index].uniqueId) == true)
-                let image = transformation.execute(arguments, transformation.data)?.makeImage()
-                XCTAssertEqual([image?.width, image?.height], [53, 48])
-                rendered.fulfill()
-            })
-            wait(for: [rendered], timeout: 8)
-            disposable.dispose()
+            let transformation = try XCTUnwrap(awaitSignal(signal |> take(1)))
+            XCTAssertTrue(transformation.data.fullSizeComplete)
+            XCTAssertNil(transformation.data.thumbnailData)
+            XCTAssertEqual(transformation.data.fullSizeData, Data([UInt8(index + 1)]))
+            XCTAssertTrue(transformation.data.fullSizeIdentity?.contains(representations[index].uniqueId) == true)
+            let image = transformation.execute(arguments, transformation.data)?.makeImage()
+            XCTAssertEqual([image?.width, image?.height], [53, 48])
         }
         let preview = CloudDocumentMediaResource(datacenterId: 1, fileId: 43, accessHash: 1, size: 1, fileReference: nil, fileName: nil)
         let pendingFile = file.withUpdatedPreviewRepresentations([
@@ -72,23 +67,18 @@ final class StickerImageTests: XCTestCase {
             chatMessageAnimatedSticker(postbox: postbox, file: pending, small: false, scale: 1.25, size: size, thumbAtFrame: 3, isVideo: true),
         ]
         for (index, signal) in progressive.enumerated() {
-            let rendered = expectation(description: "Rendered thumbnail \(index)")
-            let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { transformation in
-                XCTAssertFalse(transformation.data.fullSizeComplete)
-                XCTAssertEqual(transformation.data.thumbnailData, Data([UInt8(index + 3)]))
-                defer { rendered.fulfill() }
-                guard let image = transformation.execute(arguments, transformation.data)?.makeImage(),
-                      let pixels = LoomImage(image, size: arguments.boundingSize).pixels,
-                      pixels.width > 26, pixels.height > 24 else { return XCTFail("Expected a rendered thumbnail") }
-                let center = (24 * pixels.width + 26) * 4
-                let alpha = Int(pixels.premultipliedRGBA[center + 3])
-                let green = Int(pixels.premultipliedRGBA[center + 1])
-                XCTAssertGreaterThan(alpha * 10, 7 * 255)
-                if index == 0 { XCTAssertGreaterThan(green * 10, 7 * alpha) }
-                else { XCTAssertLessThan(green * 5, alpha) }
-            })
-            wait(for: [rendered], timeout: 8)
-            disposable.dispose()
+            let transformation = try XCTUnwrap(awaitSignal(signal |> take(1)))
+            XCTAssertFalse(transformation.data.fullSizeComplete)
+            XCTAssertEqual(transformation.data.thumbnailData, Data([UInt8(index + 3)]))
+            guard let image = transformation.execute(arguments, transformation.data)?.makeImage(),
+                  let pixels = LoomImage(image, size: arguments.boundingSize).pixels,
+                  pixels.width > 26, pixels.height > 24 else { return XCTFail("Expected a rendered thumbnail") }
+            let center = (24 * pixels.width + 26) * 4
+            let alpha = Int(pixels.premultipliedRGBA[center + 3])
+            let green = Int(pixels.premultipliedRGBA[center + 1])
+            XCTAssertGreaterThan(alpha * 10, 7 * 255)
+            if index == 0 { XCTAssertGreaterThan(green * 10, 7 * alpha) }
+            else { XCTAssertLessThan(green * 5, alpha) }
         }
         withExtendedLifetime(service) {}
     }

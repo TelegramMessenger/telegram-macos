@@ -1,4 +1,4 @@
-use crate::text::{lower, normalized, position, snippet, words};
+use crate::text::{self, lower, normalized, snippet, words};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -98,25 +98,15 @@ impl<'a> Batch<'a> {
             }
             let start = matches.len();
             let mut first = None;
-            for (i, &term) in terms.iter().enumerate() {
-                let found = position(&lowercase, &body, term);
-                if found.is_some() || frequencies[i] != 0 {
-                    if start == matches.len() {
-                        first = found;
-                    }
+            for (i, &(term, _)) in terms.iter().enumerate() {
+                if let Some(offset) = text::position(&body, term) {
+                    first.get_or_insert(offset);
                     matches.push((i, frequencies[i].max(1)));
                     counts[i] += 1;
                 }
             }
-            if matches.len() == start {
-                continue;
-            }
-            let phrase = if terms.len() == 1 && terms[0].0 == query {
-                first.is_some()
-            } else {
-                position(&lowercase, &body, (&query, &lower_query)).is_some()
-            };
-            let position = first.unwrap_or(0);
+            let Some(position) = first else { continue };
+            let phrase = terms.len() == 1 && terms[0].0 == query || text::position(&body, &query).is_some();
             total_length += length;
             candidates.push(Candidate { index, length, matches: start..matches.len(), position, phrase, score: 0.0 });
         }
@@ -144,7 +134,7 @@ impl<'a> Batch<'a> {
             }
             if last_title != Some(message.title) {
                 let title = lower(message.title);
-                title_match = position(&title, &normalized(&title), (&query, &lower_query)).is_some();
+                title_match = text::position(&normalized(&title), &query).is_some();
                 last_title = Some(message.title);
             }
             if title_match {

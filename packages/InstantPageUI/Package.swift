@@ -33,7 +33,7 @@ let systemPackages: [Package.Dependency] = !portableOnly ? [.package(name: "Plat
     .package(name: "TelegramEngine", path: engine),
     .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
 ]
-let pagePackages: [Package.Dependency] = !hasPages ? [] : ["SharedCore", "PlatformServices", "InputDataUI", "LoomTelegram", "TelegramTheme", "TelegramContext", "TelegramUtils", "TelegramMedia", "TelegramMediaImages", "ChatModeTypes"].map { .package(name: $0, path: "../" + $0) }
+let pagePackages: [Package.Dependency] = !hasPages ? [] : ["SharedCore", "PlatformServices", "InputDataUI", "LoomTelegram", "TelegramTheme", "TelegramContext", "TelegramUtils", "TelegramMedia", "TelegramMediaImages", "ChatModeTypes", "LoomTelegramAPI", "TelegramCoreBackend"].map { .package(name: $0, path: "../" + $0) }
 
 let noTargets: [Target] = []
 let pageUses: [Target.Dependency] = [
@@ -47,7 +47,8 @@ let pageUses: [Target.Dependency] = [
     .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
     .product(name: "LockdownDialogs", package: "LockdownMode"),
     .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "PlatformServices", package: "PlatformServices"),
-] + ["SharedCore", "InputDataUI", "LoomTelegram", "InstantPageRendering", "TelegramMedia"].map { .product(name: $0, package: $0) }
+    .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+] + ["SharedCore", "InputDataUI", "LoomTelegram", "LoomTelegramAPI", "InstantPageRendering", "TelegramMedia"].map { .product(name: $0, package: $0) }
 let testUses: [Target.Dependency] = [
     "InstantPageDocument", "InstantPageUI",
     .product(name: "LoomCore", package: "Loom"),

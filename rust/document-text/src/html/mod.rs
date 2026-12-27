@@ -1,0 +1,260 @@
+mod css;
+mod element;
+mod output;
+mod tags;
+mod tree;
+
+use std::borrow::Cow;
+
+use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, PART, SPECIAL, VOID};
+use output::Output;
+use tags::{Found, Tags};
+use tree::Tree;
+
+use crate::{
+    Refused, Span,
+    letters::contains,
+    names::{Place, reference},
+    scan::find_byte,
+    utf8,
+};
+
+pub mod style {
+    pub const BOLD: u8 = 0x1;
+    pub const ITALIC: u8 = 0x2;
+    pub const UNDERLINE: u8 = 0x4;
+    pub const STRIKETHROUGH: u8 = 0x8;
+    pub(super) const LASTING: u8 = 0xf;
+    pub(super) const PREFORMATTED: u8 = 0x10;
+    pub(super) const HIDDEN: u8 = 0x20;
+}
+
+pub struct Run {
+    pub location: u32,
+    pub length: u32,
+    pub style: u8,
+    pub link: Option<Span>,
+}
+
+pub struct Html {
+    pub text: Vec<u8>,
+    pub runs: Vec<Run>,
+    pub links: Vec<u8>,
+}
+
+struct Limits {
+    bytes: usize,
+    units: usize,
+    runs: usize,
+}
+
+const SANITIZED: Limits = Limits { bytes: 2_097_152, units: 400_000, runs: 20_000 };
+const WHOLE: Limits = Limits { bytes: 64 << 20, units: 1 << 20, runs: MOST_RUNS };
+const MOST_RUNS: usize = 16_384;
+const MOST_TAGS: usize = 8_000;
+const OBJECT: &[u8] = "\u{fffc}".as_bytes();
+const COPIED_LINE_BREAK: &[u8] = b"Apple-interchange-newline";
+
+pub fn read(data: &[u8], is_sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<Html> {
+    let limits = if is_sanitized { &SANITIZED } else { &WHOLE };
+    if data.is_empty() || data.len() > limits.bytes {
+        return None;
+    }
+    let bytes = joined_line_ends(utf8(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data))?);
+    let mut reader = Reader {
+        bytes: &bytes,
+        tags: Tags::new(&bytes, is_sanitized, ask),
+        tree: Tree::new(Output::new(limits, bytes.len())),
+        count: 0,
+    };
+    let html = reader.read().and_then(|()| reader.finish()).ok()?;
+    let is_accepted = html.runs.len() <= MOST_RUNS && !(is_sanitized && contains(&html.text, OBJECT));
+    is_accepted.then_some(html)
+}
+
+fn joined_line_ends(html: &[u8]) -> Cow<'_, [u8]> {
+    let Some(mut end) = find_byte(html, 0, b'\r') else {
+        return Cow::Borrowed(html);
+    };
+    let mut output = Vec::with_capacity(html.len());
+    let mut start = 0;
+    loop {
+        output.extend_from_slice(&html[start..end]);
+        output.push(b'\n');
+        start = end + 1 + usize::from(html.get(end + 1) == Some(&b'\n'));
+        let Some(next) = find_byte(html, start, b'\r') else {
+            output.extend_from_slice(&html[start..]);
+            return Cow::Owned(output);
+        };
+        end = next;
+    }
+}
+
+fn is_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\n' | b'\t' | b'\r' | b'\x0c')
+}
+
+fn is_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'-' || byte == b':'
+}
+
+fn text_end(bytes: &[u8], start: usize, is_pre: bool) -> usize {
+    const LANES: usize = 32;
+    let is_mark = |byte: u8| (byte == b'<') | (byte == b'&');
+    let is_stop = |byte: u8| is_mark(byte) | (byte == b'\n') | (byte == b'\t') | (byte == b'\x0c');
+    let stops = |byte: u8, next: u8| {
+        let is_last_space = (byte == b' ') & (is_stop(next) | (next == b' '));
+        is_mark(byte) | (!is_pre & (is_stop(byte) | is_last_space))
+    };
+    let mut end = start;
+    while let Some(part) = bytes.get(end..end + LANES + 1) {
+        let pairs = part.iter().zip(&part[1..]);
+        if pairs.fold(false, |any, (&byte, &next)| any | stops(byte, next)) {
+            break;
+        }
+        end += LANES;
+    }
+    while let Some(&byte) = bytes.get(end) {
+        if stops(byte, bytes.get(end + 1).copied().unwrap_or(b' ')) {
+            break;
+        }
+        end += 1;
+    }
+    end
+}
+
+struct Reader<'a, Ask> {
+    bytes: &'a [u8],
+    tags: Tags<'a, Ask>,
+    tree: Tree<'a, 'static>,
+    count: usize,
+}
+
+impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
+    fn read(&mut self) -> Result<(), Refused> {
+        let mut index = 0;
+        while let Some(&byte) = self.bytes.get(index) {
+            if byte == b'<' && self.tags.can_close {
+                if let Some(end) = self.tags.markup_end(index) {
+                    index = end;
+                    continue;
+                }
+                if let Some(found) = self.tags.read(index, &mut self.tree.output.links) {
+                    index = self.tag(found, index)?;
+                    continue;
+                }
+            }
+            index = self.text(byte, index)?;
+        }
+        Ok(())
+    }
+
+    fn tag(&mut self, found: Found<'a>, start: usize) -> Result<usize, Refused> {
+        let Found { tag, is_closing, end } = found;
+        let tree = &mut self.tree;
+        let element = tag.name.element;
+        self.count += 1;
+        if self.count > MOST_TAGS {
+            return Err(Refused);
+        }
+        if tag.has(HIDDEN) {
+            return Ok(match is_closing || tag.has(VOID) {
+                true => end,
+                false => self.tags.hidden_end(&tag, end, &mut tree.output.links),
+            });
+        }
+        if tag.has(DROPPED) {
+            return Ok(end);
+        }
+        if element == Element::Br {
+            tree.leave_grid()?;
+            tree.reopen()?;
+            if !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+                let is_copied =
+                    self.bytes[start..end].windows(COPIED_LINE_BREAK.len()).any(|part| part == COPIED_LINE_BREAK);
+                tree.output.is_started |= tree.style.has(style::PREFORMATTED) && !is_copied;
+                tree.output.push_line(!is_copied)?;
+            }
+            return Ok(end);
+        }
+        if is_closing {
+            if !tag.has(VOID) {
+                tree.close(&tag)?;
+            }
+            return Ok(end);
+        }
+        let is_part = tag.has(PART);
+        if is_part && !tree.is_inside(|open| open.name.element == Element::Table)
+            || element == Element::Select && tree.close_select()?
+        {
+            return Ok(end);
+        }
+        tree.prepare(&tag)?;
+        if element != Element::Table && !is_part {
+            tree.leave_grid()?;
+        }
+        if !tag.has(SPECIAL) || matches!(element, Element::Button | Element::Select) {
+            tree.reopen()?;
+        }
+        if tag.has(BREAKING) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+            tree.output.push_line(false)?;
+        }
+        if tag.has(VOID) {
+            return Ok(end);
+        }
+        tree.open(tag)?;
+        Ok(match element {
+            Element::Pre => self.after_first_line_end(end),
+            _ => end,
+        })
+    }
+
+    fn after_first_line_end(&self, start: usize) -> usize {
+        match self.bytes.get(start) {
+            Some(b'\n') => start + 1,
+            Some(b'&') => match reference(self.bytes, start, Place::Text) {
+                Some(('\n', end)) => end,
+                _ => start,
+            },
+            _ => start,
+        }
+    }
+
+    fn text(&mut self, first: u8, start: usize) -> Result<usize, Refused> {
+        let tree = &mut self.tree;
+        let is_blank = is_space(first);
+        let is_in_container = tree.last().is_some_and(|tag| tag.has(CONTAINER));
+        let mut is_pre = tree.style.has(style::PREFORMATTED) && !is_in_container;
+        if !is_blank && tree.last().is_some_and(|tag| tag.has(GRID)) {
+            tree.leave_grid()?;
+            is_pre = tree.style.has(style::PREFORMATTED);
+        }
+        if tree.has_unfinished() && (is_pre || !is_blank) {
+            tree.reopen()?;
+            is_pre = tree.style.has(style::PREFORMATTED);
+        }
+        if first == b'&'
+            && let Some((letter, end)) = reference(self.bytes, start, Place::Text)
+        {
+            if !is_pre && u8::try_from(letter).is_ok_and(is_space) {
+                tree.output.push_space(tree.style);
+            } else {
+                let text = letter.encode_utf8(&mut [0; 4]).as_bytes().to_owned();
+                tree.output.push(tree.style, &text)?;
+            }
+            return Ok(end);
+        }
+        if !is_pre && is_blank {
+            tree.output.push_space(tree.style);
+            return Ok(start + 1);
+        }
+        let end = text_end(self.bytes, start + 1, tree.style.has(style::PREFORMATTED));
+        tree.output.push(tree.style, &self.bytes[start..end])?;
+        Ok(end)
+    }
+
+    fn finish(self) -> Result<Html, Refused> {
+        let ends_line = self.tree.is_inside(|tag| tag.has(BREAKING));
+        self.tree.output.finish(self.tree.style, ends_line)
+    }
+}

@@ -6,6 +6,8 @@ import PlatformLinux
 import PlatformWindows
 #endif
 
+enum StartArrival { case link(String), files([URL]) }
+
 enum StartLinks {
     static func hold(_ folder: URL, links: [String], openLinks: @escaping ([String]) -> Void, openFiles: @escaping ([String]) -> Void = { _ in }, shown: @escaping () -> Void = {}, warn: (String) -> Void) throws -> (lock: PlatformFileLock, listener: AnyObject?) {
         let path = folder.appendingPathComponent("lock").path

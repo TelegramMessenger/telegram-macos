@@ -237,12 +237,12 @@ component NewsInterestTag(on = false, height = 28) {
 }
 component NewsInkLine(path, width, within, at) {
     Rect().frame(width: width, height: 14)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95)], band: 180, duration: 2.0, within: within, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95), "clear"], band: 180, duration: 2.0, within: within, at: at)
         .mask { Path(path).border("white", 1.5).frame(width: width, height: 14) }
 }
 component NewsInkAvatar(within, at) {
     Rect().cornerRadius(18).frame(width: 36, height: 36)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: within, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45), "clear"], band: 180, duration: 2.0, within: within, at: at)
 }
 component NewsLikeGlow(at) {
     Rect().fill("accent@0.08").border(.accent, 1.5).cornerRadius(14, curve: "continuous").opacity(0)

@@ -58,8 +58,7 @@ final class CanvasTokenizerTests: XCTestCase {
     }
 
     func test_wordForward_doesNotGlueTableCells() {
-        let v = canvas([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-            rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])]))])
+        let v = canvas([tableBlock([cell("c", "Ada"), cell("d", "Lovelace")])])
         let c = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("cp")) }!
         XCTAssertEqual(wordFwd(v, c.globalStart + 1), c.globalStart + 3)
     }
@@ -67,8 +66,7 @@ final class CanvasTokenizerTests: XCTestCase {
     func test_wordBoundary_alwaysRenderable() {
         let v = canvas([
             para("a", "Hello"),
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])])),
+            tableBlock([cell("c", "Ada"), cell("d", "Lovelace")]),
             para("b", "End word here"),
         ])
         for pos in 0...v.documentSizeValue {

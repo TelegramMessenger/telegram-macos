@@ -1,3 +1,4 @@
+use crate::parts::share;
 use crate::{thread_count_with, valid_rgba_layout};
 
 #[derive(Clone, Copy)]
@@ -178,11 +179,8 @@ pub fn averaged_into(
             run2(0, out_rows);
         } else {
             let chunk_rows = target.1.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (idx, out_chunk) in out_rows.chunks_mut(chunk_rows * target_row_bytes).enumerate() {
-                    let start_row = idx * chunk_rows;
-                    scope.spawn(move || run2(start_row, out_chunk));
-                }
+            share(out_rows.chunks_mut(chunk_rows * target_row_bytes).enumerate(), |(idx, out_chunk)| {
+                run2(idx * chunk_rows, out_chunk)
             });
         }
         return true;
@@ -223,11 +221,8 @@ pub fn averaged_into(
             run4(0, out_rows);
         } else {
             let chunk_rows = target.1.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (idx, out_chunk) in out_rows.chunks_mut(chunk_rows * target_row_bytes).enumerate() {
-                    let start_row = idx * chunk_rows;
-                    scope.spawn(move || run4(start_row, out_chunk));
-                }
+            share(out_rows.chunks_mut(chunk_rows * target_row_bytes).enumerate(), |(idx, out_chunk)| {
+                run4(idx * chunk_rows, out_chunk)
             });
         }
         return true;
@@ -266,13 +261,8 @@ pub fn averaged_into(
             run(&row_spans, out_rows);
         } else {
             let chunk_rows = target.1.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (sp, out_chunk) in
-                    row_spans.chunks(chunk_rows).zip(out_rows.chunks_mut(chunk_rows * target_row_bytes))
-                {
-                    scope.spawn(move || run(sp, out_chunk));
-                }
-            });
+            let parts = row_spans.chunks(chunk_rows).zip(out_rows.chunks_mut(chunk_rows * target_row_bytes));
+            share(parts, |(sp, out_chunk)| run(sp, out_chunk));
         }
     } else {
         let run = |spans_slice: &[Span], out_chunk: &mut [u8]| {
@@ -307,13 +297,8 @@ pub fn averaged_into(
             run(&row_spans, out_rows);
         } else {
             let chunk_rows = target.1.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (sp, out_chunk) in
-                    row_spans.chunks(chunk_rows).zip(out_rows.chunks_mut(chunk_rows * target_row_bytes))
-                {
-                    scope.spawn(move || run(sp, out_chunk));
-                }
-            });
+            let parts = row_spans.chunks(chunk_rows).zip(out_rows.chunks_mut(chunk_rows * target_row_bytes));
+            share(parts, |(sp, out_chunk)| run(sp, out_chunk));
         }
     }
     true

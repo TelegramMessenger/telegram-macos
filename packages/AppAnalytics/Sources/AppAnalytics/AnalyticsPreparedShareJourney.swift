@@ -50,11 +50,7 @@ public final class AnalyticsPreparedShareJourney: AnalyticsStagedFlowJourney {
     public func cancelPreview() { finishStep(when: { stage == .preview || stage == .picker }, step: .cancelPreview, outcome: .cancelled) }
     public func discard() { endObservation() }
 
-    func revokeAnalytics() {
-        flow?.discard()
-        flow = nil
-        stage = nil
-    }
+    func revokeAnalytics() { resetStagedFlow() }
 
     var retainedStateCount: Int { retained([stage != nil]) }
 

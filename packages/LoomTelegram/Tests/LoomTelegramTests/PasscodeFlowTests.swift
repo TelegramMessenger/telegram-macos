@@ -283,7 +283,7 @@ final class PasscodeFlowTests: XCTestCase {
                 parent = element.layoutParent
             }
             XCTAssertEqual(left, 154.5)
-            XCTAssertEqual(field.frame.width, 600 - 14 * 2 - 20)
+            XCTAssertEqual(field.frame.width, 600 - 14 * 2)
         }
     }
 

@@ -1,0 +1,196 @@
+#![forbid(unsafe_code)]
+
+use telegram_message_parts::{Kind, Mark, split};
+
+fn decode(hex: &str) -> String {
+    if hex == "-" {
+        return String::new();
+    }
+    let bytes = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect();
+    String::from_utf8(bytes).unwrap()
+}
+
+fn parse(field: &str) -> (usize, String, Vec<Mark>, Vec<String>) {
+    let mut languages = Vec::new();
+    let (n, state) = field.split_once(' ').unwrap();
+    let mut fields = state.split(',');
+    let text = decode(fields.next().unwrap());
+    let marks = fields
+        .map(|part| {
+            let mut f = part.split(':');
+            let weight = f.next().unwrap();
+            let start = f.next().unwrap().parse().unwrap();
+            let end = f.next().unwrap().parse().unwrap();
+            let payload = f.next().unwrap();
+            use Kind::*;
+            let kinds = [
+                Bold,
+                Italic,
+                Pre,
+                Code,
+                Strike,
+                Mention,
+                Url,
+                Spoiler,
+                Underline,
+                Animated,
+                Date,
+                Quote,
+                AnalyticsExcluded,
+            ];
+            let kind = kinds[weight.parse::<usize>().unwrap()];
+            let payload = match kind {
+                Pre => {
+                    languages.push(decode(payload));
+                    languages.len() - 1
+                }
+                Mention | Url | Animated | Date | Quote => payload.parse().unwrap(),
+                _ => 0,
+            };
+            Mark {
+                kind,
+                start,
+                end,
+                payload,
+            }
+        })
+        .collect();
+    (n.parse().unwrap(), text, marks, languages)
+}
+
+#[test]
+fn same_parts_as_swift() {
+    for (i, line) in include_str!("swift.txt").lines().enumerate() {
+        let mut states = line.split('\t').map(parse);
+        let (limit, draft, marks, languages) = states.next().unwrap();
+        let languages: Vec<_> = languages.iter().map(String::as_str).collect();
+        let result = split(&draft, &marks, &languages, limit);
+        let mut offset = 0;
+        for part in result.parts {
+            let (end, text, expected, names) = states.next().unwrap();
+            assert_eq!(part.source_end, end, "case {} {draft:?} at {offset}", i + 1);
+            assert_eq!(
+                String::from_utf16(&result.text[part.text]).unwrap(),
+                text,
+                "case {} {draft:?} at {offset}",
+                i + 1
+            );
+            let actual = &result.marks[part.marks];
+            assert_eq!(actual.len(), expected.len(), "case {}", i + 1);
+            for (mark, want) in actual.iter().zip(expected) {
+                assert_eq!(
+                    (mark.kind, mark.start, mark.end),
+                    (want.kind, want.start, want.end),
+                    "case {} {draft:?} at {offset}",
+                    i + 1
+                );
+                if want.kind == Kind::Pre {
+                    assert_eq!(
+                        result.languages[mark.payload],
+                        names[want.payload],
+                        "case {}",
+                        i + 1
+                    );
+                } else {
+                    assert_eq!(mark.payload, want.payload, "case {}", i + 1);
+                }
+            }
+            offset = end;
+        }
+        assert!(states.next().is_none());
+    }
+}
+
+#[test]
+fn markdown_limit_in_utf16_units() {
+    for size in [16_383, 16_384, 16_385] {
+        let draft = format!("**😀** {}", "a".repeat(size - 7));
+        let result = split(&draft, &[], &[], 0);
+        if size <= 16_384 {
+            assert_eq!(
+                result.marks,
+                [Mark {
+                    start: 0,
+                    end: 2,
+                    kind: Kind::Bold,
+                    payload: 0
+                }]
+            );
+            assert_eq!(result.text.len(), size - 4);
+        } else {
+            assert!(result.marks.is_empty());
+            assert!(result.text.iter().copied().eq(draft.encode_utf16()));
+        }
+    }
+}
+
+#[test]
+fn code_and_link_across_the_sender_limit() {
+    let draft = format!("{}👩‍🚀x", "a".repeat(4095));
+    let marks = [
+        Mark {
+            start: isize::MIN,
+            end: isize::MAX,
+            kind: Kind::Code,
+            payload: 0,
+        },
+        Mark {
+            start: 4094,
+            end: 4100,
+            kind: Kind::Url,
+            payload: 7,
+        },
+    ];
+    let result = split(&draft, &marks, &[], 4096);
+    assert_eq!(result.parts.len(), 2);
+    assert_eq!(result.parts[0].source_end, 4095);
+    assert_eq!(
+        result.marks,
+        [
+            Mark {
+                start: 0,
+                end: 4095,
+                kind: Kind::Code,
+                payload: 0
+            },
+            Mark {
+                start: 4094,
+                end: 4095,
+                kind: Kind::Url,
+                payload: 7
+            },
+            Mark {
+                start: 0,
+                end: 6,
+                kind: Kind::Code,
+                payload: 0
+            },
+            Mark {
+                start: 0,
+                end: 5,
+                kind: Kind::Url,
+                payload: 7
+            },
+        ]
+    );
+}
+
+#[test]
+fn missing_language_cannot_refer_to_a_typed_fence() {
+    let mark = Mark {
+        kind: Kind::Pre,
+        start: 14,
+        end: 15,
+        payload: 0,
+    };
+    let result = split("```swift\nx``` y", &[mark], &[], 0);
+    let names: Vec<_> = result
+        .marks
+        .iter()
+        .map(|m| result.languages[m.payload].as_ref())
+        .collect();
+    assert_eq!(names, ["swift", ""]);
+}

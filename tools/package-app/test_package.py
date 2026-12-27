@@ -164,12 +164,85 @@ class LinuxLibraryTests(unittest.TestCase):
             copy.assert_any_call(sound, output / "lib/sound/libasound.so.2")
             self.assertEqual(copy.call_count, 2)
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_programs_needing_different_files_of_the_same_library_are_refused(self):
+        with tempfile.TemporaryDirectory(prefix="Telegram libraries ") as scratch:
+            root = Path(scratch)
+            output = root / "app"
+            output.mkdir()
+            for name, value in (("App", 101), ("Helper", 202)):
+                folder = root / name
+                folder.mkdir()
+                source = folder / "fixture.c"
+                source.write_text(f"int fixture(void) {{ return {value}; }}\n")
+                library = folder / "libfixture.so.1"
+                subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1", str(source), "-o", str(library)], check=True)
+                source.write_text(f"int fixture(void);\nint main(void) {{ return fixture() != {value}; }}\n")
+                subprocess.run(["cc", str(source), str(library), f"-Wl,-rpath,{folder}", "-o", str(output / name)], check=True)
+                subprocess.run([str(output / name)], check=True)
+            with self.assertRaises(SystemExit) as stopped:
+                package.collect_libraries(output, ["App", "Helper"], [])
+            for name in ("App", "Helper"):
+                self.assertIn(name, str(stopped.exception))
+                self.assertIn(str(root / name / "libfixture.so.1"), str(stopped.exception))
+            self.assertFalse(any((output / "lib").glob("*.so*")))
+
+    @unittest.skipIf(os.name == "nt", "ldd reports absolute Unix paths")
+    def test_identical_library_files_can_come_from_different_folders(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+            root = Path(scratch)
+            first, second = root / "first/libfixture.so.1", root / "second/libfixture.so.1"
+            for file in (first, second):
+                file.parent.mkdir()
+                file.write_bytes(b"the same library")
+            for kind in ("copy", "hard link", "symlink"):
+                output = root / kind
+                output.mkdir()
+                if kind != "copy":
+                    second.unlink()
+                    (os.link if kind == "hard link" else os.symlink)(first, second)
+                run.side_effect = [subprocess.CompletedProcess([], 0, f"libfixture.so.1 => {file} (0x123)\n") for file in (first, second)]
+                shipped = package.collect_libraries(output, ["App", "Helper"], [])
+                self.assertEqual(shipped, {"libfixture.so.1": str(second)})
+                self.assertEqual((output / "lib/libfixture.so.1").read_bytes(), b"the same library")
+
+    @unittest.skipIf(os.name == "nt", "ldd reports absolute Unix paths")
+    def test_system_libraries_are_not_compared_but_the_sound_fallback_is(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+            root = Path(scratch)
+            for name in ("first", "second"):
+                folder = root / name
+                folder.mkdir()
+                for library in ("libc.so.6", "libasound.so.2"):
+                    (folder / library).write_text(name)
+            for library, refused in (("libc.so.6", False), ("libasound.so.2", True)):
+                output = root / library
+                output.mkdir()
+                run.side_effect = [subprocess.CompletedProcess([], 0, f"{library} => {root / name / library} (0x123)\n") for name in ("first", "second")]
+                if refused:
+                    with self.assertRaisesRegex(SystemExit, re.escape(library)):
+                        package.collect_libraries(output, ["App", "Helper"], [])
+                    self.assertFalse((output / "lib/sound" / library).exists())
+                else:
+                    self.assertEqual(package.collect_libraries(output, ["App", "Helper"], []), {})
+
     def test_missing_library_is_named(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
             run.return_value.stdout = "\tlibmissing.so.1 => not found\n"
             with self.assertRaises(SystemExit) as stopped:
                 package.collect_libraries(Path(scratch), ["App"], [])
             self.assertEqual(str(stopped.exception), "App needs libmissing.so.1")
+
+
+class BoundedReader(io.BufferedReader):
+    def read(self, size=-1):
+        if size < 0:
+            raise AssertionError(f"reading all of {self.name}")
+        return super().read(size)
+
+
+def no_whole_file_reads():
+    return patch.object(Path, "open", lambda path, mode: BoundedReader(io.FileIO(path, mode)))
 
 
 class OldestSystemTests(unittest.TestCase):
@@ -188,6 +261,14 @@ class OldestSystemTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as stopped:
             package.check_versions(self.output, self.OLDEST)
         return str(stopped.exception).splitlines()
+
+    def test_package_checks_do_not_read_whole_linux_binaries(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.35"]))
+        library = self.output / "lib/example.so"
+        library.write_bytes(linux_program("$ORIGIN"))
+        with no_whole_file_reads():
+            package.check_versions(self.output, self.OLDEST)
+            self.assertEqual(package.library_folders(library), ["$ORIGIN"])
 
     def test_versions_of_every_needed_library_are_read(self):
         data = linux_needing(("libc.so.6", ["GLIBC_2.2.5", "GLIBC_2.34"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30"]))
@@ -317,6 +398,11 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as stopped:
             self.collect(**options)
         return str(stopped.exception)
+
+    def test_imports_do_not_read_the_whole_program(self):
+        with no_whole_file_reads():
+            self.assertEqual(package.executable(self.root / "output/ClientApp.exe")[1],
+                             {"foundation.dll", "loom_gpui.dll", "kernel32.dll"})
 
     def test_imports_and_machine_are_read(self):
         self.assertEqual(package.executable(self.root / "output/ClientApp.exe"), ("x64", {"foundation.dll", "loom_gpui.dll", "kernel32.dll"}))
@@ -633,7 +719,8 @@ class WindowsPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="Telegram package ") as scratch:
             root = Path(scratch).resolve()
             for name in ("app/LICENSE", "engine/engine.dll", "app/data/en.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/de.lproj/Localizable.strings",
-                         "products/Telegram.exe", "products/Helper.exe", "products/loom-screens.exe", "products/Some_Some.resources/screen.loomb"):
+                         "products/Telegram.exe", "products/Helper.exe", "products/loom-screens.exe", "products/Some_Some.resources/screen.loomb",
+                         "app/.build/helpers-build/release/Retired_Helper.resources/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf"):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(b"x")
             description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings"],
@@ -788,10 +875,11 @@ class LinuxPackageTests(unittest.TestCase):
         description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings", "data/zoneinfo"],
                        "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
         self.put("app/package.json", json.dumps(description))
-        self.put("app/build.py", 'HELPERS = {"Helpers": ["Helper"]}\ndef build_helpers(output, jobs):\n    pass\n')
+        self.put("app/build.py", 'HELPERS = {"Helpers": ["Helper"]}\ndef build_helpers(output, jobs):\n    bundle = output / "Fonts_Fonts.resources"\n    bundle.mkdir()\n    (bundle / "math.otf").write_bytes(b"x")\n')
         for name in ("app/LICENSE", "app/telegram.desktop", "app/logo.png", "app/.build/debug/Telegram", "app/.build/debug/Helper", "app/.build/debug/loom-screens",
                      "app/.build/debug/Some_Some.bundle/screen.loomb", "app/.build/modules/Some.h", "app/data/en.lproj/Localizable.strings", "app/data/en.lproj/MainMenu.xib",
                      "app/.build/helpers-build/release/Fonts_Fonts.resources/math.otf", "app/.build/helpers-build/release/Some_Some.bundle/other.loomb",
+                     "app/.build/helpers-build/release/Retired_Helper.bundle/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf",
                      "app/data/de.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/zoneinfo/zones.res"):
             self.put(name)
         package.load(HOST / "build.py").copy_plane(self.root / "app/.build/debug")
@@ -893,6 +981,28 @@ class LinuxPackageTests(unittest.TestCase):
         data = program.read_bytes()
         self.assertEqual([struct.unpack_from("<q", data, at)[0] for at, _ in package.search_paths(data)], [package.DT_RPATH])
 
+    def test_relocation_keeps_the_rest_of_a_large_program(self):
+        original = linux_program("/build/temporary/library/path")
+        program = self.put("output/App", original + bytes(1024 * 1024))
+        expected = bytearray(program.read_bytes())
+        (at, start), = package.search_paths(original)
+        struct.pack_into("<q", expected, at, package.DT_RPATH)
+        replacement = package.BESIDE.encode() + b"\0"
+        expected[start:start + len(replacement)] = replacement
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("whole file read")), \
+                patch.object(Path, "write_bytes", side_effect=AssertionError("whole file write")):
+            package.relocate(self.output, ["App"])
+        self.assertEqual(program.read_bytes(), expected)
+
+    def test_relocation_checks_every_path_before_changing_any(self):
+        data = bytearray(linux_program("/long/enough/for/the/new/path\0/x"))
+        (at, start), = package.search_paths(data)
+        struct.pack_into("<qQ", data, at + 16, package.DT_RPATH, len(data) - start - 2)
+        program = self.put("output/App", bytes(data))
+        with self.assertRaisesRegex(SystemExit, "App has no room"):
+            package.relocate(self.output, ["App"])
+        self.assertEqual(program.read_bytes(), data)
+
     def test_library_folder_without_room_is_named(self):
         self.put("output/App", linux_program("/short"))
         with self.assertRaisesRegex(SystemExit, "App has no room"):
@@ -909,6 +1019,18 @@ class LinuxPackageTests(unittest.TestCase):
         with patch.object(package, "run") as run:
             run.return_value.stdout = ldd(f"libwindow.so => {self.output}/lib/libwindow.so", "libc.so.6 => /usr/lib/libc.so.6",
                                           "libasound.so.2 => /usr/lib/libasound.so.2", "/lib64/ld-linux-x86-64.so.2")
+            package.check_package(self.output, ["App"])
+
+    def test_direct_library_paths_must_stay_in_the_package(self):
+        external = "/opt/Builder SDK/libexample.so"
+        for line in (external, f"{external} => {external}"):
+            with self.subTest(line=line):
+                self.assertIn(f"App would load {external} from {external}", self.refused(line))
+        with patch.object(package, "run") as run, patch("shutil.copy2") as copy:
+            run.return_value.stdout = ldd(f"{external} => {external}", "/lib64/ld-linux-x86-64.so.2")
+            self.assertEqual(package.collect_libraries(self.output, ["App"], []), {})
+            copy.assert_not_called()
+            run.return_value.stdout = ldd(str(self.output / "lib/libexample.so"), "/lib64/ld-linux-x86-64.so.2")
             package.check_package(self.output, ["App"])
 
     def test_links_and_paths_outside_the_package_are_found(self):

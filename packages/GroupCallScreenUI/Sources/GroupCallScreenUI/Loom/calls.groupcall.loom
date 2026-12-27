@@ -31,10 +31,9 @@ state menuMember = nil
 state participantsScroll = nil
 state width = 380
 state height = 600
-state session = ""
-state call = nil from calls.room(session, 8)
-state levels = nil from calls.levels(session)
-state connection = nil from calls.connection(session)
+state call = nil from calls.room(8)
+state levels = nil from calls.levels()
+state connection = nil from calls.connection()
 state connectedSoundPlayed = false
 state reconnectSound = nil
 state clock = nil from time.now(500, callClockRuns(data))
@@ -528,21 +527,21 @@ on leaveTap() {
     if data.canManageCall || data.isCreator {
         let answer = await ui.ask(["title": l10n("VoiceChat.End.Title"), "text": l10n("VoiceChat.End.Text"),
             "ok": l10n("VoiceChat.End.OK"), "option": l10n("VoiceChat.End.Third"), "palette": "call"])
-        if answer.ok { calls.leave(session, answer.checked) }
+        if answer.ok { calls.leave(answer.checked) }
     } else {
-        calls.leave(session, false)
+        calls.leave(false)
     }
 }
 
 on speakTap() {
     if isScheduled() {
         if data.canManageCall {
-            calls.startVoiceChat(session)
+            calls.startVoiceChat()
         } else if !holdsScheduledStart() {
             if !data.subscribedToScheduled {
                 ui.toast(l10n("VoiceChat.Tooltip.Subscribe"))
             }
-            calls.toggleReminder(session, !data.subscribedToScheduled)
+            calls.toggleReminder(!data.subscribedToScheduled)
         }
     } else if data.isStream {
         ui.publish(["toggleWindowFullScreen"])
@@ -550,11 +549,11 @@ on speakTap() {
     } else if cantUnmute() {
         if !data.raisedHand {
             askedToSpeak = true
-            calls.raiseHand(session, true)
+            calls.raiseHand(true)
         }
         playRaisedHand()
     } else {
-        calls.toggleSpeaker(session)
+        calls.toggleSpeaker()
     }
 }
 
@@ -656,7 +655,7 @@ on recordTap() {
         let answer = await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"),
             "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])
         if answer.ok {
-            calls.stopRecording(session)
+            calls.stopRecording()
             ui.toast(l10n("VoiceChat.Toast.Stop"))
         }
     } else {
@@ -717,7 +716,7 @@ on microphoneDenied() {
     if answer.button == "third" { ui.publish(["openMicrophoneSettings"]) }
 }
 on shareInviteLinks() { ui.publish(["shareInviteLinks"]) }
-on invitePeer(peerId) { calls.invitePeer(session, peerId) }
+on invitePeer(peerId) { calls.invitePeer(peerId) }
 
 func peerMenuFacts(m) = mergeRecord(m, [
     "isStream": data.isStream, "canManageCall": data.canManageCall, "hasChatPeer": data.hasChat,
@@ -743,7 +742,7 @@ on peerMenuPicked(id, peerId) {
         ui.publish(["openPeerInfo", peerId])
     } else if id == "lowerHand" {
         askedToSpeak = !data.raisedHand
-        calls.raiseHand(session, !data.raisedHand)
+        calls.raiseHand(!data.raisedHand)
     } else if id == "pinVideo" {
         emit("pinVideo", member.videoEndpoint)
     } else if id == "pinScreencast" {
@@ -751,13 +750,13 @@ on peerMenuPicked(id, peerId) {
     } else if id == "unpinVideo" || id == "unpinScreencast" {
         emit("unpinVideo")
     } else if id == "muteForMe" || id == "mutePeer" {
-        calls.mutePeer(session, peerId, true)
+        calls.mutePeer(peerId, true)
     } else if id == "unmuteForMe" || id == "unmutePeer" {
-        calls.mutePeer(session, peerId, false)
+        calls.mutePeer(peerId, false)
     } else if id == "removeFromCall" || id == "stopCalling" {
-        calls.removeFromCall(session, peerId)
+        calls.removeFromCall(peerId)
     } else if id == "discardInvite" {
-        calls.discardInvite(session, peerId)
+        calls.discardInvite(peerId)
     } else if id == "remove" {
         let title = member.title
         let answer = await ui.ask(mergeRecord(removals.member(title, data.peer.isChannel), ["palette": "call"]))
@@ -772,13 +771,13 @@ on volumeSlid(peerId, event, value) {
 
 on peerVolume(peerId, value, final) {
     if value == 0 {
-        calls.setVolume(session, peerId, first(call.participants, p => p.peerId == peerId)?.volume ?? 10000, false)
-        calls.mutePeer(session, peerId, true)
+        calls.setVolume(peerId, first(call.participants, p => p.peerId == peerId)?.volume ?? 10000, false)
+        calls.mutePeer(peerId, true)
         draggedVolume = nil
         refreshCall()
     } else {
         let volume = floor(value * 10000)
-        calls.setVolume(session, peerId, volume, final)
+        calls.setVolume(peerId, volume, final)
         draggedVolume = final ? nil : ["peerId": peerId, "volume": volume]
         refreshCall()
     }
@@ -787,7 +786,7 @@ on peerVolume(peerId, value, final) {
 on removeParticipant(peerId) {
     if removingPeer == "" {
         removingPeer = peerId
-        try { await calls.removeParticipant(session, peerId) } catch err {
+        try { await calls.removeParticipant(peerId) } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         removingPeer = ""
@@ -906,7 +905,7 @@ on reactionPickedFromStrip() { reactionPicked = true }
 
 on reactionStripAdd(reaction, from) {
     reactionPicked = true
-    calls.sendStripReaction(session, reaction, from)
+    calls.sendStripReaction(reaction, from)
 }
 
 on reactionStripExpand() { ui.publish(["openReactionPicker"]) }
@@ -967,7 +966,7 @@ on sendMessage() {
             ui.publish(["openSettings", "send-message-btn"])
         } else {
             composerClosedAt = app.now()
-            calls.sendMessage(session, messageText, messageEntities)
+            calls.sendMessage(messageText, messageEntities)
             closeComposer()
         }
     }
@@ -1415,7 +1414,7 @@ component ParticipantsList(viewportHeight) {
         CallClip(shape: "list", rounded: !data.hasVerticalPeers) { ScrollView {
             ParticipantRows()
         }.fillWidth().fillHeight().id("participants-scroll")
-            .geometry($participantsScroll).onChange(of: participantsScroll) { if reachesMorePeople(newValue, oldValue, nil) { calls.loadMore(session) } } }.fillWidth().fillHeight()
+            .geometry($participantsScroll).onChange(of: participantsScroll) { if reachesMorePeople(newValue, oldValue, nil) { calls.loadMore() } } }.fillWidth().fillHeight()
     }.fillWidth().fillHeight().id("participants-list")
 }
 
@@ -1430,7 +1429,7 @@ component ScrollingVideoParticipants(viewportHeight) {
             ParticipantRows()
         }.frame(minHeight: viewportHeight).fillWidth() }.fillWidth().id("participants-list")
     }.fillWidth().fillHeight().id("participants-scroll")
-        .geometry($participantsScroll).onChange(of: participantsScroll) { if reachesMorePeople(newValue, oldValue, data.videoAreaHeight + 5) { calls.loadMore(session) } }
+        .geometry($participantsScroll).onChange(of: participantsScroll) { if reachesMorePeople(newValue, oldValue, data.videoAreaHeight + 5) { calls.loadMore() } }
 }
 
 component CallActionButton(id, label, showLabel, icon = "", animatedIcon = "", kind = "standard", accessibilityLabel = nil, accessibilityValue = "") {

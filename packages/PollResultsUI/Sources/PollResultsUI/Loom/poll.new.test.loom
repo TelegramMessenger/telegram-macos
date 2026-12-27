@@ -445,3 +445,52 @@ test "Return that reaches the window while a field has the focus walks on too" {
     expectCall("ui.focus", args: ["opt_2"], count: 1)
     expectCall("messages.rewritePoll", count: 0)
 }
+
+test "a question or an answer over its limit is not sent" {
+    handle("fieldInput", args: ["question", padEnd("", 255, "a"), []])
+    handle("fieldInput", args: ["opt_1", padEnd("", 100, "a"), []])
+    expect(state("button").enabled)
+    handle("fieldInput", args: ["question", padEnd("", 256, "a"), []])
+    expect(!state("button").enabled)
+    handle("submit", args: [""])
+    expectCall("ui.shake", args: ["question"], count: 1)
+    expectCall("ui.focus", args: ["question"], count: 1)
+    handle("fieldInput", args: ["question", padEnd("", 255, "a") + "  ", []])
+    expect(state("button").enabled)
+    handle("fieldInput", args: ["opt_1", padEnd("", 99, "a") + "😀", []])
+    expect(!state("button").enabled)
+    handle("primary")
+    handle("submit", args: [""])
+    expectCall("ui.shake", args: ["opt_1"], count: 1)
+    expectCall("ui.shake", args: ["opt_2"], count: 0)
+    expectCall("messages.rewritePoll", count: 0)
+    handle("fieldInput", args: ["opt_1", padEnd("", 98, "a") + "😀", []])
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+}
+
+test "an explanation over its limit holds back a quiz and no other poll" {
+    scenario("channelQuiz")
+    handle("fieldInput", args: ["explanation", padEnd("", 200, "a"), []])
+    expect(state("button").enabled)
+    handle("fieldInput", args: ["explanation", padEnd("", 201, "a"), []])
+    expect(!state("button").enabled)
+    handle("submit", args: ["explanation"])
+    expectCall("ui.shake", args: ["explanation"], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+    handle("toggleQuiz")
+    expect(state("button").enabled)
+}
+
+test "an added answer over its limit keeps the window open" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", padEnd("", 101, "a"), []])
+    expect(!state("button").enabled)
+    handle("returnPressed")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("fieldInput", args: ["opt_3", padEnd("", 100, "a"), []])
+    handle("primary")
+    expectCall("messages.addPollOption", count: 1)
+}

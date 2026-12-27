@@ -22,8 +22,7 @@ import markdown from "telegram:markdown"
 import perks from "telegram:perks"
 import ui
 
-state boardingSource = nil
-state boarding = nil from premium.boarding(boardingSource)
+state boarding = nil from premium.boarding()
 state accountLimits = nil from account.limits()
 state hostStyle = [:]
 state data = [:]

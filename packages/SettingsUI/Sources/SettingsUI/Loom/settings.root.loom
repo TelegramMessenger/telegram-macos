@@ -36,6 +36,7 @@ state data = ["ready": false] from settingsRoot.state()
 state expandedPreferences = false
 state destination = nil from settingsRoot.destination()
 state appInfo = nil from app.info()
+state update = ["status": "unavailable"] from app.update()
 state fills = nil from theme.components([.background, .card])
 state statusEffect = nil from settingsRoot.statusEffect()
 state statusFlying = false
@@ -149,8 +150,8 @@ func accountAdditionAction() {
         ? "showAccountLimit" : "beginAddingAccount"
 }
 
-func updateText(update) = update.status == "downloading" ? "\(update.percent)%"
-    : update.status == "version" ? "\(update.displayVersion).\(update.buildVersion)"
+func updateText() = update.status == "downloading" ? "\(update.totalBytes > 0 ? floor(update.downloadedBytes * 100 / update.totalBytes) : 0)%"
+    : contains(["unarchiving", "ready"], update.status) ? replace(replace(replace(update.version, "Version ", ""), " (", "."), ")", "")
     : update.status == "failed" ? l10n("AccountViewController.Desc.Failed") : ""
 
 func dictatorText(dictator) {
@@ -311,8 +312,8 @@ on scrollUp(clicks, support) {
         settingsRoot.open("scrollToTop")
     }
 }
-on searchEscape(focused, hasQuery, editor) {
-    let action = data.modal ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
+on searchEscape(focused, hasQuery, editor, back) {
+    let action = data.modal || back ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
         : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
     searchEscapeHandled = action != nil
     if action != nil { settingsRoot.open(action) }
@@ -768,8 +769,8 @@ component SettingsSections(showExtras, preferencesFirst) {
 }
 
 component AdditionalPreferences() {
-    if data.update != nil && !data.support {
-        SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: updateText(data.update))
+    if update.status != "unavailable" && update.store != true && !data.support {
+        SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: updateText())
     }
     Gap(height: 20)
     if data.hasPassport && data.header != nil {

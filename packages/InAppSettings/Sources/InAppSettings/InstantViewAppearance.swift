@@ -14,20 +14,11 @@ public struct IVReadState : Codable, Equatable {
     public let blockOffset: Int32
 }
 
-public struct InstantViewAppearance: Codable, Equatable {
-    public let fontSerif: Bool
-    public let state:[MediaId: IVReadState]
+public struct InstantViewAppearance: Codable, SettingsRecord, Equatable {
+    public var fontSerif: Bool
+    public var state:[MediaId: IVReadState]
     public static var defaultSettings: InstantViewAppearance {
         return InstantViewAppearance(fontSerif: false, state: [:])
-    }
-    
-    public init(fontSerif: Bool, state: [MediaId: IVReadState]) {
-        self.fontSerif = fontSerif
-        self.state = state
-    }
-    
-    public func withUpdatedFontSerif(_ fontSerif: Bool) -> InstantViewAppearance {
-        return InstantViewAppearance(fontSerif: fontSerif, state: self.state)
     }
 }
 

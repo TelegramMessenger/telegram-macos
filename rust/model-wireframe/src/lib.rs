@@ -1,0 +1,287 @@
+#![forbid(unsafe_code)]
+
+use std::num::NonZeroUsize;
+
+pub const DEFAULT_MOST_TRIANGLES: NonZeroUsize = NonZeroUsize::new(100_000).unwrap();
+const BASIS: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+const MAX_MESHES: usize = 4096;
+const MAX_VERTICES: usize = 1_500_000;
+const MAX_TRIANGLES: usize = 2_000_000;
+const INDICES: [u32; 18] = [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5];
+
+#[derive(Clone, Copy, Debug)]
+pub struct MeshInput<'a> {
+    pub positions: &'a [f32],
+    pub normals: &'a [f32],
+    pub texcoords: &'a [f32],
+    pub indices: &'a [u32],
+    pub material: i32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mesh {
+    pub positions: Vec<f32>,
+    pub normals: Vec<f32>,
+    pub texcoords: Vec<f32>,
+    pub indices: Vec<u32>,
+    pub material: i32,
+}
+
+impl Mesh {
+    pub fn as_input(&self) -> MeshInput<'_> {
+        MeshInput {
+            positions: &self.positions,
+            normals: &self.normals,
+            texcoords: &self.texcoords,
+            indices: &self.indices,
+            material: self.material,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WireframeError {
+    LimitExceeded,
+    AllocationFailed,
+}
+
+pub fn wireframe(
+    meshes: &[MeshInput<'_>],
+    half_width: f32,
+    most_triangles: NonZeroUsize,
+) -> Result<Vec<Mesh>, WireframeError> {
+    if meshes.len() > MAX_MESHES {
+        return Err(WireframeError::LimitExceeded);
+    }
+    let mut vertices = 0;
+    let mut triangles = 0;
+    for mesh in meshes {
+        let count = mesh.positions.len() / 3;
+        let faces = mesh.indices.len() / 3;
+        if count > MAX_VERTICES - vertices || faces > MAX_TRIANGLES - triangles {
+            return Err(WireframeError::LimitExceeded);
+        }
+        vertices += count;
+        triangles += faces;
+    }
+    let step = triangles.div_ceil(most_triangles.get()).max(1);
+    let mut result = reserved(meshes.len())?;
+    for mesh in meshes {
+        let expanded = expand(*mesh, step, half_width)?;
+        if !expanded.indices.is_empty() {
+            result.push(expanded);
+        }
+    }
+    Ok(result)
+}
+
+fn reserved<T>(len: usize) -> Result<Vec<T>, WireframeError> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(len)
+        .map_err(|_| WireframeError::AllocationFailed)?;
+    Ok(values)
+}
+
+fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32) -> Result<Mesh, WireframeError> {
+    let (positions, _) = mesh.positions.as_chunks::<3>();
+    let (normals, _) = mesh.normals.as_chunks::<3>();
+    let (texcoords, _) = mesh.texcoords.as_chunks::<2>();
+    let has_normals = mesh.normals.len() == mesh.positions.len();
+    let has_texcoords = mesh.texcoords.len() == positions.len() * 2;
+    let (triangles, _) = mesh.indices.as_chunks::<3>();
+    let capacity = triangles.len().div_ceil(step) * 6;
+    let mut wire = Mesh {
+        positions: reserved(capacity * 3)?,
+        normals: reserved(if has_normals { capacity * 3 } else { 0 })?,
+        texcoords: reserved(if has_texcoords { capacity * 2 } else { 0 })?,
+        indices: reserved(capacity * 3)?,
+        material: mesh.material,
+    };
+
+    for triangle in triangles.iter().step_by(step) {
+        let [a, b, c] = triangle.map(|index| index as usize);
+        let (Some(&a_position), Some(&b_position), Some(&c_position)) =
+            (positions.get(a), positions.get(b), positions.get(c))
+        else {
+            continue;
+        };
+        let corners = [a_position, b_position, c_position];
+        let Some(inner) = inner_weights(corners, half_width) else {
+            continue;
+        };
+
+        let base = (wire.positions.len() / 3) as u32;
+        append_frame(
+            &mut wire.positions,
+            outer_positions(corners),
+            corners,
+            inner,
+        );
+        if has_normals {
+            let corners = [normals[a], normals[b], normals[c]];
+            append_frame(
+                &mut wire.normals,
+                BASIS.map(|weight| mix(corners, weight)),
+                corners,
+                inner,
+            );
+        }
+        if has_texcoords {
+            let corners = [texcoords[a], texcoords[b], texcoords[c]];
+            append_frame(
+                &mut wire.texcoords,
+                BASIS.map(|weight| mix(corners, weight)),
+                corners,
+                inner,
+            );
+        }
+        wire.indices
+            .extend_from_slice(&INDICES.map(|index| base + index));
+    }
+
+    Ok(wire)
+}
+
+fn outer_positions(corners: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
+    let zero = std::array::from_fn::<_, 3, _>(|i| {
+        let bits = corners[0][i].to_bits() & corners[1][i].to_bits() & corners[2][i].to_bits();
+        f32::from_bits(bits & 0x8000_0000)
+    });
+    corners
+        .map(|corner| std::array::from_fn(|i| if corner[i] == 0.0 { zero[i] } else { corner[i] }))
+}
+
+fn inner_weights([a, b, c]: [[f32; 3]; 3], half_width: f32) -> Option<[[f32; 3]; 3]> {
+    let ab = sub(b, a);
+    let ac = sub(c, a);
+    let sides = [length(sub(ac, ab)), length(ac), length(ab)];
+    let around = sum(sides);
+    let area = length([
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+    ]);
+    if area.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) || !around.is_finite() {
+        return None;
+    }
+    let share = half_width * around / area;
+    let share = if share < 0.45 { share } else { 0.45 };
+    let weights = sides.map(|side| side / around * share);
+    let inner = std::array::from_fn(|corner| {
+        let mut weight = weights;
+        weight[corner] += 1.0 - share;
+        weight
+    });
+    Some(inner)
+}
+
+fn append_frame<const N: usize>(
+    output: &mut Vec<f32>,
+    [a, b, c]: [[f32; N]; 3],
+    corners: [[f32; N]; 3],
+    weights: [[f32; 3]; 3],
+) {
+    let [d, e, f] = weights.map(|weight| mix(corners, weight));
+    output.extend_from_slice([a, b, c, d, e, f].as_flattened());
+}
+
+fn mix<const N: usize>(corners: [[f32; N]; 3], weights: [f32; 3]) -> [f32; N] {
+    std::array::from_fn(|i| {
+        sum([
+            corners[0][i] * weights[0],
+            corners[1][i] * weights[1],
+            corners[2][i] * weights[2],
+        ])
+    })
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] - b[i])
+}
+
+fn length(v: [f32; 3]) -> f32 {
+    sum(v.map(|value| value * value)).sqrt()
+}
+
+fn sum([x, y, z]: [f32; 3]) -> f32 {
+    (x + y) + z
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn triangle() -> Mesh {
+        Mesh {
+            positions: vec![0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+            normals: [0.0, 0.0, 1.0].repeat(3),
+            texcoords: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+            indices: vec![0, 1, 2],
+            material: 3,
+        }
+    }
+
+    #[test]
+    fn expands_outer_and_inner_vertices_with_material_and_attributes() {
+        let source = triangle();
+        let meshes = wireframe(&[source.as_input()], 0.05, DEFAULT_MOST_TRIANGLES).unwrap();
+        let result = &meshes[0];
+        assert_eq!(result.material, 3);
+        assert_eq!(result.indices, INDICES);
+        assert_eq!(&result.positions[..9], source.positions);
+        assert_eq!(&result.texcoords[..6], source.texcoords);
+        assert_eq!(result.normals, [0.0, 0.0, 1.0].repeat(6));
+        assert_ne!(&result.positions[9..], source.positions);
+    }
+
+    #[test]
+    fn sampling_uses_total_triangle_count_and_restarts_at_each_mesh() {
+        let mut left = triangle();
+        left.indices = [0, 1, 2].repeat(3);
+        let mut right = left.clone();
+        right.material = -1;
+        let result = wireframe(
+            &[left.as_input(), right.as_input()],
+            0.125,
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].indices, INDICES);
+        assert_eq!(result[1].indices, INDICES);
+        assert_eq!(result[1].material, -1);
+    }
+
+    #[test]
+    fn retains_only_valid_sampled_triangles_and_complete_attributes() {
+        let mut thin = triangle();
+        thin.indices = vec![0, 0, 2, 1, 7, 0, 0, 1, 2, 0, 1];
+        thin.texcoords.truncate(5);
+        thin.normals.push(0.0);
+        let empty = Mesh {
+            indices: vec![0, 0, 0],
+            ..thin.clone()
+        };
+        let result = wireframe(
+            &[empty.as_input(), thin.as_input()],
+            0.1,
+            DEFAULT_MOST_TRIANGLES,
+        )
+        .unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].indices, INDICES);
+        assert!(result[0].normals.is_empty());
+        assert!(result[0].texcoords.is_empty());
+    }
+
+    #[test]
+    fn rejects_inputs_over_the_geometry_limits() {
+        let source = triangle();
+        let many_meshes = vec![source.as_input(); MAX_MESHES + 1];
+        assert_eq!(
+            wireframe(&many_meshes, 0.1, DEFAULT_MOST_TRIANGLES),
+            Err(WireframeError::LimitExceeded),
+        );
+    }
+}

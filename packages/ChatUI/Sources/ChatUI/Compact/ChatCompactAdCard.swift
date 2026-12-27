@@ -77,7 +77,7 @@ struct ChatCompactAdCard {
         let title = author.displayTitle
         guard !title.isEmpty, let body = ChatTextSpans(message: message.text, entities: message.textEntities?.entities ?? [], fontSize: fontSize, color: textColor,
                                                       linkColor: linkColor, codeColor: textColor) else { return nil }
-        let header = ChatTextSpans(segments: [.init(siteName, color: activity.main, font: .medium(.text)), .init("\n", font: .normal(.text)),
+        let header = ChatTextSpans(segments: [.init(siteName, color: activity.main, font: .medium(fontSize)), .init("\n", font: .normal(.text)),
                                               .init(title, font: .medium(fontSize)), .init("\n", font: .normal(.text))], color: textColor, font: .normal(fontSize))
         let actionText = ChatTextSpans(buttonText, color: activity.main, font: .medium(.title))
         guard let action = centered(actionText) else { return nil }

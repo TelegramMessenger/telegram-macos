@@ -168,6 +168,15 @@ fn testDisplayScaleChangePreservesDateGapAndQuoteFocusDuringJump() {
 #[test]
 fn testEdgeJumpsToNewestAndToOldest() {
     let viewport = Viewport::default();
+    let reply = run_checked(
+        Scenario::new("reply", ScenarioStart::Pinned, 40)
+            .at(2, ScenarioEvent::Jump(RowRef::R(298), JumpSpec::default()))
+            .at(8, ScenarioEvent::Insets { top_pt: None, bottom_pt: Some(660.0), curve: Some(MotionCurve::EaseOut { duration: 0.25 }) }),
+        PositionConfiguration::new(),
+        None,
+        &[InvariantId::Presence, InvariantId::Rest],
+    );
+    assert_approx(reply.result.row(key(299), 39).unwrap().presented_bottom_pt(), 660.0 - viewport.rest_gap_pt, 0.5, "reply");
     let newest = run_checked(
         Scenario::new("C26", ScenarioStart::Reading(280, 0.0), 80)
             .at(2, ScenarioEvent::ToNewest)

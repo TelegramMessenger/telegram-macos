@@ -17,7 +17,7 @@ on place(f, m) {
     let right = f.right - m.bubbleInset
     let boostWidth = f.boost == nil ? 0 : f.boost.lead + m.boost.w + f.boost.w
     let boostX = right - boostWidth
-    let badge = f.badge == nil ? nil : box(right - f.badge.w - boostWidth, trailingY, f.badge.w, f.badge.h)
+    let badge = f.badge == nil ? nil : box(right - f.badge.w - boostWidth - (f.badgeBackground && f.boost != nil ? max(0, m.padding.right + 2 - f.boost.lead) : 0), trailingY, f.badge.w, f.badge.h)
     let outline = badge == nil || !f.badgeBackground ? nil : badgeOutline(badge, m.padding)
     ink = [
         "name": f.author.w > 0 ? box(nameX, nameY, f.author.w, f.author.h) : nil,

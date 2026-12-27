@@ -8,6 +8,7 @@ import FoundationUtils
 import InputTextView
 import Postbox
 import TelegramCore
+import TelegramLinks
 import TelegramTheme
 import TelegramUtils
 import Colors
@@ -66,11 +67,8 @@ extension ChatCompactChrome {
 
     static func markupSource(_ message: Message, entry: ChatHistoryEntry, presentation: TelegramPresentationTheme,
                              isIncoming: Bool) -> (supported: Bool, source: MarkupSource?) {
-        guard let attribute = message.replyMarkup else { return (true, nil) }
-        guard attribute.flags.contains(.inline), entry.additionalData.canHighlightLinks || !isIncoming, !message.hasExtendedMedia else {
-            return (true, nil)
-        }
-        guard !attribute.rows.isEmpty else { return (true, nil) }
+        guard let attribute = message.replyMarkup, attribute.flags.contains(.inline), !attribute.rows.isEmpty, !message.hasExtendedMedia,
+              entry.additionalData.canHighlightLinks || !isIncoming else { return (true, nil) }
         guard markupSupported(message) else { return (false, nil) }
         let invoice = message.anyMedia as? TelegramMediaInvoice
         let paid = invoice?.receiptMessageId != nil
@@ -114,22 +112,17 @@ extension ChatCompactChrome {
     }
 
     private static func markupIcon(_ action: ReplyMarkupButtonAction, presentation: TelegramPresentationTheme, xtr: Bool) -> LoomPixelImage? {
+        let icon: ChatServiceIcon
         switch action {
-        case let .url(url):
-            return !url.isSingleEmoji ? presentation.chat.serviceIcon(.actionUrl, theme: presentation) : nil
-        case .payment:
-            return xtr ? nil : presentation.chat.serviceIcon(.invoice, theme: presentation)
-        case .switchInline:
-            return presentation.chat.serviceIcon(.actionShare, theme: presentation)
-        case .openUserProfile:
-            return presentation.chat.serviceIcon(.actionProfile, theme: presentation)
-        case .openWebApp, .openWebView:
-            return presentation.chat.serviceIcon(.actionWebUrl, theme: presentation)
-        case .copyText:
-            return presentation.chat.serviceIcon(.actionCopy, theme: presentation)
-        default:
-            return nil
+        case let .url(url) where !url.isSingleEmoji: icon = opensMiniApp(url) ? .actionWebUrl : .actionUrl
+        case .payment where !xtr: icon = .invoice
+        case .switchInline: icon = .actionShare
+        case .openUserProfile: icon = .actionProfile
+        case .openWebApp, .openWebView: icon = .actionWebUrl
+        case .copyText: icon = .actionCopy
+        default: return nil
         }
+        return presentation.chat.serviceIcon(icon, theme: presentation)
     }
 
     static func singleLine(_ title: ChatCardText, maxWidth: CGFloat) -> ChatDrawnSelectableText? {

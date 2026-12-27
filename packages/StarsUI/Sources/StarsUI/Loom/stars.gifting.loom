@@ -15,7 +15,7 @@ import giftCatalog
 import account
 import gifts
 import peers
-import time
+import app
 import navigate
 import ui
 import markdown from "telegram:markdown"
@@ -26,7 +26,6 @@ import amounts from "telegram:amounts"
 state width = 400
 state selfGift = false
 state birthday = false
-state now = 0 from time.now(60000)
 state titleKey = "Gifting.Title"
 state catalog = ["ready": false] from gifts.catalog()
 state starFunds = nil from account.stars()
@@ -59,7 +58,7 @@ func nearBirthday(month, day, timestamp) {
 
 func catalogGifts(tab) {
     let items = filter(catalog.gifts ?? [], g => tab == "resale" ? g.resale : allowed(g))
-    return (birthday || nearBirthday(catalog.birthMonth, catalog.birthDay, now)) ? filter(items, g => g.birthday) + filter(items, g => !g.birthday) : items
+    return (birthday || nearBirthday(catalog.birthMonth, catalog.birthDay, app.now())) ? filter(items, g => g.birthday) + filter(items, g => !g.birthday) : items
 }
 
 func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (any(catalog.gifts ?? [], g => g.resale) ? ["resale"] : [])

@@ -45,7 +45,7 @@ extension ChatHistoryMediaModeTests {
             @discardableResult
             func present(_ text: String, version: UInt32, pending: Bool) throws -> HostedRowItem {
                 let updated = message.withUpdatedAttributes([AudioTranscriptionMessageAttribute(id: 1, text: text, isPending: pending, didRate: false, error: nil)]).withUpdatedStableVersion(stableVersion: version)
-                let data = MessageEntryAdditionalData(transribeState: controller.uiState.transribe[message.id], automaticDownload: .init(.defaultSettings.withUpdatedAutomaticDownload(false)))
+                let data = MessageEntryAdditionalData(transribeState: controller.uiState.transribe[message.id], automaticDownload: .init(.defaultSettings.with(\.automaticDownload, false)))
                 let entry = ChatHistoryEntry.MessageEntry(updated, updated.index, true, render, itemType, forwarded ? .Inside : nil, .init(nil, data))
                 let entries = ([entry] + links).map { ChatWrappedEntry(appearance: .init(entry: $0, appearance: appAppearance), tag: nil, commentDiscussionGroupId: .unknown) }
                 let history = ChatHistoryView(originalView: nil, filteredEntries: entries, theme: theme, locationInput: .init(content: .Initial(count: entries.count, scrollPosition: nil), chatLocation: interaction.chatLocation, tag: nil, id: 0))

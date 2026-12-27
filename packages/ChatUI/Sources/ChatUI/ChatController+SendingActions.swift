@@ -185,6 +185,7 @@ extension ChatController {
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
                 let submitted = RefusedEdits.shared.submit(state, in: self.refusedEditPlace, over: presentation.interfaceState)
+                RefusedEdits.shared.keep(submitted, in: context.account.postbox)
                 self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
                     mediaEditSubmission?.complete {
                         switch result {
@@ -196,8 +197,9 @@ extension ChatController {
                         }
                     }
                     pendingEditPresentation.end()
-                    guard case .failed = result else { return }
+                    if case .interrupted = result { return }
                     Queue.mainQueue().async {
+                        guard case .failed = result else { return RefusedEdits.shared.forget(submitted, in: context.account.postbox) }
                         guard let isOpen = RefusedEdits.shared.refuse(submitted) else { return }
                         if isOpen {
                             ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
@@ -420,7 +422,6 @@ extension ChatController {
                             isSuggestEditing = false
                         }
                         
-                        var setNextToTransaction = false
                         if let state = presentation.interfaceState.editState, !isSuggestEditing {
                             submission?.discard()
                             editMessage(state, atDate)
@@ -429,9 +430,7 @@ extension ChatController {
                             let hasText = !presentation.inputForSending.inputText.trimmed.isEmpty
                             let hasForwards = !presentation.interfaceState.forwardMessageIds.isEmpty
                             let resultGroup = submission?.group(part: part, count: (hasText ? 1 : 0) + (hasForwards ? 1 : 0))
-                            var messagesCount: Int = presentation.interfaceState.forwardMessageIds.count
                             if hasText {
-                                setNextToTransaction = true
                                 let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars
                                 let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
                                 let disabledUrl = presentation.interfaceState.effectiveComposeDisableUrlPreview
@@ -450,7 +449,6 @@ extension ChatController {
                                         resultGroup?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                                     } |> ignoreValues
                                 }
-                                messagesCount += 1
                             }
                             
                             let invoke:()->Void = { [controller] in
@@ -462,23 +460,18 @@ extension ChatController {
                                 let fwdIds: [MessageId] = presentation.interfaceState.forwardMessageIds
                                 let hideNames = presentation.interfaceState.hideSendersName
                                 let hideCaptions = presentation.interfaceState.hideCaptions
-                                let cachedData = presentation.cachedData
                                 var startedSending = false
-                                let startSending: () -> Void = { [weak controller] in
-                                    guard !startedSending, let controller else { return }
+                                let startSending: (Bool) -> Void = { [weak controller] goesOut in
+                                    guard goesOut, let controller else { return }
                                     startedSending = true
-                                    if setNextToTransaction {
-                                        if atDate != nil {
-                                            afterSentTransition(nil)
-                                        } else {
-                                            _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState.inputState.inputText) }
-                                        }
+                                    if atDate != nil {
+                                        afterSentTransition(nil)
+                                    } else {
+                                        _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState.inputState.inputText) }
                                     }
                                 }
                                 let invokeSignal: Signal<Never, NoError>
                                 if !fwdIds.isEmpty {
-                                    setNextToTransaction = true
-
                                     invokeSignal = controller.chatInteraction.prepareForwardSend(onInvalidated: { submission?.discard() }, request: {
                                         combineLatest(queue: .mainQueue(), context.engine.chatMessages(fwdIds), context.engine.loadedChatPeer(peerId))
                                     }) |> mapToSignal { [weak controller] messages, peer -> Signal<Never, NoError> in
@@ -487,7 +480,8 @@ extension ChatController {
                                         submission?.restrict(to: forwardingContext)
                                         let forwardingPresentation = forwardingContext.beginPresentation()
                                         defer { forwardingPresentation.end() }
-                                        startSending()
+                                        let errors = messages.compactMap { checkForwardPermission($0, for: peer, cachedData: presentation.cachedData) }
+                                        startSending(hasText || !messages.isEmpty && errors.isEmpty)
                                         let unsent = Atomic<ChatInterfaceState?>(value: presentation.interfaceState)
                                         controller.forwardsAfterText = unsent
                                         return forwardingContext.preservingPresentation(makeTextSignal(forwardingContext) |> then(deferred {
@@ -498,19 +492,11 @@ extension ChatController {
                                             if messages.count != fwdIds.count {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                             }
-                                            let errors = messages.compactMap { checkForwardPermission($0, for: peer, cachedData: cachedData) }
                                             if !errors.isEmpty {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: .rejected)
                                                 let alertPresentation = forwardingContext.beginPresentation()
-                                                if let spec = ChatSendPresentation.output("forwardPermission", fields: ["errors": .list(errors.map(Value.string))]),
-                                                   case .record = spec {
-                                                    LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { _ in
-                                                        alertPresentation.end()
-                                                    }
-                                                } else {
-                                                    alertPresentation.end()
-                                                }
-
+                                                ChatSendPresentation.present(ChatSendPresentation.output("forwardPermission", fields: ["errors": .list(errors.map(Value.string))]),
+                                                                             in: context, onDeinit: { alertPresentation.end() })
                                                 return .complete()
                                             }
 
@@ -520,7 +506,7 @@ extension ChatController {
                                         }))
                                     }
                                 } else {
-                                    startSending()
+                                    startSending(hasText)
                                     invokeSignal = makeTextSignal(origin)
                                 }
 
@@ -534,7 +520,7 @@ extension ChatController {
                                 })
                             }
                             
-                            confirmChatPaidMessages(chatInteraction, count: messagesCount, analyticsContext: schedulingAnalyticsContext, invoke: invoke, cancelled: {
+                            confirmChatPaidMessages(chatInteraction, count: presentation.interfaceState.forwardMessageIds.count + (hasText ? 1 : 0), analyticsContext: schedulingAnalyticsContext, invoke: invoke, cancelled: {
                                 submission?.discard()
                             })
                         }

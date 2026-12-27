@@ -152,13 +152,13 @@ final class DocumentMarkdownScannerTests: XCTestCase {
     func testSlowHTMLTakesAboutAsLongAsOrdinary() {
         func work(_ html: String) -> Double {
             let start = clock()
-            XCTAssertLessThan(DocumentMarkdownHTML.blocks(html).count, 20_000)
+            XCTAssertLessThan(DocumentMarkdownText.withoutRawHTML(text: html, runs: [.init(location: 0, length: html.utf16.count, components: [], inline: DocumentMarkdownText.blockHTMLIntent, link: nil, image: nil, alternate: nil)]).runs.count, 20_000)
             return Double(clock() - start)
         }
         let length = 200_000
         let ordinary = "<p><a href=\"https://example.org\"><b>Some</b></a> words &amp; more</p>\n"
         let expected = work(String(repeating: ordinary, count: length / ordinary.count))
-        for (start, part, end) in [("<div>", "<a''", "'>'"), ("<div>", "<a\"'\"", "'>'"), ("<pre>", "\n", "a</pre>"), ("<pre>a", "\n", "</pre>")] {
+        for (start, part, end) in [("<div>", "<a''", "'>'"), ("<div>", "<a\"'\"", "'>'"), ("<pre>", "\n", "a</pre>"), ("<pre>a", "\n", "</pre>"), ("", "<p>" + String(repeating: "あ", count: 13) + "</p>", "")] {
             XCTAssertLessThan(work(start + String(repeating: part, count: length / part.count) + end), expected * 50, start + part.debugDescription)
         }
     }

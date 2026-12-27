@@ -1338,6 +1338,13 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 }
 
 extension TelegramPresentationTheme {
+    public func skinBackground(_ mode: TableBackgroundMode) -> TableBackgroundMode {
+        guard bubbled, let skin = LoomSkinHost.wallpaper(dark: colors.isDark), wallpaper.wallpaper == colors.wallpaper.wallpaper, LoomScreenResolver.lockedScreen?("chat.screen") != true else { return mode }
+        guard case let tints = skin.colors.compactMap(LoomSkinMenuStyle.color), let first = tints.first else { return mode }
+        if skin.pattern, case let .background(image, _, _, _) = mode { return .background(image: image, intensity: Int32(skin.intensity), colors: tints, rotation: Int32(skin.rotation)) }
+        return tints.count == 1 ? .color(color: first) : .gradient(colors: tints, rotation: Int32(skin.rotation))
+    }
+
     private static var assistantFontStep: CGFloat {
         #if DEBUG
         if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-AIAssistantFontStep"), index + 1 < ProcessInfo.processInfo.arguments.count, let value = Double(ProcessInfo.processInfo.arguments[index + 1]) {

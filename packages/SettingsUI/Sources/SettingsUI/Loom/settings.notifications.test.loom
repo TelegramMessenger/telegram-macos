@@ -77,5 +77,5 @@ test "badge options are inert while the badge is off" {
 }
 
 test "the box of the Desktop skin takes the name of its Settings row" {
-    expect(contains(["", "AccountSettings.Notifications"], state("boxTitle")))
+    expect(contains(["", "AccountSettings.Notifications"], state("heading")))
 }

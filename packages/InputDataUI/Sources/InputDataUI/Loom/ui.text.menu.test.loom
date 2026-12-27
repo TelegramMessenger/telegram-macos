@@ -1,8 +1,15 @@
 test "A formatted date offers copy, reminder and calendar" {
-    handle("date", args: [["fullDate": "Friday, 5 June"]])
+    handle("date", args: [["fullDate": "Friday, 5 June", "remind": true]])
     expect(state("items") == [
         ["title": "Friday, 5 June", "id": "copy", "tail": false], ["separator": true],
         ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "remind"],
+        ["title": "Add to Calendar", "icon": "menu_calendar", "id": "calendar"]])
+}
+
+test "A formatted date without a message offers no reminder" {
+    handle("date", args: [["fullDate": "Friday, 5 June", "remind": false]])
+    expect(state("items") == [
+        ["title": "Friday, 5 June", "id": "copy", "tail": false], ["separator": true],
         ["title": "Add to Calendar", "icon": "menu_calendar", "id": "calendar"]])
 }
 
@@ -21,7 +28,7 @@ test "Translation uses the same action for text and links" {
 }
 
 test "A formatted date opens its menu directly" {
-    handle("menu", args: [["kind": "date", "fullDate": "Friday, 5 June"]])
+    handle("menu", args: [["kind": "date", "fullDate": "Friday, 5 June", "remind": true]])
     expectCall("ui.menu", args: ["picked", [
         ["title": "Friday, 5 June", "id": "copy", "tail": false], ["separator": true],
         ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "remind"],

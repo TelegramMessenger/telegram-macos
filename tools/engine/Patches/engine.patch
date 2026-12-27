@@ -1291,6 +1291,177 @@
          let copyError = errno
          posix_close(destination)
          if status != 0 {
+--- a/Sources/Postbox/MediaBoxFileContextV2Impl.swift
++++ b/Sources/Postbox/MediaBoxFileContextV2Impl.swift
+@@ -132,6 +132,8 @@
+         private var hasPerformedAnyFetch: Bool = false
+         
+         private var isComplete: Bool = false
++        private var isFlushing: Bool = false
++        private var changes: Int = 0
+         
+         init(
+             queue: Queue,
+@@ -237,9 +239,8 @@
+                 error: error,
+                 completed: completed
+             )
++            self.linkCompleteFileIfFullyWritten()
+             if self.updateRangeRequest(request: request) {
+-                self.linkCompleteFileIfFullyWritten()
+-                
+                 self.updateRequests()
+                 
+                 return EmptyDisposable
+@@ -377,6 +378,10 @@
+             for (index, rangeRequest) in self.rangeRequests.copyItemsWithIndices() {
+                 if self.updateRangeRequest(request: rangeRequest) {
+                     self.rangeRequests.remove(index)
++                    continue
++                }
++                
++                if self.fileMap.contains(rangeRequest.value) != nil {
+                     continue
+                 }
+                 
+@@ -467,6 +472,7 @@
+                 return
+             }
+             
++            self.changes += 1
+             switch result {
+             case let .dataPart(resourceOffset, data, dataRange, complete):
+                 if !self.processWrite(resourceOffset: resourceOffset, data: data, dataRange: dataRange) {
+@@ -573,17 +579,34 @@
+         /// served as-is with no map behind it, so the bytes the map vouches for are
+         /// flushed to disk first.
+         private func linkCompleteFileIfFullyWritten() {
+-            if !self.isComplete, let truncationSize = self.fileMap.truncationSize, truncationSize == self.fileMap.sum {
+-                self.isComplete = true
+-                
+-                self.destinationFile?.sync()
+-                let linkResult = posix_link(self.partialPath, self.fullPath)
+-                if linkResult != 0 {
+-                    postboxLog("MediaBoxFileContextV2Impl: error while linking \(self.partialPath): \(linkResult)")
++            guard !self.isComplete, !self.isFlushing, let truncationSize = self.fileMap.truncationSize, truncationSize == self.fileMap.sum else {
++                return
++            }
++            self.isFlushing = true
++            let changes = self.changes, queue = self.queue
++            MediaBoxFlusher.shared.flush(self.partialPath) { [weak self] in
++                queue.async {
++                    self?.linkFlushedFile(changes: changes)
+                 }
+             }
+         }
+         
++        private func linkFlushedFile(changes: Int) {
++            self.isFlushing = false
++            if !self.isComplete {
++                if changes != self.changes {
++                    self.linkCompleteFileIfFullyWritten()
++                } else {
++                    self.isComplete = true
++                    let linkResult = posix_link(self.partialPath, self.fullPath)
++                    if linkResult != 0 {
++                        postboxLog("MediaBoxFileContextV2Impl: error while linking \(self.partialPath): \(linkResult)")
++                    }
++                }
++            }
++            self.updateRequests()
++        }
++        
+         /// Writes `dataRange` of `data` at `resourceOffset` and records it in the map.
+         /// Returns false when the bytes are not known to be on disk; the caller decides
+         /// what that means (a fetch fails, a local store is merely logged).
+@@ -876,7 +899,7 @@
+             if self.isComplete {
+                 request.completed()
+                 return true
+-            } else if self.fileMap.contains(request.value) != nil {
++            } else if !self.isFlushing, self.fileMap.contains(request.value) != nil {
+                 request.completed()
+                 return true
+             } else {
+@@ -921,7 +944,7 @@
+                     request.next(updatedStatus)
+                 }
+                 return true
+-            } else if self.fileMap.contains(request.range) != nil {
++            } else if !self.isFlushing, self.fileMap.contains(request.range) != nil {
+                 let updatedStatus = MediaResourceData(path: self.partialPath, offset: request.range.lowerBound, size: request.range.upperBound - request.range.lowerBound, complete: true)
+                 if request.reportedStatus != updatedStatus {
+                     request.reportedStatus = updatedStatus
+@@ -958,7 +981,7 @@
+                 updatedStatus = .Local
+             } else if let totalSize = self.fileMap.truncationSize ?? request.size {
+                 let progress = Float(self.fileMap.sum) / Float(totalSize)
+-                if self.pendingFetch != nil {
++                if self.pendingFetch != nil || self.isFlushing {
+                     updatedStatus = .Fetching(isActive: true, progress: progress)
+                 } else {
+                     updatedStatus = .Remote(progress: progress)
+@@ -984,6 +1007,10 @@
+         private func updateRangeStatusRequest(request: RangeStatusRequest) -> Bool {
+             assert(self.queue.isCurrent())
+             
++            if self.isFlushing && !self.isComplete {
++                return false
++            }
++            
+             let status: RangeSet<Int64>
+             if self.isComplete, let size = self.encryption.contentSize(self.fullPath) {
+                 status = RangeSet(0 ..< size)
+@@ -1196,3 +1223,49 @@
+         }
+     }
+ }
++
++final class MediaBoxFlusher {
++    static let shared = MediaBoxFlusher()
++    
++    var beforeFlush: ((String) -> Void)?
++    var maxThreads = 8
++    
++    private let condition = NSCondition()
++    private var waiting: [(String, () -> Void)] = []
++    private var threads = 0
++    private var idle = 0
++    
++    func flush(_ path: String, completion: @escaping () -> Void) {
++        self.condition.lock()
++        self.waiting.append((path, completion))
++        if self.waiting.count > self.idle && self.threads < self.maxThreads {
++            self.threads += 1
++            let thread = Thread { [self] in self.run() }
++            thread.name = "mediabox-flush"
++            thread.start()
++        }
++        self.condition.signal()
++        self.condition.unlock()
++    }
++    
++    private func run() {
++        self.condition.lock()
++        while true {
++            while self.waiting.isEmpty {
++                self.idle += 1
++                self.condition.wait()
++                self.idle -= 1
++            }
++            let (path, completion) = self.waiting.removeFirst()
++            self.condition.unlock()
++            self.beforeFlush?(path)
++            let fd = posix_open(path, POSIX_O_RDWR)
++            if fd >= 0 {
++                posix_fsync(fd)
++                posix_close(fd)
++            }
++            completion()
++            self.condition.lock()
++        }
++    }
++}
 --- a/Sources/Postbox/MediaBoxFileMap.swift
 +++ b/Sources/Postbox/MediaBoxFileMap.swift
 @@ -87,7 +87,7 @@
@@ -2592,6 +2763,23 @@
  final class AlbumCoverResource: TelegramMediaResource, MediaResourceWithWebFileReference {
      var id: MediaResourceId {
          return MediaResourceId("AlbumCoverResource-\(self.datacenterId)-\(self.title)-\(self.performer)")
+--- a/Sources/TelegramCore/SyncCore/SyncCore_Namespaces.swift
++++ b/Sources/TelegramCore/SyncCore/SyncCore_Namespaces.swift
+@@ -639,12 +639,14 @@
+     public static func secureBotStorageState() -> ValueBoxKey {
+         let key = ValueBoxKey(length: 4 + 8)
+         key.setInt32(0, value: PreferencesKeyValues.secureBotStorageState.rawValue)
++        key.setInt64(4, value: 0)
+         return key
+     }
+     
+     public static func serverSuggestionInfo() -> ValueBoxKey {
+         let key = ValueBoxKey(length: 4 + 8)
+         key.setInt32(0, value: PreferencesKeyValues.serverSuggestionInfo.rawValue)
++        key.setInt64(4, value: 0)
+         return key
+     }
+     
 --- a/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaMap.swift
 +++ b/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaMap.swift
 @@ -129,11 +129,12 @@

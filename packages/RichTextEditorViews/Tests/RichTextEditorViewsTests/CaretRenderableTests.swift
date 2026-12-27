@@ -10,10 +10,7 @@ final class CaretRenderableTests: XCTestCase {
         for _ in 0..<abs(offset) { p = offset >= 0 ? v.nextTextPosition(after: p) : v.prevTextPosition(before: p) }
         return p
     }
-    private var table: Block {
-        .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                          rows: [Row(id: BlockID("r0"), cells: [cell("c", "Ada"), cell("d", "Lovelace")])]))
-    }
+    private let table = tableBlock([cell("c", "Ada"), cell("d", "Lovelace")])
 
     func test_positionFromOffset_neverYieldsNonRenderable() {
         let v = makeCanvas([para("a", "Hello"), table, para("b", "End")])

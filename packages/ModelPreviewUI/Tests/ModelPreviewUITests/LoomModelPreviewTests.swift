@@ -19,20 +19,12 @@ final class LoomModelPreviewTests: XCTestCase {
     }
 
     private let input = DesktopInput(host: Host())
-    private var previous: PlatformServicing?
+    private let platform = Platform.current
     private let radius = Float(14).squareRoot()
     private var orbit: PlatformModelCameraState { PlatformModelCameraState(radius: radius, aspect: 2) }
 
-    override func setUp() {
-        super.setUp()
-        previous = Platform.current
-        Platform.install(Platform.headless(input: input))
-    }
-
-    override func tearDown() {
-        previous.map(Platform.install)
-        super.tearDown()
-    }
+    override func setUp() { Platform.install(Platform.headless(input: input)) }
+    override func tearDown() { Platform.install(platform) }
 
     private func cube(_ preview: LoomModelPreview) -> AnyObject {
         let positions: [Float] = [0,0,0, 2,0,0, 2,4,0, 0,4,0, 0,0,6, 2,0,6, 2,4,6, 0,4,6]

@@ -174,6 +174,17 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn("SKIPPED", output)
         self.assertIn("1 of 1 packages build whole.", output)
 
+    def test_the_build_rechecks_conditional_targets_when_they_appear(self):
+        listed = {"packages": ["First", "Second"], "engine": [], "blocked": {}, "partial": {"Second": {"targets": ["Client"], "skips": "needs client"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+        self.write_manifest("Second", {"targets": []})
+        self.assertIn("1 of 2 packages build whole.", self.run_tool()[1])
+        self.write_manifest("Second", {"targets": [{"name": "Client"}]})
+        self.assertIn("2 of 2 packages build whole.", self.run_tool()[1])
+        calls = (self.root / "calls").read_text(encoding="utf-8").splitlines()
+        for option in ("--manifest-cache none", "--disable-build-manifest-caching"):
+            self.assertEqual([option in call for call in calls], [False, True, False, True])
+
     def test_partial_manifest_fails_closed_on_unreadable_or_invalid_output(self):
         listed = {"packages": ["Second"], "engine": [], "blocked": {}, "partial": {"Second": {"targets": ["Helper"], "skips": "needs helper"}}}
         (self.root / tool.LIST).write_text(json.dumps(listed))

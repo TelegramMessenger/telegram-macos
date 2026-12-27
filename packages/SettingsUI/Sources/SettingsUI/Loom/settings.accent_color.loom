@@ -10,6 +10,7 @@ meta width = 350
 meta height = 380
 meta button = "Modal.Set"
 meta buttonHeight = 50
+meta sizeToWindow = "modalSize"
 meta analytics = "settings.appearance.accent_color"
 meta ready = "data"
 meta footerFade = false
@@ -27,12 +28,14 @@ state colors = []
 state index = 0
 state hexText = "#"
 state tokens = [:]
+state modalSize = nil
 
 func modes(messages) = messages ? [l10n("Appearance.Theme.Accent"), l10n("Appearance.Theme.Accent.Messages")] : [l10n("Appearance.Theme.Accent")]
 
 func rgbComponent(value) = padStart(upper(hex(round(value * 255))), 2, "0")
 func swatchColor(rgb) = "#" + rgbComponent(rgb[0]) + rgbComponent(rgb[1]) + rgbComponent(rgb[2])
 func selectedColor() = count(colors) == 0 ? "#ffffff" : swatchColor(colors[index])
+func previewHeight() = modalSize == nil ? 170 : max(90, modalSize[1] - 210)
 func messagesAvailable(data) = data.bubbled && data.supportsTransparentFontDrawing
 func replacedColor(colors, index, rgb) = map(colors, (color, i) => i == index ? rgb : color)
 func duplicatedColor(colors, index) = slice(colors, 0, index + 1) + slice(colors, index, count(colors))
@@ -81,6 +84,7 @@ on hex(id, text) {
     if regexMatches(next, "^#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]$") { emit("pick", next) }
 }
 on appear() { emit("dataChanged") }
+on windowSize(width, height) { modalSize = [350, min(380, height - 50)] }
 on dataChanged() {
     tokens = paletteTokens(data.palette)
     if data.ready && revision == 0 {
@@ -110,10 +114,11 @@ VStack(spacing: 0) {
     ZStack(alignment: .topLeading) {
         if data.bubbled { Wallpaper().frame(height: 220).fillWidth() }
         else { AccentPreviewBackdrop(color: backdropColor(data.backdrop)).frame(height: 220).fillWidth() }
-        Media("appearance.preview:" + str((data.revision ?? 0) + revision), state: chatPreview.sample()).frame(height: 170).fillWidth()
-    }.frame(height: 170).fillWidth().id("preview").accessibility(l10n("AppearanceSettings.ChatPreview.Header"))
+        Media("appearance.preview:" + str((data.revision ?? 0) + revision), state: chatPreview.sample()).frame(height: previewHeight()).fillWidth()
+    }.frame(height: previewHeight()).fillWidth().id("preview").accessibility(l10n("AppearanceSettings.ChatPreview.Header"))
     AccentPickerSheet {
         ColorStrip(colors: map(colors, rgb => swatchColor(rgb)), selected: index, hex: $hexText, add: selected == 1, id: "colors", band: "accentStrip", ring: "accentStrip")
         AccentColorWell(selection: selectedColor()).onChange { emit("pick", newValue) }.accessibility(l10n("VoiceOver.Common.Color")).id("colorPicker")
     }.fillWidth().frame(height: 160).id("picker")
+    Spacer()
 }.fillWidth().fillHeight().onChange(of: data) { emit("dataChanged") }

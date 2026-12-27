@@ -1,0 +1,161 @@
+use std::borrow::Cow;
+use telegram_frame_pixels::{Color, Format, Frame};
+
+const RECORDED: &str = include_str!("swift.txt");
+const RECORDED_COLORS: usize = 10;
+const FORMATS: [Format; 3] = [Format::VideoRange, Format::FullRange, Format::VideoRangeAlpha];
+const COLORS: [(i64, i64, i64); 4] = [(1, 1, 1), (2, 3, 1), (3, 3, 3), (1, 3, 4)];
+const SIDE: usize = 4096;
+const SPREAD: u64 = 0x9E37_79B9_7F4A_7C15;
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        ((self.0 >> 24) % bound as u64) as usize
+    }
+
+    fn color(&mut self) -> i64 {
+        [0, 1, 2, 3, 4, 5, -1, i64::MAX, i64::MIN + 3][self.next(9)]
+    }
+}
+
+fn hash(bytes: &[u8]) -> u64 {
+    let (words, rest) = bytes.as_chunks();
+    let mut state: u64 = 0xcbf2_9ce4_8422_2325;
+    for word in words {
+        state = (state ^ u64::from_le_bytes(*word)).wrapping_mul(0x100_0000_01b3);
+        state ^= state >> 29;
+    }
+    for byte in rest {
+        state = (state ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+    }
+    state ^ state >> 32
+}
+
+fn recorded() -> impl Iterator<Item = u64> {
+    RECORDED.lines().map(|line| line.parse().unwrap())
+}
+
+fn every_color(format: Format) -> Vec<u8> {
+    let mut bytes = vec![0; Frame::byte_count(format, SIDE, SIDE).unwrap()];
+    let (luma, rest) = bytes.split_at_mut(SIDE * SIDE);
+    let (chroma, alpha) = rest.split_at_mut(SIDE * SIDE / 2);
+    for (index, value) in luma.iter_mut().enumerate() {
+        let (row, column) = (index / SIDE, index % SIDE);
+        let cell = row / 2 * (SIDE / 2) + column / 2;
+        *value = (cell % 64 * 4 + row % 2 * 2 + column % 2) as u8;
+    }
+    for (cell, pair) in chroma.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        *pair = [(cell >> 6) as u8, (cell >> 14) as u8];
+    }
+    for (index, value) in alpha.iter_mut().enumerate() {
+        *value = ((index as u64).wrapping_mul(SPREAD) >> 40) as u8;
+    }
+    bytes
+}
+
+fn compare_every_color(format: Format, colors: &[(i64, i64, i64)], first_answer: usize) {
+    let bytes = every_color(format);
+    let mut answers = recorded().skip(first_answer);
+    for &(matrix, primaries, transfer) in colors {
+        let color = Color { matrix, primaries, transfer };
+        let frame = Frame::new(format, SIDE, SIDE, &bytes, color).unwrap();
+        assert_eq!(Some(hash(&frame.bgra(true, 8))), answers.next(), "{format:?} {color:?}");
+        if format == Format::VideoRangeAlpha {
+            assert_eq!(Some(hash(&frame.bgra(false, 8))), answers.next(), "{format:?} {color:?}");
+        }
+    }
+}
+
+#[test]
+fn every_color_of_the_video_range_has_the_pixel_of_swift() {
+    compare_every_color(Format::VideoRange, &COLORS, 0);
+}
+
+#[test]
+fn every_color_of_the_full_range_has_the_pixel_of_swift() {
+    compare_every_color(Format::FullRange, &COLORS, 4);
+}
+
+#[test]
+fn every_transparent_color_has_the_pixel_of_swift() {
+    compare_every_color(Format::VideoRangeAlpha, &COLORS[..1], 8);
+}
+
+#[test]
+fn frames_of_every_size_have_the_pixels_of_swift() {
+    for (seed, answer) in (1..).zip(recorded().skip(RECORDED_COLORS)) {
+        let mut random = Random(SPREAD.wrapping_mul(seed));
+        let format = FORMATS[random.next(3)];
+        let most = [3, 40, 40, 150][random.next(4)];
+        let (width, height) = (1 + random.next(most), 1 + random.next(most));
+        let matrix = random.color();
+        let primaries = if seed % 2 == 0 { 3 } else { random.color() };
+        let color = Color { matrix, primaries, transfer: random.color() };
+        let is_flat = random.next(3) == 0;
+        let bytes: Vec<u8> = (0..Frame::byte_count(format, width, height).unwrap())
+            .map(|_| {
+                if is_flat || random.next(4) == 0 {
+                    [0, 1, 15, 16, 17, 127, 128, 129, 235, 240, 254, 255][random.next(12)]
+                } else {
+                    random.next(256) as u8
+                }
+            })
+            .collect();
+        let frame = Frame::new(format, width, height, &bytes, color).unwrap();
+        let pixels = hash(&frame.bgra(true, 1)) ^ hash(&frame.bgra(false, 1)).wrapping_mul(3);
+        assert_eq!(pixels, answer, "{seed} {format:?} {width}x{height} {color:?}");
+    }
+}
+
+#[test]
+fn sizes_that_do_not_fit_are_refused() {
+    let bytes = vec![7; 4096 * 4096 * 4 + 1];
+    for format in [Format::Bgra, Format::VideoRange, Format::FullRange, Format::VideoRangeAlpha] {
+        for (width, height) in [(1, 1), (3, 5), (8192, 2048), (2048, 8192), (4096, 4096)] {
+            let count = Frame::byte_count(format, width, height).unwrap();
+            assert!(Frame::new(format, width, height, &bytes[..count], Color::default()).is_some());
+            for wrong in [0, count - 1, count + 1] {
+                assert!(Frame::new(format, width, height, &bytes[..wrong], Color::default()).is_none());
+            }
+        }
+        for (width, height) in [
+            (0, 5),
+            (3, 0),
+            (0, 0),
+            (8193, 1),
+            (1, 8193),
+            (8192, 2049),
+            (4097, 4096),
+            (usize::MAX, 1),
+            (1, usize::MAX),
+            (usize::MAX, usize::MAX),
+            (1 << 32, 1 << 32),
+        ] {
+            assert_eq!(Frame::byte_count(format, width, height), None);
+            assert!(Frame::new(format, width, height, &[], Color::default()).is_none());
+        }
+    }
+}
+
+#[test]
+fn ready_pixels_are_kept_without_a_copy() {
+    let bytes: Vec<u8> = (0..24).collect();
+    for primaries in [1, 3] {
+        let color = Color { primaries, ..Color::default() };
+        let pixels = Frame::new(Format::Bgra, 3, 2, &bytes, color).unwrap().bgra(true, 1);
+        assert!(matches!(pixels, Cow::Borrowed(pixels) if pixels == bytes));
+    }
+}
+
+#[test]
+fn formats_have_the_codes_of_the_planes() {
+    let codes = [0x4247_5241, 0x3432_3076, 0x3432_3066, 0x7630_6138, 0, u32::MAX].map(Format::from_code);
+    let [bgra, video_range, full_range, video_range_alpha] =
+        [Format::Bgra, Format::VideoRange, Format::FullRange, Format::VideoRangeAlpha].map(Some);
+    assert_eq!(codes, [bgra, video_range, full_range, video_range_alpha, None, None]);
+}

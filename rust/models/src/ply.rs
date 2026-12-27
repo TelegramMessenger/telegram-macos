@@ -285,6 +285,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
     }
     if source.normals.is_empty() {
         source.normals = crease::generate(&source.positions, &mut corners);
+        source.normals_unique = true;
     }
     let material = assembly.default_material()?;
     assembly.add(&source, &corners, &IDENTITY, material)
