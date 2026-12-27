@@ -221,10 +221,10 @@ public struct IsolatedHelper {
     }
 
     public func files(in folder: URL) -> [URL] {
-        files.map { name in
+        files.flatMap { name -> [URL] in
             let file = folder.appendingPathComponent(name), bundle = file.deletingPathExtension().appendingPathExtension("bundle")
-            let isRenamed = file.pathExtension == "resources" && !FileManager.default.fileExists(atPath: file.path) && FileManager.default.fileExists(atPath: bundle.path)
-            return isRenamed ? bundle : file
+            guard file.pathExtension == "resources", FileManager.default.fileExists(atPath: bundle.path) else { return [file] }
+            return FileManager.default.fileExists(atPath: file.path) ? [file, bundle] : [bundle]
         }
     }
 
