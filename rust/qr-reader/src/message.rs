@@ -1,4 +1,5 @@
 use crate::encoding::{self, Encoding};
+use telegram_encodings::Charset;
 
 const ALPHABET: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
@@ -13,12 +14,20 @@ impl QrMessage {
         match designator {
             1 | 3 => Some(Encoding::IsoLatin1),
             4 => Some(Encoding::IsoLatin2),
+            7 => Some(Encoding::Named(Charset::Iso8859_5)),
+            9 => Some(Encoding::Named(Charset::Iso8859_7)),
+            11 => Some(Encoding::Named(Charset::Iso8859_9)),
+            17 => Some(Encoding::Named(Charset::Iso8859_15)),
             20 => Some(Encoding::ShiftJis),
             21 => Some(Encoding::WindowsCp1250),
             22 => Some(Encoding::WindowsCp1251),
             23 => Some(Encoding::WindowsCp1252),
+            24 => Some(Encoding::WindowsCp1256),
+            25 => Some(Encoding::Utf16),
             26 => Some(Encoding::Utf8),
             27 => Some(Encoding::Ascii),
+            28 => Some(Encoding::Named(Charset::Big5)),
+            29 => Some(Encoding::Named(Charset::Gb18030)),
             _ => None,
         }
     }
