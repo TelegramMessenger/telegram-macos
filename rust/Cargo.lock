@@ -558,6 +558,10 @@ name = "telegram-neural-motion"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-news-anchors"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-news-avatars"
 version = "0.1.0"
 
