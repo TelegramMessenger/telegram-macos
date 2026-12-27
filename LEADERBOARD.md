@@ -48,12 +48,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20770 | Legend | 923 | 142 | 3574 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19831 | Legend | 277 | 142 | 4877 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19834 | Legend | 278 | 142 | 4877 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10845 | Legend | 172 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
-| 7 | [@idkemty](https://github.com/idkemty) | 5615 | Legend | 399 | 35 | 319 |
+| 7 | [@idkemty](https://github.com/idkemty) | 5653 | Legend | 400 | 35 | 319 |
 | 8 | [@amrual](https://github.com/amrual) | 5457 | Legend | 92 | 20 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
