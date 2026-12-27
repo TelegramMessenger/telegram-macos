@@ -47,7 +47,11 @@ func ignoredLanguages() {
     return count(ignored) > 0 ? sortBy(ignored, "language") : baseTranslationLanguage()
 }
 
+// With nothing saved the interface language is only shown as ignored: there is nothing to uncheck
+func impliedCode() = any(ignoredTranslations(), language => language != nil) ? nil : first(first(baseTranslationLanguage()).codes)
+
 func ignoreMenu() {
+    let implied = impliedCode()
     let ignoredNames = map(ignoredLanguages(), "language")
     let alphabetical = sortBy(data.translationLanguages, "language")
     let checked = filter(alphabetical, language => contains(ignoredNames, language.language))
@@ -57,7 +61,7 @@ func ignoreMenu() {
     let base = findIndex(ordered, language => language == baseLanguage)
     let languages = base == -1 ? ordered : [ordered[base]] + removeAt(ordered, base)
     return map(filter(languages, language => first(language.codes) != nil), language =>
-        ["title": language.language, "id": first(language.codes), "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
+        ["title": language.language, "id": first(language.codes), "enabled": first(language.codes) != implied, "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
 }
 
 func firstPacksByCode(groups, codes) = map(codes, code => first(groups[code]))
@@ -106,6 +110,7 @@ on menu(id) {
     if id == "doNotTranslate" { ui.menu("ignore", ignoreMenu()) }
 }
 on ignore(code) {
+    if code == impliedCode() { return }
     let stored = zip(data.ignoredCodes, ignoredTranslations())
     let matches = filter(stored, pair => first(pair[1].codes) == code)
     if count(matches) == 0 {
