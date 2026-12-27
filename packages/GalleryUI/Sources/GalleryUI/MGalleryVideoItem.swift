@@ -145,7 +145,6 @@ class MGalleryVideoItem: MGalleryItem {
 
     override func request(immediately: Bool) {
         guard lockdownAllowsRequest else { return }
-        super.request(immediately: immediately)
         restorePlayerIfNeeded()
         guard !hasRequested else { return }
         hasRequested = true

@@ -33,12 +33,6 @@ private final class FakeContext: LAContext {
 
 @available(macOS 10.15, *)
 final class MacUserVerificationTests: XCTestCase {
-    private func drainMain() {
-        let drained = expectation(description: "drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
-    }
-
     func testTheFirstReadAlreadyKnowsTheBiometry() {
         for (type, kind) in [(.touchID, .fingerprint), (.faceID, .face), (.none, nil)] as [(LABiometryType, PlatformBiometryKind?)] {
             for available in [true, false] {
