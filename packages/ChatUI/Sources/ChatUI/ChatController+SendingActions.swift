@@ -1224,7 +1224,7 @@ extension ChatController {
                         self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
                     }
                 } else {
-                    let updated = pickedFiles(urls)
+                    let updated = pickedFiles(urls) { LoomAppUI.infoAbove($0, for: context.window) }
                     if !updated.isEmpty, let contents = self.mode.customChatContents, contents.acceptsStagedFiles {
                         journey?.discard()
                         contents.stageFiles(updated)

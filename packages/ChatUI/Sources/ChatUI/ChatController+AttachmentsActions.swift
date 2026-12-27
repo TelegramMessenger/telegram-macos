@@ -84,9 +84,7 @@ extension ChatController {
         if let slowMode = chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
             journey?.fail(.slowMode)
             genericView.inputView.showAttachmentTooltip(errorText)
-            if let last = slowMode.sendingIds.last {
-                chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
-            }
+            if let last = slowMode.sendingIds.last { chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty) }
             return
         }
         guard chatInteraction.peer != nil else { return }
@@ -102,36 +100,10 @@ extension ChatController {
             guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
             journey?.cancel()
         }, completion: { [weak self] result in
-            guard let self else {
-                journey?.discard()
-                return
-            }
+            guard let self else { journey?.discard(); return }
             guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-            guard let result else {
-                journey?.discard()
-                return
-            }
-            guard !result.isEmpty else {
-                journey?.fail(.emptySelection)
-                return
-            }
-            var rejectedForSize = false
-            let paths = result.filter { path in
-                guard let size = fileSize(path) else { return false }
-                let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                rejectedForSize = rejectedForSize || !accepted
-                return accepted
-            }
-            let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedForSize ? .sizeLimit : .fileUnavailable
-            if paths.isEmpty {
-                journey?.fail(blocker)
-                AppActions.perform(.featureShowFileLimit, context, nil)
-                return
-            }
-            if paths.count < result.count {
-                journey?.blocked(blocker)
-            }
-            self.chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
+            guard let result else { journey?.discard(); return }
+            self.chatInteraction.showSelectedFiles(result, asMedia: asMedia, analyticsContext: analyticsContext, journey: journey)
         })
     }
 }

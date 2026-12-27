@@ -698,6 +698,19 @@ public final class ChatInteraction {
             presentPreviewSender(urls, asMedia, caption, origin)
         }
     }
+    public func showSelectedFiles(_ result: [String], asMedia: Bool, analyticsContext: AnalyticsContext, journey: AnalyticsMediaJourney?) {
+        guard !result.isEmpty else { journey?.fail(.emptySelection); return }
+        var rejectedSize: Int64?
+        let paths = sendableFiles(readableFiles(result.map { URL(fileURLWithPath: $0) }) { [context] in LoomAppUI.infoAbove($0, for: context.window) }, context: context) { rejectedSize = $0 }.map(\.path)
+        let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedSize == nil ? .fileUnavailable : .sizeLimit
+        if paths.isEmpty {
+            journey?.fail(blocker)
+            if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
+            return
+        }
+        if paths.count < result.count { journey?.blocked(blocker) }
+        showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
+    }
     public var setChatMessageAutoremoveTimeout:(Int32?)->Void = {_ in}
     public var toggleNotifications:(Bool?)->Void = { _ in }
     public var removeAndCloseChat:()->Void = {}
@@ -1808,4 +1821,13 @@ public func sendMessageMenuFacts(chatInteraction: ChatInteraction, analyticsCont
         },
     ]
     return ChatSendMenuFacts(facts: facts, actions: actions)
+}
+
+public func sendableFiles(_ urls: [URL], context: any AccountContextProtocol, tooLarge: (Int64) -> Void) -> [URL] {
+    urls.filter { url in
+        guard let size = fileSize(url.path) else { return false }
+        let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
+        if !accepted { tooLarge(size) }
+        return accepted
+    }
 }

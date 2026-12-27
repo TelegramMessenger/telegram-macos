@@ -15,7 +15,8 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func testPasteboardKeepsExistingFilesInOrderWithDuplicates() throws {
-        let context = try sharedCardAccount()
+        let context = try sharedCardAccount(), window = UITestBootstrap.window(); context.playbackWindow = window
+        defer { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)); LoomModals.closeAll(in: window); context.playbackWindow = nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -23,7 +24,17 @@ extension ChatHistoryMediaModeTests {
         try Data([1]).write(to: first)
         try Data([2]).write(to: second)
 
-        let urls = [first, missing, second, first]
+        var refused: [URL] = []
+        #if !os(Windows)
+        let pipe = directory.appendingPathComponent("pipe"), locked = directory.appendingPathComponent("locked")
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
+        try Data([3]).write(to: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        refused = getuid() == 0 ? [pipe] : [pipe, locked]
+        #endif
+        let link = directory.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second)
+        let urls = [first, missing, second, first, link] + refused
         #if canImport(AppKit)
         let native = NSPasteboard.withUniqueName(), pasteboard = native.platformPasteboard
         defer { native.releaseGlobally() }
@@ -43,20 +54,20 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
         var received: [URL]?
         _ = InputPasteboardParser.getPasteboardUrls(pasteboard, context: context).start(next: { received = $0 })
-        XCTAssertEqual(received, [first, second, first])
+        XCTAssertEqual(received, [first, second, first, link])
     }
 
     #if !canImport(AppKit)
     func testAPastedPictureIsRefusedOnlyWhereItCannotGoInAnyWay() throws {
         let context = try sharedCardAccount(), window = UITestBootstrap.window(), provider = LoomAsk.presentProvider
-        setMimeTypesFileURL((0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }.appendingPathComponent("Resources/data/mime-types.txt"))
-        var refusals = 0
-        LoomAsk.presentProvider = { _, _, _, _, _, _, _, _ in refusals += 1 }
+        setMimeTypesFileURL((0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }.appendingPathComponent("Resources/data/mime-types.txt")); applyMacEnglishStrings()
+        var refusals = 0, shown = ""
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in refusals += 1; shown = LoomAsk.data(spec, appName: "", images: nil).richInfo?.text ?? "" }
         let picture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         try Data([1]).write(to: picture)
         defer {
             LoomAsk.presentProvider = provider
-            setMimeTypesFileURL(nil)
+            setMimeTypesFileURL(nil); applyMacEnglishStrings([:])
             try? FileManager.default.removeItem(at: picture)
         }
         let id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4))
@@ -72,6 +83,13 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(opened, isRefused ? [] : [[picture]])
             XCTAssertEqual(refusals, isRefused ? 1 : 0)
         }
+        let interaction = ChatInteraction(chatLocation: .peer(id), context: context), pasteboard: PlatformPasteboard = MemoryPasteboard()
+        interaction.presentPreviewSender = { _, _, _, _ in XCTFail("a missing file opened the send window") }
+        XCTAssertTrue(pasteboard.writeFileURLs(["[a](tg:b)\u{202E}", "b", "c", "fourth"].map { URL(fileURLWithPath: picture.path + $0) }))
+        XCTAssertFalse(InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(refusals, 2)
+        XCTAssertTrue(shown.contains("[a](tg:b)") && shown.contains("c, …") && !shown.contains("fourth") && !shown.contains("\u{202E}"))
     }
 
     func testATextThatComesWithAPictureOfItIsPastedAsText() throws {

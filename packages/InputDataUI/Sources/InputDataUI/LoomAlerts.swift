@@ -236,6 +236,10 @@ public enum LoomAsk {
 }
 
 public enum LoomAppUI {
+    public static func infoAbove(_ text: String, for window: PlatformWindow) {
+        guard let top = LoomModals.controllers(in: window).last else { return info(text, plain: true, for: window) }
+        _ = top.modalWhenReady { info(text, plain: true, for: window) }
+    }
     @discardableResult
     public static func toast(_ text: String, title: String? = nil, button: String? = nil, forceDark: Bool = false, for window: PlatformWindow, callback: ((String) -> Void)? = nil) -> (() -> Void)? {
         LoomToast.present(ToastRequest(text: text, title: title, button: button, forceDark: forceDark, callback: callback), for: window)

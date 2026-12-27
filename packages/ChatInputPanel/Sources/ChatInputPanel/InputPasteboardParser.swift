@@ -40,7 +40,7 @@ public enum InputPasteboardParser {
         guard !items.isEmpty else { return .single([]) }
         let urls = items.compactMap(\.fileURL)
         let imageContent = urls.isEmpty ? isolatedImagePasteboardData(pasteboard) : nil
-        let files = acceptedFiles(urls, context: context)
+        let files = sendableFiles(readableFiles(urls) { LoomAppUI.infoAbove($0, for: bestWindow(context, nil)) }, context: context) { _ in }
         guard files.isEmpty, let imageContent else { return .single(files) }
         return importImage(imageData: imageContent.data, compress: false, typeIdentifier: imageContent.type == .pdf ? nil : imageContent.type.rawValue) |> map { path in
             guard let path else {
@@ -92,13 +92,13 @@ public enum InputPasteboardParser {
             var rejectedForSize = false
             let isMediaReplacement = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true && (files.count == 1 || imageData != nil)
             let journey = previous > 0 || imageData != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
-            files = acceptedFiles(files, context: chatInteraction.interactionContext) { rejectedForSize = true }
+            files = sendableFiles(readableFiles(files) { LoomAppUI.infoAbove($0, for: window) }, context: chatInteraction.interactionContext) { _ in rejectedForSize = true }
             if files.isEmpty && previous > 0 {
                 if isMediaReplacement {
                     chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: rejectedForSize ? .sizeLimit : .fileUnavailable)
                 }
                 journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, nil)
+                if rejectedForSize { AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, nil) }
                 return false
             }
             if files.count < previous { journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable) }
@@ -143,15 +143,6 @@ public enum InputPasteboardParser {
             }
         }
         return true
-    }
-
-    private static func acceptedFiles(_ urls: [URL], context: any AccountContextProtocol, onSizeRejection: () -> Void = {}) -> [URL] {
-        urls.filter { url in
-            guard let size = fileSize(url.path) else { return false }
-            let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-            if !accepted { onSizeRejection() }
-            return accepted
-        }
     }
 
     private static func importImage(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String?, NoError> {
