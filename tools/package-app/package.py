@@ -230,7 +230,7 @@ def needed_versions(data):
 
 def check_versions(output, oldest):
     refused = []
-    for path in sorted(output.rglob("*")):
+    for path in sorted(output.rglob("*"), key=lambda path: path.relative_to(output).parts):
         if not path.is_file():
             continue
         with path.open("rb") as file:
