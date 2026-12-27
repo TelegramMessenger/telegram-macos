@@ -108,10 +108,14 @@ private struct PreviewSenderPreparedMedia: Comparable {
     func makeOriginal() -> Media? {
         let url = URL(fileURLWithPath: container.path)
         guard !container.isFile, let size = senderPictureSize(url), PreviewSenderPlaceholder.isPhoto(size), PreviewSenderPlaceholder.isPhoto(mime: MIMEType(container.path)) else { return nil }
-        let path = url.resolvingSymlinksInPath().path, id = Int64.random(in: .min ... .max)
-        let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
-        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return originalPicture(url, size: size)
     }
+}
+
+func originalPicture(_ url: URL, size: CGSize) -> TelegramMediaImage {
+    let path = url.followingLinks.path, id = Int64.random(in: .min ... .max)
+    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
+    return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 
 func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
@@ -446,7 +450,7 @@ private final class PreviewSenderSession {
     private var rowEntries: [PreviewSenderRowEntry] = []
     private var rowPlan: PreviewSenderPolicy.Rows?
     private var rowItemsByKey: [String: any PreviewSenderItem] = [:]
-    private var rowControls: [String: WeakBox<PreviewSenderRowControl>] = [:]
+    private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
     private var effectOverlay: LoomEmbeddedScreen?
     private(set) weak var loomView: LoomView?
     private weak var registeredWindow: HandlerWindow?
@@ -476,11 +480,6 @@ private final class PreviewSenderSession {
     }
 
     private var stateUpdate: ((Value) -> Void)?
-
-    private final class WeakBox<T: AnyObject> {
-        weak var value: T?
-        init(_ value: T) { self.value = value }
-    }
 
     var analyticsMediaJourney: AnalyticsMediaJourney? {
         get {
@@ -590,7 +589,7 @@ private final class PreviewSenderSession {
     }
 
     func registerRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
-        rowControls[key] = WeakBox(control)
+        rowControls[key] = Weak(control)
     }
 
     func unregisterRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
@@ -2279,10 +2278,6 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         return session.bindSendSourceValidation(isCurrent)
     }
 
-    public static func isPreviewSenderModal(_ controller: AnyObject) -> Bool {
-        (controller as? LoomScreenModal)?.screen.screenId == "media.preview_sender"
-    }
-
     public static func hasPreviewSenderModal(above modal: ModalPresentable?) -> Bool {
         let modals = LoomModals.controllers(in: modal?.modal?.window ?? InputDataUIHooks.mainWindow())
         let candidates: ArraySlice<ModalPresentable>
@@ -2291,7 +2286,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         } else {
             candidates = modals[...]
         }
-        return candidates.contains { isPreviewSenderModal($0) }
+        return candidates.contains { ($0 as? LoomScreenModal)?.screen.screenId == "media.preview_sender" }
     }
 
     private static func session(for controller: AnyObject) -> PreviewSenderSession? {

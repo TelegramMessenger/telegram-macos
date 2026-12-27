@@ -20,7 +20,7 @@ final class StartShare {
         guard PlatformShareMessage.isAbsolutePath(path) else { return "\(path) is not an absolute path" }
         guard files.fileExists(atPath: path) else { return "\(path) does not exist" }
         guard files.isReadableFile(atPath: path) else { return "\(path) can't be read" }
-        let type = (try? files.attributesOfItem(atPath: URL(fileURLWithPath: path).resolvingSymlinksInPath().path))?[.type] as? FileAttributeType
+        let type = (try? files.attributesOfItem(atPath: URL(fileURLWithPath: path).followingLinks.path))?[.type] as? FileAttributeType
         guard type == .typeRegular || type == .typeDirectory else { return "\(path) is neither a file nor a folder" }
         return nil
     }
