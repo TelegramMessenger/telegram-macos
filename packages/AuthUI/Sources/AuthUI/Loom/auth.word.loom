@@ -10,6 +10,7 @@ import refusals from "telegram:refusals"
 state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "kind": nil, "startsWith": nil, "number": ""] from auth.step("word")
 state lastErrorRevision = 0
 state lastError = ""
+state wasLocked = false
 
 func errorText(error) = error == "invalidCode" ? l10n("Login.WrongPhraseError") : refusals.refusal(error)
 func phrase() = data.kind == "phrase"
@@ -28,6 +29,8 @@ on change(name) {
             }
         }
         lastErrorRevision = data.errorRevision
+        if wasLocked && !data.locked { ui.focus("word") }
+        wasLocked = data.locked
     }
 }
 
