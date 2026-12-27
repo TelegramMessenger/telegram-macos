@@ -205,7 +205,7 @@ struct ChatCompactPollCard {
                       type: .init(isBotQuiz ? L.chat.quizTextType : poll.title, color: grayColor, font: .normal(12)),
                       total: total, actionText: actionText, actionEnabled: rules.isButtonEnabled, options: options,
                       showsSolution: rules.solution != nil, explanation: explanation,
-                      showResultsIn: rules.showsTimeLeft,
+                      showResultsIn: !message.isScheduledMessage && rules.showsTimeLeft,
                       deadlineEnd: rules.closes(sent: message.forwardInfo?.date ?? message.timestamp),
                       canAddOption: !message.isScheduledMessage && message.forwardInfo == nil && ChatPollActions.canAddOption(poll: poll, isClosed: isClosed, appConfiguration: context.appConfiguration),
                       isBotQuiz: isBotQuiz, isTranslateLoading: isTranslateLoading,

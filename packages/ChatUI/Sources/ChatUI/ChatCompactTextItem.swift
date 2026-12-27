@@ -543,7 +543,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private var fullDateFacts: ChatMessageFullDate? {
         guard let message, dateText != nil else { return nil }
-        return ChatMessageFullDate(message, timeDifference: context.timeDifference, signature: chrome.channel?.signatureName, editDate: edit?.date)
+        return ChatMessageFullDate(message, timeDifference: context.timeDifference, untilOnline: .replacesTime, signature: chrome.channel?.signatureName, editDate: edit?.date)
     }
 
     var fullDate: String? { fullDateFacts?.text }
