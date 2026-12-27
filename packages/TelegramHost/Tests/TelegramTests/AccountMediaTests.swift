@@ -1119,7 +1119,7 @@ final class AccountMediaTests: XCTestCase {
         return try XCTUnwrap(TelegramLoomPlugins.existing(context))
     }
 
-    private func installPlugin() throws {
+    private func installPlugin(_ id: String = "test.clock") throws {
         let helpers = useHelpers()
         helpers.handle(IsolatedHelper.loomCompile.name) { request, answer in
             switch LoomCompileService.answer(request) {
@@ -1135,7 +1135,7 @@ final class AccountMediaTests: XCTestCase {
         }
         StartStore.install()
         LoomPluginArchive.installAssetService()
-        let manifest = #"{"format":1,"id":"test.clock","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
+        let manifest = #"{"format":1,"id":"\#(id)","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
         let files = ["plugin.json": Data(manifest.utf8), "documents/main.loom": Data("import telegram\nstate messages = [] from telegram.chats.lastMessages(\"\(TelegramLoomPlugins.pluginPeer(Self.friend).id)\", 5)\nText(\"Clock\")".utf8)]
         let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), postbox = Self.account.postbox
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1293,10 +1293,11 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheHeaderOfAPluginPanelCarriesItsWindow() throws {
         try needs("LoomCompileService")
-        try installPlugin()
+        try installPlugin("test.panel")
         let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
         LoomPresentedWindow.presenter = presenter
         defer { LoomPresentedWindow.presenter = former }
+        defer { try? runtime.registry.remove("test.panel") }
         XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.floatingPanel).isEmpty })
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.floatingPanel).first), parent = PortableWindow(size: CGSize(width: 800, height: 600))
         let panels = LoomPluginPanels(parent: parent, persistence: Self.folder.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
