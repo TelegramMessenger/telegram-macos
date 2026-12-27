@@ -25,10 +25,17 @@ final class SkinToolFlowTests: XCTestCase {
 
     private var root: URL!, skins: TelegramSkins!, drafts: DeveloperDirectory!
     private let profile = "skin-tool-tests-" + UUID().uuidString.prefix(8).lowercased()
+    private func setProfile(_ value: String?) {
+        #if os(Windows)
+        _putenv_s("TG_ISOLATED_PROFILE", value ?? "")
+        #else
+        if let value { setenv("TG_ISOLATED_PROFILE", value, 1) } else { unsetenv("TG_ISOLATED_PROFILE") }
+        #endif
+    }
     private let savedBundle = TelegramSkins.officialBundle, savedSnapshot = TelegramSkins.snapshotContext
 
     override func setUpWithError() throws {
-        setenv("TG_ISOLATED_PROFILE", profile, 1)
+        setProfile(profile)
         root = FileManager.default.temporaryDirectory.appendingPathComponent(profile, isDirectory: true)
         let official = root.appendingPathComponent("Official/OfficialSkins", isDirectory: true)
         try FileManager.default.createDirectory(at: official, withIntermediateDirectories: true)
@@ -52,7 +59,7 @@ final class SkinToolFlowTests: XCTestCase {
         TelegramSkins.officialBundle = savedBundle
         TelegramSkins.snapshotContext = savedSnapshot
         for key in ["selected", "installed"] { UserDefaults.standard.removeObject(forKey: "Telegram.Skins." + profile + "." + key) }
-        unsetenv("TG_ISOLATED_PROFILE")
+        setProfile(nil)
         try? FileManager.default.removeItem(at: root)
     }
 
