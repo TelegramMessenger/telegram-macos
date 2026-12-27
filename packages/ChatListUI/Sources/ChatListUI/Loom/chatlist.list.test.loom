@@ -630,3 +630,107 @@ test "Select chats marks pinned and ordinary rows without opening them" {
     tap("chat-2")
     expectCall("app.activateRow", args: ["chat-2", "open"])
 }
+
+test "condensed rows open stories from ringed avatars while keeping chat, menu and drag actions" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: [
+        "width": 328,
+        "head": [[
+            "id": "g1", "kind": "archive", "height": 70, "title": "Archived Chats", "date": "", "text": [], "peers": [],
+            "stories": [["unseenCount": 1, "closeFriends": false, "hasLiveItems": false]]
+        ]],
+        "pinned": [
+            ["id": "pin-ring", "kind": "chat", "avatar": "avatar", "title": "Anna", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "1",
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "pin-plain", "kind": "chat", "avatar": "avatar", "title": "Boris", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "2"]
+        ],
+        "rest": [
+            ["id": "chat-ring", "kind": "chat", "avatar": "avatar", "title": "Clara", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canPreview": false, "peerId": "3",
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "chat-no-tap", "kind": "chat", "avatar": "avatar", "title": "Dmitri", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canPreview": true, "storyTap": false, "peerId": "4",
+             "story": ["total": 1, "unseen": 1, "closeFriends": false, "hasLiveItems": false]]
+        ]
+    ])
+    expect(element("avatar-g1").visible && element("avatar-pin-ring").visible && element("avatar-chat-ring").visible)
+    tap("avatar-chat-ring")
+    expectCall("app.activateRow", args: ["chat-ring", "story"])
+    tap("peek-avatar-pin-ring")
+    tap("avatar-pin-ring")
+    expectCall("app.activateRow", args: ["pin-ring", "story"], count: 2)
+    tap("row-plate-chat-ring")
+    expectCall("app.activateRow", args: ["chat-ring", "open"])
+    tap("pin-plain", x: 33, y: 31)
+    tap("peek-avatar-pin-plain")
+    expectCall("app.activateRow", args: ["pin-plain", "open"], count: 2)
+    tap("chat-no-tap", x: 33, y: 31)
+    tap("peek-avatar-chat-no-tap")
+    expectCall("app.activateRow", args: ["chat-no-tap", "open"], count: 2)
+    tap("avatar-g1")
+    expectCall("app.activateRow", args: ["g1", "story"])
+    tap("row-plate-g1")
+    expectCall("app.activateRow", args: ["g1", "open"])
+    menu("avatar-chat-ring")
+    expectCall("app.activateRow", args: ["chat-ring", "menu"])
+    menu("peek-avatar-pin-ring")
+    expectCall("app.activateRow", args: ["pin-ring", "menu"])
+    menu("avatar-g1")
+    expectCall("app.activateRow", args: ["g1", "menu"])
+    move("pin-ring", to: 1)
+    expectCall("chats.movePinned", args: [0, 1])
+    set(rows: ["width": 328, "head": [["id": "g1", "kind": "archive", "height": 70, "title": "Archived Chats", "date": "", "text": [], "peers": [], "stories": []]], "pinned": [], "rest": []])
+    expect(!element("avatar-g1").exists)
+    tap("g1")
+    expectCall("app.activateRow", args: ["g1", "open"], count: 2)
+}
+
+test "condensed community avatars open the community with or without a story ring" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "comm-ring", "kind": "chat", "avatar": "avatar", "title": "Team", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "community": true, "peerId": "5",
+             "story": ["total": 1, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "comm-plain", "kind": "chat", "avatar": "avatar", "title": "Guild", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "community": true, "peerId": "6"]
+        ]
+    ])
+    expect(element("avatar-comm-ring").visible && element("avatar-comm-plain").visible)
+    tap("avatar-comm-ring")
+    expectCall("app.activateRow", args: ["comm-ring", "community"])
+    tap("avatar-comm-plain")
+    expectCall("app.activateRow", args: ["comm-plain", "community"])
+    tap("row-plate-comm-plain")
+    expectCall("app.activateRow", args: ["comm-plain", "open"])
+}
+
+test "condensed ringed and community avatars select the chat while chats are being chosen" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [
+            ["id": "pin-ring", "kind": "chat", "avatar": "avatar", "title": "Anna", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "1",
+             "swipe": ["topic": false], "archived": false,
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "pin-plain", "kind": "chat", "avatar": "avatar", "title": "Boris", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "2",
+             "swipe": ["topic": false], "archived": false]
+        ],
+        "rest": [
+            ["id": "chat-ring", "kind": "chat", "avatar": "avatar", "title": "Clara", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canPreview": false, "peerId": "3",
+             "swipe": ["topic": false], "archived": false,
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "comm-plain", "kind": "chat", "avatar": "avatar", "title": "Guild", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "community": true, "peerId": "6",
+             "swipe": ["topic": false], "archived": false]
+        ]
+    ])
+    handle("rowMenuPick", args: [["selectChats", "pin-plain", true]])
+    expect(element("marked-pin-plain").visible)
+    tap("avatar-chat-ring")
+    expect(element("marked-chat-ring").visible)
+    tap("peek-avatar-pin-ring")
+    expect(element("marked-pin-ring").visible)
+    tap("avatar-comm-plain")
+    expect(element("marked-comm-plain").visible)
+    expectCall("app.activateRow", count: 0)
+}
