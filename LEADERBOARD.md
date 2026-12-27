@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20058 | Legend | 898 | 140 | 3574 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20083 | Legend | 899 | 140 | 3574 |
 | 2 🥈 | [@lexeler](https://github.com/lexeler) | 19728 | Legend | 273 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
@@ -112,10 +112,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 64 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
 | 65 | [@ivan-magda](https://github.com/ivan-magda) | 675 | Legend | 24 | 2 | – |
-| 66 | [@RealMidnightman](https://github.com/RealMidnightman) | 666 | Legend | 15 | 8 | – |
-| 67 | [@Kapuletti27](https://github.com/Kapuletti27) | 651 | Legend | 20 | 3 | – |
-| 68 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 69 | [@tempalov](https://github.com/tempalov) | 633 | Legend | 13 | 5 | – |
+| 66 | [@tempalov](https://github.com/tempalov) | 671 | Legend | 14 | 5 | – |
+| 67 | [@RealMidnightman](https://github.com/RealMidnightman) | 666 | Legend | 15 | 8 | – |
+| 68 | [@Kapuletti27](https://github.com/Kapuletti27) | 651 | Legend | 20 | 3 | – |
+| 69 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 70 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
 | 71 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
 | 72 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
