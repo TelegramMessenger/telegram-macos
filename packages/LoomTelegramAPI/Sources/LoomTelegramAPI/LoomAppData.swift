@@ -85,11 +85,6 @@ public struct LoomProxyFields {
     }
 }
 
-public indirect enum LoomProfileCommand {
-    case colors, birthdayPrivacy, pickBirthday, limit(about: Bool, length: Int)
-    case pickAvatar(String, String), cancelAvatar, active(Bool), dispose
-}
-
 public struct LoomAppSetting {
     public enum Kind: Equatable {
         case bool

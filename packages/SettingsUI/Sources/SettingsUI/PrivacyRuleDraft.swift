@@ -27,9 +27,13 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
         case let .selectPrivacyMode(mode): select(mode)
         case let .privacyExceptions(list, title): exceptions(call, list, title)
         case let .savePrivacyRule(selection): save(selection, backend.privacyChanges)
-        default: return false
+        default: return media.perform(action, call, backend)
         }
         return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        media.write(write, call, backend)
     }
 
     private final class Store {
@@ -99,8 +103,6 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
         screen.images = images
         screen.meta["analytics"] = .string(Self.descriptor(kind).screen.rawValue)
     }
-
-    public func attach(_ screen: LoomScreenController) { _ = screen.hostObject("profile.media") { media } }
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") ?? PrivacyRuleInput(arguments) else { return nil }
