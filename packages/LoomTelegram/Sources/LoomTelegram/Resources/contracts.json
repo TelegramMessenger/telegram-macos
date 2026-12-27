@@ -7562,9 +7562,9 @@
     "SharePanel": {
       "family": "picker", "version": 1, "protected": true,
       "summary": "Share picker layout and optional footer actions. The body slot keeps recipient and comment inputs in the host.",
-      "parameters": ["caption", "destination", "selected", "link"],
+      "parameters": ["caption", "destination", "selected", "link", "heading = \"\""],
       "events": {"dismissTapped": [0], "primary": [0], "shareMenu": [1], "shareSendOptions": [0]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["caption: true, destination: false, selected: false, link: true"],
+      "variants": ["caption: true, destination: false, selected: false, link: true", "caption: false, destination: false, selected: false, link: false, heading: \"Forward to...\""],
       "sample": "caption: true, destination: false, selected: true, link: false"
     },
     "AuctionRaiseBidPill": {
@@ -7653,7 +7653,7 @@
     },
     "ShareTargetGrid": {
       "family": "list", "version": 1, "protected": false,
-      "summary": "The recipients of the share and forward sheet. cells are records with id, kind (peer, secret, ai, topic or separator), avatar, title (resolved for display), picked and row; the caller fills slot row(cell) with its list row. The built-in shows the rows as a list with the keyboard highlight; a skin may lay peers out as a grid and emit open(id) on a tap and menu(id) on a secondary click.",
+      "summary": "The recipients of the share and forward sheet. cells are records with id, kind (peer, secret, ai, topic or separator), avatar, title (resolved for display), picked, list (a forward, which Telegram Desktop shows as a list) and row; the caller fills slot row(cell) with its list row, sized by cell.metrics when the skin adds one. The built-in shows the rows as a list with the keyboard highlight; a skin may lay peers out as a grid and emit open(id) on a tap and menu(id) on a secondary click.",
       "parameters": ["cells", "highlighted = \"\""],
       "events": {"open": [1], "menu": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "cells: [[\"id\": \"p1\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Alex\", \"picked\": true, \"row\": [:]], [\"id\": \"p2\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Sam\", \"picked\": false, \"row\": [:]]], highlighted: \"p2\""
