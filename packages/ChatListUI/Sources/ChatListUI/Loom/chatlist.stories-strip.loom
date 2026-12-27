@@ -187,8 +187,12 @@ func storyLabel(story) = story.title + (story.uploadPercent != nil ? ""
 
 func storyValue(story) = story.uploadPercent ?? (story.unseen ? l10n("VoiceOver.Common.Unread") : "")
 
+func storyTitleSize(story, size) = text.measure(story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading"), size, 55, 1)
+
+func storyTitleFont() = chatListTextRoles.storyTitle.font
+
 func storyTitleX(story) {
-    let width = text.measure(story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading"), 10, 55, 1)[0]
+    let width = storyTitleSize(story, storyStripTitleSize)[0]
     return progress == 1 ? round((story.width - width) / 2) : (story.width - width * progress) / 2
 }
 
@@ -207,7 +211,13 @@ func composeCaptionOffset(title, scale, backing) {
     return [-width / 2 - left * scale, height / 2 - bottom * scale - text.lines(title, 11 * scale)[0].baseline]
 }
 
-func storyTitleY(story) = settled(story.avatarY + story.avatarSize + 3 + 4 * progress, progress)
+func storyTitleY(story) {
+    let base = story.avatarY + story.avatarSize + 3 + 4 * progress
+    let hasTitle = story.title != nil || story.uploadPercent != nil
+    let height = hasTitle ? storyTitleSize(story, storyStripTitleSize)[1] : 0
+    let limit = story.y != nil ? stripHeight - story.y : story.height
+    return settled(limit != nil && height > 0 ? min(base, limit - height * progress) : base, progress)
+}
 
 component StoryRingGraphic(story) {
     let active = story.unseen || story.closeFriends

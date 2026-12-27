@@ -43,7 +43,7 @@ let chatListTextRoles = [
     "activity": ["font": "body", "ink": "grayIcon", "active": "listSelectionText"],
     "topics": ["font": "chatListTopicMain", "ink": "secondary", "active": "listSelectionGray"],
     "topicsCompact": ["font": "chatListTopicPreview", "ink": "secondary", "active": "listSelectionGray"],
-    "storyTitle": ["font": 10, "ink": "text", "active": "secondary"],
+    "storyTitle": ["font": storyStripTitleSize, "ink": "text", "active": "secondary"],
     "headerTitle": ["font": "row", "weight": "medium", "ink": "text", "active": "text"]
 ]
 component ChatListText(text, role = "preview", active = false, smooth = false, ink = "") {
