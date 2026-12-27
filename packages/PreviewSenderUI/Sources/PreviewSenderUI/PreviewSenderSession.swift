@@ -1913,11 +1913,11 @@ private final class PreviewSenderSession {
             chat.update { [temporaryInputState, messageEffect] in
                 $0.updatedInterfaceState { (temporaryInputState.map($0.withUpdatedInputState) ?? $0).withUpdatedMessageEffect(messageEffect) }
             }
-            chat.setSendWindowText { nil }
             if closedDueToEmpty && chat.presentation.effectiveInput.inputText.isEmpty {
                 let input = textView.interactions.presentation.textInputState()
                 chat.update { $0.withUpdatedEffectiveInputState(input) }
             }
+            chat.cancelSendWindow()
             for resource in cachedArchiveResources {
                 archiver.remove(.resource(resource))
             }
