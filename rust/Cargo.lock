@@ -972,6 +972,7 @@ dependencies = [
  "telegram-image-blur",
  "telegram-images",
  "telegram-jpeg-writer",
+ "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-menu-icons",

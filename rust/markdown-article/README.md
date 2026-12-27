@@ -12,6 +12,10 @@ let message = Message::read(bytes)?;
 let bytes = article(&message, |link| Some(link.into()))?.write(&message);
 ```
 
+## In the app
+
+`rust/app` exports `telegram_markdown_article`. Its first number is the length of a list of links in front of the message that stay words, 0 for the first call. The caller asks its rule about the links of the answer and calls again only if the rule refuses one. An answer without bytes is a document with nothing to show or too large for a page, no answer is a damaged message. `DocumentMarkdownArticle` in `DocumentXPC` makes the call, `MarkdownArticle` in `InstantPageRendering` makes the page.
+
 ## Refusals
 
 There are two, and both are `None`. `Message::read` refuses bytes that are damaged, over a limit, or hold a picture or an unsafe link. `article` refuses a document that has nothing to show or is too large for a page. No part of a document is ever left out silently. The file itself isn't touched, so the caller opens it as an ordinary file instead of the page.
@@ -41,4 +45,4 @@ Numbers have 4 bytes, sizes of pictures are 8-byte floating point numbers, all l
 
 `cargo test --release` compares 12,060 messages with the answers of Swift recorded in `tests/swift.hashes`: 60 lie on both sides of every limit, the others are random and partly damaged. `tests/damage.rs` cuts a message at every byte and gives every byte every value.
 
-`python3 compare.py OUT` builds the Swift code of this repository and the crate into the folder `OUT` and compares them on other messages. It needs Swift, Bash and the submodule `packages/Loom`. `--seed` and `--share` choose them, `--time README.md` compares and measures real documents, `--revision` takes the Swift code from an older commit, `--record` writes the answers of Swift into the tests.
+`python3 compare.py OUT` builds the Swift code that this crate replaced and the crate into the folder `OUT` and compares them on other messages. It needs Swift, Bash, the submodule `packages/Loom` and the commit with the Swift code, 83dd0ecd6 or the one that `--revision` names. `--seed` and `--share` choose them, `--time README.md` compares and measures real documents, `--record` writes the answers of Swift into the tests.

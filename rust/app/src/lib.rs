@@ -28,6 +28,7 @@ mod windows_clipboard;
 mod assistant_motion;
 mod sticker;
 mod document_records;
+mod markdown_article;
 mod media_checks;
 mod media_mix;
 mod pdf;
@@ -152,6 +153,7 @@ loom_bridge::border! {
     answer telegram_sticker_prepare = sticker::prepare;
     answer telegram_document_records_cards = document_records::contact_cards;
     answer telegram_document_records_crop = document_records::crop_subject;
+    answer telegram_markdown_article = markdown_article::article;
     answer telegram_pdf_names_tables = pdf::names_tables;
     answer telegram_pdf_open = pdf::open;
     answer telegram_pdf_step = pdf::step;
