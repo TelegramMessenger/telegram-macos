@@ -128,8 +128,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 79 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
 | 80 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 81 | [@toolittlecakes](https://github.com/toolittlecakes) | 510 | Core | 15 | 3 | – |
-| 82 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 481 | Core | 27 | 1 | – |
-| 83 | [@expl9dE](https://github.com/expl9dE) | 477 | Core | 31 | 0 | 3 |
+| 82 | [@expl9dE](https://github.com/expl9dE) | 502 | Core | 32 | 0 | 3 |
+| 83 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 481 | Core | 27 | 1 | – |
 | 84 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 85 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 86 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
