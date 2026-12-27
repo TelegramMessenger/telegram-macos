@@ -172,11 +172,6 @@ enum ChatLoomDrawnHostText {
         }
         return runs
     }
-
-    @inline(__always)
-    static func valid(_ rect: CGRect) -> Bool {
-        ChatLoomDrawnRecord.validNonNegativeRect(rect)
-    }
 }
 
 extension BubbleTextMarks {

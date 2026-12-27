@@ -200,22 +200,17 @@ struct ChatLoomDrawnChrome {
     @discardableResult
     mutating func add(_ suffix: String, _ layout: ChatDrawnSelectableText, at origin: CGPoint, drawingSize: CGSize? = nil,
                       smooth: Bool = false, morph: Bool = false, updatesImmediately: Bool = false) -> CGRect? {
-        guard let used = ChatLoomTextBubble.textFamilies(layout) else { return nil }
-        let size = drawingSize ?? layout.layoutSize
-        let rect = CGRect(origin: origin, size: size)
-        guard Self.valid(rect) else { return nil }
-        families.formUnion(used)
-        extras.parts.append(.init(suffix: suffix, text: .init(layout, drawingSize: size, origin: origin, smooth: smooth),
-                                  morph: morph, updatesImmediately: updatesImmediately))
-        return rect
+        guard let text = body(layout, at: origin, drawingSize: drawingSize, smooth: smooth) else { return nil }
+        extras.parts.append(.init(suffix: suffix, text: text, morph: morph, updatesImmediately: updatesImmediately))
+        return CGRect(origin: origin, size: text.drawingSize)
     }
 
-    mutating func body(_ layout: ChatDrawnSelectableText, at origin: CGPoint, drawingSize: CGSize? = nil) -> ChatLoomTextBubble.Text? {
+    mutating func body(_ layout: ChatDrawnSelectableText, at origin: CGPoint, drawingSize: CGSize? = nil, smooth: Bool = false) -> ChatLoomTextBubble.Text? {
         guard let used = ChatLoomTextBubble.textFamilies(layout) else { return nil }
         let size = drawingSize ?? layout.layoutSize
-        guard Self.valid(CGRect(origin: origin, size: size)) else { return nil }
+        guard ChatLoomDrawnRecord.validNonNegativeRect(CGRect(origin: origin, size: size)) else { return nil }
         families.formUnion(used)
-        return ChatLoomTextBubble.Text(layout, drawingSize: size, origin: origin)
+        return ChatLoomTextBubble.Text(layout, drawingSize: size, origin: origin, smooth: smooth)
     }
 
     mutating func mark(_ image: LoomPixelImage, frame: CGRect) -> Bool {
@@ -252,13 +247,11 @@ struct ChatLoomDrawnChrome {
     }
 
     func bubble(body: ChatLoomTextBubble.Text, bodyRole: ChatLoomDrawnTextSource.Role? = nil, bodySelectable: Bool = true, backdrop: ChatLoomBubbleBackdrop? = nil) -> ChatLoomTextBubble {
-        var extras = self.extras
-        var texts = heads
+        var extras = self.extras, texts = heads
         if let bodyRole {
             texts.append(ChatLoomDrawnTextSource(frame: CGRect(origin: body.origin, size: body.drawingSize), layout: body.layout, role: bodyRole, selectable: bodySelectable))
         }
-        texts += captions
-        texts += others
+        texts += captions + others
         texts += (rowChrome?.texts ?? []).filter { $0.role != .time }
         if let time {
             texts.append(ChatLoomDrawnText(frame: stamp, layout: time.layout, role: .time, selectable: false))
