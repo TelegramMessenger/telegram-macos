@@ -26,7 +26,6 @@ open class StandInApplicationHost {
         return PlatformBlockObservation { [weak self] in self?.appearanceChanged = nil }
     }
     open func windowHit(at point: CGPoint) -> PlatformWindowHit? { windows.first.map { PlatformWindowHit(window: $0, point: point) } }
-    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
     open func relaunchAfterExit() throws {}
     public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
         PlatformColor(red: appearance == .dark ? 0 : 1, green: 0, blue: 0)
