@@ -98,17 +98,18 @@ public final class ReactionsWindowController {
     }
 
     public func show(_ source: StickerFrameSource, animated _: Bool = true) {
-        guard let initialView = source.view.appKitView, Platform.current.screens.main != nil, let emojies, let initialWindow = initialView.window,
+        guard let initialView = source.view.appKitView, let emojies, let initialWindow = initialView.window,
               let geometry = ReactionPickerReveal.makeRuntime() else { return }
 
         let initialScreenRect = initialWindow.convertToScreen(initialView.convert(initialView.bounds, to: nil))
+        let work = ReactionPickerReveal.rectValue((initialWindow as? PlatformWindow)?.visibleScreenFrame ?? initialWindow.frame)
         let rowY = source.rowY.map { Value.double($0) } ?? .null
         let sourceSize = initialView.frame.size
-        guard geometry.handle("place", [ReactionPickerReveal.rectValue(initialScreenRect), .double(sourceSize.width), .double(sourceSize.height), rowY, .bool(moveTop)]),
+        guard geometry.handle("place", [ReactionPickerReveal.rectValue(initialScreenRect), .double(sourceSize.width),
+                                        .double(sourceSize.height), rowY, .bool(moveTop), work, .bool(Hosts.current.flipsScreenY)]),
               case let .record(placement)? = geometry.value(of: "placement"),
               let frame = ReactionPickerReveal.rect(placement["window"]), let barInInitial = ReactionPickerReveal.rect(placement["bar"]),
-              let inset = placement["inset"]?.asFiniteDouble, let raiseBy = placement["raiseBy"]?.asFiniteDouble,
-              let moveMenuBy = placement["moveMenuBy"]?.asFiniteDouble, case let .bool(animateNew)? = placement["animateNew"] else { return }
+              let inset = placement["inset"]?.asFiniteDouble, case let .bool(animateNew)? = placement["animateNew"] else { return }
 
         if let previous = reactions {
             previous.detachInputRouting()
@@ -201,9 +202,6 @@ public final class ReactionsWindowController {
                     Hosts.current.frameOnScreen(source.layer, in: initialView).map { (source, $0) }
                 }
                 reveal()
-                if raiseBy != 0 {
-                    panel.raise(by: raiseBy, display: false)
-                }
                 popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
                 emojies.view.layoutSubtreeIfNeeded()
                 emojies.loomView?.updateNow()
@@ -212,11 +210,6 @@ public final class ReactionsWindowController {
                 initialView.removeFromSuperview()
                 emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
             }
-
-            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow as? HandlerWindow {
-                menu.raise(by: moveMenuBy, display: true)
-            }
-            
         })
         
     }
