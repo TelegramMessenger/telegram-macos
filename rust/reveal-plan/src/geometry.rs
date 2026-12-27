@@ -1,5 +1,5 @@
 use super::{Item, Kind, Rect};
-use telegram_text_reveal::{Content, Line, reveal};
+use telegram_text_reveal::{Content, Line, Reveal, reveal};
 
 impl Rect {
     pub(super) fn right(self) -> f64 {
@@ -24,7 +24,7 @@ pub(super) enum State {
 }
 
 impl Item<'_> {
-    pub(super) fn at(&self, cursor: usize, total: usize) -> (State, Option<Rect>) {
+    pub(super) fn at(&self, cursor: usize, total: usize, prepared: Option<&Reveal>) -> (State, Option<Rect>) {
         use State::{Full, Hidden, Partial};
         let full = (Full, Some(self.frame));
         let hidden = (Hidden, None);
@@ -62,8 +62,9 @@ impl Item<'_> {
                 if cursor <= self.start {
                     return hidden;
                 }
-                let r = &reveal(lines, &[(cursor - self.start) as i64])[0];
-                (Partial(r.count), Some(Rect { width: r.width, height: r.height, ..self.frame }))
+                let partial =
+                    |r: &Reveal| (Partial(r.count), Some(Rect { width: r.width, height: r.height, ..self.frame }));
+                prepared.map_or_else(|| partial(&reveal(lines, &[(cursor - self.start) as i64])[0]), partial)
             }
             Kind::Table { title_height, rows } => {
                 if cursor <= self.start {
@@ -84,7 +85,7 @@ impl Item<'_> {
                     return (state, None);
                 }
                 let mut bounds = Rect { height: *title_height, ..self.frame };
-                if let Some(inner) = body.iter().filter_map(|i| i.at(cursor, total).1).reduce(Rect::union)
+                if let Some(inner) = body.iter().filter_map(|i| i.at(cursor, total, None).1).reduce(Rect::union)
                     && inner.width > 0.0
                     && inner.height > 0.0
                 {
