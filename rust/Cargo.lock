@@ -608,6 +608,13 @@ name = "telegram-media-wire"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-mention-order"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-menu-icons"
 version = "0.1.0"
 
