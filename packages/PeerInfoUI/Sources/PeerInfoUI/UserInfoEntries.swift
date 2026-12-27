@@ -892,7 +892,10 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     if isVideo { clearUpload() }
                     else { update { _ in } }
                 }
-            }, error: { _ in clearUpload() }, completed: {
+            }, error: { _ in
+                clearUpload()
+                notice("error", [])
+            }, completed: {
                 clearUpload()
                 resetPeerPhotos(account: context.account.id, peerId: peerId)
                 if showsTooltip {
