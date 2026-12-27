@@ -37,7 +37,8 @@ import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
-HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()), ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust", "")]
+BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
+HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()), (*BRIDGE, "")]
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -511,12 +512,18 @@ def main():
         if current != checked or unfinished:
             first = f"Set {calls} aside and run" if not current and not unfinished and (calls / "SHA256SUMS").is_file() else "Run"
             sys.exit(f"--only-app cannot reuse the helpers because the call engine for {calls.name} changed during the build. {first} build.py once without --only-app")
+    if SYSTEM == "Darwin":
+        bash(BRIDGE[0])
+    elif not options.only_app:
+        rust_library(*BRIDGE)
     flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
         flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
+    elif SYSTEM == "Darwin":
+        flags += [*mac.FLAGS, "-Xlinker", "-rpath", "-Xlinker", ROOT / "rust/app/build"]
     else:
-        flags += mac.FLAGS if SYSTEM == "Darwin" else ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
+        flags += ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     with short_folder(scratch) as short:

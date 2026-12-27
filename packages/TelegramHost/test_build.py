@@ -595,6 +595,11 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
             self.build_program("--only-app")
 
+    def test_packaging_the_helpers_directly_also_prepares_the_rust_bridge(self):
+        with patch.object(build, "rust_library", return_value=True) as library:
+            self.helpers()
+        self.assertIn("loom_bridge", [call.args[1] for call in library.call_args_list])
+
     def test_only_the_app_needs_helpers_of_the_same_sources(self):
         with self.assertRaisesRegex(SystemExit, "PhotoService, FilmService"):
             self.check()
@@ -605,6 +610,8 @@ class BuildTests(unittest.TestCase):
             self.check()
         self.helpers()
         with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "tlottie"), self.assertRaisesRegex(SystemExit, "older: tlottie[.]"):
+            self.check()
+        with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "loom_bridge"), self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
             self.check()
 
     def test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built(self):
@@ -1454,15 +1461,35 @@ class FfmpegPreflightTests(unittest.TestCase):
 
 
 class ChannelTests(unittest.TestCase):
-    def conditions(self, system, configuration):
+    def app_build(self, system, configuration):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
+        scripts = []
+
+        def library(script, *args):
+            scripts.append(script)
+            return True
+
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(shutil, "copyfile"), \
-                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=lambda *_: True,
+                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
                                windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([])), \
-                patch.object(build, "products", side_effect=InterruptedError), patch.object(build, "inputs", return_value=None), patch.object(build, "run") as run, self.assertRaises(InterruptedError):
+                patch.object(build, "inputs", return_value=None), patch.object(build, "run"), \
+                patch.object(build, "build_app", side_effect=InterruptedError) as swift, self.assertRaises(InterruptedError):
             build.main()
-        command = run.call_args.args
+        command = swift.call_args.args
         self.assertEqual(command[:2], ("swift", "build"))
+        return command, scripts
+
+    def test_the_tools_have_their_own_rust_library_before_the_app_builds(self):
+        for system in ("Linux", "Windows", "Darwin"):
+            with self.subTest(system=system):
+                command, scripts = self.app_build(system, "debug")
+                self.assertEqual(scripts.count("../rust/app/build.sh"), 1)
+                self.assertNotIn("-lloom_bridge", command)
+                if system == "Darwin":
+                    self.assertIn(build.ROOT / "rust/app/build", command)
+
+    def conditions(self, system, configuration):
+        command, _ = self.app_build(system, configuration)
         return [flag for option, flag in zip(command, command[1:]) if option == "-Xswiftc"]
 
     def test_the_packages_of_a_release_know_the_channel_and_those_of_a_debug_build_do_not(self):
