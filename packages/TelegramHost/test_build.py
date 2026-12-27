@@ -1298,6 +1298,20 @@ class CallPreflightTests(unittest.TestCase):
         self.assertEqual(self.start("Linux"), "the preflight stops the build")
         self.assertEqual(self.checked, [([], [build.FFMPEG])])
 
+    def test_mac_records_the_environment_passed_to_the_build(self):
+        def key(**environment):
+            arguments = ["build.py", "--engine", str(self.root / "engine")]
+            with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", arguments), \
+                 patch.multiple(build, SYSTEM="Darwin", ROOT=self.root, SYSTEM_HEADERS=self.root / "headers"), \
+                 patch.object(build.unchanged, "program", return_value="Telegram") as lookup, contextlib.redirect_stdout(io.StringIO()):
+                build.main()
+                return lookup.call_args.args[1]
+
+        before = key()
+        self.assertIsNotNone(before)
+        self.assertEqual(key(MACOSX_DEPLOYMENT_TARGET="12.0", LOOM_PORTABLE="0", CARGO_PROFILE_RELEASE_STRIP="symbols"), before)
+        self.assertNotEqual(key(RUSTFLAGS="-Cdebuginfo=1"), before)
+
     def test_mac_passes_the_preflight_without_any_call_engine(self):
         arguments = ["build.py", "--engine", str(self.root / "engine")]
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
