@@ -1,6 +1,7 @@
 {
   "packages": [
     "ApiCredentials",
+    "AvatarEditorUI",
     "BoundedInflate",
     "BroadcastPlayback",
     "ChatHistoryPosition",
