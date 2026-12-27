@@ -47,7 +47,7 @@ A `package.json` in `--tree` names what goes in:
 | `prebuilt` | Libraries that come along when their variable names a folder, and under `linux` the ones and the programs only Linux has |
 | `setup` | The Inno Setup script for `--setup`. It gets `Version`, `Architecture`, `Folder`, `Name`, `Package` and `Icon`. Windows only |
 | `smoke` | The arguments for `--smoke` |
-| `oldest` | The oldest `GLIBC` and `GLIBCXX` the package starts with, for `--oldest-system`. Linux only |
+| `oldest` | Maximum required symbol versions (such as `GLIBC`, `GLIBCXX` and `CXXABI`) allowed by `--oldest-system`. Linux only |
 
 The app has to understand `--compile <folder>`, `--root <folder>` and `--shot <file>`.
 
