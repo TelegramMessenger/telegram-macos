@@ -28,16 +28,23 @@ state isPremium = false from account.isPremium()
 state savedLimitDefault = nil from account.config("aicompose_tone_saved_limit_default")
 state savedLimitPremium = nil from account.config("aicompose_tone_saved_limit_premium")
 state saving = false
+state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state titleKey = "AIStyleModal.NewStyleTitle"
 state button = ["title": "AIStyleModal.Create"]
 
-func fields() = [name, instructions, displayAuthor, fileId]
+func fields() = ["name": name, "instructions": instructions, "displayAuthor": displayAuthor, "fileId": fileId]
 func hasDraft() = !saving && opened != nil && opened != fields()
 func premiumLimit() = savedLimitPremium ?? 20
 func savedLimit() = isPremium ? premiumLimit() : (savedLimitDefault ?? 5)
 func canDelete() = styleId != ""
+
+func setSaving(active) {
+    submitted = active ? fields() : nil
+    saving = active
+    button["loading"] = active
+}
 
 on appear() {
     if opened == nil { opened = fields() }
@@ -53,20 +60,18 @@ on primary() {
     } else if fileId == "" {
         ui.shake("icon")
     } else if !saving {
-        saving = true
-        button["loading"] = true
+        setSaving(true)
         try {
             if styleId != "" {
-                await aiStyles.edit(styleId, accessHash, trim(name), trim(instructions), displayAuthor, fileId)
+                await aiStyles.edit(styleId, accessHash, trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId)
                 ui.done(["saved": true])
             } else {
-                let id = await aiStyles.create(trim(name), trim(instructions), displayAuthor, fileId, savedLimit())
+                let id = await aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit())
                 ui.done(["saved": true, "id": id])
             }
         } catch err {
+            setSaving(false)
             if err != "cancelled" {
-                saving = false
-                button["loading"] = false
                 if err == "savedLimit" {
                     if isPremium {
                         ui.alert(l10n("AIStyleModal.SavedLimitReached_other", savedLimit()))
@@ -80,15 +85,23 @@ on primary() {
         }
     }
 }
+on input(id, text) {
+    if saving && submitted != nil {
+        name = submitted.name
+        instructions = submitted.instructions
+    }
+}
 on submit(id) { emit("primary") }
 on openPremium() { navigate.premium() }
-on pickIcon() { ui.pickStatusEmoji("picked", "icon") }
-on picked(id) { fileId = id }
-on toggle(id) { displayAuthor = !displayAuthor }
+on pickIcon() { if !saving { ui.pickStatusEmoji("picked", "icon") } }
+on picked(id) { if !saving { fileId = id } }
+on toggle(id) { if !saving { displayAuthor = !displayAuthor } }
 on open(id) {
+    if saving || !canDelete() { return }
     ui.confirmOption("deleteConfirmed", l10n("AIStyleModal.DeleteStyleConfirm"), l10n("Modal.Delete"), l10n("AIStyleModal.DeleteStyleForAll"), l10n("AIStyleModal.DeleteStyleHeader"), true)
 }
 on deleteConfirmed(forAll) {
+    if saving || !canDelete() { return }
     aiStyles.delete(styleId, accessHash, forAll)
     ui.done(["saved": true, "deleted": true])
 }
@@ -116,4 +129,4 @@ FormPage(sections: [
             }.pressScale(1.03).id("icon").onTap { emit("pickIcon") }.accessibility(l10n("VoiceOver.Common.ChooseIcon"), role: "button")
         }.frame(height: 100).fillWidth().accessibility(l10n("VoiceOver.Common.Emoji"), role: "groupWithChildren")
     }
-}
+}.busy(saving)
