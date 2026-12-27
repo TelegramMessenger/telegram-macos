@@ -3,6 +3,7 @@ import email.utils
 import os
 import plistlib
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -46,7 +47,9 @@ def beginnings(path, wanted):
     found = {}
     roots = set()
 
-    def parts_in_root(name):
+    def parts_in_root(name, symlink):
+        if symlink:
+            raise ValueError("the updater cannot install symbolic links")
         parts = name.split("/")
         roots.add(parts[0])
         if parts[0] in ("", ".", "..") or len(roots) != 1:
@@ -55,15 +58,15 @@ def beginnings(path, wanted):
 
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:
-            for name in archive.namelist():
-                parts = parts_in_root(name)
+            for member in archive.infolist():
+                parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(member.external_attr >> 16))
                 if len(parts) == 2 and parts[1] in wanted:
-                    with archive.open(name) as file:
+                    with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
         return found
     with tarfile.open(path) as archive:
         for member in archive:
-            parts = parts_in_root(member.name)
+            parts = parts_in_root(member.name, member.issym())
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
                 found[parts[1]] = archive.extractfile(member).read(1 << 16)
     return found
