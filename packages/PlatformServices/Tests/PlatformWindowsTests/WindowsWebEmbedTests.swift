@@ -8,18 +8,18 @@ final class WindowsWebEmbedTests: XCTestCase {
     private var navigations: [PlatformWebNavigation] = [], events: [[String]] = [], answers: [(Bool) -> Void] = []
     private var allows: Bool? = true
 
-    private func open(url: String? = nil, html: String? = nil, scrolls: Bool = true, restrict: @escaping (PlatformWebViewConfiguration) -> Void = { _ in }) -> PlatformWebEmbedPage? {
-        Platform.headless(webViews: WindowsWebViews(host: browser)).webEmbed(PlatformWebEmbed(url: url, html: html, scrolls: scrolls, restrict: restrict, decide: { [unowned self] in
+    private func open(url: String? = nil, html: String? = nil, site: String = "https://article.test/story?id=1", scrolls: Bool = true, restrict: @escaping (PlatformWebViewConfiguration) -> Void = { _ in }) -> PlatformWebEmbedPage? {
+        Platform.headless(webViews: WindowsWebViews(host: browser)).webEmbed(PlatformWebEmbed(url: url, html: html, site: site, scrolls: scrolls, restrict: restrict, decide: { [unowned self] in
             navigations.append($0)
             if let allows { $1(allows) } else { answers.append($1) }
         }, receive: { [unowned self] in events.append([$0, $1]) }))
     }
 
-    func testAnAddressOpensWithItsSiteAsTheReferrer() throws {
+    func testAnAddressOpensWithTheSiteOfTheArticleAsTheReferrer() throws {
         let embed = try XCTUnwrap(open(url: video)), page = try XCTUnwrap(browser.pages.first)
         XCTAssertTrue(embed.host === page.host)
         XCTAssertFalse(page.options.isPrivate)
-        XCTAssertEqual(page.calls, ["Page.navigate referrer=https://video.test url=\(video)"])
+        XCTAssertEqual(page.calls, ["Page.navigate referrer=https://article.test url=\(video)"])
         XCTAssertTrue(page.start(video))
         XCTAssertEqual(navigations.map(\.url?.absoluteString), [video])
         XCTAssertEqual(navigations.map(\.isLink), [false])
@@ -29,8 +29,8 @@ final class WindowsWebEmbedTests: XCTestCase {
         let views = WindowsWebViews(host: browser), view = views.makeView(PlatformWebViewSetup(messageName: "app")) { _ in }
         let page = try XCTUnwrap(browser.pages.first)
         page.answer = nil
-        view.load(PlatformWebRequest(try XCTUnwrap(URL(string: video)), referrer: "https://video.test"))
-        XCTAssertEqual(page.calls, ["Page.navigate referrer=https://video.test url=\(video)", "navigate \(video)"])
+        view.load(PlatformWebRequest(try XCTUnwrap(URL(string: video)), referrer: "https://article.test"))
+        XCTAssertEqual(page.calls, ["Page.navigate referrer=https://article.test url=\(video)", "navigate \(video)"])
         view.close()
     }
 
@@ -39,7 +39,7 @@ final class WindowsWebEmbedTests: XCTestCase {
         let embed = try XCTUnwrap(open(url: video)), page = try XCTUnwrap(browser.pages.first)
         XCTAssertFalse(page.start(video))
         answers.first?(true)
-        XCTAssertEqual(page.calls, Array(repeating: "Page.navigate referrer=https://video.test url=\(video)", count: 2))
+        XCTAssertEqual(page.calls, Array(repeating: "Page.navigate referrer=https://article.test url=\(video)", count: 2))
         XCTAssertTrue(page.start(video))
         XCTAssertEqual(navigations.count, 1)
         withExtendedLifetime(embed) {}
@@ -118,7 +118,7 @@ final class WindowsWebEmbedTests: XCTestCase {
         let engine = Engine()
         XCTAssertTrue(engine.opensLockedDownPages)
         for scrolls in [true, false] {
-            _ = Platform.headless(webViews: engine).webEmbed(PlatformWebEmbed(url: video, html: nil, scrolls: scrolls, restrict: { _ in }, decide: { $1(true) }, receive: { _, _ in }))
+            _ = Platform.headless(webViews: engine).webEmbed(PlatformWebEmbed(url: video, html: nil, site: "", scrolls: scrolls, restrict: { _ in }, decide: { $1(true) }, receive: { _, _ in }))
         }
         XCTAssertEqual(engine.setups.map(\.scrollsVertically), [true, false])
         XCTAssertEqual(engine.setups.map(\.store), [.shared, .shared])

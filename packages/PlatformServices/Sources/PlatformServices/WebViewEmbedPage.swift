@@ -41,8 +41,6 @@ final class WebViewEmbedPage: PlatformWebEmbedPage {
         if let html = embed.html {
             return URL(string: "data:text/html;charset=utf-8;base64," + Data(html.utf8).base64EncodedString()).map { PlatformWebRequest($0) }
         }
-        guard let url = embed.url.flatMap(URL.init(string:)) else { return nil }
-        guard let scheme = url.scheme, let host = url.host else { return PlatformWebRequest(url) }
-        return PlatformWebRequest(url, referrer: "\(scheme)://\(host)")
+        return embed.url.flatMap(URL.init(string:)).map { PlatformWebRequest($0, referrer: embed.referrer) }
     }
 }

@@ -318,7 +318,7 @@ package struct InstantPageSource {
             } else if LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) == .never {
                 fields["blocked"] = .bool(true)
             } else {
-                embeds[key] = InstantPageHostedEmbed(url: url, html: html, enableScrolling: scrolling)
+                embeds[key] = InstantPageHostedEmbed(url: url, html: html, site: page.url, enableScrolling: scrolling)
                 fields["tile"] = .record(["key": .string(key), "kind": .string("web")])
             }
             return captioned("media", caption, place, fields)
