@@ -89,11 +89,16 @@ func composerAspectScale(v) = min(
     (v.windowHeight - 110) / max(1, v.storyHeight)
 )
 
+let composerMinimumWidth = 260
+
 func composerSize(v) {
     let wide = v.live ? v.wide && v.enabled : v.wide || v.recording
     let storyWidth = floor(v.storyWidth * composerAspectScale(v))
+    let fit = min(storyWidth + (wide ? 60 : 0), v.windowWidth - 20)
+    let width = min(max(fit, composerMinimumWidth), v.windowWidth - 20)
     return [
-        "width": min(storyWidth + (wide ? 60 : 0), v.windowWidth - 20),
+        "width": width,
+        "overhang": width - fit,
         "wide": wide,
         "editable": !v.transition && (!v.live || v.enabled)
     ]
@@ -287,12 +292,13 @@ on finishField(v, measured, single, minimum, maximum) {
     let f = composerField
     let height = single ? (v.live ? 40 : 50) : min(maximum, max(minimum, measured)) + (v.live ? 6 : 16)
     let pos = composerPosition(v, f.width, v.live || f.wide ? height : 50)
+    let x = (v.stageX ?? 0) - floor(f.overhang / 2)
     composerLayout = [
         "host": inputFrame(0, pos.hostY, v.pageWidth ?? f.width, pos.hostHeight),
-        "bar": inputFrame(v.stageX ?? 0, pos.barY, f.width, pos.barHeight),
+        "bar": inputFrame(x, pos.barY, f.width, pos.barHeight),
         "relative": inputFrame(0, suggestionsArea, f.width, 1),
         "textHeight": single ? 26 : measured,
-        "value": ["w": f.width, "h": pos.hostHeight, "shift": v.stageX, "slides": v.animated, "contextY": pos.hostHeight - height - suggestionsArea, "barH": pos.barHeight, "fieldHeight": height, "fieldWidth": f.fieldWidth,
+        "value": ["w": f.width, "h": pos.hostHeight, "shift": x, "slides": v.animated, "contextY": pos.hostHeight - height - suggestionsArea, "barH": pos.barHeight, "fieldHeight": height, "fieldWidth": f.fieldWidth,
             "action": f.action, "like": f.like, "toggle": f.toggle, "sendAs": v.sendAs ?? ["on": false], "bg": v.live ? v.ink.idleBg : v.background]
     ]
 }

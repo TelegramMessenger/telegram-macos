@@ -1022,6 +1022,12 @@ test "raw story facts build the visible title, spoken date and linked author" {
     expect(!head.visible)
 }
 
+test "the byline and the repost share the date row and leave the name its width" {
+    handle("setHeader", args: [["title": "Anna", "authorName": "Anna", "authorId": "3", "repostName": "Sam", "repostId": "8", "date": "today"], 154, false, [:]])
+    expect(head.title.limit == storyWidth(154, false, true, false, 0, 0) && head.title.limit == 58)
+    expect(head.date.limit == storyWidth(154, false, true, false, head.repost.w, head.byline.w))
+}
+
 test "music reads title and artist without premeasured host text" {
     handle("setMusic", args: ["Song", "Name", nil])
     expect(music.titleSpans[0].text == "Song" && music.artistSpans[0].text == "Name")
