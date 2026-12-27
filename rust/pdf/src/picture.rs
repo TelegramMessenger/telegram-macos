@@ -23,7 +23,7 @@ pub struct Veil {
     width: usize,
     height: usize,
     values: Vec<f32>,
-    _hold: Hold,
+    _hold: Option<Hold>,
 }
 
 pub struct Plate<'a> {
@@ -142,11 +142,54 @@ impl Veil {
     pub fn values(&self) -> &[f32] {
         &self.values
     }
+    pub fn free(self) -> Self {
+        Self { _hold: None, ..self }
+    }
     pub fn turn(&mut self) {
         for value in &mut self.values {
             *value = 1. - *value
         }
     }
+}
+
+fn ones(bytes: &[u8], mut from: usize, to: usize) -> usize {
+    let mut found = 0;
+    while from < to {
+        let count = (to - from).min(56);
+        let rest = &bytes[from / 8..];
+        let word = rest.first_chunk().copied().unwrap_or_else(|| {
+            let mut last = [0; 8];
+            last[..rest.len()].copy_from_slice(rest);
+            last
+        });
+        found += (u64::from_be_bytes(word) << (from % 8) >> (64 - count)).count_ones() as usize;
+        from += count;
+    }
+    found
+}
+
+fn add_line(sums: &mut [f32], line: &[u8], width: usize, across: usize, levels: &[f32]) -> bool {
+    match *levels {
+        [none, one] if across > 1 && [none, one].iter().all(|&level| level == 0. || level == 1.) => {
+            for (x, sum) in (0..width).step_by(across).zip(sums) {
+                let count = across.min(width - x);
+                let ones = ones(line, x, x + count);
+                *sum += ones as f32 * one + (count - ones) as f32 * none;
+            }
+        }
+        _ if levels.len() == 256 && line.len() == width && across == 1 => {
+            for (sum, &sample) in sums.iter_mut().zip(line) {
+                *sum += levels[usize::from(sample)];
+            }
+        }
+        _ if levels.len() == 256 && line.len() == width => {
+            for (sum, part) in sums.iter_mut().zip(line.chunks(across)) {
+                *sum = part.iter().fold(*sum, |sum, &sample| sum + levels[usize::from(sample)]);
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn fax<'a>(bytes: &[u8], dict: &Dict<'a>, file: &mut File<'a>, height: usize) -> Option<(usize, Vec<u8>)> {
@@ -190,6 +233,9 @@ impl<'a> Plate<'a> {
     }
     pub fn is_stencil(&self) -> bool {
         self.stencil
+    }
+    pub fn is_bitmap(&self) -> bool {
+        self.bits == 1
     }
     pub fn space(&self) -> &ColorSpace<'a> {
         &self.space
@@ -322,10 +368,14 @@ impl<'a> Plate<'a> {
             if !budget.charge(self.width, 2) {
                 return None;
             }
-            let row = y / down * width;
+            let line = &self.bytes[y * self.line..][..self.line];
+            let row = &mut values[y / down * width..][..width];
+            if self.components == 1 && add_line(row, line, self.width, across, &levels) {
+                continue;
+            }
             for x in 0..self.width {
                 let value = self.sample(y, x, 0);
-                values[row + x / across] += levels[if self.bits == 16 { value >> 8 } else { value }];
+                row[x / across] += levels[if self.bits == 16 { value >> 8 } else { value }];
             }
         }
         for (y, row) in values.chunks_exact_mut(width).enumerate() {
@@ -334,7 +384,7 @@ impl<'a> Plate<'a> {
                 *value /= tall * across.min(self.width - x * across) as f32
             }
         }
-        Some(Veil { width, height, values, _hold: hold })
+        Some(Veil { width, height, values, _hold: Some(hold) })
     }
 
     pub fn picture(
@@ -484,5 +534,54 @@ impl<'a> Plate<'a> {
             }
         }
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_veil_adds_up_whole_rows_as_single_samples() {
+        let bytes: Vec<_> = (0..4096u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 21) as u8).collect();
+        let mut budget = Budget::new(1 << 30, &|| false);
+        for bits in [1, 2, 4, 8, 16] {
+            for width in [1usize, 2, 7, 8, 9, 63, 64, 65, 130] {
+                for decode in [[0., 1.], [1., 0.], [1., 1.], [0.25, 0.75], [-1., 2.]] {
+                    let line = (width * bits).div_ceil(8);
+                    let plate = Plate {
+                        width,
+                        height: 5,
+                        bits,
+                        components: 1,
+                        line,
+                        bytes: Bytes::new(&bytes[..line * 5]),
+                        space: ColorSpace::Gray,
+                        stencil: true,
+                        decode: decode.to_vec(),
+                        key: None,
+                        smooth: false,
+                    };
+                    for (across, down) in [(1, 1), (2, 3), (7, 5), (57, 2), (64, 4), (200, 9)] {
+                        let veil = plate.veil(across, down, &mut budget).expect("veil");
+                        let mut sums = vec![0f32; veil.values.len()];
+                        for y in 0..5 {
+                            for x in 0..width {
+                                let sample = plate.sample(y, x, 0);
+                                let (sample, most) =
+                                    if bits == 16 { (sample / 256 * 257, 65535) } else { (sample, (1 << bits) - 1) };
+                                let level = decode[0] + (decode[1] - decode[0]) / f64::from(most) * sample as f64;
+                                sums[y / down * veil.width + x / across] += level.clamp(0., 1.) as f32;
+                            }
+                        }
+                        for (i, sum) in sums.iter_mut().enumerate() {
+                            let (x, y) = (i % veil.width * across, i / veil.width * down);
+                            *sum /= down.min(5 - y) as f32 * across.min(width - x) as f32;
+                        }
+                        assert_eq!(veil.values, sums, "{bits} {width} {decode:?} {across} {down}");
+                    }
+                }
+            }
+        }
     }
 }

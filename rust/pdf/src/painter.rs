@@ -4,6 +4,8 @@ mod paint;
 mod paths;
 mod text;
 
+pub(crate) use images::Stencils;
+
 use crate::{
     Bytes, Dict, File, Lexer, Object, Page, PageBox, Reference, Stream,
     canvas::{Canvas, Clip, Contour, Sheet},

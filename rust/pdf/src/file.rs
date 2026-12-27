@@ -7,6 +7,8 @@ use crate::{
     Bytes, Dict, Lexer, Object, Reference, Stream, Unpack,
     budget::Budget,
     cipher::Cipher,
+    painter::Stencils,
+    shading::Gradients,
     tables::{Entry, Index},
 };
 
@@ -124,6 +126,8 @@ pub struct File<'a> {
     pub(crate) base: usize,
     pub(crate) entries: Index<Entry>,
     known: Index<Object<'a>>,
+    pub(crate) stencils: Stencils,
+    pub(crate) gradients: Gradients<'a>,
     opening: Vec<usize>,
     pub(crate) packs: HashMap<usize, Index<Object<'a>>>,
     pub(crate) repaired: bool,
@@ -164,6 +168,8 @@ impl<'a> File<'a> {
             base,
             entries: Index::default(),
             known: Index::default(),
+            stencils: Stencils::default(),
+            gradients: Gradients::default(),
             opening: Vec::new(),
             packs: HashMap::new(),
             repaired: false,
@@ -191,6 +197,9 @@ impl<'a> File<'a> {
 
     pub(crate) fn clear_cache(&mut self) {
         self.known = Index::default();
+        self.stencils = Stencils::default();
+        self.gradients = Gradients::default();
+        self.budget.void();
         self.packs.clear();
         self.items = 0;
     }
@@ -361,6 +370,7 @@ impl<'a> File<'a> {
         if self.opening.len() >= DEEPEST || self.budget.left() == 0 || self.opening.contains(&number) {
             return Object::Null;
         }
+        self.budget.pause();
         self.opening.push(number);
         let value = match entry {
             Entry::Free => None,
@@ -379,6 +389,7 @@ impl<'a> File<'a> {
         }
         .unwrap_or_default();
         self.opening.pop();
+        self.budget.resume();
         if self.budget.left() != 0 {
             if self.known.len() >= MOST_KEPT || self.items > MOST_ITEMS {
                 self.clear_cache()

@@ -134,6 +134,7 @@ pub(crate) struct Canvas {
     pub pixels: Vec<u8>,
     hold: Rc<Hold>,
     layers: Vec<(Vec<u8>, Rc<Hold>)>,
+    spare: Vec<u8>,
     raster: Raster,
     colors: Vec<Color>,
     shares: Vec<f32>,
@@ -155,6 +156,7 @@ impl Canvas {
             pixels: vec![0; count * 4],
             hold: Rc::new(hold),
             layers: Vec::new(),
+            spare: Vec::new(),
             raster: Raster::default(),
             colors: Vec::new(),
             shares: Vec::new(),
@@ -184,7 +186,9 @@ impl Canvas {
         if !budget.spend(self.width * self.height) {
             return false;
         }
-        let pixels = std::mem::replace(&mut self.pixels, vec![0; self.width * self.height * 4]);
+        let spare = std::mem::take(&mut self.spare);
+        let fresh = if spare.is_empty() { vec![0; self.pixels.len()] } else { spare };
+        let pixels = std::mem::replace(&mut self.pixels, fresh);
         let hold = std::mem::replace(&mut self.hold, Rc::new(next));
         self.layers.push((pixels, hold));
         true
@@ -197,6 +201,19 @@ impl Canvas {
         Sheet {
             values: Rc::new(std::mem::replace(&mut self.pixels, pixels)),
             _hold: std::mem::replace(&mut self.hold, hold),
+        }
+    }
+
+    pub fn reuse(&mut self, layer: Sheet, frame: &Clip) {
+        if let Ok(mut pixels) = Rc::try_unwrap(layer.values)
+            && pixels.len() == self.pixels.len()
+            && !frame.is_empty()
+        {
+            for y in frame.top..frame.bottom {
+                let row = y * self.width;
+                pixels[(row + frame.left) * 4..(row + frame.right) * 4].fill(0);
+            }
+            self.spare = pixels;
         }
     }
 
