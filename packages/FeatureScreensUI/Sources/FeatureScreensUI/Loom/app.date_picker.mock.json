@@ -1,0 +1,9 @@
+{
+  "width": 330,
+  "state": {"mode": "schedule", "peerId": "42"},
+  "libraries": {"peers.peer": {"isSelf": false, "presence": {"status": "recently"}}},
+  "scenarios": {
+    "saved": {"libraries": {"peers.peer": {"isSelf": true, "presence": {"status": "online"}}}},
+    "loading": {"libraries": {"peers.peer": null}}
+  }
+}

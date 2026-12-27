@@ -845,6 +845,8 @@ test "connection, modes and topics name the title and status" {
     expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 4]).status == "4 Messages")
     expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Alice"]) == ["title": "Alice", "status": "", "plain": false, "ink": "secondary"])
     expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Me", "notes": true, "replies": 3]).title == "My Notes")
+    expect(headerTitlePlan(["mode": "scheduled", "connection": "", "own": true]).title == "Reminders")
+    expect(headerTitlePlan(["mode": "scheduled", "connection": "", "own": false]).title == "Scheduled Messages")
     expect(headerTitlePlan(["mode": "archive", "connection": "", "own": true]).title == nil)
     expect(headerTitlePlan(["mode": "history", "connection": "", "own": true]) == ["title": "Saved Messages", "status": "", "plain": false, "ink": "secondary"])
     expect(headerKind(["mode": "history", "monoforum": true, "own": true]) == "monoforum")
