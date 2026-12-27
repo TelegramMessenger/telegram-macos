@@ -243,3 +243,17 @@ test "a thumbnail of the strip is named by its place" {
     expect(thumbName(0, 3) == "1 of 3")
     expect(thumbName(2, 3) == "3 of 3")
 }
+
+test "More offers attached stickers even when saving is restricted" {
+    handle("prepareMoreMenu", args: [["protected": true, "attachedStickers": true]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "attachedStickers", "title": "Attached Stickers", "icon": "menu_view_sticker_set"]
+    ]])
+}
+
+test "The context menu offers attached stickers" {
+    handle("prepareContextMenu", args: [["attachedStickers"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "attachedStickers", "title": "Attached Stickers", "icon": "menu_view_sticker_set"]
+    ]])
+}
