@@ -378,6 +378,10 @@ def place_program(source, target):
         shutil.copy2(source, target)
 
 
+def helper_files():
+    return [*resource_bundles(PACKAGE / ".build/helpers/bundles"), GRAMMARS]
+
+
 def place_helpers(output, ready):
     bundles = ready / "bundles"
     if SYSTEM == "Linux":

@@ -642,6 +642,36 @@ class TelegramPackageTests(unittest.TestCase):
                 self.assertIn(f'"{name}"', manifest, f"{folder} builds no program {name}")
                 self.assertTrue(clients, f"nothing in {folder} starts a program called {name}")
 
+    def test_packing_uses_the_current_helper_files_without_building_again(self):
+        app = package.App(HOST)
+        build = package.load(app.script)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bundles = root / ".build/helpers/bundles"
+            fonts = bundles / "Fonts_Fonts.resources"
+            shared = bundles / "Shared.bundle"
+            retired = root / ".build/helpers-build/release/Retired.bundle"
+            for path in (fonts, shared, retired):
+                path.mkdir(parents=True)
+            (retired / "old").touch()
+            (fonts / "math.otf").write_bytes(b"font")
+            (shared / "helper").write_bytes(b"page")
+            grammars = root / "grammars.dat"
+            with patch.object(package, "load", return_value=build), patch.object(build, "PACKAGE", root), \
+                    patch.object(build, "GRAMMARS", grammars), patch.object(build, "build_helpers") as rebuild:
+                for name in ("first", "next"):
+                    grammars.write_text(name)
+                    output = root / name
+                    (output / shared.name).mkdir(parents=True)
+                    (output / shared.name / "app").touch()
+                    app.copy_helper_files(output)
+                    rebuild.assert_not_called()
+                    expected = {"Shared.bundle/app": b"", "Shared.bundle/helper": b"page", "grammars.dat": name.encode()}
+                    if name == "first":
+                        expected["Fonts_Fonts.resources/math.otf"] = b"font"
+                        shutil.rmtree(fonts)
+                    self.assertEqual({file.relative_to(output).as_posix(): file.read_bytes() for file in output.rglob("*") if file.is_file()}, expected)
+
     def test_every_file_the_description_names_is_there(self):
         app = package.App(HOST)
         build = package.load(app.script)
