@@ -192,12 +192,17 @@ on peoplePicked(ids) {
                 pending = "save." + list
                 try {
                     await stories.saveAudience(list, updated)
+                    if list == "friends" {
+                        privacy.selected = list
+                        emit("preferences")
+                    }
                 } catch err {
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }
                 pending = ""
             } else {
                 audiences[list] = updated
+                privacy.selected = list
                 emit("preferences")
             }
         }
@@ -223,8 +228,8 @@ on send() {
             ui.info(l10n("UnknownError"))
         } else if creating() && !captionFits(captionLimit()) {
             ui.info(l10n("Story.PrivacyModalController.CaptionLimit_other", captionLimit()))
-        } else if creating() && personal() && privacy.selected == "selected" && count(members("selected")) == 0 {
-            emit("editAudience", "selected")
+        } else if posting() && personal() && contains(["friends", "selected"], privacy.selected) && count(members(privacy.selected)) == 0 {
+            emit("editAudience", privacy.selected)
         } else {
             pending = "submit"
             button = ["title": buttonTitle(), "enabled": !creating()]
