@@ -5,6 +5,7 @@ mod encoding;
 mod finder;
 mod grid;
 mod message;
+mod parts;
 mod picture;
 mod projection;
 mod version;
