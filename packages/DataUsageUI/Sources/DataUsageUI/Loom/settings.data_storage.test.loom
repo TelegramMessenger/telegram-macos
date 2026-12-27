@@ -64,6 +64,30 @@ test "categories and reset do nothing while auto-download is off" {
     expectCall("ui.confirm", count: 0)
 }
 
+test "turning off video preloading alone enables reset" {
+    set(data: [...data, "resetEnabled": false], videoDownload: ["preload": false])
+    tap("reset")
+    expectCall("ui.confirm", count: 1)
+    expectCall("autoDownload.setPreload", count: 0)
+    handle("resetConfirmed")
+    expectCall("dataStorage.reset", count: 0)
+    expectCall("autoDownload.setPreload", args: [true], count: 1)
+    set(videoDownload: ["preload": true])
+    expect(element("reset").disabled)
+}
+
+test "reset restores the video limit and preloading without changing autoplay" {
+    set(data: [...data, "video": [...data.video, "fileSize": 52428800]], videoDownload: ["preload": false])
+    tap("reset")
+    expectCall("ui.confirm", count: 1)
+    expectCall("dataStorage.reset", count: 0)
+    handle("resetConfirmed")
+    expectCall("dataStorage.reset", count: 1)
+    expectCall("autoDownload.setPreload", args: [true], count: 1)
+    expectCall("dataStorage.setAutoplayVideos", count: 0)
+    expectCall("dataStorage.setAutoplayGifs", count: 0)
+}
+
 test "the export row is always offered with its explanation" {
     expect(contains(element("export").text, "Export Telegram Data"))
 }

@@ -17,6 +17,7 @@ import sizes from "telegram:sizes"
 import dates from "telegram:dates"
 
 state data = ["ready": false] from dataStorage.state()
+state videoDownload = ["preload": true] from autoDownload.state("video")
 state systemProxy = nil from proxy.system()
 state locale = nil from app.locale()
 state focus = ""
@@ -76,7 +77,12 @@ on willAppear() {
 }
 func usageIcon(id) = id == "storage" ? "icon.dataStorageUsage" : "icon.dataNetworkUsage"
 
-on resetConfirmed() { dataStorage.reset() }
+func resetEnabled() = data.resetEnabled || !videoDownload.preload
+
+on resetConfirmed() {
+    if data.resetEnabled { dataStorage.reset() }
+    if !videoDownload.preload { autoDownload.setPreload(true) }
+}
 on folderPicked(folder) { if folder.path != nil && folder.path != "" { dataStorage.setDownloadFolder(folder.path) } }
 
 on open(id) {
@@ -87,7 +93,7 @@ on open(id) {
     } else if id == "photo" || id == "video" || id == "file" {
         if data.autoDownload { ui.open("settings.auto_download", ["category": id, "heading": id == "photo" ? "DataAndStorage.AutomaticDownload.Photo" : id == "video" ? "DataAndStorage.AutomaticDownload.Video" : "DataAndStorage.AutomaticDownload.Files"], "push") }
     } else if id == "reset" {
-        if data.resetEnabled { ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK")) }
+        if resetEnabled() { ui.confirm("resetConfirmed", nil, l10n("DataAndStorage.Confirm.ResetSettings"), l10n("Modal.OK")) }
     } else if id == "storage" {
         ui.open("storage.usage", [:], "push")
     } else if id == "network" {
@@ -148,7 +154,7 @@ SettingsPage(ready: loaded, sections: [
         ["kind": "category", "id": "photo", "title": l10n("DataAndStorage.AutomaticDownload.Photo"), "value": categorySummary(data.photo), "enabled": data.autoDownload],
         ["kind": "category", "id": "video", "title": l10n("DataAndStorage.AutomaticDownload.Video"), "value": categorySummary(data.video), "enabled": data.autoDownload],
         ["kind": "category", "id": "file", "title": l10n("DataAndStorage.AutomaticDownload.Files"), "value": categorySummary(data.file), "enabled": data.autoDownload],
-        ["kind": "reset", "id": "reset", "title": l10n("DataAndStorage.AutomaticDownload.Reset"), "enabled": data.resetEnabled]]],
+        ["kind": "reset", "id": "reset", "title": l10n("DataAndStorage.AutomaticDownload.Reset"), "enabled": resetEnabled()]]],
     ["rows": [
         ["kind": "value", "id": "folder", "title": l10n("DataAndStorage.DownloadFolder"), "value": folderDisplayPath(data.folder)]]],
     ["header": l10n("DataAndStorage.Autoplay.Header"), "rows": [
