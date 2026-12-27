@@ -66,12 +66,17 @@ fn links(picture: &Picture) -> Vec<f32> {
         }
     }
     let sharpness = count / (2.0 * total).max(1e-6);
+    work::each(links.chunks_mut(PIECE * 8).zip(picture.open.chunks(PIECE)), |(links, open)| {
+        for (links, open) in links.as_chunks_mut::<8>().0.iter_mut().zip(open) {
+            for direction in (0..4).filter(|direction| open >> direction & 1 == 1) {
+                links[direction] = (SMOOTHNESS * (-links[direction] * sharpness).exp() + 0.5) / STEPS[direction].2;
+            }
+        }
+    });
     for (index, open) in picture.open.iter().enumerate() {
         for direction in (0..4).filter(|direction| open >> direction & 1 == 1) {
-            let own = index * 8 + direction;
-            let weight = (SMOOTHNESS * (-links[own] * sharpness).exp() + 0.5) / STEPS[direction].2;
-            links[own] = weight;
-            links[index.wrapping_add_signed(offsets[direction]) * 8 + (direction ^ 4)] = weight;
+            let other = index.wrapping_add_signed(offsets[direction]);
+            links[other * 8 + (direction ^ 4)] = links[index * 8 + direction];
         }
     }
     links

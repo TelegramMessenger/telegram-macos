@@ -29,31 +29,25 @@ impl Matte {
         let (mut near, mut slopes, mut sides) = (Vec::new(), Vec::new(), Vec::new());
         let jobs: [Box<dyn FnOnce() + Send>; 3] = [
             Box::new(|| {
-                let planes: Vec<_> = (colors.iter().enumerate())
-                    .map(|(index, &[x, y, z])| {
-                        let alpha = share(index);
-                        [x, y, z, x * alpha, y * alpha, z * alpha, alpha]
-                    })
-                    .collect();
-                let shares = grid.smoothed(&planes, RADIUS);
-                let planes: Vec<_> =
-                    colors.iter().map(|&[x, y, z]| [x * x, y * x, z * x, y * y, y * z, z * z]).collect();
-                let products = grid.smoothed(&planes, RADIUS);
-                let planes: Vec<_> =
-                    shares.iter().zip(&products).map(|(share, products)| slope(share, products)).collect();
-                slopes = grid.smoothed(&planes, RADIUS);
+                let planes = colors.iter().enumerate().map(|(index, &[x, y, z])| {
+                    let alpha = share(index);
+                    [x, y, z, x * alpha, y * alpha, z * alpha, alpha]
+                });
+                let shares = grid.smoothed(planes.collect(), RADIUS);
+                let planes = colors.iter().map(|&[x, y, z]| [x * x, y * x, z * x, y * y, y * z, z * z]);
+                let products = grid.smoothed(planes.collect(), RADIUS);
+                let planes = shares.into_iter().zip(products).map(|(share, products)| slope(&share, &products));
+                slopes = grid.smoothed(planes.collect(), RADIUS);
             }),
             Box::new(|| {
-                let planes: Vec<_> = (colors.iter().enumerate())
-                    .map(|(index, &[x, y, z])| {
-                        let (alpha, rest) = (share(index), 1.0 - share(index));
-                        [x * alpha, y * alpha, z * alpha, x * rest, y * rest, z * rest, alpha]
-                    })
-                    .collect();
-                let sums = grid.smoothed(&planes, RADIUS * 2);
+                let planes = colors.iter().enumerate().map(|(index, &[x, y, z])| {
+                    let (alpha, rest) = (share(index), 1.0 - share(index));
+                    [x * alpha, y * alpha, z * alpha, x * rest, y * rest, z * rest, alpha]
+                });
+                let sums = grid.smoothed(planes.collect(), RADIUS * 2);
                 sides = colors.iter().zip(&sums).map(|(color, sum)| side(*color, sum)).collect();
             }),
-            Box::new(|| near = grid.smoothed(&(0..mask.len()).map(|index| [share(index)]).collect::<Vec<_>>(), FRINGE)),
+            Box::new(|| near = grid.smoothed((0..mask.len()).map(|index| [share(index)]).collect(), FRINGE)),
         ];
         work::each(jobs, |job| job());
         Self { width: grid.width, height: grid.height, near, slopes, sides }

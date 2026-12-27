@@ -62,10 +62,14 @@ pub fn objects(picture: &Picture, place: Option<usize>, stop: Stop) -> Option<Ve
     Some(labels)
 }
 
-fn mean(layers: &[Saliency], values: impl Fn(&Saliency) -> Vec<f32>) -> Vec<f32> {
+fn mean(layers: &[Saliency], values: impl Fn(&Saliency) -> Vec<f32> + Sync) -> Vec<f32> {
     let mut hint = vec![0.0_f32; layers.first().map_or(0, |layer| layer.labels().len())];
-    for layer in layers {
-        let values = values(layer).into_iter().map(|value| value / PATCHES.len() as f32).collect::<Vec<_>>();
+    let mut shares = vec![Vec::new(); layers.len()];
+    work::each(shares.iter_mut().zip(layers), |(shares, layer)| {
+        *shares = values(layer);
+        shares.iter_mut().for_each(|value| *value /= PATCHES.len() as f32);
+    });
+    for (values, layer) in shares.iter().zip(layers) {
         for (hint, &label) in hint.iter_mut().zip(layer.labels()) {
             *hint += values[label as usize];
         }
@@ -96,8 +100,8 @@ fn confidence(picture: &Picture, labels: &[u32], hint: &[f32]) -> f32 {
 
 fn regions(picture: &Picture, hint: &[f32], largest_contact: f64, stop: Stop) -> Option<Vec<u32>> {
     let grid = picture.grid;
-    let plane: Vec<[f32; 1]> = hint.iter().map(|&value| [value]).collect();
-    let smooth: Vec<f32> = grid.smoothed(&plane, 2).into_iter().map(|[value]| value).collect();
+    let plane = hint.iter().map(|&value| [value]).collect();
+    let smooth: Vec<f32> = grid.smoothed(plane, 2).into_iter().map(|[value]| value).collect();
     let cut = cut::mask(picture, &smooth, stop)?;
     let mask = filled(&grid.closed(&cut, (grid.width.max(grid.height) / 100).max(1)), picture);
     let regions = grid.regions(&picture.open, &mask);

@@ -2,6 +2,8 @@ use crate::Stop;
 use crate::grid::Grid;
 use crate::patches::Patches;
 use crate::picture::distance;
+use crate::work;
+use std::ops::Range;
 
 const BACKGROUND_WEIGHT: f32 = 1.5;
 const REACH: f32 = 0.25;
@@ -9,6 +11,7 @@ const MIDDLE: (f32, f32) = (0.8, 0.3);
 const POINT: (f32, f32) = (0.7, 0.22);
 const ROUNDS: usize = 120;
 const LEVELS: usize = 64;
+const PARTS: usize = 4;
 
 pub struct Saliency {
     patches: Patches,
@@ -168,8 +171,35 @@ pub fn threshold(values: &[f32]) -> f32 {
 
 fn paths(patches: &Patches, colors: &[f32], slack: f32, edges: &[u32], stop: Stop) -> Option<Vec<f32>> {
     let count = patches.count();
-    let mut distances = vec![f32::INFINITY; count * count];
-    distances.iter_mut().step_by(count + 1).for_each(|distance| *distance = 0.0);
+    let mut parts = [const { None }; PARTS];
+    work::each(parts.iter_mut().enumerate(), |(part, distances)| {
+        let columns = part * count / PARTS..(part + 1) * count / PARTS;
+        *distances = paths_to(columns, patches, colors, slack, edges, stop);
+    });
+    let mut distances = Vec::with_capacity(count * count);
+    let parts = parts.into_iter().collect::<Option<Vec<_>>>()?;
+    for patch in 0..count {
+        for part in &parts {
+            let width = part.len() / count;
+            distances.extend_from_slice(&part[patch * width..][..width]);
+        }
+    }
+    Some(distances)
+}
+
+fn paths_to(
+    columns: Range<usize>,
+    patches: &Patches,
+    colors: &[f32],
+    slack: f32,
+    edges: &[u32],
+    stop: Stop,
+) -> Option<Vec<f32>> {
+    let (count, width) = (patches.count(), columns.len());
+    let mut distances = vec![f32::INFINITY; count * width];
+    for (place, patch) in columns.enumerate() {
+        distances[patch * width + place] = 0.0;
+    }
     let (mut changed, mut seen, mut time) = (vec![1_u32; count], vec![0_u32; count], 1);
     loop {
         let before = time;
@@ -187,7 +217,7 @@ fn paths(patches: &Patches, colors: &[f32], slack: f32, edges: &[u32], stop: Sto
                 }
                 let length = (colors[patch * count + other] - slack).max(0.0);
                 let [own, from] = distances
-                    .get_disjoint_mut([patch * count..(patch + 1) * count, other * count..(other + 1) * count])
+                    .get_disjoint_mut([patch * width..(patch + 1) * width, other * width..(other + 1) * width])
                     .ok()?;
                 if shorten(own, from, length) {
                     changed[patch] = time;

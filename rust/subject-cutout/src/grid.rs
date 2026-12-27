@@ -116,7 +116,7 @@ impl Grid {
         Regions { labels, places, starts }
     }
 
-    pub fn smoothed<const LANES: usize>(self, plane: &[[f32; LANES]], radius: usize) -> Vec<[f32; LANES]> {
+    pub fn smoothed<const LANES: usize>(self, mut plane: Vec<[f32; LANES]>, radius: usize) -> Vec<[f32; LANES]> {
         let (width, height) = (self.width, self.height);
         let mut rows = vec![[0.0; LANES]; self.count()];
         for (row, plane) in rows.chunks_exact_mut(width).zip(plane.chunks_exact(width)) {
@@ -138,8 +138,7 @@ impl Grid {
         for row in rows.chunks_exact(width).take(radius) {
             sums.iter_mut().zip(row).for_each(|(sum, value)| add(sum, value));
         }
-        let mut result = Vec::with_capacity(self.count());
-        for y in 0..height {
+        for (y, result) in plane.chunks_exact_mut(width).enumerate() {
             if y + radius < height {
                 let row = &rows[(y + radius) * width..][..width];
                 sums.iter_mut().zip(row).for_each(|(sum, value)| add(sum, value));
@@ -149,16 +148,16 @@ impl Grid {
                 sums.iter_mut().zip(row).for_each(|(sum, value)| subtract(sum, value));
             }
             let size = span(y, radius, height);
-            result.extend(sums.iter().map(|sum| divided(sum, size)));
+            result.iter_mut().zip(&sums).for_each(|(mean, sum)| *mean = divided(sum, size));
         }
-        result
+        plane
     }
 
     pub fn closed(self, mask: &[bool], radius: usize) -> Vec<bool> {
-        let plane: Vec<[f32; 1]> = mask.iter().map(|&is_in| [f32::from(u8::from(is_in))]).collect();
-        let wide = self.smoothed(&plane, radius);
-        let outside: Vec<[f32; 1]> = wide.iter().map(|&[value]| [if value > 1e-4 { 0.0 } else { 1.0 }]).collect();
-        let back = self.smoothed(&outside, radius);
+        let plane = mask.iter().map(|&is_in| [f32::from(u8::from(is_in))]).collect();
+        let wide = self.smoothed(plane, radius).into_iter();
+        let outside = wide.map(|[value]| [if value > 1e-4 { 0.0 } else { 1.0 }]).collect();
+        let back = self.smoothed(outside, radius);
         mask.iter().zip(back).map(|(&is_in, [value])| is_in || value < 1e-4).collect()
     }
 }
