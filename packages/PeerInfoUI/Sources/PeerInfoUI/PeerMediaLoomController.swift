@@ -47,10 +47,10 @@ extension PeerMediaPages: LoomScreenLibrary {
         _ = screen.hostObject("page") { self }
         _ = screen.hostObject("peerinfo.media") { self }
         screen.onPublish = { [weak self] in self?.perform($0) }
-        screen.isBarReal = isBarReal
+        screen.isBarReal = owner.hasRealBar(isDirectory: directory != nil)
         screen.sectionControllerProvider = { [weak self, weak screen] id in
             let child = self?.controller(for: id)
-            if directoryId == 2 || directoryId == 6 { screen?.sizingSection = child as? LoomScreenController }
+            if directoryId != nil { screen?.sizingSection = child as? LoomScreenController }
             return child
         }
         screen.sectionsBarFactory = { [self] screen in makeTabsBar(screen, directoryId: directoryId) }

@@ -6,7 +6,7 @@ import threading
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -326,6 +326,21 @@ final class Host {
         self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peer`, `peerId`, `userId` from its caller")
         source += "\nstate peer = nil\nstate userId = 0"
         self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peerId` from its caller")
+
+    def test_refusals_scan_linked_sources_once_for_different_hosts(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = Mock(wraps={"Other.swift": "class Other {}", "Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let item = args.native("item") else { return nil }
+    }
+}
+"""})
+        self.assertEqual(code.natives({}, ""), [])
+        code.linked.values.assert_not_called()
+        self.assertEqual(code.natives({}, 'meta host = "Media.Other"'), [])
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["item"])
+        code.linked.values.assert_called_once_with()
 
     def test_only_unexplained_refusals_search_host_sources(self):
         code = Code()

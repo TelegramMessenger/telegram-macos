@@ -457,8 +457,20 @@ test "reply host sizing preserves widening above the bottom anchor" {
     expect(composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50).barY == 430 && composerPosition(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 363, 50).barHeight == 50)
 }
 
+test "a short window keeps the reply field wide enough to read and type" {
+    expect(composerSize(["windowWidth": 683, "windowHeight": 384, "storyWidth": 360, "storyHeight": 640]).width == 260)
+    expect(composerSize(["windowWidth": 200, "windowHeight": 384, "storyWidth": 360, "storyHeight": 640]).width == 180)
+    expect(composerSize(["windowWidth": 900, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640]).width == 303)
+}
+
+test "the widened reply field stays centred under a narrow story" {
+    handle("prepareField", args: [["windowWidth": 683, "windowHeight": 384, "storyWidth": 360, "storyHeight": 640, "stageX": 264, "voice": true, "fieldEmpty": true, "ink": [:]]])
+    handle("finishField", args: [["windowWidth": 683, "windowHeight": 384, "storyWidth": 360, "storyHeight": 640, "pageWidth": 683, "stageX": 264], 20, true, 34, 200])
+    expect(state("composerLayout").bar.x == 211 && state("composerLayout").bar.w == 260 && state("composerLayout").value.shift == 211)
+}
+
 test "live composer respects its own inset and locks editing during transitions" {
-    expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).width == 200 && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).editable)
+    expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).width == 260 && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": false]).editable)
     expect(composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).width == 260 && composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).wide && !composerSize(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640, "wide": true, "enabled": true, "transition": true]).editable)
     expect(composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40).hostY == -65 && composerPosition(["live": true, "windowWidth": 350, "windowHeight": 650, "storyWidth": 360, "storyHeight": 640], 260, 40).barY == 440)
 }

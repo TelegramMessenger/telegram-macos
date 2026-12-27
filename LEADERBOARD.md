@@ -47,9 +47,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 18286 | Legend | 240 | 131 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18018 | Legend | 837 | 134 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10026 | Legend | 148 | 82 | 2382 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 18436 | Legend | 242 | 133 | 4877 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18118 | Legend | 840 | 135 | 3574 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10064 | Legend | 149 | 82 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7517 | Legend | 189 | 46 | 1923 |
@@ -68,7 +68,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 20 | [@null00x](https://github.com/null00x) | 2536 | Legend | 45 | 21 | 651 |
 | 21 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
-| 22 | [@Zebatuq](https://github.com/Zebatuq) | 2380 | Legend | 64 | 11 | 30 |
+| 22 | [@Zebatuq](https://github.com/Zebatuq) | 2418 | Legend | 65 | 11 | 30 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
 | 24 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |

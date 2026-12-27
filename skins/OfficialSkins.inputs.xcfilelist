@@ -181,6 +181,7 @@ $(SRCROOT)/skins/tdesktop/components/GiftNftTableFrame.loom
 $(SRCROOT)/skins/tdesktop/components/GiftNftVariantsPill.loom
 $(SRCROOT)/skins/tdesktop/components/GiftPreviewCardPanel.loom
 $(SRCROOT)/skins/tdesktop/components/GiftPreviewHeaderPill.loom
+$(SRCROOT)/skins/tdesktop/components/GiftPreviewUpgradeNote.loom
 $(SRCROOT)/skins/tdesktop/components/GiftPriceBadge.loom
 $(SRCROOT)/skins/tdesktop/components/GiftTransferHeader.loom
 $(SRCROOT)/skins/tdesktop/components/GiftingFilterSegments.loom
