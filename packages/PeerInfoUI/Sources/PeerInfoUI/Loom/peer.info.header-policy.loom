@@ -12,7 +12,7 @@ func personalCommands(d) = visibleCommands([
     !d.secret && d.identity && !d.paidMessages ? "secretChat" : nil,
     d.contact && d.phone ? "shareContact" : nil,
     !d.deleted && d.cached && !d.giftsDisallowed ? "giftUser" : nil,
-    d.walletPlatform && d.walletEnabled && d.cloud && !d.deleted && !d.bot && !d.support ? "sendMoney" : nil,
+    d.walletPlatform && d.hasWallet && d.walletEnabled && d.cloud && !d.deleted && !d.bot && !d.support ? "sendMoney" : nil,
     !d.secret && d.cached ? (d.myCopyProtected ? "enableSharing" : "disableSharing") : nil,
     d.cached && d.contact ? "blockUser" : nil
 ])
