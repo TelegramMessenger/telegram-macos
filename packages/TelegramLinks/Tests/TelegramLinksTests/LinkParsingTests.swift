@@ -281,7 +281,7 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testMiniAppLinks() {
-        for link in ["https://t.me/alice/app", "t.me/alice?startapp", "tg://resolve?domain=alice&appname=app", "https://t.me/alice?attach=bot"] { XCTAssertTrue(opensMiniApp(link), link) }
+        for link in ["https://t.me/alice/app", "t.me/alice?startapp", "t.me/alice?startApp", "tg://resolve?domain=alice&appname=app", "https://t.me/alice?attach=bot"] { XCTAssertTrue(opensMiniApp(link), link) }
         for link in ["https://t.me/alice", "https://t.me/alice/42", "https://t.me/alice?start=app", "https://example.org/alice/app"] { XCTAssertFalse(opensMiniApp(link), link) }
     }
 
@@ -387,7 +387,7 @@ final class LinkParsingTests: XCTestCase {
         for query in ["?boost&single", "?single&boost", "?x&y&boost"] {
             guard case .boost(_, "_private_123") = parse("https://t.me/c/123" + query) else { return XCTFail("Expected a boost: \(query)") }
         }
-        for (link, profile) in [("https://t.me/alice?text=hi&profile", true), ("https://t.me/alice?profile&text=hi", true), ("https://t.me/profile", false), ("https://t.me/profile/42", false)] {
+        for (link, profile) in [("https://t.me/alice?text=hi&profile", true), ("https://t.me/alice?profile&text=hi", true), ("https://t.me/alice?Profile", true), ("https://t.me/profile", false), ("https://t.me/profile/42", false)] {
             guard case let .followResolvedName(_, _, _, forceProfile, _) = parse(link) else { return XCTFail("Expected a peer: \(link)") }
             XCTAssertEqual(forceProfile, profile, link)
         }
