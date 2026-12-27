@@ -6,3 +6,13 @@ test "public link opens chat" {
     handle("preview", args: ["1"])
     expectCall("navigate.chat", args: ["1"], count: 1)
 }
+
+test "without requests the buttons for all requests go" {
+    expect(state("button").collapsed == true)
+    handle("change", args: ["data"])
+    expect(state("button").collapsed == false)
+    set(data: ["hasLoadedOnce": true, "banManageLinkedPeers": false, "requests": []])
+    handle("change", args: ["data"])
+    expect(element("empty").exists)
+    expect(state("button").collapsed == true)
+}

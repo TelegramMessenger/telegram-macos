@@ -237,3 +237,10 @@ test "a hidden accept button of a glass footer takes no press" {
     set(footer: mergeRecord(footer, ["layout": "glass", "hidden": true]))
     expect(!element("modal.accept").exists || element("modal.accept").disabled)
 }
+
+test "a collapsed footer takes its cancel button along" {
+    set(footer: mergeRecord(footer, ["layout": "glass", "single": false, "cancel": "Decline All", "hasCancel": true]))
+    expect(element("modal.cancel").exists)
+    set(footer: mergeRecord(footer, ["height": 0]))
+    expect(!element("modal.cancel").exists)
+}
