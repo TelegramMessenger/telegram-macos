@@ -80,6 +80,39 @@ fn what_cannot_be_drawn_yet_is_told() {
 }
 
 #[test]
+fn formerly_unsupported_paint_matches_swift() {
+    let pattern = "<pattern id='a' width='9' height='9'><path d='M0 0h5v5z'/></pattern>";
+    let bodies: [(&str, &str); 3] = [
+        ("mask", "<mask id='a'><circle r='50'/></mask><g mask='url(#a)'><circle r='50'/></g>"),
+        ("pattern", &format!("{pattern}<circle r='50' fill='url(#a)'/>")),
+        (
+            "marker",
+            "<marker id='a' markerWidth='9' markerHeight='9'><path d='M0 0h5v5z'/></marker><path d='M9 9h50' marker-end='url(#a)'/>",
+        ),
+    ];
+    let groups = bodies
+        .into_iter()
+        .map(|(name, body)| {
+            let shown = Case::sized(format!("<svg viewBox='0 0 100 100'>{body}</svg>"), 100.0);
+            let hidden = Case::sized(format!("<svg viewBox='0 0 100 100'><g display='none'>{body}</g></svg>"), 100.0);
+            (name, vec![shown, hidden])
+        })
+        .collect();
+    let answers = include_str!("former-fallbacks.txt");
+    let compared = compare(
+        answers,
+        groups,
+        |_| false,
+        |case| {
+            let result = image(case);
+            assert!(matches!(result, Some(Ok(_))));
+            answer(&result)
+        },
+    );
+    assert_eq!(compared, 6);
+}
+
+#[test]
 fn any_document_is_drawn_or_refused() {
     let mut drawn = 0;
     for case in random(5, 400) {
