@@ -21,6 +21,16 @@ test "paid reactions follow the current balance and visible channel names" {
     set(channels: [["id": "3", "title": "Channel"]])
     handle("identityPicked", args: ["3"])
     expect(sender().name == "Channel")
+    set(details: ["ready": true, "own": ["id": "1", "user": ["firstName": "Alex"]]], channels: [["id": "3", "title": ".", "username": "first"], ["id": "4", "title": ".", "username": "second"]])
+    handle("identityPicked", args: ["4"])
+    expect(identityRows() == [
+        ["id": "1", "title": "Alex", "avatar": "peer:1", "ring": false, "status": "personal account"],
+        ["id": "3", "title": ".", "avatar": "peer:3", "ring": false, "status": "@first"],
+        ["id": "4", "title": ".", "avatar": "peer:4", "ring": true, "status": "@second"]
+    ])
+    handle("chooseIdentity")
+    expectCall("ui.menu", count: 1)
+    handle("identityPicked", args: ["3"])
     expect(sender().id == "3")
 }
 
