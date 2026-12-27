@@ -1,4 +1,5 @@
 import ColorPalette
+import LoomCore
 import LoomUI
 import SwiftSignalKit
 
@@ -20,6 +21,11 @@ public final class ThemedImages {
         draws[id] = draw
         draw()
         return LoomImageRequest { [weak self] in self?.draws[id] = nil }
+    }
+
+    public func keep(_ image: @escaping () -> Signal<(LoomPixelImage?, Bool), NoError>, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest {
+        let load = MetaDisposable(), drawing = keep { load.set((image() |> deliverOnMainQueue).start(next: { update($0, $1) })) }
+        return LoomImageRequest { drawing.cancel(); load.dispose() }
     }
 
     private func show(_ colors: ColorPalette) {

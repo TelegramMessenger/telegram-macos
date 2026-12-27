@@ -194,9 +194,11 @@ public enum LoomSkinHost {
                 let target = rootId.flatMap(ownPresentation) ?? pushPresentation(for: pages[0])
                 if let target, present(target.spec, stack: pages, screen: target.id, in: window, animated: false) { continue }
                 if let rootId, !hideTabs, host.hasTab(rootId) {
+                    let kept = pages.dropFirst()
                     pages.first?.didRemovedFromStack()
-                    install(Array(pages.dropFirst()), onto: navigation, clearStack: true)
                     host.selectTab(rootId)
+                    install(Array(kept.dropLast()), onto: navigation, clearStack: true)
+                    if let top = kept.last { navigation.push(top, false, clearStack: kept.count == 1) }
                 } else {
                     install(pages, onto: navigation, clearStack: false)
                 }

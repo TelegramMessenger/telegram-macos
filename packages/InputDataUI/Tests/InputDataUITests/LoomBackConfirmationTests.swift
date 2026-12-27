@@ -265,7 +265,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             LoomAppearance.change {
                 apply(useDesktop)
                 LoomSkinHost.rebuildPresentation(in: window, navigation: navigation, host: (
-                    activeTab: tab, hasTab: { $0 == settings }, selectTab: { tab = $0 }, selectDefaultTab: { tab = nil },
+                    activeTab: tab, hasTab: { $0 == settings }, selectTab: { tab = $0; navigation.push(LoomScreenHost(), false) }, selectDefaultTab: { tab = nil },
                     makeTabRoot: { id in id == settings ? try? self.compiledPage(id, root) { told.append($0) } : nil }))
             }
             XCTAssertEqual(tab, useDesktop ? nil : settings); XCTAssertEqual(navigation.stack.count, useDesktop ? 1 : 2)
@@ -283,7 +283,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertEqual(try LoomScreenModal(compiledPage("alerts.modal", root)).background, box.background)
         try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
         appearance.loomView?.runtime.set("selected", .string("violet"))
-        try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
+        try switchSkin(false); RunLoop.main.run(until: Date().addingTimeInterval(0.3)); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
         XCTAssertTrue(navigation.controller === appearance && appearance.navigationController === navigation)
         try switchSkin(true); let restored = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); checkBox(restored)
         XCTAssertEqual(told, [settings]); restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1); XCTAssertEqual(told, [settings, "settings.appearance"])

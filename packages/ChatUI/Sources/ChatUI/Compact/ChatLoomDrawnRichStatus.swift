@@ -660,11 +660,3 @@ enum ChatLoomDrawnRichMediaStatus {
         return true
     }
 }
-
-final class ChatLoomDrawnRichFetch {
-    let disposable = MetaDisposable()
-
-    deinit {
-        disposable.dispose()
-    }
-}
