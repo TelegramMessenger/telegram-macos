@@ -1,4 +1,14 @@
 import usernames from "telegram:usernames"
+import keyNames from "telegram:names"
+
+func passcodeInfo(overrides, desktop) {
+    let text = l10n("PasscodeController.Text")
+    let key = find(overrides, item => item.id == "lock_passcode")?.key
+    return desktop ? l10n("PrivacySettings.Desktop.PasscodeInfo")
+        : key == nil ? keyLabel(text)
+        : key == "" ? (split(text, "\n\n")[1] ?? "")
+        : replace(text, "⌘ + L", keyNames.shortcutLabel(key))
+}
 
 func pickerStep(name, editing, height, rowHeight) {
     let page = max(1, floor(height / rowHeight))
