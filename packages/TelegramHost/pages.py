@@ -74,7 +74,9 @@ class Code:
 
     def natives(self, header, source):
         names = [self.bindings.get(name, name) for name in header.get("libraries", [])] + re.findall(r'^\s*meta host = "([^"]+)"', source, re.M)
-        needed = []
+        sample = request({"id": ""} | header, source)
+        supplied = {"peer": sample["state"], "native": {"peer"} if "peer" in sample else set()}
+        needed = set()
         for name in names:
             declaration = "class " + name.split(".")[-1]
             pattern = re.compile(r"^(?:\w+ )*" + re.escape(declaration) + r"\b", re.M)
@@ -86,8 +88,9 @@ class Code:
                 body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
                 if body:
                     guards = " ".join(re.findall(r"guard (.*?) else", body[2], re.S))
-                    needed += re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(?:native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
-        return sorted(set(needed) - set(PEERS) - {"peer"})
+                    inputs = re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
+                    needed.update(key for lookup, key in inputs if key not in supplied[lookup])
+        return sorted(needed)
 
     def unset(self):
         def setters(sources):

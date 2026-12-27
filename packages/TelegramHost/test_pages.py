@@ -301,6 +301,23 @@ final class Other {
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
 
+    def test_refused_page_distinguishes_native_inputs_from_peer_ids_in_state(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let id = args.native("peerId", as: PeerId.self),
+              let peer: Peer = args.native("peer"),
+              let user = args.peer("userId") else { return nil }
+    }
+}
+"""}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        source = 'meta host = "Media.Host"'
+        self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peer`, `peerId`, `userId` from its caller")
+        source += "\nstate peer = nil\nstate userId = 0"
+        self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peerId` from its caller")
+
     def test_only_unexplained_refusals_search_host_sources(self):
         code = Code()
         with patch.object(code, "natives", wraps=code.natives) as natives:
