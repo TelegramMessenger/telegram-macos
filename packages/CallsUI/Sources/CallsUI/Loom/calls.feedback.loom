@@ -40,7 +40,9 @@ on toggle(id) {
     }
 }
 on primary() {
-    if !submitted {
+    if utf16(comment) > 255 {
+        ui.shake("comment")
+    } else if !submitted {
         submitted = true
         calls.rate(call, stars, message(), userInitiated, logs)
         ui.done()
