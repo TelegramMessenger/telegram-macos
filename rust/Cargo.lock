@@ -1024,6 +1024,7 @@ dependencies = [
  "telegram-webp-writer",
  "telegram-windows-clipboard",
  "telegram-zip-archive",
+ "tlottie",
 ]
 
 [[package]]
@@ -1246,6 +1247,11 @@ dependencies = [
 [[package]]
 name = "telegram-zip-archive"
 version = "0.1.0"
+
+[[package]]
+name = "tlottie"
+version = "1.0.6"
+source = "git+https://github.com/dkaraush/tlottie?rev=92df98dc209bc39b1e567ec74a8c86a0af5239de#92df98dc209bc39b1e567ec74a8c86a0af5239de"
 
 [[package]]
 name = "update-delta"

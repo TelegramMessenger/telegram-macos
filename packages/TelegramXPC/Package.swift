@@ -7,6 +7,7 @@ let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .deletingLastPathComponent()
 
+let androidMedia = Context.environment["TELEGRAM_ANDROID_MEDIA_NATIVE"].flatMap { $0.isEmpty ? nil : $0 }
 let tlottieLibrary = root.appendingPathComponent("core-xprojects/tlottie/build").path
 let tlottieHeaders = root.appendingPathComponent("submodules/tlottie/include").path
 
@@ -177,8 +178,8 @@ let package = Package(
             name: "TLottieNative",
             cxxSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
             linkerSettings: [
-                .unsafeFlags(["-L\(tlottieLibrary)"]),
-                .linkedLibrary("tlottie"),
+                .unsafeFlags(["-L" + (androidMedia ?? tlottieLibrary)]),
+                .linkedLibrary(androidMedia == nil ? "tlottie" : "telegram_rust"),
             ] + ["ntdll", "userenv", "ws2_32", "dbghelp", "synchronization"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(
             name: "LottieRenderPortable",
@@ -314,52 +315,42 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
-#if os(Linux) || os(Windows)
-package.products.append(.executable(name: "LottieRenderService", targets: ["LottieRenderService"]))
-package.targets += [
-    .executableTarget(
-        name: "LottieRenderService",
-        dependencies: [
-            "LottieRenderCore",
-            "LottieRenderHelper",
-            "LottieRenderPortable",
-            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
-        ]),
-    .testTarget(
-        name: "LottieRenderProcessTests",
-        dependencies: [
-            "LottieRenderCore",
-            "LottieRenderHelper",
-            "LottieRenderPortable",
-            "LottieRenderService",
-            "LottieRenderXPC",
-            .product(name: "BoundedInflateNative", package: "BoundedInflate"),
-            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
-            .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
-            .product(name: "PlatformServices", package: "PlatformServices"),
-        ]),
-]
-let withoutLottie: [String] = []
-#else
-let withoutLottie = ["LottieRenderPortable", "TLottieNative"]
-#endif
-
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
 
-var hasWidgetClient = false
 #if os(Linux) || os(Windows)
+let hasLottieService = true
 let widgetSandbox = root.appendingPathComponent("third-party/widget-sandbox").path
-hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
+let hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
     || (try? String(contentsOfFile: widgetSandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") == true
+#else
+let hasWidgetClient = false
+let hasLottieService = androidMedia != nil
 #endif
+
+if hasLottieService {
+    let service = "LottieRenderService"
+    let parts: [Target.Dependency] = ["LottieRenderCore", "LottieRenderPortable", .product(name: "IsolatedProcess", package: "PlatformIsolation")]
+    if androidMedia != nil {
+        package.products.append(.library(name: service, type: .dynamic, targets: [service]))
+        package.targets.append(.target(name: service, dependencies: parts, exclude: ["main.swift"]))
+    } else {
+        package.products.append(.executable(name: service, targets: [service]))
+        package.targets.append(.executableTarget(name: service, dependencies: parts))
+        package.targets.append(.testTarget(name: "LottieRenderProcessTests", dependencies: parts + [
+            "LottieRenderHelper", "LottieRenderService", "LottieRenderXPC", .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+            .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ]))
+    }
+}
 
 if portableOnly {
     var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
-                   "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
+                   "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"] + (hasLottieService ? [] : ["LottieRenderPortable", "TLottieNative"])
     var macPackages: [String?] = ["PlatformMac", "twidget"]
     if !hasWidgetClient {
         macOnly += ["WidgetEngineXPC", "WidgetEngineXPCTests"]

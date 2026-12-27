@@ -8,7 +8,11 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+android-lottie-helper = ["dep:tlottie"]
+
 [dependencies]
+tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "92df98dc209bc39b1e567ec74a8c86a0af5239de", optional = true, features = ["c-api"] }
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }

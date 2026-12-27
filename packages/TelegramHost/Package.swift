@@ -119,9 +119,13 @@ let package = Package(
 )
 
 if androidLibrary != nil {
+    let mediaNative = Context.environment["TELEGRAM_ANDROID_MEDIA_NATIVE"] ?? Context.packageDirectory + "/.build/android/media-native/lib"
+    for name in ["PlatformIsolation", "TelegramXPC"] where !(screens + packages + helperPackages).contains(name) {
+        package.dependencies.append(.package(name: name, path: "../" + name))
+    }
     package.products = [.library(name: "Telegram", type: .dynamic, targets: ["TelegramAndroid"])]
     package.targets = package.targets.filter { $0.name == "TelegramStart" } + [
         .target(name: "CAndroidProcess"),
-        .target(name: "TelegramAndroid", dependencies: ["CAndroidProcess", "TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.unsafeFlags(["-Xlinker", "--version-script=\(Context.packageDirectory)/Android/exports.map"])]),
+        .target(name: "TelegramAndroid", dependencies: ["CAndroidProcess", "TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.unsafeFlags(["-L" + mediaNative, "-Xlinker", "--version-script=\(Context.packageDirectory)/Android/exports.map"]), .linkedLibrary("MediaContext")]),
     ]
 }

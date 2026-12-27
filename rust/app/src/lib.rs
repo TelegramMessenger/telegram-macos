@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "android-lottie-helper")]
+pub use tlottie;
+
 mod album_grid;
 mod assistant_motion;
 mod blur;
