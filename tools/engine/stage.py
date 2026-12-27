@@ -143,7 +143,14 @@ def reduced_lean_io(source):
 def generated_api(cache):
     tree = cache / "generator"
     revision = extended(tree / "revision.stamp")
-    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode()
+    companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode() or not extended(companion).is_file()
+    scheme = read(SUB / "TelegramApi/swift_scheme.tl")
+    inputs = GENERATOR_REVISION + "\0" + scheme
+    output = cache / "api"
+    stamp = cache / "api.stamp"
+    if not changed and stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
+        return output, companion
     if changed:
         if os.path.lexists(extended(tree)):
             files.remove(extended(tree))
@@ -160,10 +167,6 @@ def generated_api(cache):
         if not program.is_file():
             sys.exit("SwiftTL did not build its program")
         write(revision, GENERATOR_REVISION)
-    scheme = read(SUB / "TelegramApi/swift_scheme.tl")
-    inputs = GENERATOR_REVISION + "\0" + scheme
-    output = cache / "api"
-    stamp = cache / "api.stamp"
     if not stamp.is_file() or stamp.read_text() != source_stamp(inputs, output):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
@@ -175,7 +178,7 @@ def generated_api(cache):
             sys.exit("SwiftTL did not generate the TelegramApi sources")
         write(source, source_stamp(inputs, output))
         files.rename(source, stamp)
-    return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+    return output, companion
 
 
 def copy_generated(base, cache):
