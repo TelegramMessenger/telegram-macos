@@ -464,6 +464,13 @@ name = "telegram-encodings"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-event-streams"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-export-archive"
 version = "0.1.0"
 
