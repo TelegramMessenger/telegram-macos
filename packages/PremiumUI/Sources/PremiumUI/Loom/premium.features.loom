@@ -27,6 +27,7 @@ on appear() {
 
 state page = -1
 state dir = "pushFromRight"
+state leaving = -1
 state effect = nil
 state stickerCount = 0
 state position = 0.0
@@ -78,6 +79,7 @@ let slides = [
 
 func total() = count(slides)
 func current() = page >= 0 ? page : max(0, findIndex(slides, s => s.id == data.initial))
+func isList(i) = i < 0 || slides[i].kind == "extra" || slides[i].kind == "double"
 func wrapUnit(p) = p - floor(p)
 on demoPlayback(timestamp) {
     effect = timestamp > 8 ? "reset" : timestamp > 0.85 ? "start" : nil
@@ -210,16 +212,16 @@ func helloStart() {
     }
 }
 
-on next(id, p) {
-    dir = "pushFromRight"
-    page = (p + 1) % total()
+func turn(to, way) {
+    leaving = current()
+    dir = way
+    page = to
 }
 
+on next(id, p) { turn((p + 1) % total(), "pushFromRight") }
+
 on prev(id, p) {
-    if p > 0 {
-        dir = "pushFromLeft"
-        page = p - 1
-    }
+    if p > 0 { turn(p - 1, "pushFromLeft") }
 }
 
 func swipe(dx, dy, phase, momentum) {
@@ -277,17 +279,14 @@ on acceptTap() {
 }
 
 on page(id, i) {
-    dir = i > current() ? "pushFromRight" : "pushFromLeft"
-    page = i
+    turn(i, i > current() ? "pushFromRight" : "pushFromLeft")
 }
 
 on key(name) {
     if name == "right" {
-        dir = current() + 1 < total() ? "pushFromRight" : "pushFromLeft"
-        page = (current() + 1) % total()
+        turn((current() + 1) % total(), current() + 1 < total() ? "pushFromRight" : "pushFromLeft")
     } else if name == "left" {
-        dir = current() > 0 ? "pushFromLeft" : "pushFromRight"
-        page = current() > 0 ? current() - 1 : total() - 1
+        turn(current() > 0 ? current() - 1 : total() - 1, current() > 0 ? "pushFromLeft" : "pushFromRight")
     } else {
         ui.pass()
     }
@@ -410,7 +409,11 @@ ZStack(alignment: .topLeading) {
     let active = current()
     let activeSlide = slides[active]
     VStack(spacing: 0) {
-        PremiumFeaturesBackdrop(data: data)
+        if isList(active) && isList(leaving) {
+            ColorFill(color: "background") {}.frame(width: data.width, height: data.height - 174)
+        } else {
+            PremiumFeaturesBackdrop(data: data).id("backdrop")
+        }
         ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }
     Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides") {

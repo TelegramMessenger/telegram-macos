@@ -17,6 +17,14 @@ test "double limits renders all ten rows without host limitColors and navigates 
     expect(element("more_upload").exists)
     handle("pageScroll", args: [0, 1, "", false, false, 11.0])
     expect(element("double_limits").exists)
+    expect(element("backdrop").exists)
+    tap("slides-page", x: 10, y: 200)
+    expect(element("business").exists)
+    expect(!element("backdrop").exists)
+    handle("key", args: ["right"])
+    expect(!element("backdrop").exists)
+    handle("page", args: ["slides", 3])
+    expect(element("backdrop").exists)
 }
 
 test "derives accept button height and payment title from offer without host height" {
