@@ -223,7 +223,11 @@ class SubmoduleTests(unittest.TestCase):
                     tool.main()
             crate.touch()
             script = root / "rust/app/build.sh"
-            for fail in (False, True):
+            cases = [(args, False, ["ContentDigestTests", "bridge", "BoundedInflateTests", "PictureCompressionTests"]),
+                     (args, True, ["ContentDigestTests", "bridge"]),
+                     ([*args[:3], "QrStudioModelTests"], False, ["QrStudioModelTests"]),
+                     ([*args[:3], "LoomAudioPayloadTests"], False, ["bridge", "LoomAudioPayloadTests"])]
+            for selected, fail, expected in cases:
                 events = []
 
                 def command(argv, **kwargs):
@@ -242,7 +246,7 @@ class SubmoduleTests(unittest.TestCase):
                     events.append(entry["suite"])
                     return [], 1, "passed"
 
-                with self.subTest(fail=fail), mock.patch.multiple(tool, ROOT=root, run=suite, sandbox=lambda: {}), \
+                with self.subTest(args=selected, fail=fail), mock.patch("sys.argv", selected), mock.patch.multiple(tool, ROOT=root, run=suite, sandbox=lambda: {}), \
                         mock.patch.object(tool.shutil, "which", return_value="host-bash"), mock.patch.object(tool.subprocess, "run", side_effect=command), \
                         mock.patch.dict(tool.os.environ, {"GITHUB_STEP_SUMMARY": ""}):
                     if fail:
@@ -250,7 +254,7 @@ class SubmoduleTests(unittest.TestCase):
                             tool.main()
                     else:
                         self.assertEqual(tool.main(), 0)
-                    self.assertEqual(events, ["ContentDigestTests", "bridge"] + ([] if fail else ["BoundedInflateTests", "PictureCompressionTests"]))
+                    self.assertEqual(events, expected)
 
     def test_suites_using_strings_request_loom_when_run_alone(self):
         for suite in ("ColorPaletteTests", "SettingsUIAccountResetTests", "BrowserShortcutTests"):
