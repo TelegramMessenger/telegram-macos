@@ -7658,6 +7658,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "DatePicker": {
+      "family": "control", "version": 1, "protected": false,
+      "summary": "A date field of a dialog that opens the day picker; title is the chosen day and label names it for accessibility.",
+      "parameters": ["title", "width = 124", "height = 30", "glass = true", "label = \"\""],
+      "events": {}, "ids": [], "roles": ["button"], "sizes": {},
+      "sample": "title: \"Today\", width: 124, label: \"Date\""
+    },
     "GlassTimeField": {
       "family": "control", "version": 1, "protected": false,
       "summary": "A glass capsule time picker of fixed 30 point height and the given width.",

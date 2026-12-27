@@ -1,0 +1,6 @@
+component GlassTimeField(time, width) {
+    ZStack(alignment: .bottom) {
+        TimePicker(time: time).frame(width: width, height: 30)
+        Rect().background("separator").frame(width: width, height: 1).hardEdges().accessibility(role: "none")
+    }.frame(width: width, height: 30)
+}
