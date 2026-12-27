@@ -148,6 +148,21 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         }
     }
 
+    func testATranslationHidesWhatTheMessageHides() throws {
+        try cardContext { context, peer, _ in
+            let source = "Код 48213, комната 7", text = "Code 48213, room 7", line = 0 ..< 18
+            for (original, known, hidden) in [([], [], []), ([4 ..< 9], [5 ..< 10], [5 ..< 10]), ([4 ..< 9], [], [line]), ([4 ..< 9], [30 ..< 35], [line]), ([4 ..< 9, 19 ..< 20], [5 ..< 10], [line])] as [([Range<Int>], [Range<Int>], [Range<Int>])] {
+                let marks = [original, known].map { $0.map { MessageTextEntity(range: $0, type: .Spoiler) } }
+                let message = cardMessage(chat: peer, media: []).withUpdatedText(source).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: marks[0]), TranslationMessageAttribute(text: text, entities: marks[1], toLang: "en"), TranslationMessageAttribute(text: "", entities: [], toLang: "de")])
+                XCTAssertEqual(message.translatedText(toLang: "en")?.entities.map(\.range), hidden)
+                for (language, text, hidden, isPinned) in [("en", text, hidden, false), ("en", text, hidden, true), ("de", source, original, false)] {
+                    let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message, isPinned: isPinned, translate: .complete(toLang: language))
+                    XCTAssertEqual(reply.messageSpans?.string, hidden.reduce(text) { $0.spoiler(NSRange($1)) })
+                }
+            }
+        }
+    }
+
     func testAVanishingPictureIsCalledThatWhereverItIsQuoted() throws {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
