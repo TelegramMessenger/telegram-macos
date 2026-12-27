@@ -69,7 +69,7 @@ def unpack(repository, revision, target, *paths):
 
 def links(repository, folder):
     listed = git(repository, "ls-files", "-s", "-z", "--", os.path.relpath(folder, repository)).split(b"\0")
-    return {Path(repository, entry.split(b"\t", 1)[1].decode()) for entry in listed if entry.startswith(b"120000 ")}
+    return {Path(repository, os.fsdecode(entry.split(b"\t", 1)[1])) for entry in listed if entry.startswith(b"120000 ")}
 
 
 def resolved(path, linked):
