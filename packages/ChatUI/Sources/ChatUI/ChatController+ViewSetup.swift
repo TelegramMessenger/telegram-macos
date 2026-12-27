@@ -18,6 +18,7 @@ extension ChatController {
         }
 
         page?.leavingQuestion = { [weak self] in self?.leavingQuestion(isReplaced: $0) }
+        page?.unsavedInput = { [weak self] in self?.chatInteraction.losesInput == true }
 
         if let contents = mode.customChatContents as? HashtagSearchGlobalChatContents, let hashtag = contents.kind.hashtag {
             contents.hashtagSearchResultsUpdate = { [weak self] result in

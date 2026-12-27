@@ -352,8 +352,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.updateEmptyHistory(historyView?.theme ?? theme)
     }
 
-    public func pageResized(_ size: NSSize) {}
-
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
         Platform.current.glass.beginRecording()
@@ -366,8 +364,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let context = self.context
         let chatInteraction = self.chatInteraction
         let mode = self.mode
-
-        let peerId: PeerId = self.chatInteraction.peerId
 
         let customChatContents = chatInteraction.mode.customChatContents
         let plainLayout = prefersPlainLayout

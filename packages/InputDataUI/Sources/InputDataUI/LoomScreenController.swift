@@ -468,7 +468,6 @@ public protocol LoomPageSession: LoomPageContent, LoomPageFocusing {
     var backTitle: String? { get }
     var pageTheme: PresentationTheme? { get }
     func pageThemeChanged()
-    func pageResized(_ size: NSSize)
     func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?)
     func windowKeyChanged(_ active: Bool)
     func readyToDetach()
@@ -1148,7 +1147,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         sections?.pager.view.frame = sectionsFrame(size)
         layoutContentSectionsBar(size)
         layoutSearchBand()
-        navigationSession?.pageResized(size)
         applyPageClip()
     }
     public var onContentHeight: ((CGFloat) -> Void)?
