@@ -103,6 +103,13 @@ name = "telegram-sound"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-source-diff"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-sticker-colors"
 version = "0.1.0"
 

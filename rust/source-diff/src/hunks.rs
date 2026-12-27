@@ -1,0 +1,59 @@
+use crate::CONTEXT_LINES;
+use crate::edits::{Edit, Kind};
+use crate::output::Output;
+
+pub fn write(edits: &[Edit], output: &mut Output) -> bool {
+    let mut changed = edits.iter().enumerate().filter(|(_, edit)| edit.0 != Kind::Same).map(|(index, _)| index);
+    let Some(mut first) = changed.next() else { return true };
+    let mut line = Lines { old: 1, new: 1, at: 0 };
+    loop {
+        let mut last = first;
+        let next = changed.find(|&index| {
+            let apart = index - last > 2 * CONTEXT_LINES + 1;
+            if !apart {
+                last = index;
+            }
+            apart
+        });
+        let start = first.saturating_sub(CONTEXT_LINES);
+        let end = edits.len().min(last + CONTEXT_LINES + 1);
+        line.skip_to(edits, start);
+        if !hunk(&edits[start..end], &line, output) {
+            return false;
+        }
+        match next {
+            Some(index) => first = index,
+            None => return true,
+        }
+    }
+}
+
+struct Lines {
+    old: usize,
+    new: usize,
+    at: usize,
+}
+
+impl Lines {
+    fn skip_to(&mut self, edits: &[Edit], end: usize) {
+        for edit in &edits[self.at..end] {
+            self.old += usize::from(edit.0 != Kind::Added);
+            self.new += usize::from(edit.0 != Kind::Removed);
+        }
+        self.at = end;
+    }
+}
+
+fn hunk(edits: &[Edit], line: &Lines, output: &mut Output) -> bool {
+    let old = edits.iter().filter(|edit| edit.0 != Kind::Added).count();
+    let new = edits.iter().filter(|edit| edit.0 != Kind::Removed).count();
+    output.line(&[&format!("@@ -{},{old} +{},{new} @@", line.old, line.new)])
+        && edits.iter().all(|&(kind, text)| {
+            let mark = match kind {
+                Kind::Same => " ",
+                Kind::Removed => "-",
+                Kind::Added => "+",
+            };
+            output.line(&[mark, text])
+        })
+}
