@@ -1,4 +1,4 @@
-use telegram_assistant_chats::{Chat, ChatList, Edit, Place, Places};
+use telegram_assistant_chats::{Answer, Chat, ChatList, Edit, HistoryEdit, Place, Places};
 
 fn chat(id: i32, project: Option<&str>, updated: i32) -> Chat<&str> {
     Chat {
@@ -86,5 +86,24 @@ fn recorded_answer_runs_of_swift() {
     for line in include_str!("swift_answers.txt").split('\n').filter(|line| !line.is_empty()) {
         let (case, expected) = line.split_once('>').unwrap();
         assert_eq!(answers::answer(case), expected, "{case}");
+    }
+}
+
+#[test]
+fn finishing_an_answer_skips_only_complete_characters() {
+    for (shown, reply, expected) in [
+        ("Résumé", "Résumé done", "done"),
+        ("Résumé", "Re\u{301}sume\u{301} done", "done"),
+        ("Cafe", "Cafe\u{301} done", "Cafe\u{301} done"),
+        ("one\r", "one\r\ntwo", "one\r\ntwo"),
+        ("a\u{600}", "a\u{600}b", "a\u{600}b"),
+        ("👩", "👩‍💻 done", "👩‍💻 done"),
+        ("🇩", "🇩🇪 done", "🇩🇪 done"),
+    ] {
+        let mut answer = Answer::new(0, None, None, None, shown.to_owned());
+        assert_eq!(
+            answer.finish(reply, None, 1),
+            [HistoryEdit::Answer(expected.to_owned(), None, None, None), HistoryEdit::Announce]
+        );
     }
 }
