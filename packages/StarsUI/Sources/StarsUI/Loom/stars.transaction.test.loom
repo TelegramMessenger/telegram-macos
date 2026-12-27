@@ -135,6 +135,15 @@ test "the affiliate reason reads its markdown link in the document" {
     expect(state("tx").rows[0].rightSpans == [["text": "Affiliate Program", "weight": "medium", "color": "accent", "link": "affiliate"]])
 }
 
+test "a gift of Stars from an unknown user names it with a link to Fragment" {
+    set(model: ["purpose": "payment", "flagGift": true, "value": 50, "date": 1786000000, "txId": ""])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[0].rightSpans == [["text": "Unknown User", "weight": "medium", "color": "accent", "link": "https://fragment.com/stars"]])
+    set(model: ["purpose": "payment", "value": 50, "date": 1786000000, "txId": "", "serviceId": "7", "accountId": "1", "peer": ["id": "7", "user": true, "compact": "Telegram"]])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[0].rightSpans == [["text": "Unknown User", "weight": "medium", "color": "accent", "link": "https://fragment.com/stars"]])
+}
+
 test "an outgoing gift description inserts the name as plain text" {
     set(model: ["purpose": "starGift", "txId": "", "value": -10, "transactionPeer": ["id": "9", "name": "**Ann** [x](y)"], "gift": ["convertStars": 5, "saved": true]])
     handle("change", args: ["model"])
