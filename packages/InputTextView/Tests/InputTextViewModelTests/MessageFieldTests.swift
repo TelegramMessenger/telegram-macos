@@ -11,34 +11,12 @@ import LoomSpelling
 import Localization
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 import SharedCore
 import TelegramTheme
 import UITestSupport
 import XCTest
 @testable import InputTextView
-
-private final class FieldEvent: LoomInputEvent {
-    let eventKind: LoomEventKind
-    let eventWindow: LoomHostWindow?
-    let eventModifiers: LoomModifierFlags
-    let locationInWindow: CGPoint
-    let clickCount: Int
-    let keyCode: UInt16
-    let characters: String?
-    let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = []
-    let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
-    let timestamp: TimeInterval = 0, eventNumber = 0
-    let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
-    let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false
-    let magnification: CGFloat = 0, rotation: Float = 0, isARepeat = false
-    var charactersIgnoringModifiers: String? { characters }
-
-    init(_ kind: LoomEventKind, in window: LoomHostWindow, at point: CGPoint = .zero, clicks: Int = 0, key: String? = nil, modifiers: LoomModifierFlags = []) {
-        (eventKind, eventWindow, locationInWindow, clickCount, eventModifiers) = (kind, window, point, clicks, modifiers)
-        keyCode = key.flatMap(LoomKeyNames.code) ?? 0
-        characters = key == "enter" ? "\r" : key?.count == 1 ? key : nil
-    }
-}
 
 final class MessageFieldTests: XCTestCase {
     private static let installed: Void = {
@@ -61,14 +39,15 @@ final class MessageFieldTests: XCTestCase {
     }
 
     @discardableResult
-    private func press(_ key: String, _ modifiers: LoomModifierFlags = []) -> Bool {
-        window.send(FieldEvent(.keyDown, in: window, key: key, modifiers: modifiers))
+    private func press(_ key: String, _ modifiers: PlatformModifierFlags = []) -> Bool {
+        let characters = key == "enter" ? "\r" : key.count == 1 ? key : nil
+        return StandInInputEvent(.keyDown, window: window, characters: characters, keyPress: LoomKeyNames.code(of: key), modifiers: modifiers).loomEvent.map(window.send) == true
     }
 
-    private func point(_ kind: LoomEventKind, before index: Int, clicks: Int = 1) {
+    private func point(_ kind: PlatformEventKind, before index: Int, clicks: Int = 1) {
         let length = session.layout.text.length, last = index == length
         let rect = session.textRect(forCharacterRange: NSRange(location: last ? index - 1 : index, length: 1))
-        window.send(FieldEvent(kind, in: window, at: session.windowPoint(fromEditor: CGPoint(x: last ? rect.maxX : rect.minX, y: rect.midY)), clicks: clicks))
+        window.sendEvent(StandInInputEvent(kind, window: window, clickCount: clicks, at: session.windowPoint(fromEditor: CGPoint(x: last ? rect.maxX : rect.minX, y: rect.midY))))
     }
 
     func testAnObserverHearsTheEditsOfItsOwnFieldOnly() {
@@ -98,17 +77,17 @@ final class MessageFieldTests: XCTestCase {
 
     func testAPressPlacesTheCaretAndADragSelects() {
         session.typeText("one two three")
-        point(.primaryDown, before: 4)
-        point(.primaryUp, before: 4)
+        point(.mouseDown, before: 4)
+        point(.mouseUp, before: 4)
         XCTAssertEqual(session.selectedRange, NSRange(location: 4, length: 0))
-        point(.primaryDown, before: 4)
-        point(.primaryDragged, before: 7)
-        point(.primaryUp, before: 7)
+        point(.mouseDown, before: 4)
+        point(.mouseDragged, before: 7)
+        point(.mouseUp, before: 7)
         XCTAssertEqual(session.selectedRange, NSRange(location: 4, length: 3))
         session.typeText("2")
         XCTAssertEqual(session.string(), "one 2 three")
-        point(.primaryDown, before: 8, clicks: 2)
-        point(.primaryUp, before: 8, clicks: 2)
+        point(.mouseDown, before: 8, clicks: 2)
+        point(.mouseUp, before: 8, clicks: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 6, length: 5))
     }
 
@@ -260,12 +239,12 @@ final class MessageFieldTests: XCTestCase {
             return true
         }
         session.typeText("one two")
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 2, length: 0))
         XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
         rows.first?.handler?()
         XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 7))
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 7))
         XCTAssertEqual(rows.prefix(2).map(\.title), [L.richTextEditor.menuCut, L.richTextEditor.menuCopy])
         let published = expectation(description: "selection")
@@ -301,23 +280,23 @@ final class MessageFieldTests: XCTestCase {
         func choice(_ title: String) -> ContextMenuItem? { rows.first { $0.title == shown(title) } }
         func checkWhileTyping() -> ContextMenuItem? { choice(L.generalSettings.spellingCheckWhileTyping) }
         session.typeText("wrold ")
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 2)
         XCTAssertNil(checkWhileTyping())
 
         LoomTypesetEditor.speller = speller
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 2)
         XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
         XCTAssertEqual(checkWhileTyping()?.state, .off)
         checkWhileTyping()?.handler?()
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 2)
         XCTAssertEqual(rows.first?.title, "world")
         XCTAssertEqual(checkWhileTyping()?.state, .on)
 
         try setUpWithError()
         session.typeText("wrold teh thx ")
         (menus, waits) = (0, true)
-        point(.secondaryDown, before: 8)
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 8)
+        point(.rightMouseDown, before: 2)
         XCTAssertEqual(menus, 0)
         waits = false
         late.forEach { $0() }
@@ -325,26 +304,26 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertEqual(rows.prefix(5).map(\.title), ["world", "", shown(L.richTextEditor.menuIgnoreSpelling), shown(L.richTextEditor.menuLearnSpelling), ""])
         rows[0].handler?()
         XCTAssertEqual(session.interactions.presentation.string, "world teh thx ")
-        point(.secondaryDown, before: 2)
+        point(.rightMouseDown, before: 2)
         XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
-        point(.secondaryDown, before: 8)
+        point(.rightMouseDown, before: 8)
         choice(L.richTextEditor.menuIgnoreSpelling)?.handler?()
-        point(.secondaryDown, before: 12)
+        point(.rightMouseDown, before: 12)
         XCTAssertEqual(rows.first?.title, "the")
         choice(L.richTextEditor.menuLearnSpelling)?.handler?()
         XCTAssertEqual(learned, ["thx"])
         for index in [8, 12] {
-            point(.secondaryDown, before: index)
+            point(.rightMouseDown, before: index)
             XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
         }
         session.select(NSRange(location: 14, length: 0))
         session.typeText("wrold ")
         session.isEditable = false
-        point(.secondaryDown, before: 16)
+        point(.rightMouseDown, before: 16)
         XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
         XCTAssertNil(checkWhileTyping())
         session.isEditable = true
-        point(.secondaryDown, before: 16)
+        point(.rightMouseDown, before: 16)
         XCTAssertEqual(rows.first?.title, "world")
         checkWhileTyping()?.handler?()
         XCTAssertFalse(UserDefaults.standard.bool(forKey: setting))
@@ -374,13 +353,13 @@ final class MessageFieldTests: XCTestCase {
         let input = try XCTUnwrap(window.focusedTextInput?.documentTextInput)
         board.writeFileURLs([FileManager.default.temporaryDirectory.appendingPathComponent("copy.png")])
         board.setData(Data([1]), forType: .png)
-        point(.secondaryDown, before: 1)
+        point(.rightMouseDown, before: 1)
         XCTAssertTrue(menu.contains { $0.title == L.richTextEditor.menuSelectAll })
         XCTAssertFalse(menu.contains { $0.title == L.richTextEditor.menuPaste })
         XCTAssertTrue(input.performCommand("paste:"))
         XCTAssertEqual(session.string(), "a")
         board.setString(" caption", forType: .string)
-        point(.secondaryDown, before: 1)
+        point(.rightMouseDown, before: 1)
         XCTAssertTrue(menu.contains { $0.title == L.richTextEditor.menuPaste })
         XCTAssertTrue(input.performCommand("paste:"))
         XCTAssertEqual(session.interactions.presentation.string, "a caption")
