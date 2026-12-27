@@ -29,6 +29,7 @@ public final class PositionEngine {
     var geometry: RowGeometry
     var currentLines: Lines
     var offset: Px = 0
+    var shortOfStart: Px = 0
     var slack: Px = 0
     var mode: Mode = .empty
     var edges = WindowEdges.whole
@@ -106,7 +107,7 @@ public final class PositionEngine {
         let wasVisible = visible
         visible = s.isVisible
         if tracking != nil {
-            offset = s.modelOffsetPx
+            (offset, shortOfStart) = (s.modelOffsetPx, s.modelOffsetPx == offset ? shortOfStart : 0)
         }
         var out = DecisionBuilder(sequence: sequence)
         if visible && !wasVisible {
