@@ -4,8 +4,6 @@ mod output;
 mod tags;
 mod tree;
 
-use std::borrow::Cow;
-
 use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, PART, SPECIAL, VOID};
 use output::Output;
 use tags::{Found, Tags};
@@ -15,7 +13,6 @@ use crate::{
     Refused, Span,
     letters::contains,
     names::{Place, reference},
-    scan::find_byte,
     utf8,
 };
 
@@ -60,10 +57,10 @@ pub fn read(data: &[u8], is_sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> 
     if data.is_empty() || data.len() > limits.bytes {
         return None;
     }
-    let bytes = joined_line_ends(utf8(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data))?);
+    let bytes = utf8(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data))?;
     let mut reader = Reader {
-        bytes: &bytes,
-        tags: Tags::new(&bytes, is_sanitized, ask),
+        bytes,
+        tags: Tags::new(bytes, is_sanitized, ask),
         tree: Tree::new(Output::new(limits, bytes.len())),
         count: 0,
     };
@@ -72,22 +69,8 @@ pub fn read(data: &[u8], is_sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> 
     is_accepted.then_some(html)
 }
 
-fn joined_line_ends(html: &[u8]) -> Cow<'_, [u8]> {
-    let Some(mut end) = find_byte(html, 0, b'\r') else {
-        return Cow::Borrowed(html);
-    };
-    let mut output = Vec::with_capacity(html.len());
-    let mut start = 0;
-    loop {
-        output.extend_from_slice(&html[start..end]);
-        output.push(b'\n');
-        start = end + 1 + usize::from(html.get(end + 1) == Some(&b'\n'));
-        let Some(next) = find_byte(html, start, b'\r') else {
-            output.extend_from_slice(&html[start..]);
-            return Cow::Owned(output);
-        };
-        end = next;
-    }
+fn after_cr(bytes: &[u8], start: usize) -> usize {
+    start + 1 + usize::from(bytes.get(start + 1) == Some(&b'\n'))
 }
 
 fn is_space(byte: u8) -> bool {
@@ -99,9 +82,9 @@ fn is_name_byte(byte: u8) -> bool {
 }
 
 fn text_end(bytes: &[u8], start: usize, is_pre: bool) -> usize {
-    const LANES: usize = 32;
+    const LANES: usize = 16;
     let is_mark = |byte: u8| (byte == b'<') | (byte == b'&');
-    let is_stop = |byte: u8| is_mark(byte) | (byte == b'\n') | (byte == b'\t') | (byte == b'\x0c');
+    let is_stop = |byte: u8| is_mark(byte) | (byte == b'\r') | (byte == b'\n') | (byte == b'\t') | (byte == b'\x0c');
     let stops = |byte: u8, next: u8| {
         let is_last_space = (byte == b' ') & (is_stop(next) | (next == b' '));
         is_mark(byte) | (!is_pre & (is_stop(byte) | is_last_space))
@@ -212,6 +195,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
     fn after_first_line_end(&self, start: usize) -> usize {
         match self.bytes.get(start) {
             Some(b'\n') => start + 1,
+            Some(b'\r') => after_cr(self.bytes, start),
             Some(b'&') => match reference(self.bytes, start, Place::Text) {
                 Some(('\n', end)) => end,
                 _ => start,
@@ -239,17 +223,16 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             if !is_pre && u8::try_from(letter).is_ok_and(is_space) {
                 tree.output.push_space(tree.style);
             } else {
-                let text = letter.encode_utf8(&mut [0; 4]).as_bytes().to_owned();
-                tree.output.push(tree.style, &text)?;
+                tree.output.push(tree.style, letter.encode_utf8(&mut [0; 4]).as_bytes(), true)?;
             }
             return Ok(end);
         }
         if !is_pre && is_blank {
             tree.output.push_space(tree.style);
-            return Ok(start + 1);
+            return Ok(if first == b'\r' { after_cr(self.bytes, start) } else { start + 1 });
         }
         let end = text_end(self.bytes, start + 1, tree.style.has(style::PREFORMATTED));
-        tree.output.push(tree.style, &self.bytes[start..end])?;
+        tree.output.push(tree.style, &self.bytes[start..end], false)?;
         Ok(end)
     }
 
