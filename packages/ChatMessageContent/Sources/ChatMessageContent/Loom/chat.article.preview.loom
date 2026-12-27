@@ -234,6 +234,8 @@ func flash(rect, ink) {
     }
 }
 
+func disclosureName(open) = l10n(open ? "VoiceOver.Common.Collapse" : "VoiceOver.Common.Expand")
+
 component ArticleDisclosure(b, w, h, centerX, centerY) {
     let key = "\(b.index)"
     let open = expanded[key] ?? b.expanded
@@ -242,6 +244,7 @@ component ArticleDisclosure(b, w, h, centerX, centerY) {
             .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.4)
             .offset(x: centerX - 5, y: centerY - 2.5)
     }.frame(width: w, height: h).id("details-\(key)").onTap { expanded[key] = !open }
+        .accessibility(disclosureName(open), role: "button")
 }
 
 component ArticleBlock(b) {
