@@ -47,6 +47,34 @@ final class ColorProfileTests: XCTestCase {
         return try XCTUnwrap(picture.premultipliedBGRA(width: picture.width, height: picture.height, isTurned: false, isCancelled: { false }))
     }
 
+    private func rgb(_ profile: [UInt8]?, _ colors: [(Int, Int, Int)]) throws -> [[UInt8]] {
+        var tiff = TIFFWriter(colors.count, 1, samples: 3, photometric: 2, cells: [colors.flatMap { [UInt8($0.0), UInt8($0.1), UInt8($0.2)] }])
+        tiff.fields[34675] = profile.map { $0.map(Int.init) }
+        let pixels = try tiffPixels(tiff.file)
+        return colors.indices.map { [pixels[$0 * 4 + 2], pixels[$0 * 4 + 1], pixels[$0 * 4]] }
+    }
+
+    private func gray(_ profile: [UInt8]?, _ levels: [UInt8]) throws -> [UInt8] {
+        var tiff = TIFFWriter(levels.count, 1, samples: 1, photometric: 1, cells: [levels])
+        tiff.fields[34675] = profile.map { $0.map(Int.init) }
+        return try tiffPixels(tiff.file)
+    }
+
+    private func p3Profile(_ first: [(String, [UInt8])] = []) -> [UInt8] {
+        let curve = ProfileWriter.paraCurve(3, [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045])
+        return ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: first + [
+            ("rXYZ", xyzTag(0.515121, 0.241196, -0.001053)),
+            ("gXYZ", xyzTag(0.291977, 0.692245, 0.041885)),
+            ("bXYZ", xyzTag(0.157104, 0.066574, 0.784073)),
+            ("rTRC", curve), ("gTRC", curve), ("bTRC", curve),
+        ])
+    }
+
+    private func assertNear(_ got: [[UInt8]], _ want: [[UInt8]], line: UInt = #line) {
+        let error = zip(got.joined(), want.joined()).map { abs(Int($0) - Int($1)) }.max() ?? 255
+        XCTAssertLessThanOrEqual(error, 1, line: line)
+    }
+
     func testGrayMABMFTAndTintedLabInTIFFAndPhotoshop() throws {
         let samples: [UInt8] = [0, 64, 128, 192, 255]
         func sepia(_ coords: [Int]) -> [Int] {
@@ -83,18 +111,14 @@ final class ColorProfileTests: XCTestCase {
             let mftProfile = ProfileWriter.icc(version: 2, space: "GRAY", pcs: "XYZ ", tags: [("A2B0", mft(bytes: bytes, channels: 1, side: 2, pcs: "XYZ ") { coords in
                 coords[0] == 0 ? [0, 0, 0] : [Int((0.9642 * 32768).rounded()), 32768, Int((0.8249 * 32768).rounded())]
             })])
-            let loaded = try XCTUnwrap(TIFFProfile(ArraySlice(mftProfile), levels: 256))
-            XCTAssertEqual(loaded.channels, 1)
-            XCTAssertEqual(loaded.grayColor(0), SIMD3(0, 0, 0))
-            let white = loaded.grayColor(255)
-            XCTAssertTrue([white.x, white.y, white.z].allSatisfy { $0 >= 253 })
+            let got = try gray(mftProfile, [0, 255])
+            XCTAssertEqual(Array(got.prefix(4)), [0, 0, 0, 255])
+            XCTAssertTrue(got.suffix(4).allSatisfy { $0 >= 253 })
         }
         let mftLabProfile = ProfileWriter.icc(version: 2, space: "GRAY", pcs: "Lab ", tags: [("A2B0", mft(bytes: 2, channels: 1, side: 2, pcs: "Lab ") { coords in
             coords[0] == 0 ? [0, 0x8000, 0x8000] : [0xFF00, 0x8000, 0x8000]
         })])
-        let labLoaded = try XCTUnwrap(TIFFProfile(ArraySlice(mftLabProfile), levels: 256))
-        XCTAssertEqual(labLoaded.grayColor(0), SIMD3(0, 0, 0))
-        XCTAssertEqual(labLoaded.grayColor(255), SIMD3(255, 255, 255))
+        XCTAssertEqual(try gray(mftLabProfile, [0, 255]), [0, 0, 0, 255, 255, 255, 255, 255])
     }
 
     func testRGBMABAllFourTopologiesMatchReference() throws {
@@ -106,23 +130,12 @@ final class ColorProfileTests: XCTestCase {
         ].enumerated().map { $0.offset < 9 ? $0.element * 32768 / 65535 : $0.element }
         let srgbCurve = ProfileWriter.paraCurve(3, [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045])
         let mmbProfile = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [("A2B0", ProfileWriter.mab(channels: 3, mCurves: [srgbCurve, srgbCurve, srgbCurve], matrix: p3Matrix, bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()]))])
-        let mmb = try XCTUnwrap(TIFFProfile(ArraySlice(mmbProfile), levels: 256))
-        for r in stride(from: 0, through: 255, by: 51) {
-            for g in stride(from: 0, through: 255, by: 51) {
-                for b in stride(from: 0, through: 255, by: 51) {
-                    let got = mmb.color(r, g, b)
-                    let want = TIFFProfile.displayP3.color(r, g, b)
-                    XCTAssertLessThanOrEqual(max(abs(Int(got.x) - Int(want.x)), abs(Int(got.y) - Int(want.y)), abs(Int(got.z) - Int(want.z))), 1)
-                }
-            }
-        }
-
+        let steps = Array(stride(from: 0, through: 255, by: 51))
+        let cube = steps.flatMap { r in steps.flatMap { g in steps.map { b in (r, g, b) } } }
+        assertNear(try rgb(mmbProfile, cube), try rgb(p3Profile(), cube))
         let bOnlyProfile = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "Lab ", tags: [("A2B0", ProfileWriter.mab(channels: 3, bCurves: [ProfileWriter.gammaCurve(2.0), ProfileWriter.identityCurve(), ProfileWriter.paraCurve(0, [0.5])]))])
-        let bOnly = try XCTUnwrap(TIFFProfile(ArraySlice(bOnlyProfile), levels: 256))
-        let mid = bOnly.color(128, 128, 128)
         let midExpected = ProfileWriter.bgraFromLabV4(pow(128.0 / 255, 2.0) * 65535, 128.0 / 255 * 65535, pow(128.0 / 255, 0.5) * 65535)
-        XCTAssertLessThanOrEqual(max(abs(Int(mid.x) - Int(midExpected[2])), abs(Int(mid.y) - Int(midExpected[1])), abs(Int(mid.z) - Int(midExpected[0]))), 1)
-
+        assertNear(try rgb(bOnlyProfile, [(128, 128, 128)]), [[midExpected[2], midExpected[1], midExpected[0]]])
         let dims = [2, 3, 4]
         func clutValue(_ coords: [Int]) -> [Int] {
             let r = coords[0], g = coords[1], b = coords[2]
@@ -156,12 +169,7 @@ final class ColorProfileTests: XCTestCase {
         let aOnlyTag = ProfileWriter.mab(channels: 3, precision: 2, dims: dims, aCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], clut: clutValue)
         let fullTag = ProfileWriter.mab(channels: 3, precision: 2, dims: dims, aCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], mCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], matrix: fullMatrix, bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], clut: clutValue)
         let fullProfile = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "Lab ", tags: [("A2B0", fullTag)])
-        let loadedFull = try XCTUnwrap(TIFFProfile(ArraySlice(fullProfile), levels: 256))
-        for rgb in sampleRGB {
-            let got = loadedFull.color(rgb.0, rgb.1, rgb.2)
-            let want = evalFull(rgb)
-            XCTAssertLessThanOrEqual(max(abs(Int(got.x) - Int(want[2])), abs(Int(got.y) - Int(want[1])), abs(Int(got.z) - Int(want[0]))), 1)
-        }
+        assertNear(try rgb(fullProfile, sampleRGB), sampleRGB.map { Array(evalFull($0).prefix(3).reversed()) })
         let aOnlyProfile = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "Lab ", tags: [("A2B0", aOnlyTag)])
         let tiffBytes = sampleRGB.flatMap { [UInt8($0.0), UInt8($0.1), UInt8($0.2)] }
         var tiff = TIFFWriter(sampleRGB.count, 1, samples: 3, photometric: 2, cells: [tiffBytes])
@@ -179,14 +187,9 @@ final class ColorProfileTests: XCTestCase {
             [coords[0] * 32768, coords[1] * 32768, coords[2] * 27030]
         }
         let a2b1Profile = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "Lab ", intent: 1, tags: [("A2B0", mft2), ("A2B1", ProfileWriter.mab(channels: 3, bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()]))])
-        let selected = try XCTUnwrap(TIFFProfile(ArraySlice(a2b1Profile), levels: 256))
-        let p = selected.color(255, 128, 128)
-        XCTAssertGreaterThan(p.x, 200)
+        XCTAssertGreaterThan(try rgb(a2b1Profile, [(255, 128, 128)])[0][0], 200)
         let mft1Profile = ProfileWriter.icc(version: 2, space: "RGB ", pcs: "XYZ ", tags: [("A2B0", mft1)])
-        let loaded1 = try XCTUnwrap(TIFFProfile(ArraySlice(mft1Profile), levels: 256))
-        XCTAssertEqual(loaded1.channels, 3)
-        XCTAssertEqual(loaded1.color(0, 0, 0), SIMD3(0, 0, 0))
-
+        XCTAssertEqual(try rgb(mft1Profile, [(0, 0, 0)]), [[0, 0, 0]])
         let srgbCurve = ProfileWriter.paraCurve(3, [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045])
         let srgbMatrix: [Double] = [
             0.43607, 0.38506, 0.14307,
@@ -196,38 +199,31 @@ final class ColorProfileTests: XCTestCase {
         ].enumerated().map { $0.offset < 9 ? $0.element * 32768 / 65535 : $0.element }
         let srgbMAB = ProfileWriter.mab(channels: 3, mCurves: [srgbCurve, srgbCurve, srgbCurve], matrix: srgbMatrix, bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()])
         let srgbV4 = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [("A2B0", srgbMAB)])
-        XCTAssertNil(TIFFProfile(ArraySlice(srgbV4), levels: 256, keepsStandard: false))
-        XCTAssertNotNil(TIFFProfile(ArraySlice(srgbV4), levels: 256, keepsStandard: true))
-
-        let trcTags: [(String, [UInt8])] = [
-            ("rXYZ", xyzTag(0.515121, 0.241196, -0.001053)),
-            ("gXYZ", xyzTag(0.291977, 0.692245, 0.041885)),
-            ("bXYZ", xyzTag(0.157104, 0.066574, 0.784073)),
-            ("rTRC", srgbCurve), ("gTRC", srgbCurve), ("bTRC", srgbCurve),
-        ]
+        let probe = [(64, 128, 192), (200, 40, 90)]
+        let untagged = try rgb(nil, probe)
+        assertNear(try rgb(srgbV4, probe), untagged)
         let mpet = Array("mpet".utf8) + [UInt8](repeating: 0, count: 32)
-        let withMPET = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [("A2B0", mpet)] + trcTags)
-        XCTAssertNotNil(TIFFProfile(ArraySlice(withMPET), levels: 256))
+        let withMPET = p3Profile([("A2B0", mpet)])
+        XCTAssertEqual(try rgb(withMPET, probe), try rgb(p3Profile(), probe))
+        XCTAssertNotEqual(try rgb(p3Profile(), probe), untagged)
         var brokenMAB = ProfileWriter.mab(channels: 3, bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()])
         brokenMAB[12 ..< 16] = [0, 0, 0, 0][...]
-        let withBrokenMAB = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [("A2B0", brokenMAB)] + trcTags)
-        XCTAssertNil(TIFFProfile(ArraySlice(withBrokenMAB), levels: 256))
+        let withBrokenMAB = p3Profile([("A2B0", brokenMAB)])
+        XCTAssertEqual(try rgb(withBrokenMAB, probe), untagged)
     }
 
-    func testInvalidProfilesAndFuzzAreSafelyRejected() {
+    func testInvalidProfilesAndFuzzAreSafelyRejected() throws {
         let number = PhotoshopWriter.number
         let srgbCurve = ProfileWriter.paraCurve(3, [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045])
         let grayMAB = ProfileWriter.icc(version: 4, space: "GRAY", pcs: "Lab ", tags: [("A2B0", ProfileWriter.mab(channels: 1, dims: [2], aCurves: [ProfileWriter.identityCurve()], bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], clut: { _ in [0x8000, 0x8080, 0x8080] }))])
         let rgbMAB = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [("A2B0", ProfileWriter.mab(channels: 3, dims: [2, 2, 2], aCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()], clut: { _ in [0x4000, 0x4000, 0x4000] }))])
-        let validTRC = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [
-            ("rXYZ", xyzTag(0.515121, 0.241196, -0.001053)),
-            ("gXYZ", xyzTag(0.291977, 0.692245, 0.041885)),
-            ("bXYZ", xyzTag(0.157104, 0.066574, 0.784073)),
-            ("rTRC", srgbCurve), ("gTRC", srgbCurve), ("bTRC", srgbCurve),
-        ])
-        XCTAssertNotNil(TIFFProfile(ArraySlice(grayMAB), levels: 256))
-        XCTAssertNotNil(TIFFProfile(ArraySlice(rgbMAB), levels: 256))
-        XCTAssertNotNil(TIFFProfile(ArraySlice(validTRC), levels: 256))
+        let validTRC = p3Profile()
+        let probe = [(64, 128, 192), (200, 40, 90)]
+        let untagged = try rgb(nil, probe)
+        let untaggedGray = try gray(nil, [64, 192])
+        XCTAssertNotEqual(try gray(grayMAB, [64, 192]), untaggedGray)
+        XCTAssertNotEqual(try rgb(rgbMAB, probe), untagged)
+        XCTAssertNotEqual(try rgb(validTRC, probe), untagged)
 
         let badGrayNoCLUT = ProfileWriter.icc(version: 4, space: "GRAY", pcs: "Lab ", tags: [("A2B0", ProfileWriter.mab(channels: 1, bCurves: [ProfileWriter.identityCurve(), ProfileWriter.identityCurve(), ProfileWriter.identityCurve()]))])
         let badXYZLength = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "XYZ ", tags: [
@@ -246,19 +242,17 @@ final class ColorProfileTests: XCTestCase {
             return t
         }())])
         let badChannelCount = ProfileWriter.icc(version: 4, space: "RGB ", pcs: "Lab ", tags: [("A2B0", ProfileWriter.mab(channels: 4, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in ProfileWriter.identityCurve() }, bCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, clut: { _ in [0, 0, 0] }))])
-        for broken in [badGrayNoCLUT, badXYZLength, badHeaderSize, badAligned, badRGBSide, badChannelCount] {
-            XCTAssertNil(TIFFProfile(ArraySlice(broken), levels: 256))
+        XCTAssertEqual(try gray(badGrayNoCLUT, [64, 192]), untaggedGray)
+        for broken in [badXYZLength, badHeaderSize, badAligned, badRGBSide, badChannelCount] {
+            XCTAssertEqual(try rgb(broken, probe), untagged)
         }
-        XCTAssertNil(TIFFProfile(ArraySlice(rgbMAB), levels: 1))
 
         let next = makeDamageTestRandom(seed: 0x51e7_a4d1_9b32_0077)
         for seed in [grayMAB, rgbMAB, validTRC] {
             for _ in 0 ..< 200 {
                 var damaged = seed
                 for _ in 0 ... next(4) { damaged[next(damaged.count)] = UInt8(next(256)) }
-                if let profile = TIFFProfile(ArraySlice(damaged), levels: 256) {
-                    _ = profile.channels == 1 ? profile.grayColor(128) : profile.color(128, 64, 192)
-                }
+                _ = seed == grayMAB ? try gray(damaged, [128]) : try rgb(damaged, [(128, 64, 192)]).flatMap { $0 }
             }
         }
     }
