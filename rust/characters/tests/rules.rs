@@ -44,3 +44,15 @@ fn a_character_can_hold_many_letters_of_unicode() {
         joins_the_last('\u{301}') && joins_the_last('\u{200D}') && joins_the_last('\u{903}') && !joins_the_last('a')
     );
 }
+
+#[test]
+fn ascii_pairs_next_to_accented_letters() {
+    let text = "ab\r\ne\u{301}x";
+    assert_eq!(cluster_end(text, 0), 1);
+    assert_eq!(cluster_end(text, 1), 2);
+    assert_eq!(cluster_end(text, 2), 4);
+    assert_eq!(cluster_end(text, 4), 7);
+    assert!(!is_same(text, "ac\r\néx"));
+    assert!(is_same(text, "ab\r\néx"));
+    assert_eq!(telegram_characters::composed(text), "ab\r\néx");
+}

@@ -88,11 +88,14 @@ impl Context {
 
 #[inline]
 pub fn cluster_end(text: &str, start: usize) -> usize {
+    if let [first, second, ..] = text.as_bytes()[start..]
+        && first.is_ascii()
+        && second.is_ascii()
+    {
+        return start + 1 + usize::from([first, second] == *b"\r\n");
+    }
     let mut characters = text[start..].char_indices();
     let Some((_, first)) = characters.next() else { return start };
-    if first == '\r' && text.as_bytes().get(start + 1) == Some(&b'\n') {
-        return start + 2;
-    }
     let mut left = property(first);
     let mut context = Context::default();
     for (offset, character) in characters {

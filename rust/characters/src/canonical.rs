@@ -100,15 +100,32 @@ pub fn composed(text: &str) -> Cow<'_, str> {
         return text.into();
     }
     let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.as_bytes().iter().position(|byte| !byte.is_ascii()) {
+        let end = rest.as_bytes()[start..].iter().position(u8::is_ascii).map_or(rest.len(), |n| start + n);
+        let from = start.saturating_sub(1);
+        result.push_str(&rest[..from]);
+        compose(&rest[from..end], &mut result);
+        rest = &rest[end..];
+    }
+    result.push_str(rest);
+    result.into()
+}
+
+fn compose(text: &str, result: &mut String) {
     let (mut parts, mut marks) = (String::new(), String::new());
     let (mut starter, mut last_class) = (None, 0);
     for character in canonical(text).chars() {
-        let class = combining_class(character);
-        if let Some(first) = starter.filter(|_| marks.is_empty() || last_class < class) {
+        let class = if character.is_ascii() { 0 } else { combining_class(character) };
+        if let Some(first) = starter.filter(|_| marks.is_empty() || last_class < class)
+            && follows_a_part(character)
+        {
+            if parts.is_empty() {
+                parts.push(first);
+            }
             let count = parts.len();
             parts.push(character);
-            let find_whole = || composed_syllable(first, character).or_else(|| composite(&parts));
-            let whole = if follows_a_part(character) { find_whole() } else { None };
+            let whole = composed_syllable(first, character).or_else(|| composite(&parts));
             if whole.is_some() {
                 starter = whole;
                 continue;
@@ -117,10 +134,11 @@ pub fn composed(text: &str) -> Cow<'_, str> {
         }
         if class == 0 {
             result.extend(starter.replace(character));
-            result.push_str(&marks);
-            marks.clear();
+            if !marks.is_empty() {
+                result.push_str(&marks);
+                marks.clear();
+            }
             parts.clear();
-            parts.push(character);
         } else {
             marks.push(character);
         }
@@ -128,9 +146,17 @@ pub fn composed(text: &str) -> Cow<'_, str> {
     }
     result.extend(starter);
     result.push_str(&marks);
-    result.into()
 }
 
 pub fn is_same(left: &str, right: &str) -> bool {
-    left == right || canonical(left) == canonical(right)
+    if left == right {
+        return true;
+    }
+    if let Some((a, b)) = left.bytes().zip(right.bytes()).find(|(a, b)| a != b)
+        && a.is_ascii()
+        && b.is_ascii()
+    {
+        return false;
+    }
+    canonical(left) == canonical(right)
 }
