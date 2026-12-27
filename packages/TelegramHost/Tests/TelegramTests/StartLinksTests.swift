@@ -77,17 +77,19 @@ final class StartLinksTests: XCTestCase {
         }, isOver: { (try? $0.get())?.listener != nil })
     }
 
-    func testAStartMakesTheProgramOpenTelegramLinks() throws {
+    func testAStartMakesTheProgramOpenTelegramLinksButNotWithTheSampleAccount() throws {
         let entry = folder.appendingPathComponent("applications/org.telegram.LinkHandler.tg.desktop"), list = folder.appendingPathComponent("mimeapps.list")
-        func run() throws {
+        func run(_ options: String...) throws {
             let program = Process()
             program.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
-            program.arguments = ["--root", folder.appendingPathComponent("root").path, "--sample", folder.path, "--wait", "1", "--shot", folder.appendingPathComponent("shot.png").path]
+            program.arguments = ["--root", folder.appendingPathComponent("root\(options.count)").path, "--wait", "1", "--shot", folder.appendingPathComponent("shot.png").path] + options
             program.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path, "XDG_DATA_DIRS": folder.path]) { $1 }
             try program.run()
             program.waitUntilExit()
             XCTAssertEqual(program.terminationStatus, 0)
         }
+        try run("--sample", folder.path)
+        XCTAssertEqual([entry.path, list.path].filter(FileManager.default.fileExists), [])
         try run()
         XCTAssertTrue(try String(contentsOf: entry, encoding: .utf8).contains("/Telegram %u\n"))
         let written = try String(contentsOf: list, encoding: .utf8)
