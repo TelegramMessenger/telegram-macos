@@ -449,8 +449,13 @@ def run(entry, scratch, prefix):
                    "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []),
                    *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report), "--verbose"]
         env = None
-        if PLATFORM == "windows" and "WidgetSandbox" in packages:
-            env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
+        if PLATFORM == "windows" and (entry.get("rust_bridge") or "WidgetSandbox" in packages):
+            env = dict(os.environ)
+            if entry.get("rust_bridge"):
+                # The Loom plugin can mistake a sibling copy for a standalone checkout.
+                env.setdefault("LOOM_RUST_LIBRARY", str(ROOT / "rust/app/build"))
+            if "WidgetSandbox" in packages:
+                env["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] = "1"
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
             count = executed(report, test_output(output, code))

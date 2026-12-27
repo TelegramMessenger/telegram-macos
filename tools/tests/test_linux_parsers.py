@@ -193,6 +193,43 @@ class SuiteTests(unittest.TestCase):
                 self.assertFalse(sibling.exists())
                 self.assertFalse(other.exists())
 
+    def test_windows_uses_the_built_bridge_and_keeps_other_environment_settings(self):
+        with tempfile.TemporaryDirectory(prefix="source tree ") as folder:
+            root = Path(folder).resolve()
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").write_text("let package = 1")
+            prefix = ["container", "run"]
+            for platform in ("linux", "windows"):
+                for bridge in (False, True):
+                    for widget in (False, True):
+                        for override in (None, "caller library"):
+                            entry = {"package": "Demo", "suite": "DemoTests", "rust_bridge": bridge}
+                            manifest = {"name": "Demo", "targets": [
+                                target("DemoTests", *([{"product": ["WidgetSandbox", "WidgetSandbox", None, None]}] if widget else []), kind="test"),
+                            ]}
+                            with self.subTest(platform=platform, bridge=bridge, widget=widget, override=override), \
+                                    mock.patch.multiple(tool, ROOT=root, PLATFORM=platform), \
+                                    mock.patch.dict(tool.os.environ, {"KEEP": "present", "WIDGET_SANDBOX_DEBUG_UNOPTIMIZED": "original"}), \
+                                    mock.patch.object(tool, "described", return_value=manifest), mock.patch.object(tool.subprocess, "run") as run:
+                                tool.os.environ.pop("LOOM_PORTABLE_WEBP", None)
+                                tool.os.environ.pop("LOOM_RUST_LIBRARY", None)
+                                if override is not None:
+                                    tool.os.environ["LOOM_RUST_LIBRARY"] = override
+                                expected = dict(tool.os.environ)
+                                run.return_value.returncode = 1
+                                self.assertEqual(tool.run(entry, root, prefix)[2], "failed")
+                                self.assertEqual(run.call_args.args[0][:3], [*prefix, "swift"])
+                                self.assertEqual(dict(tool.os.environ), expected)
+                                if platform == "windows" and (bridge or widget):
+                                    if bridge:
+                                        expected.setdefault("LOOM_RUST_LIBRARY", str(root / "rust/app/build"))
+                                    if widget:
+                                        expected["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] = "1"
+                                    self.assertEqual(run.call_args.kwargs["env"], expected)
+                                else:
+                                    self.assertIsNone(run.call_args.kwargs["env"])
+
     def test_listed_suites_and_submodules_exist(self):
         modules = (tool.ROOT / ".gitmodules").read_text()
         for entry in tool.SUITES:
