@@ -38,3 +38,13 @@ test "a delayed completion does not hide another viewer's spinner" {
     handle("storyOpened", args: ["view-42"])
     expect(opening == "")
 }
+
+test "escape clears the viewer search before the window closes" {
+    scenario("search")
+    set(query: "harbour")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}

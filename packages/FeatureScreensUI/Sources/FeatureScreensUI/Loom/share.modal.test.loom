@@ -373,3 +373,12 @@ test "a choice with a secret chat can't be scheduled" {
     handle("shareSendOptions")
     expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
 }
+
+test "escape clears the recipient search before the box closes" {
+    set(query: "Lab")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
