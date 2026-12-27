@@ -1,0 +1,17 @@
+{
+  "state": {
+    "data": {"ready": true, "items": [
+      {"id": "7", "threadId": "7", "title": "Travel", "pinned": false, "avatar": "icon.newChatCamera", "text": "Map"}
+    ]}
+  },
+  "libraries": {
+    "savedMessages.search": {
+      "byArgument": {
+        "": {"value": {"query": "", "items": []}},
+        "ali": {"value": {"query": "ali", "items": [{"id": "42", "title": "Alice"}]}},
+        "bob": {"publish": [{"delayMs": 500, "value": {"query": "bob", "items": [{"id": "43", "title": "Bob"}]}}]},
+        "xyz": {"publish": [{"delayMs": 200, "value": {"query": "xyz", "items": []}}]}
+      }
+    }
+  }
+}
