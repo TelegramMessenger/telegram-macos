@@ -803,6 +803,10 @@ name = "telegram-video-trim"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-voice-pcm"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
 
