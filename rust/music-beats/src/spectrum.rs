@@ -2,7 +2,7 @@ use crate::features::LENGTH;
 use std::{array::from_fn, f64::consts::PI, mem::swap};
 
 pub const HALF: usize = LENGTH / 2;
-const LANES: usize = 8;
+pub const LANES: usize = 8;
 const EIGHTH: usize = HALF / LANES;
 
 #[derive(Clone, Copy)]
@@ -52,7 +52,7 @@ pub struct Spectrum {
 }
 
 impl Spectrum {
-    pub fn new() -> Spectrum {
+    pub fn new(power_rows: usize) -> Spectrum {
         let turns: Vec<[f32; 2]> = (0..HALF)
             .map(|index| (PI * index as f64 / HALF as f64).sin_cos())
             .map(|(sin, cos)| [cos as f32, -sin as f32])
@@ -71,7 +71,7 @@ impl Spectrum {
             steps: (0..7).map(|power| (0..1 << power).map(|row| step(LANES << power, row)).collect()).collect(),
             rows: vec![empty; EIGHTH],
             next: vec![empty; EIGHTH],
-            turns: (0..EIGHTH).map(|row| step(HALF, row)).collect(),
+            turns: (0..power_rows).map(|row| step(HALF, row)).collect(),
         }
     }
 
@@ -117,8 +117,8 @@ impl Spectrum {
         }
     }
 
-    pub fn powers(&self, powers: &mut [f32; HALF]) {
-        for (index, (powers, turn)) in powers.chunks_exact_mut(LANES).zip(&self.turns).enumerate() {
+    pub fn powers(&self) -> impl Iterator<Item = [f32; LANES]> {
+        self.turns.iter().enumerate().map(|(index, turn)| {
             let (row, edge, mirror) =
                 (self.rows[index], self.rows[(EIGHTH - index) % EIGHTH], self.rows[EIGHTH - 1 - index]);
             let mirrored = Row {
@@ -127,10 +127,10 @@ impl Spectrum {
             };
             let [even, odd] = row.pair(mirrored);
             let odd = odd.turned(*turn);
-            for (lane, power) in powers.iter_mut().enumerate() {
+            from_fn(|lane| {
                 let (x, y) = (even.x[lane] + odd.y[lane], even.y[lane] - odd.x[lane]);
-                *power = x * x + y * y;
-            }
-        }
+                x * x + y * y
+            })
+        })
     }
 }
