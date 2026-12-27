@@ -140,6 +140,13 @@ class CopyTests(FolderTests):
         self.assertEqual((self.root / "old/native/target/lib").read_bytes(), b"built")
         self.assertEqual(same.stat().st_mtime, 1)
 
+    def test_mirror_skips_reading_files_of_different_sizes(self):
+        self.put("new/a", b"new")
+        destination = self.put("old/a", b"old content")
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("unexpected comparison read")):
+            files.mirror(self.root / "new", self.root / "old")
+        self.assertEqual(destination.read_bytes(), b"new")
+
     @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
     def test_mirror_leaves_the_target_of_a_link_alone(self):
         self.put("mine/notes")
