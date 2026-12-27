@@ -10,7 +10,6 @@ import LockdownMode
 import LoomCore
 import LoomTelegram
 import LoomUI
-import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -81,6 +80,7 @@ final class LibraryWiringTests: WiringTestCase {
 
     func testTheChatPickerKeepsItsLimitAndNeverOffersTheOwnAccount() throws {
         watch("share.modal")
+        watch("app.peer_picker", asModal: true)
         let context = try account()
         func pick(_ options: [String: Value]) throws -> ShareObject {
             let count = opened.count
@@ -89,6 +89,10 @@ final class LibraryWiringTests: WiringTestCase {
             return try XCTUnwrap(OpenedScreen.opened.last?.native("share"))
         }
         XCTAssertEqual(try [Value.int(0), .int(-3), .int(7), .int(9000), .null].map { try pick(["limit": $0]).limit }, [1, 1, 7, 500, 100])
+        for (limit, expected) in [(.null, Int32.max), (.int(0), 1), (.int(2), 2)] as [(Value, Int32)] {
+            try act("ui.pickPeers", [.string("picked"), .record(["kind": "users", "limit": limit])], from: context)
+            XCTAssertEqual(OpenedScreen.opened.last?.native("limit"), expected)
+        }
 
         let share = try pick(["categories": .list([.string("contacts"), .string("unknown")]), "selected": .list([.string("42"), .string("contacts"), .string("nobody"), .int(43)])])
         let category = try XCTUnwrap(share.additionTopItems?.items.first?.peer.id)
