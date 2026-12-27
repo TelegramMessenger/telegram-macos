@@ -68,7 +68,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@Zebatuq](https://github.com/Zebatuq) | 2932 | Legend | 76 | 16 | 30 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
-| 22 | [@korolevpavel](https://github.com/korolevpavel) | 2489 | Legend | 126 | 6 | 214 |
+| 22 | [@korolevpavel](https://github.com/korolevpavel) | 2499 | Legend | 127 | 6 | 214 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
 | 24 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
