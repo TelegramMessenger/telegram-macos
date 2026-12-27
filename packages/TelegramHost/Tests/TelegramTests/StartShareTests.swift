@@ -200,7 +200,15 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(warnings, ["Not shared: only the first \(StartShare.pathLimit) of \(StartShare.pathLimit + 5) files are taken"])
     }
 
-    #if !os(Windows)
+    #if os(Windows)
+    func testAFileOnAShareIsTaken() throws {
+        _ = try make("ok.txt")
+        let link = folder.appendingPathComponent("share"), share = "//localhost/" + work.path.replacingOccurrences(of: ":", with: "$")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: share + "/ok.txt"), "this computer has no administrative share")
+        do { try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: share)) } catch { throw XCTSkip("Creating symbolic links is unavailable on this host") }
+        XCTAssertEqual([link.path + "/ok.txt", link.path].compactMap { StartShare.problem($0) }, [])
+    }
+    #else
     func testOnlyAnAbsolutePathThatCanBeReadIsAFile() throws {
         XCTAssertEqual(StartShare.problem("/dev/null"), "/dev/null is neither a file nor a folder")
         let file = try make("ok.txt"), unreadable = try make("locked.txt")

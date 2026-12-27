@@ -121,14 +121,8 @@ final class PlatformRegularFileTests: FolderTestCase {
         let source = root.appendingPathComponent("source"), taken = root.appendingPathComponent("taken"), link = root.appendingPathComponent("link")
         try Data([1]).write(to: source)
         try Data([2]).write(to: taken)
-        do {
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("missing"))
-        } catch {
-            #if os(Windows)
+        do { try makeSymbolicLink(at: link, to: root.appendingPathComponent("missing")) } catch is XCTSkip {
             try FileManager.default.createDirectory(at: link, withIntermediateDirectories: false)
-            #else
-            throw error
-            #endif
         }
         for url in [taken, link] {
             XCTAssertThrowsError(try files.moveFile(source.path, toUnused: url.path)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists) }
@@ -229,19 +223,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     func testReadOnlyMayFollowSymbolicLinksOnlyWhenRequested() throws {
         let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
         try Data([1]).write(to: file)
-        #if os(Windows)
-        let linkPath = Array(link.displayPath.utf16) + [0], filePath = Array(file.displayPath.utf16) + [0]
-        if CreateSymbolicLinkW(linkPath, filePath, DWORD(SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) == 0 {
-            let code = GetLastError()
-            if code == DWORD(ERROR_PRIVILEGE_NOT_HELD) {
-                throw XCTSkip("Creating symbolic links requires a privilege on this Windows host")
-            }
-            XCTFail("CreateSymbolicLinkW failed with \(code)")
-            return
-        }
-        #else
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-        #endif
+        try makeSymbolicLink(at: link, to: file)
         XCTAssertNil(files.openReadOnly(link.path, maximumBytes: 1))
         let input = try XCTUnwrap(files.openReadOnly(link.path, maximumBytes: 1, followLinks: true))
         defer { input.closeFile() }
@@ -490,6 +472,14 @@ final class PlatformRegularFileTests: FolderTestCase {
         let target = try XCTUnwrap(paths.first { $0 == path }, path)
         XCTAssertEqual(files.readFile(URL(fileURLWithPath: target), maximumBytes: 2)?.bytes, [5, 6])
         XCTAssertEqual(URL(fileURLWithPath: paths[0] + ".gone").followingLinks.path, paths[0] + ".gone")
+    }
+
+    func testAFolderNamedLikeAShareStaysAFolder() throws {
+        let manager = FileManager.default, current = manager.currentDirectoryPath, folder = root.resolvingSymlinksInPath().path
+        try manager.createDirectory(atPath: folder + "/UNC/server/share", withIntermediateDirectories: true)
+        defer { _ = manager.changeCurrentDirectoryPath(current) }
+        XCTAssertTrue(manager.changeCurrentDirectoryPath(folder))
+        XCTAssertEqual(URL(fileURLWithPath: folder + "/unc/server/share").followingLinks.path, folder + "/UNC/server/share")
     }
     #endif
 
