@@ -110,7 +110,7 @@ FormPage(sections: [
                 ZStack(alignment: .trailing) {
                     InputRow(text: $icon, id: "icon", placeholder: l10n("AIShortcut.EditorController.EmojiPlaceholder"), limit: 4).margin(trailing: canPickEmoji ? 32 : 0)
                     if canPickEmoji {
-                        ImageButton(image: "icon.emojiSmileTab").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
+                        ImageButton(image: "icon.emojiSmileTab").accessibility(l10n("VoiceOver.Common.Emoji"), role: "button").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
                     }
                 }.fillWidth()
             }
