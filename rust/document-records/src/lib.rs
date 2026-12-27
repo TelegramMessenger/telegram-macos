@@ -23,7 +23,7 @@ mod wallpaper;
 pub use attributed::{Attachment, Run, Runs, Span, Spans, Text};
 pub use card::{cards, contact};
 pub use contact::{Birthday, Contact, Field, FieldKind};
-pub use crop::{Crop, Subject, crop};
+pub use crop::{Crop, Subject, crop, crop_reply};
 pub use formula::{FormulaMetrics, FormulaRaster};
 pub use inline::{Entities, Entity, Inline, Style};
 pub use links::{host, is_plain_link, is_safe_link};

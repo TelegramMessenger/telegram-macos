@@ -1,5 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_document_records::{cards, crop, is_plain_link, is_safe_link, limits::CONTACT_BYTES};
+use telegram_document_records::{
+    cards, crop_reply, is_plain_link, is_safe_link, limits::CONTACT_BYTES,
+};
 
 fn put_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
     out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
@@ -86,15 +88,7 @@ pub fn crop_subject(packed: u64, input: &[u8]) -> LoomBridgeAnswer {
         let width = (packed & 0xFFFF) as u32;
         let height = ((packed >> 16) & 0xFFFF) as u32;
         let bytes_per_row = usize::try_from(packed >> 32).ok()?;
-        let cropped = crop(input, width, height, bytes_per_row)?;
-        let mut out = Vec::with_capacity(40 + cropped.rgba.len());
-        out.extend_from_slice(&cropped.subject.width.to_le_bytes());
-        out.extend_from_slice(&cropped.subject.height.to_le_bytes());
-        for value in cropped.subject.rect {
-            out.extend_from_slice(&value.to_le_bytes());
-        }
-        out.extend_from_slice(&cropped.rgba);
-        Some(out)
+        crop_reply(input, width, height, bytes_per_row)
     })
 }
 
