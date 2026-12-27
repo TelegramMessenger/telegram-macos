@@ -7,7 +7,8 @@ pub const STRING: &str = "public.utf8-plain-text";
 pub const HTML: &str = "public.html";
 pub const CONCEALED: &str = "org.nspasteboard.ConcealedType";
 
-pub const LINK_FORMATS: [&str; 3] = ["text/uri-list", "x-special/gnome-copied-files", "text/x-moz-url"];
+pub const LINK_FORMATS: [&str; 4] =
+    ["text/uri-list", "text/uri-list;charset=utf-8", "x-special/gnome-copied-files", "text/x-moz-url"];
 
 const PRIVATE_PREFIX: &str = "application/x-telegram-pasteboard.";
 
@@ -84,11 +85,59 @@ fn has_suffix(text: &str, suffix: &str) -> bool {
     })
 }
 
+fn split_semicolon(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut end = 0;
+    for cluster in clusters(text) {
+        let next = end + cluster.len();
+        if cluster == ";" {
+            if start < end {
+                parts.push(&text[start..end]);
+            }
+            start = next;
+        }
+        end = next;
+    }
+    if start < end {
+        parts.push(&text[start..end]);
+    }
+    parts
+}
+
 fn normalized(format: &str) -> String {
     let lower: String = format.chars().flat_map(char::to_lowercase).collect();
     let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
     let filtered: String = clusters(&lower).filter(kept).collect();
-    canonical(&filtered).into_owned()
+    let key = canonical(&filtered).into_owned();
+    if !has_prefix(&key, "text/") || !clusters(&key).any(|cluster| cluster == ";") {
+        return key;
+    }
+    let parts = split_semicolon(&key);
+    let Some(&base) = parts.first() else {
+        return key;
+    };
+    if !matches!(base, "text/plain" | "text/html" | "text/uri-list") {
+        return key;
+    }
+    let mut charset: Option<&str> = None;
+    let mut count = 0usize;
+    for &part in &parts[1..] {
+        if part == "charset" || has_prefix(part, "charset=") {
+            if charset.is_none() {
+                charset = Some(part);
+            }
+            count += 1;
+        }
+    }
+    match charset {
+        None if base == "text/uri-list" => format!("{base};charset=utf-8"),
+        None => base.into(),
+        Some(value) if count == 1 && (value == "charset=utf8" || value == "charset=utf-8") => {
+            format!("{base};charset=utf-8")
+        }
+        Some(_) => key,
+    }
 }
 
 fn entry_of(kind: &str) -> Option<&'static Entry> {
