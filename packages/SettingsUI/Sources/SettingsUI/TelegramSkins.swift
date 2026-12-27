@@ -1,6 +1,7 @@
 import Foundation
 import ColorPalette
 import Colors
+import FeatureNavigation
 import InputDataUI
 import LoomCompiler
 import LoomTools
@@ -920,9 +921,8 @@ public final class TelegramSkins {
                 if selectedID == id || selected?.manifest.id == id { load("builtin") } else { notify() }
             } catch { refusal = Self.refused(id, error); notify() }
         case "export":
-            let title = available.first { $0.id == id }?.name.replacingOccurrences(of: "/", with: "-") ?? id
-            let request = PlatformSavePanelRequest(nameFieldStringValue: title + ".tgskin", allowedFileExtensions: ["tgskin"])
-            Platform.current.filePanels.save(request, host: window.map { .sheet(window: $0) } ?? .modal) { [weak self] result in
+            let request = PlatformSavePanelRequest(nameFieldStringValue: (available.first { $0.id == id }?.name.replacingOccurrences(of: "/", with: "-") ?? id) + ".tgskin", allowedFileExtensions: ["tgskin"])
+            FeatureFilePanelsHooks.askWhereToSave(request, host: window.map { .sheet(window: $0) } ?? .modal, for: (window as? PlatformWindow) ?? InputDataUIHooks.mainWindow()) { [weak self] result in
                 if let self, let url = result.value, !self.busy, self.imported.contains(id) { self.load(id, url: url, action: action) }
             }
         case "edit", "create", "rename": load(id, action: action, name: name, context: action == "rename" ? nil : context)
@@ -978,7 +978,7 @@ public final class TelegramSkins {
         guard Self.isAvailable else { return }
         let request = PlatformOpenPanelRequest(canChooseDirectories: true, allowsMultipleSelection: false, allowedFileExtensions: ["tgskin"])
         Platform.current.filePanels.open(request, host: .sheet(window: window)) { [weak self] result in
-            if let url = result.value?.first { self?.importPackage(from: url) }
+            if let url = result.value?.first { self?.importPackage(from: url) } else { FeatureFilePanelsHooks.announceFailure(of: result, for: (window as? PlatformWindow) ?? InputDataUIHooks.mainWindow()) }
         }
     }
 }
