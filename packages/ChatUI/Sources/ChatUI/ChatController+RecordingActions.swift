@@ -23,7 +23,7 @@ extension ChatController {
             let prefersDictation = customChatContents?.prefersDictation == true && ChatVoiceTranscription.isLiveDictationEnabled && chatInteraction.voiceTranscription != nil && chatInteraction.richTextDraft == nil
             let dictate = dictationRequested || prefersDictation
             let recordingMode: RecordingStateSettings = dictate ? .voice : chatInteraction.recordingMode
-            if LoomModals.has(in: context.window) || LoomPopovers.has(in: context.window) {
+            if LoomModals.hasDialog(in: context.window) || LoomPopovers.has(in: context.window) {
                 return
             }
             let journey: AnalyticsRecordingJourney?

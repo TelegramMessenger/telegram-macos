@@ -177,8 +177,6 @@ final class WindowsAudioTests: XCTestCase {
         var framesConsumed: Int { lock.withLock { frameIndex } }
         var calls: Int { lock.withLock { renderedCalls } }
 
-        func resetIndex() { lock.withLock { frameIndex = 0 } }
-
         func render(into bytes: inout [UInt8], count: Int) -> Int {
             let bytesPerFrame = channels * 2
             let frames = min(count, bytes.count) / bytesPerFrame

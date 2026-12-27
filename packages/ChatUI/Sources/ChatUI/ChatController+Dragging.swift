@@ -14,7 +14,7 @@ import AppAnalytics
 extension ChatController {
     func chatDropActions(files: [String], image: Bool) -> [String: (PlatformPasteboard) -> Void] {
         guard navigationController?.isMainStack == true, navigationController?.controller === page else { return [:] }
-        if let window, LoomModals.has(in: window) { return [:] }
+        if let window, LoomModals.hasDialog(in: window) { return [:] }
         if case .block = chatInteraction.presentation.state { return [:] }
         let analyticsContext = self.chatInteraction.captureAnalyticsContext()
         let peerId = self.chatInteraction.peerId

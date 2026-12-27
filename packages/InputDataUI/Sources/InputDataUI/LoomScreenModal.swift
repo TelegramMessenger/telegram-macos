@@ -20,7 +20,6 @@ open class LoomScreenModal: ModalPresentable {
     public let screen: LoomScreenController
     private let interactions: ModalInteractions?
     private let keepsHeaderEdge: Bool
-    private let chromeTheme: ModalTheme?
     private var keepsHeaderEdgeVisible: Bool { keepsHeaderEdge || meta["keepsHeaderEdgeVisible"]?.isTruthy == true }
     var hidesInactiveHeaderTitle = false
     public var leftModalHeader: ModalHeaderData? { didSet { updateHeaderInset() } }
@@ -249,9 +248,8 @@ open class LoomScreenModal: ModalPresentable {
         appliedScrollHeaderState = state
         modal?.setHeaderActive(state, animated: animated)
     }
-    public init(_ screen: LoomScreenController, modalInteractions: ModalInteractions? = nil, size: NSSize = NSMakeSize(340, 300), keepsHeaderEdgeVisible: Bool = false, chromeTheme: ModalTheme? = nil) {
+    public init(_ screen: LoomScreenController, modalInteractions: ModalInteractions? = nil, size: NSSize = NSMakeSize(340, 300), keepsHeaderEdgeVisible: Bool = false) {
         keepsHeaderEdge = keepsHeaderEdgeVisible
-        self.chromeTheme = chromeTheme
         self.screen = screen
         self.interactions = modalInteractions
         self.meta = screen.meta
@@ -749,7 +747,6 @@ open class LoomScreenModal: ModalPresentable {
     }
     static func morphs(_ page: LoomScreenController) -> Bool { page.meta["pageTransition"]?.asString == "morph" }
     public var modalTheme: ModalTheme {
-        if let chromeTheme { return chromeTheme }
         if meta["chromeBackground"] == "card" { return .init(background: activeTheme.colors.background, listBackground: activeTheme.colors.background) }
         let list = documentListBackground
         guard presentation != nil || hidesInactiveHeaderTitle else { return list.map { .init(listBackground: $0) } ?? ModalTheme() }
