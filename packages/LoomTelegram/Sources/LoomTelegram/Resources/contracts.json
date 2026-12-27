@@ -9468,8 +9468,8 @@
     },
     "NewsFeedClip": {
       "family": "news", "version": 1, "protected": false,
-      "summary": "Clips the News feed pages under the header to rounded top corners: 20 points with the modern window chrome, 8 otherwise. The caller sizes it.",
-      "parameters": ["modern = false"],
+      "summary": "Clips the News feed pages under the header to rounded top corners: 20 points with the modern window chrome, 8 otherwise, none when square. The caller sizes it.",
+      "parameters": ["modern = false", "square = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "modern: true"
     },

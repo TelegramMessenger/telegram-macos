@@ -356,7 +356,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             self.readerScreen?.set("now", value)
         }
         let initialState: [String: Value] = [
-            "standalone": .bool(model.standalone), "modernChrome": .bool(NewsHomeChrome.usesModernChrome),
+            "standalone": .bool(model.standalone), "modernChrome": .bool(NewsHomeChrome.usesModernChrome), "fillsScreen": .bool(NewsHomeChrome.fillsScreen),
             "page": .int(model.currentPage), "deferred": .int(deferred), "now": .int(Int(context.timestamp)),
             "bottomInset": .double(controller.containerContentInsets.bottom)
         ]
