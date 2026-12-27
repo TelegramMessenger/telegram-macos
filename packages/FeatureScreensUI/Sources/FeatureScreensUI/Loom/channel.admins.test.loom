@@ -87,6 +87,17 @@ test "signature toggles update local state and notify library" {
     expectCall("channelAdmins.setSignatures", args: ["10", true, true], count: 1)
 }
 
+test "signatures follow another administrator once a change of this page is confirmed" {
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
+    handle("change", args: ["data"])
+    handle("toggle", args: ["sign"])
+    set(data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": true, "showProfile": false, "admins": []])
+    handle("change", args: ["data"])
+    set(data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
+    handle("change", args: ["data"])
+    expect(!element("show").exists)
+}
+
 test "adminRightsError fixtures 1" {
     expect(adminRightsError("notMemberCannotInvite", false) == "You can't add this user as an admin because they are not a member of this group and you are not allowed to add them.")
     expect(adminRightsError("notMemberCannotInvite", true) == "You can't add this user as an admin because they are not a member of this group and you are not allowed to add them.")
