@@ -11,6 +11,14 @@ test "stale and duplicate removals are ignored" {
     expectCall("blockedPeers.unblock", count: 0)
 }
 
+test "the minus button of a blocked user is found by its row and named for them" {
+    scenario("editing")
+    expect(element("remove:42").exists && element("remove:99").exists)
+    expect(removeRowName("Maya") == "Remove, Maya")
+    tap("remove:42")
+    expectCall("blockedPeers.unblock", count: 1)
+}
+
 test "failure restores the row" {
     scenario("failure")
     handle("remove", args: ["42"])

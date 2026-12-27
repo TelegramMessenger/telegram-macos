@@ -28,6 +28,13 @@ public struct DocumentInlineMarkdown: Codable {
         self.wantsPage = wantsPage
     }
 
+    public var isLockedDown: Bool {
+        !wantsPage && !entities.contains {
+            if case .TextUrl = $0.type { return true }
+            return false
+        }
+    }
+
     public var isValid: Bool {
         let bytes = Array(text.utf8)
         guard bytes.count <= DocumentTextPolicy.maximumInputBytes, entities.count <= DocumentTextPolicy.maximumRuns else { return false }

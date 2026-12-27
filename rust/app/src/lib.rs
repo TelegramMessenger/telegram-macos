@@ -81,6 +81,7 @@ mod skin_folder;
 mod subject_cutout;
 mod text_fields;
 mod text_runs;
+mod tiff;
 mod video_thumbnail;
 mod video_trim;
 mod heif_canvas;

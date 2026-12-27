@@ -481,6 +481,45 @@ fn reads_encodings_and_marks() {
 }
 
 #[test]
+fn reads_codes_that_name_their_character_set() {
+    let cases: [(u32, &[u8], &str); 8] = [
+        (7, &[0xBF, 0xE0, 0xD8, 0xD2, 0xD5, 0xE2], "Привет"),
+        (9, &[0xCA, 0xE1, 0xEB, 0xE7, 0xEC, 0xDD, 0xF1, 0xE1], "Καλημέρα"),
+        (11, &[0xDE, 0x69, 0xFE, 0x6C, 0x69], "Şişli"),
+        (17, &[0x35, 0x20, 0xA4, 0x20, 0xBC, 0x75, 0x76, 0x72, 0x65], "5 € Œuvre"),
+        (24, &[0xD3, 0xE1, 0xC7, 0xE3], "سلام"),
+        (
+            25,
+            &[
+                0x04, 0x1F, 0x04, 0x40, 0x04, 0x38, 0x04, 0x32, 0x04, 0x35, 0x04, 0x42, 0x00, 0x20, 0xD8, 0x3D, 0xDE,
+                0x00,
+            ],
+            "Привет 😀",
+        ),
+        (28, &[0xA7, 0x41, 0xA6, 0x6E, 0xA5, 0x40, 0xAC, 0xC9], "你好世界"),
+        (29, &[0xC4, 0xE3, 0xBA, 0xC3, 0xCA, 0xC0, 0xBD, 0xE7], "你好世界"),
+    ];
+    for (designator, bytes, text) in cases {
+        let parts = [Part::Bits(0x700 | designator, 12), Part::Bytes(bytes)];
+        let drawing = Drawing::new(&parts, &QrVersion::new(3).unwrap(), 0, 3);
+        let mut painting = Painting::new(300, 300, 255.0);
+        let pose = Pose::new([150.0, 150.0], 6.0, 0.0, 0.0, 1000.0, false);
+        painting.add(&drawing, &pose, 0.0, 255.0, 0.0, 0.0);
+        assert_eq!(texts(&painting, 0), [text], "{designator}");
+    }
+    let marked = [Part::Bits(0x719, 12), Part::Bytes(&[0xFE, 0xFF, 0x04, 0x1F])];
+    let data = Drawing::codewords(&Drawing::content(&marked, 5), 40);
+    assert_eq!(QrMessage::decode(&data, 5).map(|m| m.text).as_deref(), Some("П"));
+    for (designator, bytes) in
+        [(9, &[0xFF][..]), (25, &[0x04, 0x1F, 0x04][..]), (25, &[0xD8, 0x3D][..]), (28, &[0xA7][..]), (29, &[0xC4][..])]
+    {
+        let parts = [Part::Bits(0x700 | designator, 12), Part::Bytes(bytes)];
+        let data = Drawing::codewords(&Drawing::content(&parts, 5), 40);
+        assert!(QrMessage::decode(&data, 5).is_none(), "{designator}");
+    }
+}
+
+#[test]
 fn follows_turned_tilted_and_mirrored_codes() {
     for (version, turn, tilt, module, is_mirrored) in [
         (2, 0.0, 0.0, 6.0, false),

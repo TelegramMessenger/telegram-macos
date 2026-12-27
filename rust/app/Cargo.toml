@@ -56,6 +56,7 @@ open-type = { path = "../open-type" }
 telegram-reveal-plan = { path = "../reveal-plan" }
 telegram-text-reveal = { path = "../text-reveal" }
 telegram-rich-text-copy = { path = "../rich-text-copy" }
+telegram-tiff-pictures = { path = "../tiff-pictures" }
 telegram-theme-filter = { path = "../theme-filter" }
 telegram-qr-writer = { path = "../qr-writer" }
 telegram-zip-archive = { path = "../zip-archive" }

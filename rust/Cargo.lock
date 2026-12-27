@@ -911,6 +911,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
+dependencies = [
+ "telegram-encodings",
+]
 
 [[package]]
 name = "telegram-qr-writer"
@@ -1016,6 +1019,7 @@ dependencies = [
  "telegram-text-reveal",
  "telegram-text-runs",
  "telegram-theme-filter",
+ "telegram-tiff-pictures",
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
@@ -1258,3 +1262,6 @@ dependencies = [
 [[package]]
 name = "xkb-rules"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]

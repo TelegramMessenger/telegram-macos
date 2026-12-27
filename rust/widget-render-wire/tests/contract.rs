@@ -184,3 +184,22 @@ fn remote_bounds() {
     assert!(!menu.accepts(1));
     assert!(!menu.accepts(-1));
 }
+
+#[test]
+fn menu_titles_filter_controls_before_counting_utf16_units() {
+    fn clean(title: &str) -> String {
+        let rect = Rect { x: 0., y: 0., width: 10., height: 10. };
+        let item = Item { kind: ItemKind::Option, title, enabled: true, selected: false };
+        let category = |c| if c == '\u{200d}' { Category::Format } else { Category::Other };
+        let menu = Menu::bounded(&[item], rect, 10., 10., category).unwrap();
+        menu.items.into_iter().next().unwrap().title
+    }
+    assert_eq!(clean(" ~!"), " ~!");
+    assert_eq!(clean("A\0\t\u{7f}B"), "AB");
+    assert_eq!(clean("\r\n\u{200d}"), "");
+    assert_eq!(clean(&"a".repeat(256)), "a".repeat(256));
+    assert_eq!(clean(&"a".repeat(257)), "a".repeat(256));
+    let prefix = "界".repeat(254);
+    assert_eq!(clean(&format!("{prefix}\u{200d}📦!")), format!("{prefix}📦"));
+    assert_eq!(clean(&format!("{prefix}a\t📦!")), format!("{prefix}a"));
+}

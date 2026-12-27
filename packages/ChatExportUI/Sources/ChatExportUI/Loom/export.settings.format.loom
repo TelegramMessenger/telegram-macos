@@ -32,6 +32,8 @@ component ExportFolderRow(id, path) {
     }.onTap { emit("pickFolder") }
 }
 
+func exportSwitchName(title, on, total) = "\(title), \(on)/\(total)"
+
 component ExportCollapsibleRow(id, title, on, total, expanded, allId = nil) {
     Row(id: id) {
         RowTitle(text: title)
@@ -42,6 +44,7 @@ component ExportCollapsibleRow(id, title, on, total, expanded, allId = nil) {
         }.padding(bottom: 2).pixelCenter()
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: on > 0) }.id(allId ?? id + "_all").onTap { emit("toggleAll", id) }
+            .accessibility(exportSwitchName(title, on, total), role: "switch", value: on > 0).onAccessibilityPress { emit("toggleAll", id) }
     }.onTap { emit("toggleExpanded", id) }
 }
 

@@ -23,6 +23,11 @@ test "rangeDateTitle formats timestamps as medium dates and rejects nil or out-o
     expect(rangeDateTitle(253402257600) == formatDate(253402257600, "medium"))
 }
 
+test "the switch of the media group says which group it turns on and off" {
+    expect(element("allMedia").exists)
+    expect(exportSwitchName("Media", 5, 7) == "Media, 5/7")
+}
+
 test "date range rows format picked start timestamps, clamp endpoints and fall back on clear" {
     set(sizes: [10, 50, 100, -1], folder: ["path": "/Users/Lab/Downloads"])
     expect(contains(element("from").text, "Oldest") || contains(element("from").text, "ChatExport.Controller.RangeOldest"))

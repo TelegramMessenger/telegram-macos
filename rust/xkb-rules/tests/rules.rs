@@ -31,6 +31,8 @@ fn empty_filtered_and_missing_variants_inherit() {
     for id in ["us", "us+empty", "us+none", "us+skip", "us+unknown"] {
         assert_eq!(r.languages(id), ["en"]);
     }
+    assert!(r.languages("us+\u{301}x").is_empty());
+    assert!(r.languages("us+\u{301}+x").is_empty());
 }
 
 #[test]

@@ -2091,10 +2091,11 @@ component PaidStarsBadge(text) {
     }.padding(1).background("card").cornerRadius(9).accessibility(role: "none")
 }
 let peerRowHover = ""
+func removeRowName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
-        if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } } } }.frame(width: 38) }
+        if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } }.id("remove:\(id)").accessibility(removeRowName(title)) } }.frame(width: 38) }
         if photoBadge != "" {
             ZStack(alignment: .topLeading) {
                 Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)

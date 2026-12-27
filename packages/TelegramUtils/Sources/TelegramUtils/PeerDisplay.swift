@@ -145,11 +145,13 @@ public struct StoryInitialIndex {
     public let messageId: MessageId?
     public let transitionSlot: ((PeerId, MessageId?, Int32?) -> ObjectIdentifier?)?
     public let setProgress: ((Signal<Never, NoError>) -> Void)?
-    public init(peerId: PeerId, id: Int32?, messageId: MessageId?, transitionSlot: ((PeerId, MessageId?, Int32?) -> ObjectIdentifier?)? = nil, setProgress: ((Signal<Never, NoError>) -> Void)? = nil) {
+    public let unavailable: (() -> Void)?
+    public init(peerId: PeerId, id: Int32?, messageId: MessageId?, transitionSlot: ((PeerId, MessageId?, Int32?) -> ObjectIdentifier?)? = nil, setProgress: ((Signal<Never, NoError>) -> Void)? = nil, unavailable: (() -> Void)? = nil) {
         self.peerId = peerId
         self.id = id
         self.messageId = messageId
         self.transitionSlot = transitionSlot
         self.setProgress = setProgress
+        self.unavailable = unavailable
     }
 }

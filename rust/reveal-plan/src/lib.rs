@@ -2,7 +2,7 @@
 
 mod geometry;
 use geometry::{State, valid};
-use telegram_text_reveal::Line;
+use telegram_text_reveal::{Line, Reveal, reveal};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -86,6 +86,7 @@ pub enum Decision {
     Refresh { delay: Option<f64> },
 }
 
+#[derive(Clone)]
 struct Track<'a> {
     end: usize,
     start: usize,
@@ -95,6 +96,27 @@ struct Track<'a> {
 }
 
 impl Track<'_> {
+    fn paragraph(&self, item: &Item<'_>, times: &[f64]) -> Vec<Reveal> {
+        let Kind::Text(lines) = item.kind else { return Vec::new() };
+        if self.no_animate || lines.len() < 2 || !(2..=256).contains(&times.len()) {
+            return Vec::new();
+        }
+        let mut track = self.clone();
+        let mut budgets = Vec::with_capacity(times.len());
+        for &time in times {
+            let count = track.advance(time);
+            let cursor = track.start + count.min(track.cost);
+            if cursor >= item.end {
+                break;
+            }
+            budgets.push(cursor.saturating_sub(item.start) as i64);
+        }
+        if budgets.len() < 2 || !budgets.is_sorted() {
+            return Vec::new();
+        }
+        reveal(lines, &budgets)
+    }
+
     fn advance(&mut self, time: f64) -> usize {
         while self.samples.len() > 1 && self.samples[1].time <= time {
             self.samples = &self.samples[1..];
@@ -214,6 +236,8 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
     let mut history = Vec::new();
     history.try_reserve_exact(items.len() - prefix).map_err(|_| Refusal::Capacity)?;
     history.resize_with(items.len() - prefix, History::default);
+    let paragraph =
+        tracks.first().zip(items.get(prefix)).map_or_else(Vec::new, |(track, item)| track.paragraph(item, &times));
     let mut first_size = None;
     let mut delay = None;
     for (index, time) in times.into_iter().enumerate() {
@@ -229,7 +253,8 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
                 Some(t.start + count.min(t.cost))
             };
             for i in start..t.end {
-                let (state, rect) = cursor.map_or((State::Hidden, None), |c| items[i].at(c, total));
+                let prepared = if i == prefix { paragraph.get(index) } else { None };
+                let (state, rect) = cursor.map_or((State::Hidden, None), |c| items[i].at(c, total, prepared));
                 history[i - prefix].record(index == 0, time, state);
                 if let Some(r) = rect {
                     bounds = Some(bounds.map_or(r, |b| b.union(r)));

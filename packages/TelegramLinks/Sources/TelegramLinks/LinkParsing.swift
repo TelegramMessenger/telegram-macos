@@ -21,6 +21,18 @@ private func parseDuration(_ durationStr: String) -> Int32? {
     return Int32(exactly: hours * 3600 + (minutes + clockMinutes) * 60 + seconds + clockSeconds)
 }
 
+private extension String {
+    var linkIntValue: Int32 {
+        let isBlank = { (value: Unicode.Scalar) in [9, 10, 11, 12, 13, 32, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000].contains(value.value) || (0x2000 ... 0x200B).contains(value.value) }
+        var rest = unicodeScalars.drop(while: isBlank)
+        let isNegative = rest.first == "-"
+        if isNegative || rest.first == "+" { rest = rest.dropFirst().drop(while: isBlank) }
+        let digits = rest.prefix { ("0" ... "9").contains($0) }
+        let value = digits.reduce(Int64(0)) { min($0 * 10 + Int64($1.value - 48), Int64(Int32.max) + 1) }
+        return Int32(clamping: isNegative ? -value : value)
+    }
+}
+
 private func schemeMediaAction(post: Int32?, vars: [String: String]) -> ParsedChatLinkAction? {
     guard let post, post > 0 else { return nil }
     return parsePollOption(vars["option"]).map(ParsedChatLinkAction.pollOption) ?? vars["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
@@ -166,11 +178,11 @@ private func parseQueryChatAction(
             }
             if isResolve { break loop }
         case "album":
-            if let album = vars["album"]?.nsstring.intValue {
+            if let album = vars["album"]?.linkIntValue {
                 action = .album(album: album, mode: .stories)
             }
         case "collection":
-            if let collection = vars["collection"]?.nsstring.intValue {
+            if let collection = vars["collection"]?.linkIntValue {
                 action = .album(album: collection, mode: .gifts)
             }
         default:
@@ -417,8 +429,8 @@ private func parseWebSingleSegment(username: String, vars: [String: String], fla
     }
 
     if flags.contains("boost") { return .boost(link: urlString, username: username) }
-    if let storyId = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: storyId, messageId: options.messageId) }
-    if let topicId = vars["topic"]?.nsstring.intValue { return .topic(link: urlString, username: username, threadId: topicId, commentId: nil) }
+    if let storyId = vars["story"]?.linkIntValue { return .story(link: urlString, username: username, storyId: storyId, messageId: options.messageId) }
+    if let topicId = vars["topic"]?.linkIntValue { return .topic(link: urlString, username: username, threadId: topicId, commentId: nil) }
     if !noPaidToken.isEmpty { return .noPaidMessagesToken(link: urlString, username: username, token: noPaidToken) }
     return .followResolvedName(link: urlString, username: username, postId: nil, forceProfile: flags.contains("profile"), action: action)
 }
@@ -433,9 +445,9 @@ private func parseWebMultiSegment(_ parts: [String], params: [String: String], f
         let post = lastIndex == 1 || parts[lastIndex].isEmpty ? nil : Int32(parts[lastIndex])
         let username = parts[1]
         let privateName = "\(privateTelegramPeerPrefix)\(username)"
-        if let comment = params["comment"]?.nsstring.intValue, let post { return .comments(link: urlString, username: privateName, threadId: post, commentId: comment) }
-        if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: privateName, threadId: thread, commentId: post) }
-        if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
+        if let comment = params["comment"]?.linkIntValue, let post { return .comments(link: urlString, username: privateName, threadId: post, commentId: comment) }
+        if let thread = params["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: privateName, threadId: thread, commentId: post) }
+        if let topic = params["topic"]?.linkIntValue { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
         if parts.count == 4, let threadId = Int32(parts[2]) { return .topic(link: urlString, username: privateName, threadId: threadId, commentId: post) }
         if flags.contains("boost") { return .boost(link: urlString, username: privateName) }
         let action: ParsedChatLinkAction? = parsePollOption(params["option"]).map(ParsedChatLinkAction.pollOption) ?? params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
@@ -462,9 +474,9 @@ private func parseWebMultiSegment(_ parts: [String], params: [String: String], f
         if parts[1] == "c" { return .followResolvedName(link: urlString, username: name, postId: nil, forceProfile: false, action: .album(album: number, mode: .gifts)) }
         if parts[1] == "s" { return .story(link: urlString, username: name, storyId: number, messageId: options.messageId) }
     }
-    if let comment = params["comment"]?.nsstring.intValue, let post { return .comments(link: urlString, username: name, threadId: post, commentId: comment) }
-    if let thread = params["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: name, threadId: thread, commentId: post) }
-    if let topic = params["topic"]?.nsstring.intValue { return .topic(link: urlString, username: name, threadId: topic, commentId: post) }
+    if let comment = params["comment"]?.linkIntValue, let post { return .comments(link: urlString, username: name, threadId: post, commentId: comment) }
+    if let thread = params["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: name, threadId: thread, commentId: post) }
+    if let topic = params["topic"]?.linkIntValue { return .topic(link: urlString, username: name, threadId: topic, commentId: post) }
     if parts.count == 3, let threadId = Int32(parts[1]) { return .topic(link: urlString, username: name, threadId: threadId, commentId: post) }
     return .followResolvedName(link: urlString, username: name, postId: post, forceProfile: parts.dropFirst().contains("profile"), action: action)
 }
@@ -529,13 +541,13 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     if username == "oauth", let token = vars["startapp"] { return .oauth(link: urlString, token: token) }
     if username == "addtheme" { return .theme(link: urlString, name: "") }
 
-    let post = vars["post"]?.nsstring.intValue
-    let comment = vars["comment"]?.nsstring.intValue
+    let post = vars["post"]?.linkIntValue
+    let comment = vars["comment"]?.linkIntValue
     if let comment, let post { return .comments(link: urlString, username: username, threadId: post, commentId: comment) }
-    if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
-    if let topic = vars["topic"]?.nsstring.intValue, let comment { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
-    if let topic = vars["topic"]?.nsstring.intValue { return .topic(link: urlString, username: username, threadId: topic, commentId: post) }
-    if let story = vars["story"]?.nsstring.intValue { return .story(link: urlString, username: username, storyId: story, messageId: options.messageId) }
+    if let thread = vars["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
+    if let topic = vars["topic"]?.linkIntValue, let comment { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
+    if let topic = vars["topic"]?.linkIntValue { return .topic(link: urlString, username: username, threadId: topic, commentId: post) }
+    if let story = vars["story"]?.linkIntValue { return .story(link: urlString, username: username, storyId: story, messageId: options.messageId) }
     if action == nil { action = schemeMediaAction(post: post, vars: vars) }
     return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: emptyVars.contains("profile"), action: action)
 }
@@ -653,10 +665,10 @@ private struct SchemeLink {
     private func privatePost() -> ParsedInAppLink? {
         guard options.hasOpenInfo, let channel = vars["channel"] else { return nil }
         let name = privateTelegramPeerPrefix + channel
-        let post = vars["post"]?.nsstring.intValue
-        if let comment = vars["comment"]?.nsstring.intValue, let post { return .comments(link: url, username: name, threadId: post, commentId: comment) }
-        if let thread = vars["thread"]?.nsstring.intValue, let post { return .comments(link: url, username: name, threadId: thread, commentId: post) }
-        if let topic = vars["topic"]?.nsstring.intValue { return .topic(link: url, username: name, threadId: topic, commentId: post) }
+        let post = vars["post"]?.linkIntValue
+        if let comment = vars["comment"]?.linkIntValue, let post { return .comments(link: url, username: name, threadId: post, commentId: comment) }
+        if let thread = vars["thread"]?.linkIntValue, let post { return .comments(link: url, username: name, threadId: thread, commentId: post) }
+        if let topic = vars["topic"]?.linkIntValue { return .topic(link: url, username: name, threadId: topic, commentId: post) }
         return .followResolvedName(link: url, username: name, postId: post, forceProfile: flags.contains("profile"), action: schemeMediaAction(post: post, vars: vars))
     }
 }

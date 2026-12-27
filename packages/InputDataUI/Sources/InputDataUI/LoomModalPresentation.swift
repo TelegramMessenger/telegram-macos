@@ -480,7 +480,7 @@ public extension ModalPresentable {
         traits.visualEffect = isVisualEffectBackground
         traits.accepts = interactions?.accept != nil
         traits.cancels = interactions?.cancel != nil
-        traits.focus = self is LoomNavigationHost ? nil : becomeFirstResponder()
+        traits.focus = (self as? LoomNavigationHost).map { $0.controller.becomeFirstResponder() } ?? becomeFirstResponder()
         return traits
     }
     func modalChrome(bounds: NSSize) -> LoomDocumentModal.Chrome {
@@ -656,6 +656,7 @@ extension LoomModals {
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal
             window.set(.mouseDown, with: owner, priority: priority) { [weak modal = owner as? LoomDocumentModal] in modal?.waits(at: $0) == true ? .invoked : .rejected }
+            if bindings.responder != nil { window.set(responder: { nil }, with: owner, priority: priority) }
             if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: [.Home, .End, .PageUp, .PageDown]) }
             if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(any()) } }
             if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(escape()) } }

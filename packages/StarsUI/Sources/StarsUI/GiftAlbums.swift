@@ -104,7 +104,7 @@ final class GiftAlbums {
             "ready": true, "loading": .bool(loading), "ownProfile": .bool(mine), "creator": .bool(page.creator(peer)),
             "addressName": .optionalString(peer?.addressName), "selectedCollection": .integer(selected),
             "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count),
-            "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards)
+            "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards), "filter": .record(LoomRecord(filter))
         ]))))
     }
 

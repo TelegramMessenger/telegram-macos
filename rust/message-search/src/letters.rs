@@ -81,19 +81,20 @@ pub(crate) fn lowered<'a>(text: &'a str, buffer: &'a mut String) -> Option<Lower
 
 pub fn words(text: &str) -> impl Iterator<Item = &str> {
     let mut place = 0;
-    let mut skip = move |has_mark: bool| {
+    let mut next_boundary = move |has_mark: bool| {
         while place < text.len() {
-            let letter = letter_at(text, place);
-            if (letter.marks & WORD != 0) != has_mark {
-                break;
-            }
+            let at = place;
+            let letter = letter_at(text, at);
             place += usize::from(letter.size);
+            if (letter.marks & WORD != 0) != has_mark {
+                return at;
+            }
         }
         place
     };
     std::iter::from_fn(move || {
-        let start = skip(false);
-        let end = skip(true);
+        let start = next_boundary(false);
+        let end = next_boundary(true);
         (start < end).then(|| &text[start..end])
     })
 }

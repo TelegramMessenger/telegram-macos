@@ -1535,7 +1535,7 @@ component AuctionPreviewHeader(title, intro, badge, backdrop, artwork) {
                 Label(text: badge, role: .headline, tone: .onColor).padding(h: 7, v: 4)
                     .background("black@0.4").cornerRadius(999).margin(bottom: 10).id("status")
             }
-            Label(text: title, role: .heading).textAlign(.center).id("title")
+            Label(text: title, role: .heading, tone: backdrop != nil ? .onColor : .primary).textAlign(.center).id("title")
             TintedRichLabel(spans: intro, font: "body", ink: "white@0.8").textAlign(.center).margin(top: 5).id("intro")
                 .onLink { emit("link", url) }
         }.pixelCenter("round").padding(h: infoInset, bottom: 20).fillWidth()

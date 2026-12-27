@@ -150,6 +150,29 @@ final class StoryContentContextTests: StoryTestCase {
         XCTAssertEqual(loaded, [key(anna, 1), key(anna, 4)])
     }
 
+    private func firstStory(of stories: [Stories.StoredItem], arriving: Stories.StoredItem? = nil) throws -> [Int32?] {
+        let account = try open { [self] in put(stories, of: anna, in: $0) }
+        let context = try viewer(source(account), focus: anna, single: true)
+        var answers: [Int32?] = []
+        _ = context.firstSlice(within: 1).start(next: { answers.append($0?.item.storyItem.id) })
+        if let arriving {
+            wait("the first empty state") { context.stateValue != nil }
+            XCTAssertEqual(answers, [])
+            _ = account.postbox.transaction { [self] in put([arriving], of: anna, in: $0) }.start()
+        }
+        wait("an answer") { !answers.isEmpty }
+        return answers
+    }
+
+    func testAStoryThatArrivesAfterTheClickStillOpens() throws {
+        XCTAssertEqual(try firstStory(of: [placeholder(1)], arriving: item(1)), [1])
+    }
+
+    func testAStoryThatNeverArrivesIsAnsweredOnce() throws {
+        XCTAssertEqual(try firstStory(of: [placeholder(1)]), [nil])
+        XCTAssertEqual(try firstStory(of: [item(1)]), [1])
+    }
+
     func testASingleMissingStoryIsLoadedOnce() throws {
         let account = try open { [self] in $0.updatePeersInternal([anna._asPeer()]) { $1 } }
         let source = source(account) { [self] transaction, ids in

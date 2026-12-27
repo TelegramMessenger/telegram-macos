@@ -5,12 +5,18 @@ component ScrollToBottom(kind, count = 0) {
             .frame(width: 42, height: 42)
             .background("scrollButton")
             .hoverColor("scrollButtonHover")
-            .pressColor("scrollButtonRipple")
             .ripple("scrollButtonRipple")
             .cornerRadius(21)
             .shadow(color: "black", radius: 1.5, y: 0.5, opacity: 0.25)
             .margin(leading: -1, top: -1)
             .accessibility(role: "none")
+            .pressOpacity(1)
+            .focusable(false)
+            .onTap { emit("tap", kind) }
+            .onLongPress {
+                if kind == "mentions" { emit("tap", "clearMentions") }
+                if kind == "reactions" || kind == "pollVotes" { emit("tap", "clearReactions") }
+            }
         if glyph != nil {
             Image("td_history_" + glyph).tint("#999999|#ADB4BA").hoverTint("#8A8A8A|#DCDCDC").pressTint("#8A8A8A|#DCDCDC")
                 .frame(width: 40, height: 40).accessibility(role: "none")
