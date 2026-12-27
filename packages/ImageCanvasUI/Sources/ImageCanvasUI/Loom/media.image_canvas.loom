@@ -694,6 +694,7 @@ component CanvasArea() {
         .onPress { ui.publish(["pointer", pressed ? "down" : "up", x, y]) }
         .onDrag { if !ended { ui.publish(["pointer", "drag", x + dx, y + dy]) } }
         .dragThreshold(0)
+        .yieldsToControls()
         .onMenu { ui.publish(["pointer", "menu", x, y]) }
         .onMagnify { ui.publish(["pinch", magnification, x, y, ended]) }
         .onRotate { ui.publish(["twist", degrees, ended]) }
@@ -790,6 +791,7 @@ ZStack(alignment: .topLeading) {
             HStack(spacing: 8) {
                 CanvasGlassIcon(id: "undo", image: "theme:Icon_EditImageUndo:white", label: l10n("VoiceOver.Common.Undo"), enabled: data.canUndo, dimmed: !data.canUndo)
                     .onTap { emit("undo") }
+                    .onPress {}
                 if data.canRedo {
                     CanvasGlassIcon(id: "redo", image: "theme:Icon_EditImageRedo:white", label: l10n("VoiceOver.Common.Redo"))
                         .onTap { emit("redo") }
@@ -797,6 +799,7 @@ ZStack(alignment: .topLeading) {
                 Spacer()
                 CanvasGlassPill(id: "clear-all", title: l10n("EditImage.CanvasControls.ClearAll"), enabled: data.canClear, dimmed: !data.canClear)
                     .onTap { emit("clearAll") }
+                    .onPress {}
             }
                 .fillWidth()
                 .frame(height: 40)
