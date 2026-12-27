@@ -347,6 +347,10 @@ name = "telegram-call-pixels"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-call-state"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-canvas-editing"
 version = "0.1.0"
 
