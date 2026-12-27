@@ -8,6 +8,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import XCTest
+@testable import TelegramStart
 
 final class StartNotificationsTests: XCTestCase {
     final class LockedWorkspace: DesktopWorkspace {
@@ -27,17 +28,16 @@ final class StartNotificationsTests: XCTestCase {
     }
 
     func testAScreenThatIsLockedAtTheStartHidesMessagesUntilTheUnlock() {
-        let previous = Platform.current, workspace = LockedWorkspace(), folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-notifications-" + UUID().uuidString)
-        Platform.install(Platform.headless(workspace: workspace))
-        defer { Platform.install(previous) }
-        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
-        let shared = AppShared(accountManager: manager)
+        let previous = Platform.current, workspace = LockedWorkspace(), windows = HeadlessWindows(), folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-notifications-" + UUID().uuidString)
+        windows.applicationIsActive = true
+        Platform.install(Platform.headless(windows: windows, workspace: workspace))
+        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false), shared = AppShared(accountManager: manager)
         shared.lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
-        var states: [Bool] = []
-        let isLocked = shared.lock.states.start(next: { states.append($0.isLocked) })
-        defer { isLocked.dispose() }
+        var states: [[Bool]] = []
+        let isLocked = shared.lock.states.start(next: { states.append([$0.isLocked, StartNotifications.isWatched(HeadlessWindow(), $0)]) })
+        defer { isLocked.dispose(); Platform.install(previous) }
         for event in [.screenDidUnlock, .screenDidLock, .sessionDidResignActive, .screenDidUnlock, .sessionDidBecomeActive] as [PlatformWorkspaceEvent] { workspace.handlers[event]?() }
-        XCTAssertEqual(states, [true, false, true, false])
+        XCTAssertEqual(states, [true, false, true, false].map { [$0, !$0] })
 
         _ = value(combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()))
         try? FileManager.default.removeItem(at: folder)
