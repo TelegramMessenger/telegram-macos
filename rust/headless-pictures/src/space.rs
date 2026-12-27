@@ -268,6 +268,52 @@ fn conversion(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<(Space,
     (pixels.len() <= BYTE_LIMIT && pixels.len().is_multiple_of(4)).then_some((space, conversion))
 }
 
+fn converter(space: Space, conversion: Conversion) -> impl Fn([u8; 4]) -> [u8; 4] {
+    move |pixel| match pixel[3] {
+        0 => [0; 4],
+        255 => {
+            let levels = decoded();
+            let [r, g, b, _] = pixel.map(|byte| levels[usize::from(byte)]);
+            space.bytes(conversion.apply(r, g, b))
+        }
+        _ => space.bytes(space.pixel(pixel, conversion)),
+    }
+}
+
+fn has_runs(pixels: &[[u8; 4]]) -> bool {
+    pixels.windows(16).step_by(128).any(|run| run.iter().all(|pixel| *pixel == run[0]))
+}
+
+fn convert_part(pixels: &mut [[u8; 4]], mut color: impl FnMut([u8; 4]) -> [u8; 4]) {
+    for pixel in pixels {
+        let [r, g, b, _] = color(*pixel);
+        *pixel = [r, g, b, pixel[3]];
+    }
+}
+
+fn sum_part(pixels: &[[u8; 4]], mut color: impl FnMut([u8; 4]) -> [u8; 4]) -> [usize; 3] {
+    let mut sums = [0; 3];
+    for pixel in pixels {
+        let alpha = pixel[3];
+        for (sum, level) in sums.iter_mut().zip(color(*pixel)) {
+            *sum += usize::from(level.min(alpha));
+        }
+    }
+    sums
+}
+
+fn reuse(color: impl Fn([u8; 4]) -> [u8; 4]) -> impl FnMut([u8; 4]) -> [u8; 4] {
+    let mut previous = [0; 4];
+    let mut output = [0; 4];
+    move |pixel| {
+        if previous != pixel {
+            previous = pixel;
+            output = color(pixel);
+        }
+        output
+    }
+}
+
 pub fn convert(pixels: &mut [u8], from: ColorSpace, to: ColorSpace) -> bool {
     if from == to {
         return true;
@@ -276,9 +322,12 @@ pub fn convert(pixels: &mut [u8], from: ColorSpace, to: ColorSpace) -> bool {
     let count = pixels.len() / 4;
     let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)).max(1) * 4;
     let run = |part: &mut [u8]| {
-        for pixel in part.as_chunks_mut::<4>().0 {
-            let [r, g, b, _] = space.bytes(space.pixel(*pixel, conversion));
-            *pixel = [r, g, b, pixel[3]];
+        let pixels = part.as_chunks_mut::<4>().0;
+        let color = converter(space, conversion);
+        if has_runs(pixels) {
+            convert_part(pixels, reuse(color));
+        } else {
+            convert_part(pixels, color);
         }
     };
     share(pixels.chunks_mut(part), run);
@@ -292,16 +341,15 @@ pub fn average_color(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<
         return None;
     }
     let run = |part: &[u8]| {
-        let mut sums = [0; 3];
-        for pixel in part.as_chunks::<4>().0 {
-            let alpha = pixel[3];
-            let color =
-                if conversion == Conversion::Unchanged { *pixel } else { space.bytes(space.pixel(*pixel, conversion)) };
-            for (sum, level) in sums.iter_mut().zip(color) {
-                *sum += usize::from(level.min(alpha));
-            }
+        let pixels = part.as_chunks::<4>().0;
+        let color = converter(space, conversion);
+        if conversion == Conversion::Unchanged {
+            sum_part(pixels, std::convert::identity)
+        } else if has_runs(pixels) {
+            sum_part(pixels, reuse(color))
+        } else {
+            sum_part(pixels, color)
         }
-        sums
     };
     let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)) * 4;
     let sums = Mutex::new([0; 3]);
