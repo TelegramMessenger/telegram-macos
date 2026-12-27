@@ -48,6 +48,7 @@ state title = ""
 state titleEntities = []
 state nameAnimation = true
 state renamed = false
+state suggestedTitle = ""
 state synced = false
 state showAllInclude = false
 state showAllExclude = false
@@ -107,7 +108,9 @@ on syncData() {
         titleEntities = data.titleEntities
     }
     let name = renamed || data.isAllChats ? "" : defaultTitle(usedCategories(data.categoryPeers), data.includePeerCount)
-    if name != "" && name != data.title {
+    let outdated = name == "" && !renamed && suggestedTitle != ""
+    suggestedTitle = name
+    if outdated || (name != "" && name != data.title) {
         title = name
         titleEntities = []
         emit("saveTitle")
