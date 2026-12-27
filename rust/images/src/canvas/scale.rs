@@ -32,8 +32,12 @@ impl Scaler {
         self.left = self.count;
     }
 
+    pub fn is_whole(&self) -> bool {
+        self.source == self.target
+    }
+
     pub fn append(&mut self, line: &[u8], mut emit: impl FnMut(&[u8])) {
-        if self.source == self.target {
+        if self.is_whole() {
             return emit(line);
         }
         let mut rest = line.as_chunks::<4>().0;
