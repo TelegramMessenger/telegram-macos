@@ -85,6 +85,10 @@ impl Rtf {
         }
     }
 
+    pub fn plain(&mut self, text: &str) {
+        self.out.push_str(text);
+    }
+
     pub fn finish(mut self) -> String {
         self.end_group();
         self.end_link();

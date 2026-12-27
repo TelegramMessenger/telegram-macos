@@ -13,6 +13,11 @@ pub struct Plane<'a> {
 }
 
 impl Plane<'_> {
+    pub(crate) fn offset(self, start: usize, across: bool) -> Self {
+        let at = if across { start } else { start * self.stride };
+        Self { bytes: &self.bytes[at..], ..self }
+    }
+
     pub(crate) fn covers(&self, size: Size) -> bool {
         self.stride >= size.width
             && self.stride <= i32::MAX as usize

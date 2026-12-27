@@ -114,6 +114,10 @@ impl Html {
         self.broken = false;
     }
 
+    pub fn plain(&mut self, text: &str) {
+        self.out.push_str(text);
+    }
+
     pub fn finish(mut self) -> String {
         if self.held {
             self.out.push_str(self.line_break);
