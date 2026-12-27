@@ -65,6 +65,9 @@ class MatrixTests(unittest.TestCase):
         settings = patch.multiple(verify, ROOT=self.root, GOLDENS=self.root / "goldens", CONTRACTS=registry)
         settings.start()
         self.addCleanup(settings.stop)
+        runner = patch.dict(os.environ, LOOM_DESKTOP_BIN="")
+        runner.start()
+        self.addCleanup(runner.stop)
 
     @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
     def test_partial_update_does_not_relabel_other_versions(self, _):
@@ -92,6 +95,22 @@ class MatrixTests(unittest.TestCase):
     def screens(self):
         screens, _ = verify.matrix()
         return screens
+
+    def test_build_output_is_relative_to_the_checkout(self):
+        root = self.root / ".build/checkout"
+        folder = root / self.folder.relative_to(self.root)
+        prelude = root / self.prelude.relative_to(self.root)
+        prelude.parent.mkdir(parents=True)
+        prelude.write_text(PRELUDE)
+        page = self.screen("account", 'Label("Account")', folder)
+        self.screen("account.test", 'Label("Test")', folder)
+        self.screen("account.mock", 'Label("Mock")', folder)
+        self.screen("generated", 'Label("Output")', folder / ".build/derived")
+        with patch.object(verify, "ROOT", root):
+            screens, modules = verify.matrix()
+            self.assertEqual(screens, {page: ("Label",)})
+            self.assertEqual(verify.screen_ids(), {"account"})
+            self.assertEqual(verify.reached_screens(list(screens), modules, [page]), [page])
 
     def test_direct_and_nested_are_sorted_and_unique(self):
         other = self.screen("z", 'Icon ()\nIcon()\nLabel /* gap */ ("x")')
@@ -244,7 +263,8 @@ Text(title).onTap { emit("Separator()") }''')
                                       ("test", ordinary, None), ("shot", ordinary, None)])
         self.assertEqual(problems, ["child: shot modal.chrome/day.png new", "child: shot plain/day.png new"])
 
-    def test_parallel_screens_share_one_profile_in_a_run(self):
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_parallel_screens_share_one_profile_in_a_run(self, _):
         for name in ("first", "second", "third"):
             self.screen(name, "Page()").with_suffix(".test.loom").touch()
         exported = []
@@ -266,7 +286,8 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertEqual(len(exported), 2)
         self.assertFalse(any(folder.parent.exists() for folder in exported))
 
-    def test_skins_share_one_pool_and_keep_their_own_results(self):
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_skins_share_one_pool_and_keep_their_own_results(self, _):
         self.screen("plain", "Page()").with_suffix(".mock.loom").touch()
         calls = []
 
@@ -305,7 +326,8 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertEqual(run.call_count, 1)
         self.assertEqual(path.read_text(), "original")
 
-    def test_reference_profiles_keep_their_own_resources(self):
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_reference_profiles_keep_their_own_resources(self, _):
         root = self.root / "prior"
         (root / "skins/child").mkdir(parents=True)
         (root / "skins/child/manifest.json").touch()
@@ -403,6 +425,7 @@ Text(title).onTap { emit("Separator()") }''')
             self.assertEqual(command[1], "--test")
             self.assertEqual(command[2], screen)
             self.assertEqual(command[3], "--prelude")
+            self.assertNotIn("--strings", command)
             return 1, "FAIL assertion expected 1 == 2"
 
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
@@ -439,6 +462,9 @@ Text(title).onTap { emit("Separator()") }''')
         prior_themes = prior_root / "tools/loom/theme/themes.json"
         prior_themes.parent.mkdir(parents=True, exist_ok=True)
         prior_themes.write_text("{}")
+        prior_strings = prior_root / "Telegram-Mac/en.lproj/Localizable.strings"
+        prior_strings.parent.mkdir(parents=True)
+        prior_strings.write_text('"name" = "Before";\n', encoding="utf-16")
         runner = self.fake_desktop_runner()
         seen_themes = []
 
@@ -447,6 +473,10 @@ Text(title).onTap { emit("Separator()") }''')
             if "--validate" in command:
                 issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow", "theme": "dark"}]
                 return 0, json.dumps(issues)
+            if is_prior:
+                self.assertEqual(command[command.index("--strings") + 1], prior_strings)
+            else:
+                self.assertNotIn("--strings", command)
             shot = Path(command[command.index("--shot") + 1])
             tree = Path(command[command.index("--tree") + 1])
             theme = command[command.index("--theme") + 1]
@@ -512,9 +542,10 @@ Text(title).onTap { emit("Separator()") }''')
             prelude = command[command.index("--prelude") + 1]
             self.assertTrue((prelude.parent / "TelegramLibraries.json").is_file() and (prelude.parent / "modules/shared.loom").is_file())
             drawn.add((option, file, prelude.read_text()))
-            self.assertEqual(command.count("--strings"), 1 if option == "--shot" else 0)
+            self.assertEqual(command.count("--strings"), 0 if option == "--validate" else 1)
+            if option != "--validate":
+                self.assertEqual(command[command.index("--strings") + 1], strings)
             if option == "--shot":
-                self.assertEqual(command[command.index("--strings") + 1].read_text(encoding="utf-8"), '"ok" = "Да";\n')
                 command[command.index("--shot") + 1].write_bytes(b"png")
                 command[command.index("--tree") + 1].write_text("[]")
             return 0, "[]"
