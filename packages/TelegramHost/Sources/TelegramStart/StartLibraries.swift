@@ -6,7 +6,6 @@ import InputTextView
 import Localization
 import LockdownDialogs
 import LoomCore
-import LoomSignalBridge
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

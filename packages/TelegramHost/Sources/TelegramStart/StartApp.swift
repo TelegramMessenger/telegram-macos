@@ -12,7 +12,6 @@ import Localization
 import LocalAnimations
 import LoomCompilerXPC
 import LoomCore
-import LoomSignalBridge
 import LoomUI
 import LottiePlayer
 import PlatformServices

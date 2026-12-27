@@ -2,7 +2,6 @@ import BuildConfig
 import FeatureScreensUI
 import Foundation
 import InputDataUI
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import TelegramCore

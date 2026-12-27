@@ -10,6 +10,9 @@ enum StartMenuKeys {
         #if os(macOS)
         keys[.H] = hide
         #endif
+        keys[.Comma] = {
+            if let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked { main.makeKeyAndOrderFront(nil) }
+        }
         for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
             keys[key] = { FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: 100, step: step) }
         }
