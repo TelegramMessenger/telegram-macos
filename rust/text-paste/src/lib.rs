@@ -125,6 +125,10 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
         return true;
     }
     let Some(first) = target.find('%') else { return false };
+    let min_decoded_len = first + (target.len() - first).div_ceil(3);
+    if min_decoded_len > label.len() + "https://".len() + 1 {
+        return false;
+    }
     decoded.clear();
     decoded.extend_from_slice(&target.as_bytes()[..first]);
     let mut bytes = target.bytes().skip(first);
@@ -138,4 +142,18 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
         }
     }
     matches(decoded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::repeats_label;
+
+    #[test]
+    fn decoded_url_at_the_longest_matching_length() {
+        let mut decoded = Vec::new();
+        assert!(!repeats_label("é", "https://%C3%A9%2Fx", &mut decoded));
+        assert_eq!(decoded.capacity(), 0);
+        assert!(repeats_label("é", "https://%C3%A9%2F", &mut decoded));
+        assert!(repeats_label("é", "%68%74%74%70%73%3A%2F%2F%C3%A9%2F", &mut decoded));
+    }
 }
