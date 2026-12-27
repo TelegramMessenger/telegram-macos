@@ -309,3 +309,20 @@ test "a new name or bio counts as unsaved until it is put back" {
     set(about: about + "x")
     expect(hasDraft())
 }
+
+test "a name typed while the save runs is still unsaved" {
+    scenario("savingName")
+    set(lastName: "Byron")
+    handle("done")
+    expect(!hasDraft())
+    set(lastName: "Byrons")
+    expect(hasDraft())
+}
+
+test "a bio typed while the save runs is still unsaved" {
+    scenario("savingName")
+    set(lastName: "Byron")
+    handle("done")
+    set(about: "Hello")
+    expect(hasDraft())
+}
