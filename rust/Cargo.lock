@@ -172,6 +172,10 @@ name = "telegram-media-mix"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-menu-icons"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-message-parts"
 version = "0.1.0"
 dependencies = [
