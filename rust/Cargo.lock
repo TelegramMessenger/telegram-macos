@@ -380,6 +380,10 @@ name = "telegram-sticker-frames"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-storage-usage"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-subject-cutout"
 version = "0.1.0"
 
