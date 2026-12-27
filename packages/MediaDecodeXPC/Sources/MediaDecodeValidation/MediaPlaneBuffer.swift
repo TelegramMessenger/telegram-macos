@@ -34,9 +34,9 @@ public final class MediaPlaneBuffer {
         (self.format, self.width, self.height, self.bytes) = (format, width, height, bytes)
     }
 
-    public func bgra(premultiplied: Bool = true, processors: Int = 1) -> [UInt8] {
-        guard format != .bgra else { return bytes }
-        let config: [Int64] = [Int64(format.rawValue), Int64(width), Int64(height), color.matrix, color.primaries, color.transfer, premultiplied ? 1 : 0, Int64(max(1, processors))]
+    public func bgra(premultiplied: Bool = true, processors: Int = 1, turns: Int = 0) -> [UInt8] {
+        guard format != .bgra || turns % 4 != 0 else { return bytes }
+        let config: [Int64] = [Int64(format.rawValue), Int64(width), Int64(height), color.matrix, color.primaries, color.transfer, premultiplied ? 1 : 0, Int64(max(1, processors)), Int64(turns)]
         let answer = telegram_frame_open(0, config, config.count * 8)
         var result = [UInt8](repeating: 0, count: width * height * 4)
         guard let handle = answer.object else { return result }
