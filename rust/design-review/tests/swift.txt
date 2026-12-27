@@ -1,0 +1,97 @@
+state items = nil from demo.items()
+Screen {
+    VStack(spacing: 7) {
+        for item in items key item.id {
+            Row(id: item.id) { RowTitle(text: item.title) }.animation(duration: 0.3)
+        }
+    }
+    Card {
+        Card { Text("Hello there friend") }
+    }
+    Text("\(count)").keyframes(scale: [1, 1.18, 1], restart: count)
+    Rect().fillWidth().fillHeight().mask(image: "icon.back")
+    Text("x").color("#3478F6").padding(h: 20)
+    HStack { }.animation(duration: 0.6)
+}
+---
+5	row-animation	error	Row(id: item.id) { RowTitle(text: item.title) }.animation(duration: 0.3)	`.animation` on a view inside a list loop animates every frame change the list makes to the row, so it lags behind its neighbours while scrolling.	Delete it. Let the host's structural animation move rows; give inserted and removed rows a `.transition("|fade/0.1/easeOut")` and change data inside `withAnimation(0.25) { … }`.	design/3.4-lists-structural-animation-never-per-row
+11	bounce	error	Text("\(count)").keyframes(scale: [1, 1.18, 1], restart: count)	A scale bump on a changing value reads as a bounce; the owner removed it explicitly.	Remove the keyframes and roll the digits: `Text("\(count)").counter()`.	design/5.5-a-number-bounces-when-it-changes
+12	stretched-mask	error	Rect().fillWidth().fillHeight().mask(image: "icon.back")	The masked box is sized by fill or a frame, so the icon stretches to the button size.	Let an invisible `Image(name).opacity(0)` size the box, mask that box, and frame a wrapper: `ZStack { Image(n).opacity(0) }.background(.text).mask(image: n)` inside the framed button.	design/5.4-a-tinted-icon-is-stretched-or-huge
+4	missing-states	warning	for item in items key item.id {	The list is fed by a source but the screen has no loading or empty state.	Show `LoadingState()` until the data is ready and `EmptyState(…)` only when it is ready and empty, in the same box so nothing jumps.	design/2.7-empty-loading-and-error-states
+9	nested-card	warning	Card { Text("Hello there friend") }	A card inside a card.	Keep one card level; separate rows with `RowSeparator` instead.	design/2.3-cards-and-lists
+13	ad-hoc-color	warning	Text("x").color("#3478F6").padding(h: 20)	#3478F6 is a fixed colour: it won't follow the day and night themes or the accent.	Use a theme token (`.text`, `.secondary`, `.accent`, `.card`, `.listGray`, …) or a tint such as `color(.accent, 0.12)`.	design/2.9-avoid
+14	slow-motion	warning	HStack { }.animation(duration: 0.6)	A 0.6 s animation is slow for UI feedback.	Use 0.2–0.35 s with easeOut for responses.	design/3.1-durations
+3	off-scale-spacing	info	VStack(spacing: 7) {	spacing 7 is off the spacing scale.	Use one of 4, 6, 8, 10, 12, 14, 16, 20 or 30 between blocks; small values belong inside a component.	design/2.2-spacing-scale
+9	literal-text	info	Card { Text("Hello there friend") }	"Hello there friend" is shown as typed, in every language.	Add a key to Localizable.strings and use `l10n("Key")`.	design/7-self-review-checklist
+13	untokenized-spacing	info	Text("x").color("#3478F6").padding(h: 20)	h: 20 plays the role of `pageInset` (the page and card side inset).	Use `pageInset` so a change to the shared constant restyles this screen too.	design/2.1-tokens
+===
+state items = nil from demo.items()
+Screen {
+    if items == nil { LoadingState() } else {
+        SectionGap()
+        Card {
+            for item in items key item.id {
+                Row(id: item.id) { RowTitle(text: item.title) }.transition("|fade/0.1/easeOut")
+            }
+        }
+    }
+    Text("\(count)").counter().animation(duration: 0.25)
+}
+---
+
+===
+state x from a
+for x in y { Text("hello world") }
+---
+2	missing-states	warning	for x in y { Text("hello world") }	The list is fed by a source but the screen has no loading or empty state.	Show `LoadingState()` until the data is ready and `EmptyState(…)` only when it is ready and empty, in the same box so nothing jumps.	design/2.7-empty-loading-and-error-states
+2	literal-text	info	for x in y { Text("hello world") }	"hello world" is shown as typed, in every language.	Add a key to Localizable.strings and use `l10n("Key")`.	design/7-self-review-checklist
+===
+Card { Card {
+ Card { }
+---
+2	nested-card	warning	Card { }	A card inside a card.	Keep one card level; separate rows with `RowSeparator` instead.	design/2.3-cards-and-lists
+===
+Text("x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x ")
+---
+1	literal-text	info	Text("x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x…	"x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x " is shown as typed, in every language.	Add a key to Localizable.strings and use `l10n("Key")`.	design/7-self-review-checklist
+===
+Text("this is long").padding(h: 14).padding(h: 20)
+---
+1	untokenized-spacing	info	Text("this is long").padding(h: 14).padding(h: 20)	h: 20 plays the role of `pageInset` (the page and card side inset).	Use `pageInset` so a change to the shared constant restyles this screen too.	design/2.1-tokens
+1	literal-text	info	Text("this is long").padding(h: 14).padding(h: 20)	"this is long" is shown as typed, in every language.	Add a key to Localizable.strings and use `l10n("Key")`.	design/7-self-review-checklist
+===
+HStack(spacing: 17).animation(0.555)
+---
+1	slow-motion	warning	HStack(spacing: 17).animation(0.555)	A 0.555 s animation is slow for UI feedback.	Use 0.2–0.35 s with easeOut for responses.	design/3.1-durations
+1	off-scale-spacing	info	HStack(spacing: 17).animation(0.555)	spacing 17 is off the spacing scale.	Use one of 4, 6, 8, 10, 12, 14, 16, 20 or 30 between blocks; small values belong inside a component.	design/2.2-spacing-scale
+===
+ Text("Hello ⋆ you")
+---
+1	literal-text	info	Text("Hello ⋆ you")	"Hello ⋆ you" is shown as typed, in every language.	Add a key to Localizable.strings and use `l10n("Key")`.	design/7-self-review-checklist
+===
+" #BAD" "#AbC"
+---
+1	ad-hoc-color	warning	" #BAD" "#AbC"	#AbC is a fixed colour: it won't follow the day and night themes or the accent.	Use a theme token (`.text`, `.secondary`, `.accent`, `.card`, `.listGray`, …) or a tint such as `color(.accent, 0.12)`.	design/2.9-avoid
+===
+rgba(1,2,3)
+---
+1	ad-hoc-color	warning	rgba(1,2,3)	rgba(…) is a fixed colour: it won't follow the day and night themes or the accent.	Use a theme token (`.text`, `.secondary`, `.accent`, `.card`, `.listGray`, …) or a tint such as `color(.accent, 0.12)`.	design/2.9-avoid
+===
+state list from server
+for i in list {
+.animation(0.4)
+}
+---
+3	row-animation	error	.animation(0.4)	`.animation` on a view inside a list loop animates every frame change the list makes to the row, so it lags behind its neighbours while scrolling.	Delete it. Let the host's structural animation move rows; give inserted and removed rows a `.transition("|fade/0.1/easeOut")` and change data inside `withAnimation(0.25) { … }`.	design/3.4-lists-structural-animation-never-per-row
+2	missing-states	warning	for i in list {	The list is fed by a source but the screen has no loading or empty state.	Show `LoadingState()` until the data is ready and `EmptyState(…)` only when it is ready and empty, in the same box so nothing jumps.	design/2.7-empty-loading-and-error-states
+3	slow-motion	warning	.animation(0.4)	A 0.4 s animation is slow for UI feedback.	Use 0.2–0.35 s with easeOut for responses.	design/3.1-durations
+===
+for x {
+" }"
+.animation(1)
+}
+.animation(1)
+---
+3	row-animation	error	.animation(1)	`.animation` on a view inside a list loop animates every frame change the list makes to the row, so it lags behind its neighbours while scrolling.	Delete it. Let the host's structural animation move rows; give inserted and removed rows a `.transition("|fade/0.1/easeOut")` and change data inside `withAnimation(0.25) { … }`.	design/3.4-lists-structural-animation-never-per-row
+3	slow-motion	warning	.animation(1)	A 1 s animation is slow for UI feedback.	Use 0.2–0.35 s with easeOut for responses.	design/3.1-durations
+5	slow-motion	warning	.animation(1)	A 1 s animation is slow for UI feedback.	Use 0.2–0.35 s with easeOut for responses.	design/3.1-durations
