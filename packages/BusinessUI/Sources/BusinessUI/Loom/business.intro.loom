@@ -77,7 +77,7 @@ on open(id) {
 SettingsPage(ready: ready, sections: [
     ["header": l10n("Business.Intro.Info"), "footer": l10n("Business.Intro.Sticker.Info"), "rows": [
         ["kind": "preview", "id": "preview"],
-        ["kind": "input", "id": "message", "value": $message, "placeholder": l10n("Business.Intro.Placeholder.Text"), "limit": messageLimit(), "counter": messageLimit() > 30],
+        ["kind": "input", "id": "message", "value": $message, "placeholder": l10n("Business.Intro.Placeholder.Text"), "limit": messageLimit(), "counter": messageLimit() > 30, "multiline": true],
         ["kind": "sticker", "id": "sticker"]]],
     ["hidden": !customized(), "rows": [["kind": "action", "id": "sticker_reset", "title": l10n("Business.Intro.Reset"), "color": "red"]]]
 ]) {

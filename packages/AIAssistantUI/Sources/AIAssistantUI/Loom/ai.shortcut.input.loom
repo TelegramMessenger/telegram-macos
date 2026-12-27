@@ -11,7 +11,7 @@ on submit(id) { emit("primary") }
 on primary() { if trim(value) == "" { ui.shake("value") } else { ui.done(trim(value)) } }
 
 FormPage(sections: [
-    ["gap": sectionGap, "header": prompt, "rows": [["kind": "input", "id": "value", "value": $value, "placeholder": prompt, "limit": 1000, "counter": true]]]
+    ["gap": sectionGap, "header": prompt, "rows": [["kind": "input", "id": "value", "value": $value, "placeholder": prompt, "limit": 1000, "counter": true, "multiline": true]]]
 ]) {
     Spacer().frame(height: sectionGap)
 }

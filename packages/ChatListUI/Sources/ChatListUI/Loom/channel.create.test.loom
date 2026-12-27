@@ -16,6 +16,15 @@ test "a new channel counts as unsaved until it is created" {
     expect(!hasDraft())
 }
 
+test "the description grows and shrinks with its text" {
+    scenario("empty")
+    expect(element("about").frame.height < 40)
+    set(about: "one\ntwo\nthree")
+    expect(element("about").frame.height > 40)
+    set(about: "")
+    expect(element("about").frame.height < 40)
+}
+
 test "create needs a name" {
     set(name: "")
     handle("done")

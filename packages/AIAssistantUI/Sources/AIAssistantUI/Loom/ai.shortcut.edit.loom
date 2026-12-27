@@ -87,10 +87,10 @@ on disabled(id) { }
 FormPage(sections: [
     ["id": "identity", "gap": sectionGap],
     ["header": l10n("AIShortcut.EditorController.WriteWithAI"), "rows": [
-        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true],
+        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true, "multiline": true],
         ["kind": "action", "id": "generate", "title": generating ? l10n("AIShortcut.EditorController.WritingSteps") : (script == "" ? l10n("AIShortcut.EditorController.WriteSteps") : l10n("AIShortcut.EditorController.RewriteSteps")), "enabled": canWrite(), "loading": generating]]],
     ["header": l10n("AIShortcut.EditorController.Steps"), "error": error != "" ? error : nil, "rows": [
-        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true],
+        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true, "multiline": true],
         ["kind": "addStep", "id": "steps", "title": l10n("AIShortcut.EditorController.AddStep")]]],
     ["id": "help", "gap": 0],
     ["rows": [["kind": "switch", "id": "chat", "title": l10n("AIShortcut.EditorController.ShowInAllChats"), "on": shownInChat()]]],
