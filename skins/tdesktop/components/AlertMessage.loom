@@ -8,6 +8,6 @@ component AlertMessage(spans, color = "text", alignment = "center", titled = fal
             .selectable()
             .onLink { emit("link", url) }
             .id("info")
-    }.padding(h: infoInset, top: titled ? 0 : 22).fillWidth()
+    }.padding(h: infoInset, top: titled ? 0 : 14).fillWidth()
     Spacer().frame(height: beforeOptions ? 6 : 8)
 }

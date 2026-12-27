@@ -17,6 +17,7 @@ import ui
 import people from "telegram:people"
 
 state width = 280
+state appNameShown = alertShowsAppName
 state appliedRevision = 0
 state selected = []
 state finished = false
@@ -88,15 +89,17 @@ func alertMeasuredWidth(d, minimum, optionsCap) {
 
 func alertMonochrome(d) = d.monochrome == true && d.backgroundColor == nil
 func alertModalBackground(d) = alertMonochrome(d) ? (d.dark ? "surface" : "card") : "background"
+func alertOmitsTitle(d, shows) = shows == 0 && d.appTitle == true && (d.hasClose != true || d.confirm.isThird == true)
 func alertHasHeader(d) = (d.title ?? "") != ""
+func untitled() = alertOmitsTitle(data, appNameShown)
 
 func applyModalChrome() {
     modalWidth = alertModalWidth(data)
     modalBackground = alertModalBackground(data)
     modalBorder = alertMonochrome(data)
-    modalHeader = alertHasHeader(data)
+    modalHeader = alertHasHeader(data) && !untitled()
     titleInset = data.headerId == "ask.username" ? modalHeaderHeight / 2 + 8 : nil
-    modalClose = alertHasHeader(data) && data.hasClose == true
+    modalClose = modalHeader && data.hasClose == true
 }
 
 func ownershipPeerTitle(peer) {
@@ -243,13 +246,13 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
             }
 
             if hasInfo {
-                AlertMessage(spans: infoSpans, color: "darkGrayText", alignment: textAlignment(data.alignment), titled: (data.title ?? "") != "",
+                AlertMessage(spans: infoSpans, color: "darkGrayText", alignment: textAlignment(data.alignment), titled: (data.title ?? "") != "" && !untitled(),
                              round: data.usesFullHeaderInset, beforeOptions: hasOptions)
             }
 
             if hasOptions {
                 AlertOptions(options: map(data.options, opt => [...opt, "spans": optionSpans(opt)]), selected: selected, width: width,
-                             titled: (data.title ?? "") != "", afterMessage: hasInfo)
+                             titled: (data.title ?? "") != "" && !untitled(), afterMessage: hasInfo)
             }
 
             if hasDesc {
@@ -300,4 +303,5 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
                          width: width, okTextWidth: buttonTextWidth(data.ok), exactWidePrimary: data.exactWidePrimaryActionWidth, cancel: l10n("Modal.Cancel"))
         }
     }.fillWidth()
+        .accessibility(untitled() ? data.title : nil, role: untitled() ? "groupWithChildren" : nil)
 }
