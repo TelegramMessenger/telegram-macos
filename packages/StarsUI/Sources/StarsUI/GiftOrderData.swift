@@ -11,7 +11,7 @@ import TelegramEngineBackend
 
 extension GiftOrder {
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        guard read.operation == .giftOrder else { return nil }
+        if read.operation != .giftOrder { return premiumOrder?.observe(read, call, backend, emit) }
         let author: Signal<EnginePeer?, NoError> = gift?.releasedBy.map { context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: $0)) } ?? .single(nil)
         let auction: Signal<GiftAuctionContext.State?, NoError>
         if let gift, gift.availability != nil && gift.flags.contains(.isAuction) {
@@ -69,7 +69,7 @@ extension GiftOrder {
             previewGiftUpgrade(gift, context, call) { [self] in preview($0, call) }
         case let .premiumWithStars(message, spans): buyPremium(message ?? "", spans, call)
         case let .sendGift(hide, upgrade, count, message, spans): send(hide, upgrade, count, message ?? "", spans, call)
-        default: return false
+        default: return premiumOrder?.write(write, call, backend) ?? false
         }
         return true
     }

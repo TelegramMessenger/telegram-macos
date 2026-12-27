@@ -141,7 +141,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
                 request.response = nil
                 self?.order?.edit(info, validation)
             }) as? LoomScreenModal else { return }
-            _ = modal.screen.hostObject("shipping") { request }
+            _ = modal.screen.hostObject("page") { request }
             present(modal, call)
         }
         libraries.bind.app.paymentShipping { [self] call in
@@ -197,7 +197,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
                     guard case let .record(fields) = result, let title = fields["title"]?.asString, let data = fields["data"]?.asString else { return }
                     _ = self?.order?.tokenize(title, data, fields["saveOnServer"]?.isTruthy == true)
                 }) as? LoomScreenModal else { return }
-                _ = modal.screen.hostObject("cardProvider") { CheckoutCardProvider(key, form.invoice.isTest, provider) }
+                _ = modal.screen.hostObject("page") { CheckoutCardProvider(key, form.invoice.isTest, provider) }
                 present(modal, call)
             default: break
             }
