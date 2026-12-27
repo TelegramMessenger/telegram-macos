@@ -1072,7 +1072,7 @@ component ThemeCard(id, title, image, selected = false, loading = false, platfor
 }
 component ThemeStrip(themes, selected) {
     VStack(spacing: 0) {
-        ScrollView(.horizontal, reveal: "theme." + selected) {
+        ScrollView(.horizontal, reveal: "theme." + selected, wheel: "pass") {
             Spacer().frame(width: 5)
             for t in themes key t.id {
                 slot card(t) { ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selected, loading: t.loading == true, platform: t.platform == true, isNew: t.isNew == true) }
