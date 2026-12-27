@@ -3,12 +3,12 @@ import Foundation
 public final class PortableMediaClock: PlatformMediaClock {
     private let now: () -> Double
     private let lock = NSLock()
+    private let observers = PlatformObserverRegistry<() -> Void>()
     private var speed = 0.0
     private var anchorSeconds = 0.0
     private var anchorTime: Double
     private var reached = 0.0
-    private var limit: Double?
-    private var isStalled = false
+    private var limit = Double.infinity
 
     public init(now: @escaping () -> Double = { PlatformClock.now }) {
         self.now = now
@@ -17,18 +17,27 @@ public final class PortableMediaClock: PlatformMediaClock {
 
     public var nativeClock: AnyObject { self }
     public var seconds: Double { lock.withLock { current() } }
-    public var rate: Double { lock.withLock { isStalled ? 0 : speed } }
+    public var rate: Double { lock.withLock { limit.isFinite && current() >= limit ? 0 : speed } }
     public var requestedRate: Double { lock.withLock { speed } }
-    var estimate: Double { lock.withLock { running() } }
 
-    public func setRate(_ rate: Double) -> Bool { change(rate: rate, at: nil) }
-    public func setTime(_ seconds: Double) { _ = change(rate: nil, at: seconds) }
-    public func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool { change(rate: rate, at: seconds) }
+    public func observe(_ changed: @escaping () -> Void) -> PlatformObservation? { observers.register(changed) }
+    public func setRate(_ rate: Double) -> Bool { apply(rate: rate, at: nil) }
+    public func setTime(_ seconds: Double) { _ = apply(rate: nil, at: seconds) }
+    public func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool { apply(rate: rate, at: seconds) }
+
+    private func apply(rate: Double?, at seconds: Double?) -> Bool {
+        defer { notifyObservers() }
+        return change(rate: rate, at: seconds)
+    }
+
+    func notifyObservers() {
+        observers.deliver(observers.lock.withLock { observers.entries.keys.sorted() }) { $0() }
+    }
 
     func change(rate: Double?, at seconds: Double?) -> Bool {
         lock.withLock {
             if let seconds, seconds.isFinite {
-                (reached, limit, isStalled) = (seconds, nil, false)
+                (reached, limit) = (seconds, .infinity)
                 anchor(seconds)
             } else {
                 anchor(current())
@@ -39,36 +48,21 @@ public final class PortableMediaClock: PlatformMediaClock {
         }
     }
 
-    func follow(_ position: Double, until end: Double) {
+    func follow(until end: Double, position: (Double) -> Double) -> Bool {
         lock.withLock {
-            anchor(position)
-            (limit, isStalled) = (end, false)
+            let estimate = running()
+            let resumed = end > limit && max(reached, estimate) >= limit
+            anchor(position(estimate))
+            limit = end
+            return resumed
         }
     }
 
-    func correct(by difference: Double, until end: Double) {
-        lock.withLock {
-            anchor(running() + difference)
-            (limit, isStalled) = (end, false)
-        }
-    }
-
-    func hold() {
+    func setHeld(_ held: Bool) {
         lock.withLock {
             let value = current()
             anchor(value)
-            (limit, isStalled) = (value, true)
-        }
-    }
-
-    func stall() {
-        lock.withLock { isStalled = true }
-    }
-
-    func release() {
-        lock.withLock {
-            anchor(current())
-            (limit, isStalled) = (nil, false)
+            limit = held ? value : .infinity
         }
     }
 
@@ -82,8 +76,7 @@ public final class PortableMediaClock: PlatformMediaClock {
     }
 
     private func current() -> Double {
-        let value = running()
-        reached = max(reached, limit.map { min(value, $0) } ?? value)
+        reached = max(reached, min(running(), limit))
         return reached
     }
 }
