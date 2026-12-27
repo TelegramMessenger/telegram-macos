@@ -215,3 +215,15 @@ test "both creating and sharing require a visible folder name within the field l
 test "both plus signs stand one under the other" {
     expect(element("addInclude.icon").frame.x == element("addExclude.icon").frame.x)
 }
+
+test "the name and the page stay as they are while the folder is saved" {
+    scenario("slow")
+    handle("input", args: ["name", "Work", []])
+    handle("done")
+    expect(saving)
+    handle("input", args: ["name", "Work NEW", []])
+    expect(title == "Work")
+    expectCall("folderEditor.edit", count: 1)
+    tap("addInclude")
+    expectCall("folderEditor.addInclude", count: 0)
+}
