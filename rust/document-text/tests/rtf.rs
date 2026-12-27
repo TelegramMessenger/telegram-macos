@@ -183,6 +183,20 @@ fn plain_text_stops_at_controls_and_groups() {
 }
 
 #[test]
+fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
+    let mut data = br"{\rtf1\ansicpg1251{\fonttbl{\f0\fcharset204 \'c0;}{\f1\fcharset161 B;}}\f0 \'c0 ".to_vec();
+    data.push(0xe1);
+    data.extend(br"{\f1\b \'c1\'e2}\'e2\uc2\u1044\'e4\'e5\'ff\{\'e0}");
+    for sanitized in [false, true] {
+        let text = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "А бΑβвДя{а");
+        assert_eq!(text.font_names, ["А", "B"]);
+        let runs: Vec<_> = text.runs.iter().map(|r| (r.location, r.length, r.font, r.bold)).collect();
+        assert_eq!(runs, [(0, 3, Some(0), false), (3, 2, Some(1), true), (5, 5, Some(0), false)]);
+    }
+}
+
+#[test]
 fn a_long_stretch_reads_as_letter_by_letter() {
     let head = r"\ansicpg1251{\fonttbl\f0\fcharset204 A;\f1\fcharset128 B;\f2\fcharset161 C-Bold;}";
     let letters =

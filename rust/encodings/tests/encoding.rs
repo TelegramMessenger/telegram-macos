@@ -160,6 +160,21 @@ fn text_matches_swift() {
 }
 
 #[test]
+fn single_byte_units_match_the_utf8_decoder() {
+    let bytes: Vec<_> = (0..=255).collect();
+    for number in NARROW {
+        let page = CodePage::new(number);
+        let mut utf8 = Vec::new();
+        page.decode(&bytes, &mut utf8);
+        let expected: Vec<_> = str::from_utf8(&utf8).unwrap().encode_utf16().collect();
+        assert_eq!(page.single_byte_units().unwrap().as_slice(), expected, "{number}");
+    }
+    for number in WIDE.into_iter().chain([65001]) {
+        assert!(CodePage::new(number).single_byte_units().is_none(), "{number}");
+    }
+}
+
+#[test]
 fn first_mark_of_utf8_follows_the_system() {
     let marked = "\u{feff}\u{feff}a".as_bytes();
     let expected = if cfg!(target_vendor = "apple") { marked } else { &marked[3..] };

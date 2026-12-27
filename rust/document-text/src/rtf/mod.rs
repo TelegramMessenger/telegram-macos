@@ -266,11 +266,14 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         if b >= 128 || self.pair {
             let page = self.page();
-            self.pair = !self.pair && page.opens_pair(b);
-            self.pending.push(b);
-            if !page.is_wide() {
-                self.more_letters();
-                self.decode(page)?
+            if let Some(units) = page.single_byte_units() {
+                self.append(units[usize::from(b)])?;
+                if self.state.dest == Destination::Text {
+                    self.more_letters(units)?;
+                }
+            } else {
+                self.pair = !self.pair && page.opens_pair(b);
+                self.pending.push(b);
             }
             Ok(())
         } else {
@@ -278,31 +281,28 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
     }
 
+    fn more_letters(&mut self, units: &[u16; 256]) -> Result<(), Refused> {
+        for _ in 1..MOST_LETTERS {
+            let (letter, rest) = match self.rest {
+                [b'\\', b'\'', a, b, rest @ ..] => (hex_byte(*a, *b), rest),
+                [letter, rest @ ..] => (Some(*letter), rest),
+                [] => break,
+            };
+            let Some(letter @ (b' ' | 128..)) = letter else { break };
+            self.unit(units[usize::from(letter)])?;
+            self.rest = rest;
+        }
+        Ok(())
+    }
+
     fn flush(&mut self) -> Result<(), Refused> {
         self.pair = false;
         if self.pending.is_empty() {
             return Ok(());
         }
-        self.decode(self.page())
-    }
-
-    fn more_letters(&mut self) {
-        while self.state.dest == Destination::Text && self.pending.len() < MOST_LETTERS {
-            let (letter, rest) = match self.rest {
-                [b'\\', b'\'', a, b, rest @ ..] => (hex_byte(*a, *b), rest),
-                [letter, rest @ ..] => (Some(*letter), rest),
-                [] => return,
-            };
-            let Some(letter @ 128..) = letter else { return };
-            self.pending.push(letter);
-            self.rest = rest;
-        }
-    }
-
-    fn decode(&mut self, page: CodePage) -> Result<(), Refused> {
         let mut decoded = std::mem::take(&mut self.decoded);
         decoded.clear();
-        page.decode(&self.pending, &mut decoded);
+        self.page().decode(&self.pending, &mut decoded);
         self.pending.clear();
         for unit in std::str::from_utf8(&decoded).map_err(|_| Refused)?.encode_utf16() {
             self.unit(unit)?
