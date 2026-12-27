@@ -29,7 +29,7 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     }
 
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { DesktopCaptureInput($0, capturesVideo: true) } }
-    public var microphones: [PlatformCaptureInput] { sound("capture").map { DesktopCaptureInput($0.device, capturesVideo: false) } }
+    public var microphones: [PlatformCaptureInput] { listedMicrophones.map { DesktopCaptureInput($0, capturesVideo: false) } }
     public var defaultMicrophone: PlatformCaptureInput? { nil }
     public var audioOutputs: [PlatformAudioOutput] { sound("playback").map { PlatformAudioOutput(id: $0.number, uniqueID: $0.device.id, localizedName: $0.device.name) } }
     public var defaultAudioOutputID: String { "" }
@@ -45,6 +45,10 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     }
 
     public func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+        if let source = uniqueID.flatMap(Self.sourceName) {
+            guard let microphone else { throw PlatformMicrophoneError.unavailable }
+            return try LinuxMicrophone(bus: microphone, device: nil, source: source, queue: queue, handler: handler)
+        }
         let device = uniqueID.flatMap { id in sound("capture").first { $0.device.id == id }?.number }
         guard let microphone, uniqueID == nil || device != nil else { throw PlatformMicrophoneError.unavailable }
         return try LinuxMicrophone(bus: microphone, device: device, queue: queue, handler: handler)
@@ -80,7 +84,18 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     }
 
     private var devices: LinuxDevices {
-        LinuxDevices(cameras: listedCameras, microphones: sound("capture").map(\.device), outputs: audioOutputs)
+        LinuxDevices(cameras: listedCameras, microphones: listedMicrophones, outputs: audioOutputs)
+    }
+
+    private static let sourcePrefix = "pulse:"
+
+    private static func sourceName(_ uniqueID: String) -> String? {
+        uniqueID.hasPrefix(sourcePrefix) ? String(uniqueID.dropFirst(sourcePrefix.count)) : nil
+    }
+
+    /// The microphones of the sound cards, then those of the sound server that have no card, such as a Bluetooth headset or a virtual source.
+    private var listedMicrophones: [DesktopCaptureDevice] {
+        sound("capture").map(\.device) + (microphone?.sources ?? []).map { DesktopCaptureDevice(id: Self.sourcePrefix + $0.name, name: $0.title) }
     }
 
     private func text(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }

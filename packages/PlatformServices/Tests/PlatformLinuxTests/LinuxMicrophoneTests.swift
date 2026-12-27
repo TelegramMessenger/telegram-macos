@@ -6,6 +6,8 @@ import XCTest
 final class LinuxMicrophoneTests: XCTestCase {
     private final class FakeBus: LinuxMicrophoneBus, PlatformObservation {
         var asked: [UInt32?] = []
+        var askedSources: [String] = []
+        var sources: [LinuxSoundSource]?
         var closed = 0
         var refusal: PlatformMicrophoneError?
         var beforeReturn: (() -> Void)?
@@ -18,6 +20,13 @@ final class LinuxMicrophoneTests: XCTestCase {
             if let refusal { throw refusal }
             early.forEach(handler)
             beforeReturn?()
+            return self
+        }
+
+        func record(source: String, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformObservation {
+            askedSources.append(source)
+            send = handler
+            if let refusal { throw refusal }
             return self
         }
 
@@ -58,6 +67,37 @@ final class LinuxMicrophoneTests: XCTestCase {
         microphone.stop()
         microphone.stop()
         XCTAssertEqual(bus.closed, 1)
+    }
+
+    func testTheMicrophonesWithoutACardFollowThoseOfTheCards() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("proc/asound"), withIntermediateDirectories: true)
+        try " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n".write(to: folder.appendingPathComponent("proc/asound/cards"), atomically: true, encoding: .utf8)
+        try "00-00: ALC : ALC : playback 1 : capture 1\n".write(to: folder.appendingPathComponent("proc/asound/pcm"), atomically: true, encoding: .utf8)
+        let devices = LinuxCaptureDevices(root: folder, microphone: bus)
+        XCTAssertEqual(devices.microphones.map(\.uniqueID), ["hw:CARD=PCH,DEV=0"])
+        bus.sources = []
+        XCTAssertEqual(devices.microphones.map(\.uniqueID), ["hw:CARD=PCH,DEV=0"])
+        bus.sources = [LinuxSoundSource(name: "bluez_input.headset", title: "Headset"), LinuxSoundSource(name: "virtual", title: "Virtual")]
+        XCTAssertEqual(devices.microphones.map(\.uniqueID), ["hw:CARD=PCH,DEV=0", "pulse:bluez_input.headset", "pulse:virtual"])
+        XCTAssertEqual(devices.microphones.map(\.localizedName), ["HDA Intel PCH", "Headset", "Virtual"])
+        XCTAssertNil(devices.defaultMicrophone)
+        try start("hw:CARD=PCH,DEV=0", devices).stop()
+        XCTAssertEqual(bus.asked, [0])
+    }
+
+    func testAMicrophoneOfTheSoundServerOpensByItsName() throws {
+        let microphone = try start("pulse:bluez_input.headset")
+        XCTAssertEqual(bus.askedSources, ["bluez_input.headset"])
+        XCTAssertEqual(bus.asked, [])
+        bus.send(.sound([1, 2]))
+        XCTAssertEqual(delivered(), [.sound([1, 2])])
+        microphone.stop()
+        XCTAssertEqual(bus.closed, 1)
+        bus.refusal = .denied
+        XCTAssertEqual(error("pulse:gone"), .denied)
+        XCTAssertEqual(error("pulse:gone", LinuxCaptureDevices(microphone: nil)), .unavailable)
     }
 
     func testTheHostGivesTheMicrophoneOnce() throws {
