@@ -54,6 +54,7 @@ final class RecommendationPage: LoomBoundLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("page") { PeerInfoRequests() }
         let kind: AnalyticsEvents.PeerInfoRecommendationSelectKind = bots ? .bot : .channel
         screen.onPublish = { [weak screen] value in
             guard let screen, let context = screen.account as? any AccountContextProtocol, let origin = screen.analyticsContext else { return }
