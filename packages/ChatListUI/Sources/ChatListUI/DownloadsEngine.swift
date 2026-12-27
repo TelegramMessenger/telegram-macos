@@ -29,11 +29,7 @@ extension TelegramEngine {
     }
 
     func recentDownloadMessages() -> Signal<[Message], NoError> {
-        recentDownloadSnapshot() |> map { items in
-            items.compactMap { item in
-                item.message.selectDownloadMedia(resourceId: MediaResourceId(item.resourceId))
-            }
-        }
+        recentDownloadSnapshot() |> map { $0.compactMap { $0.message.selectDownloadMedia(resourceId: MediaResourceId($0.resourceId)) } }
     }
 
     func activeDownloadMessages(_ entries: [FetchManagerEntrySummary]) -> Signal<[Message], NoError> {
@@ -43,9 +39,7 @@ extension TelegramEngine {
         }
         guard !messageEntries.isEmpty else { return .single([]) }
         return account.postbox.transaction { transaction in
-            messageEntries.compactMap { id, resourceId in
-                transaction.getMessage(id)?.selectDownloadMedia(resourceId: resourceId)
-            }
+            messageEntries.compactMap { transaction.getMessage($0.id)?.selectDownloadMedia(resourceId: $0.resourceId) }
         }
     }
 
@@ -57,27 +51,16 @@ extension TelegramEngine {
         clearRecentDownloadList(postbox: account.postbox)
     }
 
-    func removeDownloadedFile(messageId: MessageId) -> Signal<Float, NoError> {
-        let postbox = account.postbox
-        return postbox.transaction { $0.getMessage(messageId) }
-        |> mapToSignal { message in
-            let resources = message?.file.map { [$0.resource.id] } ?? []
-            return postbox.mediaBox.removeCachedResources(resources, force: true, notify: true)
-        }
+    func removeDownloadedFile(_ file: TelegramMediaFile) -> Signal<Float, NoError> {
+        account.postbox.mediaBox.removeCachedResources([file.resource.id], force: true, notify: true)
     }
 }
 
 private extension Message {
     func selectDownloadMedia(resourceId: MediaResourceId) -> Message? {
-        let media = effectiveMedia
-        guard let selected = media.first(where: { ($0 as? TelegramMediaFile)?.resource.id == resourceId }) ?? media.first else {
-            return nil
-        }
-        if let file = selected as? TelegramMediaFile, file.resource.id != resourceId,
-           let alternative = file.alternativeRepresentations.first(where: { $0.resource.id == resourceId }) {
-            return withUpdatedMedia([alternative])
-        }
-        return withUpdatedMedia([selected])
+        let files = effectiveMedia.compactMap { $0 as? TelegramMediaFile }
+        let selected = (files + files.flatMap(\.alternativeRepresentations)).first { $0.resource.id == resourceId } ?? effectiveMedia.first
+        return selected.map { withUpdatedMedia([$0]) }
     }
 }
 
@@ -116,7 +99,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
             var messages: [String: Message] = [:], rows: [Signal<Value, NoError>] = []
             func append(_ message: Message, active: Bool) {
                 guard visibility.isVisible(message), let file = message.file else { return }
-                let key = LoomMediaImages.key(message.id), id = (active ? "d" : "r") + key
+                let key = LoomMediaImages.key(message.id), id = "\(active ? "d" : "r")\(key)_\(file.fileId.id)"
                 messages[id] = message
                 let fields: [String: Value] = [
                     "id": .string(id), "fileName": file.fileName.map(Value.string) ?? .null, "size": .int(Int(file.size ?? 0)),
@@ -153,7 +136,9 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         case .clearDownloads:
             _ = context.engine.clearRecentDownloads().start()
         case .deleteDownload(let id):
-            if let message = messages[id] { _ = context.engine.removeDownloadedFile(messageId: message.id).start() }
+            guard let message = messages[id], let file = message.file else { return true }
+            messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
+            _ = context.engine.removeDownloadedFile(file).start()
         case .controlDownload(let id, let command):
             guard let message = messages[id], let file = message.file else { return true }
             switch command {

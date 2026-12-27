@@ -33,3 +33,33 @@ test "the network byte limit keeps complete characters" {
     expect(transferComment(comment + "é") == comment)
     expect(transferComment(comment + "👩🏽‍🚀") == comment)
 }
+
+test "a new transfer comment is unsaved until added" {
+    handle("appear")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    type("comment", "Dinner")
+    expect(comment == "Dinner")
+    expectCall("ui.unsaved", args: [true], count: 1)
+    handle("appear")
+    expect(hasDraft())
+    set(comment: "")
+    expect(!hasDraft())
+    type("comment", "Dinner")
+    handle("primary")
+    expectCall("ui.done", args: [["comment": "Dinner", "isPublic": false]], count: 1)
+    expect(!hasDraft())
+}
+
+test "clearing a transfer comment counts as an edit until restored or saved" {
+    scenario("filled")
+    handle("appear")
+    expect(!hasDraft())
+    set(comment: "")
+    expect(hasDraft())
+    set(comment: "Dinner at Luigi's, split three ways")
+    expect(!hasDraft())
+    set(comment: "")
+    handle("submit", args: ["comment"])
+    expectCall("ui.done", args: [["comment": "", "isPublic": true]], count: 1)
+    expect(!hasDraft())
+}

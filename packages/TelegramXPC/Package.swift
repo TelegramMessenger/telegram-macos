@@ -188,6 +188,7 @@ let package = Package(
                 "TLottieNative",
                 .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ]),
         .target(
             name: "LottieRenderXPC",

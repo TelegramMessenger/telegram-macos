@@ -97,7 +97,7 @@ package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-                .product(name: "LockdownMode", package: "LockdownMode"),
+                .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             ],
             path: "Tests/ChatListUITests",
             linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
