@@ -1,7 +1,7 @@
 use super::affine::Affine;
 use super::budget::Hold;
 use super::frame::Frame;
-use super::paint::Paint;
+use super::marker::Source;
 use super::painter::{DEPTH, Painter, Spot};
 use super::pixels::{Color, share};
 use super::region::{Rect, Units};
@@ -83,8 +83,9 @@ impl Pattern {
 }
 
 impl<'a> Painter<'a> {
-    pub(super) fn pattern(&mut self, paint: &Paint, spot: &Spot<'a>, opacity: f32) -> Option<Shade> {
-        let server = paint.server?;
+    pub(super) fn pattern(&mut self, source: &Source<'a, '_>, user: &Spot<'a>, opacity: f32) -> Option<Shade> {
+        let server = source.paint.server?;
+        let spot = source.spot;
         let tree = self.tree;
         if !self.canvas.budget.allows(server.length / 4) {
             return None;
@@ -106,10 +107,10 @@ impl<'a> Painter<'a> {
         }
         let value = |name| chain.iter().find_map(|&index| tree.attribute(index, name));
         let owner = chain.iter().copied().find(|&index| tree.children(index).any(|child| kind(child).is_drawn()));
-        let owner = owner.filter(|&index| !self.path_contains(spot, index))?;
+        let owner = owner.filter(|&index| !self.path_contains(user, index))?;
         let is = |name, word: &[u8]| value(name).is_some_and(|value| value.eq_ignore_ascii_case(word));
         let is_box = !is(Name::PatternUnits, b"userSpaceOnUse");
-        let bounds = self.bounds_of_outline().map_or(Rect::EMPTY, Rect::from);
+        let bounds = source.bounds(self).map_or(Rect::EMPTY, Rect::from);
         let units = Units { is_box, bounds, view: spot.view, font_size: spot.look.font_size };
         let zero = if is_box { bounds.low } else { [0.0; 2] };
         let tile = units.rect(Rect { low: zero, high: zero }, value);
@@ -152,7 +153,7 @@ impl<'a> Painter<'a> {
         ]
         .map(|value| if value == 0.0 { 0 } else { value.to_bits() });
         let key = TileKey { owner, size: size_in_pixels, coordinates };
-        let pixels = self.tile_pixels(key, content, view, spot)?;
+        let pixels = self.tile_pixels(key, content, view, user)?;
         Pattern::new(pixels, scaled(step, tile.low).followed_by(&matrix), opacity).map(Shade::Pattern)
     }
 }

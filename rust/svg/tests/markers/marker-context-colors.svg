@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="87" viewBox="0 0 128 87">
+
+<defs>
+  <linearGradient id="ramp"><stop stop-color="#efd089"/><stop offset="1" stop-color="#337198"/></linearGradient>
+  <marker id="arrow" viewBox="0 0 12 8" markerWidth="6" markerHeight="4" refX="10" refY="4" orient="auto">
+    <path d="M0 0L12 4L0 8Z" fill="context-stroke"/>
+    <circle cx="4" cy="4" r="1.8" fill="context-fill"/>
+  </marker>
+</defs>
+<path d="M19 30L49 19L74 45L105 20" fill="#d77576" stroke="url(#ramp)" stroke-width="4" marker-end="url(#arrow)"/>
+<path d="M19 66L70 53L106 66" fill="#53a99c" stroke="#355f94" stroke-width="3" marker-end="url(#arrow)"/>
+
+</svg>

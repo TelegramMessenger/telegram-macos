@@ -7,6 +7,7 @@ mod geometry;
 mod gradient;
 mod letters;
 mod look;
+mod marker;
 mod paint;
 mod painter;
 mod pattern;
