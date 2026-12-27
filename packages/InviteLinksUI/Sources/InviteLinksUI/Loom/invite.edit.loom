@@ -50,7 +50,7 @@ state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
-func choices() = [name, approval, expires, uses, feeOn, fee]
+func choices() = [name, approval, expires, uses, feeOn ? fee : nil]
 func hasDraft() = !saving && !saved && opened != nil && choices() != opened
 func never() = 2147483647
 func week() = 604800
@@ -150,7 +150,7 @@ on toggle(id) {
     if saving { return }
     if id == "subscription" && !isEditing {
         feeOn = !feeOn
-        fee = feeOn ? str(min(500, maxFee())) : ""
+        if feeOn && fee == "" { fee = str(min(500, maxFee())) }
     }
     if id == "approval" && !feeOn && !isPublic() {
         approval = !approval
