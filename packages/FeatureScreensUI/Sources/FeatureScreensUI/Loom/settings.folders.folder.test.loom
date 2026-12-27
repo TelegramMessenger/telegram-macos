@@ -147,6 +147,39 @@ test "a new folder takes the name of its category until a person types one" {
     expectCall("folderEditor.edit", count: 2)
 }
 
+test "the suggested name goes when a second chat type no longer fits it" {
+    scenario("new")
+    set(data: [...data, "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"]]])
+    handle("syncData")
+    set(data: [...data, "title": "Groups", "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"], "bots": ["id": "5", "categoryName": "bots"]]])
+    handle("syncData")
+    expect(title == "")
+    expectCall("folderEditor.edit", args: [["title": "", "entities": [], "animated": true]], count: 1)
+    set(data: [...data, "title": "", "categoryPeers": ["bots": ["id": "5", "categoryName": "bots"]]])
+    handle("syncData")
+    expect(title == "Bots")
+}
+
+test "the suggested name goes when a single chat is added" {
+    scenario("new")
+    set(data: [...data, "categoryPeers": ["contacts": ["id": "1", "categoryName": "contacts"]]])
+    handle("syncData")
+    expect(title == "Contacts")
+    set(data: [...data, "title": "Contacts", "includePeerCount": 1])
+    handle("syncData")
+    expect(title == "")
+}
+
+test "a typed name stays when the chat types change" {
+    scenario("new")
+    set(data: [...data, "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"]]])
+    handle("syncData")
+    handle("input", args: ["name", "Team", []])
+    set(title: "Team", data: [...data, "title": "Team", "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"], "bots": ["id": "5", "categoryName": "bots"]]])
+    handle("syncData")
+    expect(title == "Team")
+}
+
 test "a stored folder keeps its name whatever it holds" {
     set(data: [...data, "includePeerCount": 0, "includePeers": []])
     handle("syncData")
