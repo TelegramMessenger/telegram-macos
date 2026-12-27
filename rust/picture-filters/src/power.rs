@@ -8,35 +8,36 @@ const UNKNOWN: [f64; 2] = [0.0, f64::NAN];
 static DECODING: LazyLock<Power> = LazyLock::new(|| Power::new(2.4));
 static ENCODING: LazyLock<Power> = LazyLock::new(|| Power::new(1.0 / 2.4));
 
-struct Power {
+pub(crate) struct Power {
     exponent: f32,
     places: [[f64; 2]; 640],
-    steps: [f64; 3],
+    steps: [f64; 4],
 }
 
 impl Power {
-    fn new(exponent: f32) -> Self {
+    pub(crate) fn new(exponent: f32) -> Self {
         let power = f64::from(exponent);
         let second = power * (power - 1.0) / 2.0;
         let places = from_fn(|place| {
             let middle = f64::from(f32::from_bits(LOWEST + ((place as u32) << 17) + (1 << 16)));
             [1.0 / middle, middle.powf(power)]
         });
-        Self { exponent, places, steps: [power, second, second * (power - 2.0) / 3.0] }
+        let third = second * (power - 2.0) / 3.0;
+        Self { exponent, places, steps: [power, second, third, third * (power - 3.0) / 4.0] }
     }
 
     #[inline(always)]
-    fn raise<const N: usize>(&self, values: &[f32; N]) -> [f32; N] {
+    pub(crate) fn raise<const N: usize>(&self, values: &[f32; N]) -> [f32; N] {
         let (mut inverses, mut middles) = ([0.0; N], [0.0; N]);
         for lane in 0..N {
             let place = values[lane].to_bits().wrapping_sub(LOWEST) >> 17;
             [inverses[lane], middles[lane]] = *self.places.get(place as usize).unwrap_or(&UNKNOWN);
         }
-        let [first, second, third] = self.steps;
+        let [first, second, third, fourth] = self.steps;
         let (mut low, mut high) = ([0.0; N], [0.0; N]);
         for lane in 0..N {
             let rest = f64::from(values[lane]) * inverses[lane] - 1.0;
-            let found = middles[lane] * (1.0 + rest * (first + rest * (second + rest * third)));
+            let found = middles[lane] * (1.0 + rest * (first + rest * (second + rest * (third + rest * fourth))));
             low[lane] = (found * (1.0 - NEAR)) as f32;
             high[lane] = (found * (1.0 + NEAR)) as f32;
         }
@@ -101,6 +102,22 @@ mod tests {
             srgb_encode_all(&mut encoded);
             assert_eq!(decoded.map(f32::to_bits), colors.map(|c| srgb_decode(c).to_bits()), "{colors:?}");
             assert_eq!(encoded.map(f32::to_bits), colors.map(|c| srgb_encode(c).to_bits()), "{colors:?}");
+        }
+    }
+
+    #[test]
+    fn every_exponent_of_the_editor_gives_the_bits_of_powf() {
+        for exponent in [0.25, 0.49, 0.645_161_3, 1.33, 2.045, 2.222_222_3, 3.3, 4.0] {
+            let power = Power::new(exponent);
+            let mut values = (LOWEST..0x4000_0000).step_by(331).map(f32::from_bits);
+            while let Some(first) = values.next() {
+                let asked: [f32; 8] = from_fn(|lane| if lane == 0 { first } else { values.next().unwrap_or(0.0) });
+                assert_eq!(
+                    power.raise(&asked).map(f32::to_bits),
+                    asked.map(|c| c.powf(exponent).to_bits()),
+                    "{exponent}"
+                );
+            }
         }
     }
 }
