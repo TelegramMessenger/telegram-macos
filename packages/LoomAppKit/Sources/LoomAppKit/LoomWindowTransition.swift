@@ -20,10 +20,8 @@ public final class LoomWindowSource {
     }
 
     public static func underCursor(fits: (CGSize) -> Bool) -> LoomWindowSource? {
-        guard Platform.current.application.isActive else {
-            return nil
-        }
-        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
+        guard Platform.current.application.isActive,
+              let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
               let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else {
             return nil
         }

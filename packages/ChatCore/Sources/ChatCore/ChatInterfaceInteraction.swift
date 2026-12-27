@@ -466,12 +466,6 @@ public final class ChatInteraction {
         }
     }
 
-    public var selectionUpdates: Signal<ChatPresentationSliceUpdate<ChatInterfaceSelectionState?>, NoError> {
-        return publisher.selectionSignal |> filter { [weak self] update in
-            self?.presentation.selectionState == update.value
-        }
-    }
-
     public var chatLocationUpdates: Signal<ChatPresentationSliceUpdate<ChatLocation>, NoError> {
         return publisher.locationSignal |> filter { [weak self] update in
             self?.presentation.chatLocation == update.value
