@@ -10,13 +10,19 @@ pub struct TileKey {
     pub row: i64,
 }
 
-#[derive(Default)]
 pub struct Tiles {
     tiles: HashMap<TileKey, Arc<[Ink]>>,
     order: Vec<TileKey>,
     next: usize,
     owners: usize,
+    limit: usize,
     pub failed: bool,
+}
+
+impl Default for Tiles {
+    fn default() -> Self {
+        Self::limited(Self::LIMIT)
+    }
 }
 
 impl Tiles {
@@ -24,6 +30,10 @@ impl Tiles {
 
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn limited(limit: usize) -> Self {
+        Self { tiles: HashMap::new(), order: Vec::new(), next: 0, owners: 0, limit: limit.max(1), failed: false }
     }
 
     pub fn owner(&mut self) -> usize {
@@ -45,17 +55,21 @@ impl Tiles {
             self.failed = true;
             return None;
         };
-        let tile: Arc<[Ink]> = Arc::from(tile_vec);
-        if self.order.len() < Self::LIMIT {
+        Some(self.insert(key, tile_vec))
+    }
+
+    fn insert(&mut self, key: TileKey, tile: Vec<Ink>) -> Arc<[Ink]> {
+        let tile: Arc<[Ink]> = Arc::from(tile);
+        if self.order.len() < self.limit {
             self.order.push(key);
         } else {
             let evicted = self.order[self.next];
             self.tiles.remove(&evicted);
             self.order[self.next] = key;
-            self.next = (self.next + 1) % Self::LIMIT;
+            self.next = (self.next + 1) % self.limit;
         }
         self.tiles.insert(key, Arc::clone(&tile));
-        Some(tile)
+        tile
     }
 }
 
@@ -250,19 +264,7 @@ impl Reduction {
                 let made = self.build(column, row, &mut failed, reserve, source, use_read_row);
                 tiles.failed = failed;
                 match made {
-                    Some(vec) => {
-                        let arc: Arc<[Ink]> = Arc::from(vec);
-                        if tiles.order.len() < Tiles::LIMIT {
-                            tiles.order.push(key);
-                        } else {
-                            let evicted = tiles.order[tiles.next];
-                            tiles.tiles.remove(&evicted);
-                            tiles.order[tiles.next] = key;
-                            tiles.next = (tiles.next + 1) % Tiles::LIMIT;
-                        }
-                        tiles.tiles.insert(key, Arc::clone(&arc));
-                        Some(arc)
-                    }
+                    Some(tile) => Some(tiles.insert(key, tile)),
                     None => {
                         tiles.failed = true;
                         None
