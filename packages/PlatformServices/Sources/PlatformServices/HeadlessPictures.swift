@@ -677,7 +677,8 @@ extension PlatformPixels {
         let converted = forEachBatch(in: target) { direction, bytes in
             var output = [UInt8](repeating: 0, count: bytes.count)
             guard telegram_picture_convert(direction, bytes, bytes.count, &output, output.count) == TELEGRAM_RUST_DONE else { return false }
-            if result.isEmpty && output.count < premultipliedRGBA.count { result.reserveCapacity(premultipliedRGBA.count) }
+            if output.count == premultipliedRGBA.count { result = Data(output); return true }
+            if result.isEmpty { result.reserveCapacity(premultipliedRGBA.count) }
             result.append(contentsOf: output)
             return true
         }
@@ -687,15 +688,15 @@ extension PlatformPixels {
     func averageColor(in target: PlatformColorSpace) -> PlatformColor? {
         let count = premultipliedRGBA.count / 4
         guard count > 0 else { return nil }
-        var sums = [UInt64](repeating: UInt64(count / 2), count: 3)
-        var part = [UInt64](repeating: 0, count: 3)
+        var sums = SIMD3<UInt64>(repeating: UInt64(count / 2)), part = SIMD3<UInt64>.zero
         let matched = forEachBatch(in: target) { direction, bytes in
             guard telegram_picture_color_sums(direction, bytes, bytes.count, &part, 24) == TELEGRAM_RUST_DONE else { return false }
-            for c in 0 ..< 3 { sums[c] += part[c] }
+            sums &+= part
             return true
         }
         guard matched else { return nil }
-        return PlatformColor(space: target, components: sums.map { CGFloat($0 / UInt64(count)) / 255 } + [1])
+        func level(_ sum: UInt64) -> CGFloat { CGFloat(sum / UInt64(count)) / 255 }
+        return PlatformColor(space: target, components: [level(sums.x), level(sums.y), level(sums.z), 1])
     }
 }
 
