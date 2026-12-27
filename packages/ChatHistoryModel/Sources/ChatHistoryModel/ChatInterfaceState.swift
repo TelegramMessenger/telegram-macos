@@ -206,9 +206,8 @@ public final class ChatEditState: ValueEquatable {
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatEditState { copy(largeMedia: .some(value)) }
     public func withUpdatedInvertMedia(_ invertMedia: Bool) -> ChatEditState { copy(invertMedia: invertMedia) }
 
-    public func isValueEqual(to other: ChatEditState) -> Bool {
+    public func isValueEqual(to rhs: ChatEditState) -> Bool {
         let lhs = self
-        let rhs = other
         return lhs.message.id == rhs.message.id && lhs.message.stableId == rhs.message.stableId && lhs.inputState == rhs.inputState
             && lhs.loadingState == rhs.loadingState && lhs.editMedia == rhs.editMedia && lhs.editedData == rhs.editedData
             && lhs.invertMedia == rhs.invertMedia && lhs.addedMedia == rhs.addedMedia && lhs.disableUrlPreview == rhs.disableUrlPreview
@@ -316,6 +315,8 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         hideSendersName = try c.decodeIfPresent(Bool.self, forKey: "f.sn") ?? false
         hideCaptions = try c.decodeIfPresent(Bool.self, forKey: "f.hc") ?? false
         messageEffect = try c.decodeIfPresent(ChatInterfaceMessageEffect.self, forKey: "me")
+        linkBelowMessage = try c.decodeIfPresent(Bool.self, forKey: "l.bm") ?? true
+        largeMedia = try c.decodeIfPresent(Bool.self, forKey: "l.lm")
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -332,6 +333,8 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         if let historyScrollState { try c.encode(historyScrollState, forKey: "hss") } else { try c.encodeNil(forKey: "hss") }
         try c.encodeIfPresent(dismissedForceReplyId, forKey: "dismissed_force_reply")
         try c.encodeIfPresent(messageEffect, forKey: "me")
+        try c.encode(linkBelowMessage, forKey: "l.bm")
+        try c.encodeIfPresent(largeMedia, forKey: "l.lm")
     }
 
     public var synchronizeableInputState: SynchronizeableChatInputState? {
@@ -364,10 +367,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     }
 
     public func withUpdatedInputState(_ inputState: ChatTextInputState) -> ChatInterfaceState {
-        updating {
-            if $0.editState == nil { $0.inputState = inputState }
-            $0.editState = $0.editState?.withUpdated(state: inputState)
-        }
+        editState != nil ? updatedEditState { $0?.withUpdated(state: inputState) } : updating { $0.inputState = inputState }
     }
 
     public func withUpdatedDraft(_ draft: ChatTextInputState?) -> ChatInterfaceState { updating { $0.inputState = draft ?? $0.inputState } }
@@ -416,9 +416,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     }
 
     public func withUpdatedEffectiveComposeDisableUrlPreview(_ disableUrlPreview: String?) -> ChatInterfaceState {
-        editState != nil
-            ? updatedEditState { $0?.withUpdatedDisableUrlPreview(disableUrlPreview) }
-            : updating { $0.composeDisableUrlPreview = disableUrlPreview }
+        editState != nil ? updatedEditState { $0?.withUpdatedDisableUrlPreview(disableUrlPreview) } : updating { $0.composeDisableUrlPreview = disableUrlPreview }
     }
 
     public func withUpdatedHideSendersName(_ hideSendersName: Bool, saveTempValue: Bool) -> ChatInterfaceState {

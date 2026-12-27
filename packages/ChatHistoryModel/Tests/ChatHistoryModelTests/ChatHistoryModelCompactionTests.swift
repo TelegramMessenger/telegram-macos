@@ -69,6 +69,8 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(decoded.dismissedForceReplyId, m2)
         XCTAssertTrue(decoded.hideSendersName && decoded.hideCaptions)
         XCTAssertEqual(decoded, state)
+        let moved = state.withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(false)
+        XCTAssertEqual(try JSONDecoder().decode(ChatInterfaceState.self, from: JSONEncoder().encode(moved)), moved)
 
         let emptyJson = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatInterfaceState())) as? [String: Any])
         for key in ["as", "dup", "hss"] {
