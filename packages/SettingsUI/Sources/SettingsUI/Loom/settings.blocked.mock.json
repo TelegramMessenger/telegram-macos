@@ -1,6 +1,6 @@
 {
-  "state": {"data": {"loading": false, "canLoadMore": true, "ids": ["42", "99"], "peers": [{"id": "42", "title": "Maya"}, {"id": "99", "title": "Kai"}]}},
-  "libraries": {"blockedPeers.unblock": {"value": null}},
+  "state": {"data": {"loading": false, "canLoadMore": true, "total": 2, "ids": ["42", "99"], "peers": [{"id": "42", "title": "Maya"}, {"id": "99", "title": "Kai"}]}},
+  "libraries": {"account.me": {"value": {"id": "1", "kind": "user", "title": "Me"}}, "blockedPeers.unblock": {"value": null}},
   "scenarios": {
     "editing": {"width": 320, "state": {"editing": true}},
     "empty": {"width": 900, "state": {"data": {"loading": false, "canLoadMore": false, "ids": []}}},

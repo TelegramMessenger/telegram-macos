@@ -17,3 +17,13 @@ test "failure restores the row" {
     expect(removing == [])
     expectCall("ui.info", count: 1)
 }
+
+test "Block user picks a person who is not blocked yet and asks before blocking" {
+    handle("block")
+    expectCall("ui.pickPeer", args: ["picked", "Select user to block", ["contacts", "bots", "remote"], ["42", "99", "1", "777000", "1271266957", "489000"]])
+    handle("picked", args: ["42", ["title": "Maya"]])
+    handle("picked", args: ["1", ["title": "Me"]])
+    expectCall("peers.block", count: 0)
+    handle("picked", args: ["7", ["title": "Ann"]])
+    expectCall("peers.block", args: ["7", true], count: 1)
+}
