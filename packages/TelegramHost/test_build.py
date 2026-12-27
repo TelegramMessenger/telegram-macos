@@ -388,6 +388,19 @@ class BuildTests(unittest.TestCase):
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
 
+    def test_helper_is_relinked_only_when_the_app_rust_bridge_is_newer(self):
+        program = self.output / build.PROGRAM("PhotoService")
+        program.touch()
+        bridge = self.root / "rust/app/build" / stamp.NAME
+        self.write("rust/app/build/" + stamp.NAME, "one")
+        newer = int(program.stat().st_mtime) + 10
+        os.utime(program, (newer, newer))
+        build.forget_older(program)
+        self.assertTrue(program.is_file())
+        os.utime(bridge, (newer + 1, newer + 1))
+        build.forget_older(program)
+        self.assertFalse(program.exists())
+
     def test_call_library_stamp_controls_helpers_that_read_client_calls_library(self):
         self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
         arch = build.architecture()
