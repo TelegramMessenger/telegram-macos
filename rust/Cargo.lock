@@ -253,6 +253,10 @@ name = "telegram-news-changes"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-news-rail"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-page-tables"
 version = "0.1.0"
 
