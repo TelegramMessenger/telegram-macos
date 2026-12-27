@@ -942,6 +942,15 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(LookupError):
             sources.of(self.root / "packages/Photos", "PhotoService")
 
+    def test_cached_bundle_content_changes_invalidate_bundle_stamp(self):
+        self.shared_windows_build()
+        cached = self.ready / "bundles/Photos_PhotoCore.resources/asset.txt"
+        cached.write_text("corrupted")
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.helpers()
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
+
 
 class ResourceStagingTests(unittest.TestCase):
     def setUp(self):
