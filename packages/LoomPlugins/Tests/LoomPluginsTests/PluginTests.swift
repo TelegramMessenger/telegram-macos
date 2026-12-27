@@ -1065,6 +1065,28 @@ final class PluginTests: PluginExampleTestCase {
         session.cancel()
     }
 
+    func testOptInStoreAutosaveSkipsSetReviewButStillReviewsRemoval() throws {
+        let program = "import store\non set { store.set(\"draft\", \"Meet at 5\") }\non remove { store.remove(\"draft\") }\nText(\"Storage\")"
+        let package = try LoomPluginPackage(files: files(source: program, grants: ["store"]))
+        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
+        try install(package, into: registry)
+        try registry.setStoreAutosave(true, plugin: package.manifest.id)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
+        let storage = registry.storeSession(package.manifest.id)
+        var decisions: [(Bool) -> Void] = []
+        runtime.confirmLocalWrite = { _, _, done in decisions.append(done) }
+        XCTAssertTrue(view.handle("set"))
+        XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
+        XCTAssertTrue(decisions.isEmpty)
+        XCTAssertTrue(view.handle("remove"))
+        XCTAssertTrue(waitFor { decisions.count == 1 })
+        decisions[0](false)
+        XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
+        session.cancel()
+    }
+
     func testScheduledMutePolicyAndPluginCap32() throws {
         startPluginTestApplication()
         XCTAssertEqual(LoomPluginRegistry.maxPlugins, 32)
