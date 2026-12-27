@@ -358,35 +358,28 @@ public enum StoryViewerLoomLibrary {
         defer { presentation.end() }
         let storyContent = StoryContentContextImpl(source: StoryContentSource(context), order: StorySubscriptionOrder(fixedSubscriptionOrder: []), isHidden: isHidden, focusedPeerId: initialId?.peerId, singlePeer: singlePeer)
 
-        let signal = origin.preservingPresentation(origin.preservingPresentation(storyContent.state
-        |> deliverOn(prepareQueue)
-        |> take(1))
-        |> mapToSignal { state -> Signal<StoryContentContextState, NoError> in
-            if let slice = state.slice {
-                let source = origin.restricting(peerId: slice.peer.id)
-                let presentation = source.beginPresentation()
-                defer { presentation.end() }
-                return source.preservingPresentation(waitUntilStoryMediaPreloaded(context: context, peerId: slice.peer.id, storyItem: slice.item.storyItem)
-                |> timeout(4.0, queue: .mainQueue(), alternate: .complete())
-                |> map { _ -> StoryContentContextState in
-                }
-                |> then(.single(state)))
-            } else {
-                return .single(state)
-            }
+        let navigation = context.bindings.rootNavigation(), opener = navigation.controller
+        let signal = origin.preservingPresentation(origin.preservingPresentation(storyContent.firstSlice(within: 2.0)
+        |> deliverOn(prepareQueue))
+        |> mapToSignal { slice -> Signal<StoryContentContextState.FocusedSlice?, NoError> in
+            guard let slice else { return .single(nil) }
+            let source = origin.restricting(peerId: slice.peer.id)
+            let presentation = source.beginPresentation()
+            defer { presentation.end() }
+            return source.preservingPresentation(waitUntilStoryMediaPreloaded(context: context, peerId: slice.peer.id, storyItem: slice.item.storyItem)
+            |> timeout(4.0, queue: .mainQueue(), alternate: .complete())
+            |> map { _ -> StoryContentContextState.FocusedSlice? in }
+            |> then(.single(slice)))
         }
         |> deliverOnMainQueue
-        |> map { state in
-            guard let slice = state.slice else { return }
+        |> map { slice in
+            guard initialId?.unavailable == nil || navigation.controller === opener else { return }
+            guard let slice else { initialId?.unavailable?(); return }
             present(context, storyContent: storyContent, peerId: slice.peer.id, initial: initialId, origin: origin)
         }
         |> ignoreValues)
 
-        if let setProgress = initialId?.setProgress {
-            setProgress(signal)
-        } else {
-            _ = signal.start()
-        }
+        (initialId?.setProgress ?? { _ = $0.start() })(signal)
     }
 
     private static func presentWhenReady<Context: AccountContextProtocol>(

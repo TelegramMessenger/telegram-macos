@@ -20,7 +20,7 @@ final class ChatListStoriesStrip {
     private var item: StoryListChatListRowItem?
     private var entries: [StoryStripEntry] = []
     private var isUploading = false
-    private var opening: (id: String, token: UUID)?
+    private var opening: String?
     private var lastTheme: TelegramPresentationTheme?
     private var themeVersion = 0
 
@@ -81,7 +81,7 @@ final class ChatListStoriesStrip {
             images.avatars.replacePeers(entries.map { $0.story.peer._asPeer() })
             screen.handle("show", [.list(entries.map(\.record)), .bool(item.state.hasMoreToken != nil)])
         }
-        if item.progress < 1 || opening.map({ pending in !entries.contains { $0.id == pending.id } }) == true {
+        if item.progress < 1 || opening.map({ id in !entries.contains { $0.id == id } }) == true {
             opening = nil
             view.runtime.set("loadingId", .null)
         }
@@ -107,20 +107,13 @@ final class ChatListStoriesStrip {
         item.open(.init(peerId: entry.story.peer.id, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
             self?.sourceView(peerId).map(ObjectIdentifier.init)
         }, setProgress: { [weak self] signal in
-            self?.trackOpening(signal, id: entry.id)
+            self?.opening = entry.id
+            self?.view.runtime.set("loadingId", .null)
+            trackStoryOpening(signal) { [weak self] loading in
+                guard let self, self.opening == entry.id else { return }
+                self.view.runtime.set("loadingId", loading ? .string(entry.id) : .null)
+            }
         }), false, item.isArchive)
-    }
-
-    private func trackOpening(_ signal: Signal<Never, NoError>, id: String) {
-        guard item?.progress == 1, entries.contains(where: { $0.id == id }) else { return }
-        let token = UUID()
-        opening = (id, token)
-        view.runtime.set("loadingId", .null)
-        ChatListLoomRows.updateStoryOpeningProgress(signal) { [weak self] loading in
-            guard let self, self.opening?.token == token else { return }
-            if !loading { self.opening = nil }
-            self.view.runtime.set("loadingId", loading ? .string(id) : .null)
-        }
     }
 
     private func sourceView(_ peerId: PeerId) -> PlatformHost? {

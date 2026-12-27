@@ -306,9 +306,9 @@ final class ChatListLoomBody {
                     if let item = row(key), item.canPreviewChat { item.previewChat() }
                 case .story:
                     guard let item = row(key) else { return }
-                    ChatListLoomRows.openStory(item, key: key, view: self.screen.loomView) { [weak self] on in
+                    ChatListLoomRows.openStory(item, key: key, view: self.screen.loomView, loading: { [weak self] on in
                         self?.screen.set("storyLoading", .string(on ? key : ""))
-                    }
+                    }, unavailable: { [weak self] in self?.onOpen?(key) })
                 case .topic:
                     guard let entry = self.entries[key]?.entry,
                           let topic = ChatListLoomRows.fastTrackTopic(in: entry, context: self.context) else { return }
