@@ -65,5 +65,5 @@ pub(crate) fn first_characters(text: &str, count: usize) -> &str {
 }
 
 pub(crate) fn lowercase(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
+    if text.is_ascii() { text.to_ascii_lowercase() } else { text.chars().flat_map(char::to_lowercase).collect() }
 }
