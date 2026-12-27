@@ -54,6 +54,11 @@ fn new_line(depth: usize, out: &mut Vec<u8>) {
 }
 
 impl Writer {
+    pub(super) fn message(&mut self, message: &[Node], out: &mut Vec<u8>, previous: bool) {
+        out.extend_from_slice(if previous { b",\n" } else { b"\n" });
+        self.write(message, out);
+    }
+
     pub(super) fn write(&mut self, nodes: &[Node], out: &mut Vec<u8>) {
         let start = out.len();
         self.keys.clear();
@@ -202,9 +207,8 @@ impl JsonText {
     }
 
     pub fn message(&mut self, message: &[Node]) {
-        self.put(if self.has_messages { ",\n" } else { "\n" });
+        self.writer.message(message, &mut self.out, self.has_messages);
         self.has_messages = true;
-        self.writer.write(message, &mut self.out);
     }
 
     pub fn messages(&mut self, messages: &[&[Node]]) {

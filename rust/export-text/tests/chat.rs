@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_export_text::chat_page;
+use telegram_export_text::{chat_json, chat_page};
 
 fn decode(hex: &str) -> Vec<u8> {
     if hex == "-" {
@@ -11,9 +11,18 @@ fn decode(hex: &str) -> Vec<u8> {
 
 #[test]
 fn swift_pages() {
-    for (index, line) in include_str!("chat.txt").lines().enumerate() {
+    check(include_str!("chat.txt").lines(), chat_page);
+}
+
+#[test]
+fn swift_records() {
+    check(include_str!("records.txt").lines(), chat_json);
+}
+
+fn check<'a>(lines: impl Iterator<Item = &'a str>, render: fn(&[u8]) -> Option<Vec<u8>>) {
+    for (index, line) in lines.enumerate() {
         let (input, expected) = line.split_once(' ').unwrap();
-        let data = chat_page(&decode(input)).unwrap();
+        let data = render(&decode(input)).unwrap();
         let expected = decode(expected);
         if data != expected {
             let at = data.iter().zip(&expected).position(|(a, b)| a != b).unwrap_or(data.len().min(expected.len()));
@@ -68,4 +77,25 @@ fn bad_lengths_flags_and_text() {
     data[5..9].copy_from_slice(&1u32.to_le_bytes());
     data.insert(9, 255);
     assert!(chat_page(&data).is_none());
+}
+
+#[test]
+fn incomplete_records_and_limit() {
+    let mut page = vec![0];
+    let mut service = vec![17, 0, 0, 0];
+    service.extend([0; 12]);
+    service.extend([1, 0, 0, 0, 0]);
+    page.extend(&service);
+    for n in 2..page.len() {
+        assert!(chat_json(&page[..n]).is_none());
+    }
+    page[0] = 2;
+    assert!(chat_json(&page).is_none());
+    page[0] = 0;
+    for _ in 1..5000 {
+        page.extend(&service);
+    }
+    assert!(chat_json(&page).is_some());
+    page.extend(&service);
+    assert!(chat_json(&page).is_none());
 }
