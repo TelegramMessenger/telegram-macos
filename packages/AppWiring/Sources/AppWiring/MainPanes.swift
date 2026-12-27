@@ -263,7 +263,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         let listOnRight = isListOnRight(in: state), fullScreen = isFullScreen(), titlebar = LoomSkinHost.titlebar != nil
         shell.root.insets = NSEdgeInsets()
         let foldersAtEdge = hasFolders && !listOnRight && !foldersOnRight
-        folderColumn?.setWindowFacts(SidebarWindowFacts(atLeadingEdge: foldersAtEdge, underWindowButtons: layout.foldersUnderWindowButtons, fullScreen: fullScreen, skinTitlebar: titlebar), animated: animated)
+        folderColumn?.setWindowFacts(SidebarWindowFacts(atLeadingEdge: foldersAtEdge && Hosts.current.controlsInset > 0, underWindowButtons: layout.foldersUnderWindowButtons, fullScreen: fullScreen, skinTitlebar: titlebar), animated: animated)
         let leadingWidth = foldersAtEdge ? foldersWidth(for: state) : 0
         let controlsInset = !fullScreen && !titlebar && !(state == .single && !hasFolders) ? Hosts.current.controlsInset : 0
         let listInset = listOnRight ? 0 : max(0, controlsInset - leadingWidth - shell.root.insets.left)
