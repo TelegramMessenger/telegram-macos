@@ -302,11 +302,14 @@ fn paeth(left: u8, up: u8, corner: u8) -> u8 {
 
 fn tiff(row: &mut [u8], colors: usize, bits: usize) {
     match bits {
-        8 => {
-            for i in colors..row.len() {
-                row[i] = row[i].wrapping_add(row[i - colors])
-            }
-        }
+        8 => match colors {
+            _ if row.len() < 16 => step(row, colors),
+            1 => sums::<1>(row),
+            2 => sums::<2>(row),
+            3 => sums::<3>(row),
+            4 => sums::<4>(row),
+            _ => step(row, colors),
+        },
         16 => {
             let words = row.as_chunks_mut::<2>().0;
             for i in colors..words.len() {
@@ -331,9 +334,29 @@ fn tiff(row: &mut [u8], colors: usize, bits: usize) {
     }
 }
 
+fn step(row: &mut [u8], colors: usize) {
+    for i in colors..row.len() {
+        row[i] = row[i].wrapping_add(row[i - colors])
+    }
+}
+
+fn sums<const COLORS: usize>(row: &mut [u8]) {
+    let mut left = [0u8; COLORS];
+    let (pixels, rest) = row.as_chunks_mut::<COLORS>();
+    for pixel in pixels {
+        for i in 0..COLORS {
+            left[i] = left[i].wrapping_add(pixel[i]);
+        }
+        *pixel = left;
+    }
+    for (byte, left) in rest.iter_mut().zip(left) {
+        *byte = byte.wrapping_add(left);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{unfilter, unfilter_from};
+    use super::{tiff, unfilter, unfilter_from};
 
     #[test]
     fn rows_of_whole_pixels_give_the_bytes_of_the_walk_byte_by_byte() {
@@ -354,6 +377,22 @@ mod tests {
                 check(4, unfilter::<4>);
                 check(6, unfilter::<6>);
                 check(8, unfilter::<8>);
+            }
+        }
+    }
+
+    #[test]
+    fn rows_of_eight_bit_colours_add_the_colour_one_pixel_before() {
+        for colors in 1..=6 {
+            for length in 0..50 {
+                let source: Vec<u8> = (0..length).map(|at| (at * 197 + colors * 91) as u8).collect();
+                let mut expected = source.clone();
+                for i in colors..length {
+                    expected[i] = expected[i].wrapping_add(expected[i - colors]);
+                }
+                let mut row = source;
+                tiff(&mut row, colors, 8);
+                assert_eq!(row, expected, "{colors} colours, length {length}");
             }
         }
     }
