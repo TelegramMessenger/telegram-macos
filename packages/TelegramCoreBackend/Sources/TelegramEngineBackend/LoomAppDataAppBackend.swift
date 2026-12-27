@@ -53,31 +53,6 @@ public struct LoomAppUpdate: Equatable {
     }
 }
 
-public struct LoomAppSpeechLanguage: Equatable {
-    public enum State: Equatable { case notDownloaded, downloading(Double), paused(Double), downloaded, updateAvailable }
-    public let language: String, bytes: Int64, state: State, modelDownloading: Bool, downloadGivenUp: Bool, variants: [String]
-    public init(language: String, bytes: Int64, state: State, modelDownloading: Bool, downloadGivenUp: Bool, variants: [String]) {
-        (self.language, self.bytes, self.state, self.modelDownloading) = (language, bytes, state, modelDownloading)
-        (self.downloadGivenUp, self.variants) = (downloadGivenUp, variants)
-    }
-}
-
-public struct LoomAppSpeech: Equatable {
-    public let available: Bool, autoDetect: Bool, enabledLanguages: [String], variants: [String: String]
-    public let liveText: Bool, localTranscriptionPremium: Bool?, localTranscriptionFree: Bool?, languages: [LoomAppSpeechLanguage], hasDownloads: Bool
-    public init(available: Bool, autoDetect: Bool, enabledLanguages: [String], variants: [String: String], liveText: Bool, localTranscriptionPremium: Bool?, localTranscriptionFree: Bool?, languages: [LoomAppSpeechLanguage], hasDownloads: Bool) {
-        (self.available, self.autoDetect, self.enabledLanguages) = (available, autoDetect, enabledLanguages)
-        (self.variants, self.liveText) = (variants, liveText)
-        self.localTranscriptionPremium = localTranscriptionPremium
-        (self.localTranscriptionFree, self.languages) = (localTranscriptionFree, languages)
-        self.hasDownloads = hasDownloads
-    }
-}
-
-public enum LoomAppSpeechCommand: Equatable {
-    case refresh, select(autoDetect: Bool, languages: [String]), variant(language: String, code: String), liveText(Bool)
-    case localTranscription(onDevice: Bool, isPremium: Bool), download(String), pause(String), deleteModels
-}
 
 public struct LoomAppDataAppHooks {
     public let theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: () -> LoomAppInfo
@@ -86,19 +61,16 @@ public struct LoomAppDataAppHooks {
     public let systemProxy: SystemProxyFollower?
     public typealias SkinCatalog = (@escaping (Value) -> Void) -> () -> Void
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts
-    public let speech: Signal<LoomAppSpeech, NoError>, speechCommand: (LoomAppSpeechCommand) -> Void
     public let passlocked: Signal<Bool, NoError>
     public init(theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: @escaping () -> LoomAppInfo,
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
                 update: Signal<LoomAppUpdate, NoError> = .never(), updateAction: @escaping (LoomAppDataAction) -> Void = { _ in },
                 features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, shortcuts: Shortcuts = .shared,
                 systemProxy: SystemProxyFollower? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
-                speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
                 passlocked: Signal<Bool, NoError> = .single(false)) {
         (self.theme, self.locale, self.info, self.copy) = (theme, locale, info, copy)
         (self.liteModeChanged, self.update, self.updateAction) = (liteModeChanged, update, updateAction)
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
-        (self.speech, self.speechCommand) = (speech, speechCommand)
         (self.passlocked, self.systemProxy, self.skins) = (passlocked, systemProxy, skins)
     }
 }
@@ -155,7 +127,6 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .shortcuts:
             let shortcuts = hooks.shortcuts
             signal = shortcuts.changes |> deliverOnMainQueue |> map { _ in LoomAppDataAppBackend.shortcutsRecord(shortcuts.settings, shortcuts.commands) }
-        case .speech: signal = hooks.speech |> map(Self.speechRecord)
         case .systemProxy: signal = hooks.systemProxy.map(Self.usesSystemProxy) ?? .single(.null)
         case .passlocked: signal = hooks.passlocked |> distinctUntilChanged |> map(Value.bool)
         case .update:
@@ -184,14 +155,6 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .copy(let text, let inputToast):
             hooks.copy(text, (inputToast ?? ""), call)
         case .checkUpdate, .downloadUpdate, .installUpdate, .installUpdateWithNotes: hooks.updateAction(requestAction.operation)
-        case .refreshSpeech: hooks.speechCommand(.refresh)
-        case .setSpeechSelection(let inputAutoDetect, let inputLanguages): hooks.speechCommand(.select(autoDetect: inputAutoDetect, languages: inputLanguages))
-        case .setSpeechVariant(let inputLanguage, let inputCode): hooks.speechCommand(.variant(language: inputLanguage, code: inputCode))
-        case .setSpeechLiveText(let inputOn): hooks.speechCommand(.liveText(inputOn))
-        case .setSpeechLocalTranscription(let inputOnDevice, let inputIsPremium): hooks.speechCommand(.localTranscription(onDevice: inputOnDevice, isPremium: inputIsPremium))
-        case .downloadSpeechModel(let inputLanguage): hooks.speechCommand(.download(inputLanguage))
-        case .pauseSpeechModel(let inputLanguage): hooks.speechCommand(.pause(inputLanguage))
-        case .deleteSpeechModels: hooks.speechCommand(.deleteModels)
         case .requestCallAccess, .setCallDevice: callDevices.perform(requestAction, call)
         case .setCaptureSource(let id):
             if id.hasPrefix("camera:") { FastSettings.setDefaultVideoShare(String(id.dropFirst("camera:".count))) } else if id.hasPrefix("desktop:") { FastSettings.setDefaultScreenShare(String(id.dropFirst("desktop:".count))) }
@@ -220,21 +183,6 @@ extension LoomAppDataAppBackend {
         return value
     }
 
-    static func speechRecord(_ speech: LoomAppSpeech) -> Value {
-        func language(_ s: LoomAppSpeechLanguage) -> Value {
-            let (state, progress): (String, Double) = switch s.state {
-            case .notDownloaded: ("notDownloaded", 0)
-            case let .downloading(value): ("downloading", value)
-            case let .paused(value): ("paused", value)
-            case .downloaded: ("downloaded", 1)
-            case .updateAvailable: ("updateAvailable", 0)
-            }
-            return LoomAppData.speechLanguage(language: s.language, bytes: s.bytes, state: state, progress: progress, modelDownloading: s.modelDownloading, downloadGivenUp: s.downloadGivenUp, variants: s.variants)
-        }
-        return LoomAppData.appSpeech(ready: true, available: speech.available, autoDetect: speech.autoDetect, enabledLanguages: speech.enabledLanguages,
-            picked: LoomRecord(speech.variants.mapValues(Value.string)), liveText: speech.liveText, localTranscriptionPremium: speech.localTranscriptionPremium,
-            localTranscriptionFree: speech.localTranscriptionFree, hasDownloads: speech.hasDownloads, languages: speech.languages.map(language))
-    }
     static func shortcutsRecord(_ settings: ShortcutSettings, _ commands: [ShortcutCommand]) -> Value {
         func list(_ map: [String: String], id: String) -> Value { .list(map.sorted { $0.key < $1.key }.map { .record([id: .string($0.key), "key": .string($0.value)]) }) }
         return LoomAppData.appShortcuts(overrides: list(settings.overrides, id: "id"), custom: list(settings.custom, id: "command"),

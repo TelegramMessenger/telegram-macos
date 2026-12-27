@@ -159,9 +159,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
-    private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
+    private let archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     private let sensitiveUpdate = MetaDisposable()
-    private var networkUsageResets = 0, archivedRevision = 0
+    private var archivedRevision = 0
     private let archivedInfos = Atomic<[Int64: StickerPackCollectionInfo]>(value: [:])
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
     private weak var currentAgentSettings: AgentSettingsContext?
@@ -176,7 +176,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
     var storyEditors: [String: StoryEditor] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:]
-    var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
     public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
     public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
@@ -774,15 +773,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     "walletProtection": wallet.map { ["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)] } ?? .null,
                     "walletBiometricsAvailable": .bool(Platform.current.biometricsAvailable)])
             }
-        case .networkUsage:
-            let account = engine.account
-            networkUsageResets = 0
-            networkUsageRevision.set(0)
-            return networkUsageRevision.get() |> mapToSignal { resets in accountNetworkUsageStats(account: account, reset: resets > 0 ? [.wifi, .cellular] : []) }
-            |> map { stats in
-                LoomAppDataUpdate(LoomAppDataRecords.networkUsage(since: stats.resetWifiTimestamp, wifi: [
-                    ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
-            }
         case .linkPreview(let inputSession, let inputUrl): return linkPreviews[inputSession].map { updates($0(inputUrl)) }
         case .storyViewer(let inputSession), .webAppPage(let inputSession): return (read == .storyViewer ? openStories : webPages)[inputSession].map { observe($0.state) }
         case .webAppTabs(let inputSession), .webAppFind(let inputSession):
@@ -989,12 +979,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 |> map { fee in LoomAppDataUpdate(fee.map { .record(["value": .integer($0.value), "nanos": .integer($0.nanos)]) } ?? .null) }
                 |> distinctUntilChanged(isEqual: { $0.value == $1.value })
             }
-        case .affiliatePrograms(let inputId, let inputDemo): return visiblePeer(inputId) { affiliatePrograms($0, demo: inputDemo, records) }
-        case .affiliateProgram(let inputId, let inputBotId):
-            guard let id = peerId(inputId), let bot = peerId(inputBotId) else { return nil }
-            return visible(id, affiliateProgram(id, bot: bot, records))
-        case .starRefProgram(let inputId): return visiblePeer(Value.string(inputId), starRefProgram)
-        case .affiliateTargets: return affiliateTargets(records)
         case .archivedStickers(let kind):
             guard let namespace = Self.archivedNamespace(kind) else { return nil }
             let infos = archivedInfos
@@ -1466,9 +1450,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setPasscodeTouchId(let inputOn):
             guard let accountManager = hooks.accountManager else { return }
             _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.with(\.useTouchId, inputOn) }).start()
-        case .resetNetworkUsage:
-            networkUsageResets += 1
-            networkUsageRevision.set(networkUsageResets)
         case .togglePackOrder:
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.dynamicPackOrder, !$0.dynamicPackOrder) }.startStandalone()
         case .pageDialogs(let inputDirection): hooks.dialogs(call)?.page(inputDirection == "top")
@@ -1503,7 +1484,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNewsTranslation(let inputLanguage, let inputExceptions):
             _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
         case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
-        case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .moreAffiliatePrograms(let inputId, _), .leaveAffiliateProgram(let inputId, _), .setStarRefProgram(let inputId, _, _), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
+        case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
         default: break
         }
@@ -1732,7 +1713,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .addMembers(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -1745,9 +1726,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.contacts.addContactInteractively(peerId: id, firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                                   noteText: note, noteEntities: hooks.textEntities(note, (inputNoteEntities.map(Value.list) ?? .null)), addToPrivacyExceptions: inputSharePhone))
         case .convertToBroadcastGroup: complete(call, convertGroupToGigagroup(account: engine.account, peerId: id))
-        case .connectAffiliate(_, let inputBotId):
-            guard let bot = peerId(inputBotId) else { return call.fail("invalid") }
-            connectAffiliate(id, bot: bot, call)
         case .setFactCheck(_, let message, let text, let inputEntities):
             complete(call, engine.messages.editMessageFactCheck(messageId: cloudMessage(id, message), text: text, entities: hooks.textEntities(text, (inputEntities.map(Value.list) ?? .null))))
         case .removeFactCheck(_, let message):
@@ -1875,9 +1853,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         switch requestAction.fields {
         case .toggleManagingBot: engine.peers.toggleChatManagingBotIsPaused(chatId: id)
         case .removeManagingBot: engine.peers.removeChatManagingBot(chatId: id)
-        case .moreAffiliatePrograms(_, let inputSort): moreAffiliatePrograms(id, sort: inputSort)
-        case .leaveAffiliateProgram(_, let inputUrl): leaveAffiliateProgram(id, url: inputUrl)
-        case .setStarRefProgram: setStarRefProgram(id, requestAction)
         case .openPeer: hooks.openPeer(id, call)
         case .openBotApp:
             _ = (engine.data.get(EngineItem.Peer.Peer(id: id)) |> deliverOnMainQueue).startStandalone(next: { [open = hooks.openMiniApp] peer in

@@ -247,10 +247,6 @@ public struct LoomAppDataRecords {
             "storyCaptionLength": .integer(limits.maxStoryCaptionLength),
             "expiringStories": .integer(limits.maxExpiringStoriesCount), "storiesWeekly": .integer(limits.maxStoriesWeeklyCount)]
     }
-    static func networkUsage(since: Int32, wifi: [(String, NetworkUsageStatsDirectionsEntry)]) -> Value {
-        ["ready": true, "since": .int(Int(since)),
-            "items": .list(wifi.map { id, bytes in .record(["id": .string(id), "incoming": .integer(bytes.incoming), "outgoing": .integer(bytes.outgoing)]) })]
-    }
     static func country(_ country: Country, flag: String) -> Value {
         .record(["id": .string(country.id), "name": .string(country.name), "localizedName": .optionalString(country.localizedName), "hidden": .bool(country.hidden),
             "flag": .string(country.hidden ? "" : flag), "countryCodes": .list(country.countryCodes.map { code in

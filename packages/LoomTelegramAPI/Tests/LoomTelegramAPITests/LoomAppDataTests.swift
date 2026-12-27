@@ -233,7 +233,7 @@ final class LoomAppDataTests: XCTestCase {
             (.inviteLink, "invites"), (.inviteLinks, "invites"), (.inviteLinkDetails, "invites"), (.joinRequests, "invites"),
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"), (.blockedPeers, "blockedPeople"),
-            (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
+            (.speech, "transcription"), (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
             (.lockdown, "lockdown"), (.lockdownPrivacy, "lockdown"),
             (.folderCounts, "folder.sharing"), (.invitations, "folder.sharing"), (.linkPeers, "folder.sharelink"),
         ]
@@ -254,7 +254,7 @@ final class LoomAppDataTests: XCTestCase {
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
             (.twoStepCheck, "twoStep"), (.twoStepSetPassword, "twoStep"), (.twoStepDisable, "twoStep"), (.twoStepReset, "twoStep"), (.loadBlockedPeers, "blockedPeople"),
-            (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
+            (.refreshSpeech, "transcription"), (.setSpeechSelection, "transcription"), (.setSpeechVariant, "transcription"), (.setSpeechLiveText, "transcription"), (.setSpeechLocalTranscription, "transcription"), (.downloadSpeechModel, "transcription"), (.pauseSpeechModel, "transcription"), (.deleteSpeechModels, "transcription"), (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
             (.enableLockdown, "lockdown"), (.disableLockdown, "lockdown"), (.setLockdownRule, "lockdown"),
             (.confirmDissolve, "confirmSlider"), (.confirmSlide, "confirmSlider"), (.confirmInteracting, "confirmSlider"),
             (.openModel, "modelViewer"), (.showModelInFinder, "modelViewer"), (.saveModelAs, "modelViewer"),

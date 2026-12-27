@@ -1,4 +1,5 @@
 title "SpeechToText.Title"
+meta host = "DataUsageUI.DataStoragePage"
 meta ready = "speech"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true

@@ -78,6 +78,13 @@ final class AccountPagesTests: AccountPageTestCase {
         if let start = Self.start { LoomModals.closeAll(in: start.window) }
     }
 
+    func testTheSpeechAndNetworkDocumentsAreAnsweredByTheirPageThroughTheLibrary() throws {
+        for (id, name) in [("settings.transcription", "models"), ("settings.network_usage", "data")] {
+            let page = try page(id)
+            XCTAssertTrue(Self.wait { field("ready", value(name, in: page)) == true }, id)
+        }
+    }
+
     private func finish<T>(_ signal: Signal<T, NoError>) {
         var isFinished = false
         let work = (signal |> deliverOnMainQueue).start(completed: { isFinished = true })
@@ -97,6 +104,15 @@ final class AccountPagesTests: AccountPageTestCase {
         addTeardownBlock { withExtendedLifetime(host) {} }
         page.loadViewIfNeeded(CGRect(origin: .zero, size: TelegramStart.size))
         return page
+    }
+
+    func testTheAffiliatePagesAnswerTheirDocumentsThroughTheLibrary() throws {
+        let me = try context.account.peerId, bot = Self.peerId(Namespaces.Peer.CloudUser, 7_770_002)
+        try edit { $0.updatePeerCachedData(peerIds: [bot]) { _, data in ((data as? CachedUserData) ?? CachedUserData()).withUpdatedStarRefProgram(TelegramStarRefProgram(botId: bot, commissionPermille: 100, durationMonths: 3, endDate: nil, dailyRevenuePerUser: nil)) } }
+        for (id, name, key) in [("affiliate.programs", "source", "connected"), ("affiliate.start", "source", "program"), ("affiliate.program", "preview", "bot")] {
+            let page = try page(id, state: ["peerId": .string(text(me)), "botId": .string(text(bot))])
+            XCTAssertTrue(Self.wait { field(key, value(name, in: page)) != nil }, id)
+        }
     }
 
     private func opened(_ id: String) throws -> LoomScreenController {

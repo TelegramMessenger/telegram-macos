@@ -112,7 +112,7 @@ enum LoomAppDataInstall {
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
             skins: AppData.skins,
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked
+            passlocked: shared.isPasscodeLocked
         ))
         appBackend = backend; return backend
     }

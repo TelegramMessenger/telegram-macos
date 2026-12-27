@@ -1,5 +1,6 @@
 title "AffiliateSetup.TitleJoin"
 meta analytics = onlyDemo ? "affiliate.programs.existing" : "affiliate.programs"
+meta host = "StarsUI.AffiliatePage"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
 requires account

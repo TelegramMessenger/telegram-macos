@@ -5,6 +5,7 @@ meta background = "card"
 meta modalBackground = "card"
 meta ready = "preview"
 meta analytics = "affiliate.program"
+meta host = "StarsUI.AffiliatePage"
 
 import amounts from "telegram:amounts"
 import format
