@@ -14,6 +14,7 @@
     "listSelection": {"day": "#419FD9", "night": "#2B5278"},
     "listSelectionText": {"day": "#FFFFFF", "night": "#FFFFFF"},
     "listSelectionGray": {"day": "#FFFFFF", "night": "#FFFFFF"},
+    "listSelectionRipple": {"day": "#2095D0", "night": "#315A80"},
     "chatBadge": {"day": "#40A7E3", "night": "#4082BC"},
     "chatBadgeMuted": {"day": "#BBBBBB", "night": "#3E546A"},
     "chatBadgeSelected": {"day": "#FFFFFF", "night": "#FFFFFF"},

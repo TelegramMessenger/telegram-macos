@@ -120,6 +120,7 @@ $(SRCROOT)/skins/tdesktop/components/ChatListText.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListTopicChip.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListTypeGlyph.loom
 $(SRCROOT)/skins/tdesktop/components/ChatMutedGlyph.loom
+$(SRCROOT)/skins/tdesktop/components/ChatIconTarget.loom
 $(SRCROOT)/skins/tdesktop/components/ChatNavigationTarget.loom
 $(SRCROOT)/skins/tdesktop/components/ChatPinnedGlyph.loom
 $(SRCROOT)/skins/tdesktop/components/ChatScreenBadge.loom
