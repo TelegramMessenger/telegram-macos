@@ -164,6 +164,7 @@ The integer keys in `style.tokens` follow these ranges.
 | bubbleLinkUnderline | 0–1 | 0 shows links in message bubbles without a line under them. A link in the same colour as the text keeps its line. 1 by default |
 | metaFontSize | 9–16 | Size of the time, edited mark, views and admin rank in bubbles, 11 by default |
 | nameFontWeight | 400–700 | Weight of the author name and the "via @bot" line at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
+| channelPostName | 0–1 | 1 puts the name of the channel at the top of each of its posts, above "Forwarded from". 0 by default |
 | bubblePadding | 4–24 | Horizontal text padding inside a message bubble, 11 by default |
 | chatHeaderHeight | 40–80 | Height of the chat header bar when `chatHeader.layout` is bar, 54 by default |
 | pinnedPanelHeight | 32–64 | Height of the pinned message panel under the chat header, 40 by default |
