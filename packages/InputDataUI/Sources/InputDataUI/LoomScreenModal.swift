@@ -283,7 +283,7 @@ open class LoomScreenModal: ModalPresentable {
         applyButtonState(force: true)
         if changed("modalBackground") || changed("modalListBackground") || changed("border") { modal?.updateAppearance() }
         if changed("width") {
-            let width = CGFloat(meta["width"]?.asDouble ?? 340)
+            let width = CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(chromeScreenId))
             screen._frameRect.size.width = isFixedSize ? width : max(Self.minimumWidth, width)
         }
         if isFixedSize, changed("height"), let height = meta["height"]?.asDouble { screen._frameRect.size.height = CGFloat(height) }
