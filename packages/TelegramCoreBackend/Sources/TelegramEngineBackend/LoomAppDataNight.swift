@@ -45,20 +45,20 @@ final class LoomAppDataNight {
 
     func setMode(_ mode: String) {
         update { [modeChanged] current in
-            if mode == "sunrise" { return current.withUpdatedSchedule(.sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) }
+            if mode == "sunrise" { return current.with(\.schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) }
             let system = mode == "system"
             if current.systemBased != system { modeChanged(system) }
-            return current.withUpdatedSchedule(nil).withUpdatedSystemBased(system)
+            return current.with(\.schedule, nil).with(\.systemBased, system)
         }
     }
 
     func setHours(_ start: Int?, _ end: Int?) {
         update { current in
             if let start, let end {
-                return current.withUpdatedSchedule(.timeSensitive(from: Int32(start), to: Int32(end))).withUpdatedSystemBased(false)
+                return current.with(\.schedule, .timeSensitive(from: Int32(start), to: Int32(end))).with(\.systemBased, false)
             }
             guard case let .timeSensitive(from, to) = current.schedule else { return current }
-            return current.withUpdatedSchedule(.timeSensitive(from: start.map(Int32.init) ?? from, to: end.map(Int32.init) ?? to))
+            return current.with(\.schedule, .timeSensitive(from: start.map(Int32.init) ?? from, to: end.map(Int32.init) ?? to))
         }
     }
 
@@ -68,7 +68,7 @@ final class LoomAppDataNight {
         let request = (combineLatest(initial, Self.place()) |> deliverOnMainQueue).startStandalone(next: { [manager] settings, place in
             _ = updateAutoNightSettingsInteractively(accountManager: manager) { current in
                 guard let schedule = settings.schedule, current.schedule == schedule else { return current }
-                return current.withUpdatedSchedule(place)
+                return current.with(\.schedule, place)
             }.startStandalone()
             call.reply()
         }, error: { _ in call.fail("failed") })

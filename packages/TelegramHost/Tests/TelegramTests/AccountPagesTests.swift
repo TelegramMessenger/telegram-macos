@@ -356,7 +356,7 @@ final class AccountPagesTests: AccountPageTestCase {
 
     func testTheMenuOfTheSettingsTabTurnsDarkModeOn() throws {
         let context = try context, manager = context.sharedContext.accountManager, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
-        finish(updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSystemBased(false).withUpdatedSchedule(nil) })
+        finish(updateAutoNightSettingsInteractively(accountManager: manager) { $0.with(\.systemBased, false).with(\.schedule, nil) })
         let wasDark = theme.colors.isDark
         shell.performSettingsAction("toggleDark")
         XCTAssertTrue(Self.wait { value(themeSettingsView(accountManager: manager))?.defaultIsDark == !wasDark })

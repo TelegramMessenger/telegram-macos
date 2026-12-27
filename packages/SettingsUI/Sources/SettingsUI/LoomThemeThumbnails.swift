@@ -198,7 +198,7 @@ public final class AutoNightThemesPage: LoomBoundLibrary, LoomPageBackend {
             let wallpaper = AssociatedWallpaper(cloud: cached.cloudWallpaper, wallpaper: cached.wallpaper)
             chosen = DefaultTheme(local: cached.palette.parent, cloud: DefaultCloudTheme(cloud: theme, palette: cached.palette, wallpaper: wallpaper))
         }
-        _ = updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedTheme(chosen) }.startStandalone()
+        _ = updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.theme, chosen) }.startStandalone()
         return true
     }
 }

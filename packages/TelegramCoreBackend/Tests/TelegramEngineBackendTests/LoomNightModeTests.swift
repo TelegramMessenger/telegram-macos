@@ -108,7 +108,7 @@ final class LoomNightModeTests: XCTestCase {
     func testALateAnswerLeavesAModeThatWasChosenElsewhere() {
         night.setHours(22, 9)
         _ = locate("page")
-        _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSchedule(.timeSensitive(from: 21, to: 7)) }.start()
+        _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.with(\.schedule, .timeSensitive(from: 21, to: 7)) }.start()
         answer(0, .success(lisbon))
         XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
     }

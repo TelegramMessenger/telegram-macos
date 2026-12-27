@@ -75,7 +75,7 @@ final class StartThemeTests: XCTestCase {
         XCTAssertEqual(window.root.background, nightAccentPalette.background.cgColor)
         XCTAssertEqual(theme.scaleFactor, 2)
         XCTAssertEqual([nil, true, nil, false, nil, true].map { LaunchThemeSettings.read(manager, systemIsDark: $0).settings.palette.isDark }, [true, true, true, false, false, true])
-        _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSystemBased(false) }.start()
+        _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.with(\.systemBased, false) }.start()
         XCTAssertTrue(LaunchThemeSettings.read(manager, systemIsDark: false).settings.palette.isDark)
     }
 
