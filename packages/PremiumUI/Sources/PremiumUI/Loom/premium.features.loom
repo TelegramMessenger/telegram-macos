@@ -397,12 +397,11 @@ component FeatureSlide(s, width, height, text) {
 ZStack(alignment: .topLeading) {
     let active = current()
     let activeSlide = slides[active]
-    let isListSlide = activeSlide.kind == "extra" || activeSlide.kind == "double"
     VStack(spacing: 0) {
         PremiumFeaturesBackdrop(data: data)
         ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }
-    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides", tapTop: isListSlide ? data.height - 174 : 0) {
+    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides") {
         for s in [activeSlide] key s.id {
             FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
         }
