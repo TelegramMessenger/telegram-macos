@@ -213,15 +213,8 @@ public class ChatListRowItem: ChatListRow {
         }
         return false
     }
-    public var isTopic: Bool {
-        switch self.mode {
-        case .topic:
-            return true
-        case .chat, .savedMessages:
-            return false
-        }
-    }
-    
+    public var isTopic: Bool { mode.threadData != nil }
+
     public var chatLocation: ChatLocation? {
         if let index = chatListIndex {
             return ChatLocation.peer(index.messageIndex.id.peerId)
@@ -284,27 +277,10 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public var canArchive: Bool {
-        if groupId != .root {
-            return false
-        }
-        if mode.savedMessages {
-            return false
-        }
-        if context.peerId == peerId {
-            return false
-        }
-        if case .ad = pinnedType {
-            return false
-        }
-        if self.peer?.id == servicePeerId {
-            return false
-        }
-        if self.peer?.id == verifyCodePeerId {
-            return false
-        }
-        return true
+        groupId == .root && !mode.savedMessages && !isAd && context.peerId != peerId
+            && peer?.id != servicePeerId && peer?.id != verifyCodePeerId
     }
-    
+
     public let associatedGroupId: EngineChatList.Group
     
     public let isMuted:Bool
@@ -661,32 +637,18 @@ public class ChatListRowItem: ChatListRow {
     
     public var isPinned: Bool {
         switch pinnedType {
-        case .some:
-            return true
-        case .last:
-            return true
-        default:
-            return false
+        case .some, .last: return true
+        default: return false
         }
     }
-    public var isClosedTopic: Bool {
-        switch self.mode {
-        case let .topic(_, threadData):
-            return threadData.isClosed
-        case .chat, .savedMessages:
-            return false
-        }
-    }
-    
+
+    public var isClosedTopic: Bool { mode.threadData?.isClosed ?? false }
+
     public var isAd: Bool {
-        switch pinnedType {
-        case .ad:
-            return true
-        default:
-            return false
-        }
+        if case .ad = pinnedType { return true }
+        return false
     }
-    
+
     public var titleWidth:CGFloat {
         let dateSize = searchCaptions?.dateWidth ?? 0
         
@@ -809,8 +771,14 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public static func markAsRead(context: any AccountContextProtocol, peerId: PeerId) {
-        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: false).start()
-        _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: peerId, threadId: nil).start()
+        markAsRead(context: context, peerIds: [peerId])
+    }
+
+    static func markAsRead(context: any AccountContextProtocol, peerIds: [PeerId]) {
+        _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: peerIds, setToValue: false).start()
+        for peerId in peerIds {
+            _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: peerId, threadId: nil).start()
+        }
     }
 
     public static func markTopicAsRead(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64) {
@@ -901,18 +869,16 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public static func toggleArchive(context: any AccountContextProtocol, associatedGroupId: EngineChatList.Group?, peerId: PeerId?) {
-        if let peerId = peerId {
-            switch associatedGroupId {
-            case .root:
-                mainChatList(context)?.setAnimateGroupNextTransition(.archive)
-                _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .archive).start()
-            default:
-                _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .root).start()
-            }
-            LoomAppUI.success(for: context.window, seconds: 2.0)
-        }
+        guard let peerId else { return }
+        move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
     }
-    
+
+    static func move(context: any AccountContextProtocol, peerIds: [PeerId], to group: EngineChatList.Group) {
+        if group == .archive { mainChatList(context)?.setAnimateGroupNextTransition(.archive) }
+        _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: peerIds, groupId: group).start()
+        LoomAppUI.success(for: context.window, seconds: 2.0)
+    }
+
     public static func toggleTopic(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64, isClosed: Bool) {
         _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosed).start()
     }

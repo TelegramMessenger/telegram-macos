@@ -45,6 +45,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             return
         }
 
+        if selectsAnotherFolder { loomRows?.cancelSelection() }
         let changedPage = selectsAnotherFolder && folderPager?.activate(data.filter) == true
         if selectsAnotherFolder, let loomRows {
             _ = activeLoomPreparation.swap((data.filter.folderSharingId, loomRows.preparation))
@@ -460,7 +461,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let self, let loomRows, let menu, let loomView = loomRows.screen.loomView else { return }
                 let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
                 loomRows.rowMenu.present(menu, in: loomView, options: options) { record in
-                    _ = loomRows.screen.handle("rowMenu", [record])
+                    _ = loomRows.screen.handle("rowMenu", [record, .string(key)])
                 }
             }))
             return
@@ -774,6 +775,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     public override func escapeKeyAction() -> KeyHandlerResult {
+        if loomRows?.cancelSelection() == true { return .invoked }
         switch commands.decide("escapeList", .string(mode.shellMode), .bool(navigationController != nil),
                                .bool(filterValue.isFirst), .bool(loomRows?.highlightedKey != nil), .bool(context.layout == .minimisize)).text {
         case "back": navigationController?.back()
