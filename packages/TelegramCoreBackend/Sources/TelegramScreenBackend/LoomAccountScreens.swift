@@ -58,7 +58,6 @@ extension LoomAppDataAccountHooks {
         forumTopics = { chatListViewForLocation(chatListLocation: .forum(peerId: $1), location: .Initial(100, nil), filter: nil, account: $0) |> map { $0.list } }
         hostObject = { $1.ownerScreen?.hostObject($0) ?? $1.host() }
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
-        pendingUpgrade = { [weak context] signal in context.map { pendingToast(signal, for: $0.hostWindow) } ?? signal }
         pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }
         openPrivacyLimited = { [weak context] in context?.openPrivacyLimited($0, $1) }
         requestPassword = { [weak context] title, desc, call, check in

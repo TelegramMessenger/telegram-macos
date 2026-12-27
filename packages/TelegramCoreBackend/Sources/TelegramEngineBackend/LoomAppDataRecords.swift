@@ -143,28 +143,6 @@ public struct LoomAppDataRecords {
         return [ "defaults": defaults.map { .integer($0.flags.rawValue) } ?? .null,
             "isForum": .bool(isForum), "isGroup": .bool(isGroup), "isChannel": .bool(isChannel), "canBan": .bool(canBan)]
     }
-    static func moderation(_ peer: Peer?, cachedData: CachedPeerData?, maxMembers: Int, maxStars: Int, commissionPermille: Int) -> Value {
-        let channel = peer as? TelegramChannel, defaults: TelegramChatBannedRights?
-        if let channel, cachedData is CachedChannelData { defaults = channel.defaultBannedRights } else if let group = peer as? TelegramGroup, cachedData is CachedGroupData {
-            defaults = group.defaultBannedRights
-        } else { defaults = nil }
-        guard let peer, let defaults else { return .null }
-        var fields: [String: Value] = ["kind": .string(channel != nil ? "channel" : "group"), "isForum": .bool(channel?.flags.contains(.isForum) == true),
-            "isPublic": .bool(peer.addressName != nil), "defaultFlags": .integer(defaults.flags.rawValue),
-            "maxStars": .int(maxStars), "commissionPermille": .int(commissionPermille)]
-        if let channel, let cached = cachedData as? CachedChannelData {
-            fields["gigagroup"] = .bool(channel.flags.contains(.isGigagroup))
-            fields["isCreator"] = .bool(channel.flags.contains(.isCreator))
-            fields["memberCount"] = .optionalInt(cached.participantsSummary.memberCount)
-            fields["maxSupergroupMembers"] = .int(maxMembers)
-            fields["paidMessagesAvailable"] = .bool(cached.flags.contains(.paidMessagesAvailable))
-            fields["price"] = channel.sendPaidMessageStars.map { .integer($0.value) } ?? .null
-            fields["slowMode"] = .int(Int(cached.slowModeTimeout ?? 0))
-            fields["boosters"] = .optionalInt(cached.boostsToUnrestrict)
-            fields["kickedCount"] = .optionalInt(cached.participantsSummary.kickedCount)
-        }
-        return .record(fields)
-    }
     static func usernameItems(_ names: [TelegramPeerUsername]) -> Value {
         .list(names.map { item in
             ["username": .string(item.username), "active": .bool(item.flags.contains(.isActive)), "editable": .bool(item.flags.contains(.isEditable))]
