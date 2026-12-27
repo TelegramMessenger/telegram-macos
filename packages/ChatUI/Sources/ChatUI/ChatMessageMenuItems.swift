@@ -776,21 +776,9 @@ private func buildChatMenuGeneralFacts(
     }
 
     actions["sendNow"] = {
-        if data.message.pendingProcessingAttribute != nil {
-            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in
-                _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
-            }
-        } else {
-            _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
-        }
-    }
-    if let peer = data.peer {
-        actions["reschedule"] = {
-            showDateSelector(context: context, defaultDate: message.timestamp == scheduleWhenOnlineTimestamp ? Date() : Date(timeIntervalSince1970: TimeInterval(message.timestamp)), repeatPeriod: data.message.scheduleRepeatPeriod, mode: .schedule(peer.id), selectedAt: { date, repeatPeriod in
-                let schedule = Int32(min(date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp)))
-                _ = data.chatInteraction.messageWait(context.engine.messages.requestEditMessage(messageId: messageId, text: data.message.text, media: .keep, entities: data.message.textEntities, richText: nil, inlineStickers: data.message.associatedMedia, scheduleInfoAttribute: .init(scheduleTime: schedule, repeatPeriod: repeatPeriod)), on: messageId)?.start()
-            })
-        }
+        let send = { _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start() }
+        guard data.message.pendingProcessingAttribute != nil else { return send() }
+        ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in send() }
     }
 
     if let action = data.message.media.first as? TelegramMediaAction, case .starGift = action.action {

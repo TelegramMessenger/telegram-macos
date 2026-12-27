@@ -3,7 +3,7 @@ import ChatModeTypes
 import ColorPalette
 import HostedRows
 import InAppSettings
-import InputDataUI
+@testable import InputDataUI
 import InputView
 import LoomCompiler
 import LoomCore
@@ -40,6 +40,12 @@ private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, threa
                  globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: media)
 }
 
+private let cats: (ChatContextResultCollection, ChatContextResult) = {
+    let result = ChatContextResult.externalReference(.init(queryId: 1, id: "cat", type: "article", title: "Cat", description: nil, url: nil, content: nil, thumbnail: nil,
+                                                           message: .text(text: "a cat", entities: nil, richText: nil, disableUrlPreview: true, previewParameters: nil, replyMarkup: nil)))
+    return (ChatContextResultCollection(botId: boris.id, peerId: anna.id, query: "cat", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [result], cacheTimeout: 0), result)
+}()
+
 final class OpenChat {
     let context: LoomMediaTestContext
     let window = UITestBootstrap.keyWindow(size: CGSize(width: 600, height: 800))
@@ -67,6 +73,14 @@ final class OpenChat {
     }
 
     func add(_ messages: [StoreMessage], _ location: AddMessagesLocation = .InOrder) { write { _ = $0.addMessages(messages, location: location) } }
+
+    func everyMessage(in peer: Peer, _ namespace: Int32) -> [Message] {
+        write { transaction in
+            var messages: [Message] = []
+            transaction.withAllMessages(peerId: peer.id, namespace: namespace) { messages.append($0); return true }
+            return messages
+        }
+    }
 
     func delete(_ peer: Peer, _ ids: [Int32], namespace: Int32 = cloud) {
         write { $0.deleteMessages(ids.map { MessageId(peerId: peer.id, namespace: namespace, id: $0) }, forEachMedia: nil) }
@@ -931,15 +945,9 @@ extension ChatHistoryMediaModeTests {
             }
             if count == 1 { interaction.setRichTextDraft(article, persist: false) } else { chat.type("abc", forwarding: [MessageId(peerId: anna.id, namespace: cloud, id: 5)], in: anna) }
             interaction.sendMessage(false, schedule, nil)
-            var sent: [Message] = []
-            XCTAssertTrue(chat.reach {
-                sent = chat.write { transaction in
-                    var messages: [Message] = []
-                    transaction.withAllMessages(peerId: anna.id, namespace: schedule == nil ? Namespaces.Message.Local : Namespaces.Message.ScheduledLocal) { messages.append($0); return true }
-                    return messages
-                }
-                return sent.count == count
-            }, kind)
+            let stored = { chat.everyMessage(in: anna, schedule == nil ? Namespaces.Message.Local : Namespaces.Message.ScheduledLocal) }
+            XCTAssertTrue(chat.reach { stored().count == count }, kind)
+            let sent = stored()
             XCTAssertEqual(sent.map(\.paidStarsAttribute?.stars), Array(repeating: stars, count: count), kind)
             XCTAssertEqual(sent.map(\.scheduleRepeatPeriod), Array(repeating: schedule?.repeatPeriod, count: count), kind)
             XCTAssertEqual(sent.map(\.muted), Array(repeating: true, count: count), kind)
@@ -969,15 +977,34 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testScheduledMessagesKeepTheRepeatAndThePreviewThatWereChosen() throws {
+        applyMacEnglishStrings()
+        LoomScreenIndex.added["app.date_picker"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: "app.date_picker"))
+        addTeardownBlock { (LoomScreenIndex.added["app.date_picker"], OpenedGiftPage.opened, OfflineRequests.received) = (nil, [], nil) }
+        let chat = try openAnna(30), id = MessageId(peerId: anna.id, namespace: Namespaces.Message.ScheduledCloud, id: 1), edits = Atomic<[Data]>(value: [])
+        OfflineRequests.received = { request in if String(describing: request.metadata).contains("editMessage") { _ = edits.modify { $0 + [request.payload] } } }
+        chat.add([message(1, in: anna, namespace: id.namespace, flags: [], attributes: [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: true, isSafe: true)])])
+        chat.open(anna, mode: .scheduled)
+        let interaction = chat.chat.chatInteraction, scheduled = try XCTUnwrap(chat.write { $0.getMessage(id) }), local = Namespaces.Message.ScheduledLocal
+        func pick() throws { try XCTUnwrap(OpenedGiftPage.opened.last?.native("selected", as: ((Date, Int32?) -> Void).self))(Date(timeIntervalSince1970: 1_900_000_000), 86_400) }
+        var reschedule: ContextMenuItem?
+        _ = chatMenuItems(for: scheduled, entry: nil, textLayout: nil, chatInteraction: interaction).start(next: { reschedule = $0.first { $0.title == "Re-schedule" } })
+        XCTAssertTrue(chat.reach { reschedule != nil })
+        reschedule?.handler?()
+        try pick()
+        XCTAssertTrue(chat.reach { edits.with { $0.map { $0[$0.startIndex + 6] & 1 } } == [1] })
+        interaction.sendInlineResult(cats.0, cats.1)
+        try pick()
+        XCTAssertTrue(chat.reach { chat.everyMessage(in: anna, local).map(\.scheduleRepeatPeriod) == [86_400] })
+    }
+
     func testAnInlineResultClearsItsQueryAndLeavesTheForwardUntilItsMessageIsGone() throws {
         let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-        let result = ChatContextResult.externalReference(.init(queryId: 1, id: "cat", type: "article", title: "Cat", description: nil, url: nil, content: nil, thumbnail: nil,
-                                                               message: .text(text: "a cat", entities: nil, richText: nil, disableUrlPreview: true, previewParameters: nil, replyMarkup: nil)))
         FastSettings.toggleChannelMessagesMuted(anna.id)
         addTeardownBlock { FastSettings.toggleChannelMessagesMuted(anna.id) }
         chat.type("@gif cat", forwarding: [forwarded], in: anna)
-        interaction.sendInlineResult(ChatContextResultCollection(botId: boris.id, peerId: anna.id, query: "cat", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [result], cacheTimeout: 0), result)
+        interaction.sendInlineResult(cats.0, cats.1)
         XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["a cat"] })
         XCTAssertEqual(chat.sent.map(\.muted), [true])
         chat.settle()
@@ -1066,13 +1093,10 @@ extension ChatHistoryMediaModeTests {
 
     func testACommandALocationOrAnInlineResultRightAfterATextStillClearsTheText() throws {
         let place = try XCTUnwrap(PlatformCoordinate(latitude: 1, longitude: 2)), forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
-        let result = ChatContextResult.externalReference(.init(queryId: 1, id: "cat", type: "article", title: "Cat", description: nil, url: nil, content: nil, thumbnail: nil,
-                                                               message: .text(text: "a cat", entities: nil, richText: nil, disableUrlPreview: true, previewParameters: nil, replyMarkup: nil)))
-        let results = ChatContextResultCollection(botId: boris.id, peerId: anna.id, query: "cat", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [result], cacheTimeout: 0)
         let sends: [(ChatInteraction) -> Void] = [
             { $0.sendCommand(ChatInputCommand(peer: EnginePeer(anna), command: .init(text: "settings", description: ""))) },
             { $0.sendLocation(place, nil) },
-            { $0.sendInlineResult(results, result) }
+            { $0.sendInlineResult(cats.0, cats.1) }
         ]
         for (index, send) in sends.enumerated() {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction

@@ -1510,7 +1510,7 @@ public enum StoryViewerLoomLibrary {
             }
             chatSession.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part, spoilerIndices in
                 guard let self else { submission?.discard(); return }
-                self.handleSendMediasWithAnalytics(medias: medias, caption: caption, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate?.date, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, submission: submission, part: part, spoilerIndices: spoilerIndices)
+                self.handleSendMediasWithAnalytics(medias: medias, caption: caption, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, submission: submission, part: part, spoilerIndices: spoilerIndices)
             }
             let forwardStoryMedia: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] container, journey, inheritedContext, recordingRequest in
                 guard let self else {
@@ -2170,7 +2170,7 @@ public enum StoryViewerLoomLibrary {
 
         private func handleSendMediasWithAnalytics(
             medias: [Media], caption: ChatTextInputState, isCollage: Bool, additionText: ChatTextInputState?,
-            silent: Bool, atDate: Date?, isSpoiler: Bool, messageEffect: AvailableMessageEffects.MessageEffect?,
+            silent: Bool, atDate: ChatInteraction.Schedule?, isSpoiler: Bool, messageEffect: AvailableMessageEffects.MessageEffect?,
             leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int>
         ) {
             guard !closed, let peerId = interactions.presentation.entryId, let id = interactions.presentation.storyId else {
@@ -2187,7 +2187,7 @@ public enum StoryViewerLoomLibrary {
             guard slice?.peer.id == peerId else { submission?.discard(); return }
             setLocked(true)
             let resultGroup = submission?.group(part: part, count: 1)
-            _ = analyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
+            _ = analyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
                 resultGroup?.complete(index: 0, buildResult: {
                     guard expectedCount > 0, ids.count == expectedCount else { return nil }
                     let acceptedCount = ids.compactMap { $0 }.count
