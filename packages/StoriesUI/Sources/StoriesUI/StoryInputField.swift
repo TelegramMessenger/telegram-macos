@@ -7,7 +7,13 @@ import TelegramTheme
 final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     let textInteractions = TextView_Interactions()
     let textView: InputEditingSession
-    var textHeight: CGFloat = 26
+    var textHeight: CGFloat = 26 {
+        didSet {
+            guard textHeight != oldValue else { return }
+            textView.view.updateLayout(size: textView.scrollView.frame.size, textHeight: textHeight)
+            textView.scrollToCursor()
+        }
+    }
 
     init() {
         textView = InputEditingSession(size: CGSize(width: 100, height: 34), interactions: textInteractions)
