@@ -487,6 +487,7 @@ name = "telegram-document-text"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-emoji-glyphs",
  "telegram-encodings",
 ]
 

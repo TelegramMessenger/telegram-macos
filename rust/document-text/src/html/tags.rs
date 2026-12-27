@@ -31,6 +31,7 @@ pub(super) struct Tag<'a> {
     pub look: Look,
     pub target: Target,
     pub is_hidden: bool,
+    pub alt: Option<&'a [u8]>,
 }
 
 impl Tag<'_> {
@@ -40,6 +41,7 @@ impl Tag<'_> {
         look: Look::NONE,
         target: Target::Unchanged,
         is_hidden: false,
+        alt: None,
     };
 
     pub fn has(&self, traits: u16) -> bool {
@@ -115,6 +117,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
             let is_link = tag.name.element == Element::A && tag.target == Target::Unchanged;
             if is_link && key.eq_ignore_ascii_case(b"href") {
                 tag.target = Target::To(self.link(value, links));
+            } else if tag.alt.is_none()
+                && key.eq_ignore_ascii_case(b"alt")
+                && tag.name.written.eq_ignore_ascii_case(b"img")
+            {
+                tag.alt = Some(value);
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
@@ -230,7 +237,7 @@ fn is_short_value(value: &[u8]) -> bool {
     count_letters(value) - pairs <= LONGEST_VALUE
 }
 
-fn decoded(value: &[u8]) -> Cow<'_, [u8]> {
+pub(super) fn decoded(value: &[u8]) -> Cow<'_, [u8]> {
     if !has_any(value, *b"&\r") {
         return Cow::Borrowed(value);
     }
