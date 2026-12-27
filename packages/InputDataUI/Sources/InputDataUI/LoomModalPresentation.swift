@@ -245,7 +245,7 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     func modalBackgroundClick()
 }
 
-public extension ModalPresentable {
+public extension LoomPresentable {
     func adoptAnalyticsPresentation(_ context: AnalyticsContext, presentation existing: AnalyticsPresentation? = nil, onDeinit finish: (() -> Void)? = nil) {
         analyticsContext = context
         (self as? LoomScreenModal)?.screen.analyticsContext = context
