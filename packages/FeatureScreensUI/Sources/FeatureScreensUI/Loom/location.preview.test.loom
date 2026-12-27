@@ -37,8 +37,10 @@ test "a chat venue keeps its name and address with or without a distance" {
     set(venue: ["latitude": 51.5072, "longitude": -0.1276, "title": "Lab Building", "address": "1 Sample Street"])
     expect(placeName() == "Lab Building")
     expect(details() == "1 Sample Street")
+    expect(element("map_data").text == "Lab Building 1 Sample Street")
     handle("mapEvent", args: [["latitude": 51.5, "longitude": -0.12]])
     expect(details() == "1 Sample Street • 958 meters away")
+    expect(element("map_data").text == "Lab Building 1 Sample Street • 958 meters away")
     handle("mapEvent", args: ["denied"])
     expect(details() == "1 Sample Street")
     expect(element("locate").disabled)
@@ -65,6 +67,7 @@ test "a name without an address shows coordinates and then distance" {
 test "a long right to left name leaves both map buttons reachable" {
     scenario("narrow")
     expect(placeName() == venue.title && details() == venue.address)
+    expect(element("map_data").text == "\(venue.title) \(venue.address)")
     expect(element("map_data").frame.x >= element("close").frame.x + element("close").frame.width)
     expect(element("map_data").frame.x + element("map_data").frame.width <= element("locate").frame.x)
     expect(element("map_data").frame.height == 40)

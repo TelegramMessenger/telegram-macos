@@ -26,9 +26,8 @@ state focusRevision = 0
 
 func mapRequest() {
     let pin = "location-preview:\(venue.latitude),\(venue.longitude),\(authorId ?? ""),\(focusRevision)"
-    if focus == nil && span == 0.05 { return pin }
     let center = focus ?? venue
-    return "\(pin):\(center.latitude),\(center.longitude),\(span)"
+    return focus == nil && span == 0.05 ? pin : "\(pin):\(center.latitude),\(center.longitude),\(span)"
 }
 func centerMap(target, delta) {
     focus = target
