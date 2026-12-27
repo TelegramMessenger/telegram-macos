@@ -5,7 +5,7 @@ import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
 import ChatInputText
-import MessageTypes
+import ChatModeTypes; import MessageTypes
 import LoomCore; import LoomUI
 
 public struct InstantPageTextMarkedItem {
@@ -620,40 +620,28 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
 
             var spoilerFrameHeight = fontLineHeight
             if trueLineBox {
-                let metrics = line.metrics
+                let metrics: TextLineMetrics = line.metrics
                 spoilerFrameHeight += ceil(metrics.descent - metrics.leading) + 2.0
             }
 
-            string.spoilers(in: lineRange) { range in
-                let lowerX = line.offset(at: range.location)
-                let upperX = line.offset(at: NSMaxRange(range))
-                let leading = floor(min(lowerX, upperX))
-                let trailing = ceil(max(lowerX, upperX))
-                let frame = CGRect(x: workingLineOrigin.x + leading, y: workingLineOrigin.y + lineBaselineOffset,
-                                   width: trailing - leading, height: spoilerFrameHeight)
-                spoilerItems.append(InstantPageTextSpoilerItem(frame: frame, range: range))
+            func frames(of range: NSRange, height: CGFloat, delta: CGFloat = 0.0) -> [CGRect] {
+                let spans = line.spans(of: range)
+                return (spans.isEmpty ? [(0, 0)] : spans).map { span in
+                    CGRect(x: workingLineOrigin.x + floor(span.minX), y: workingLineOrigin.y + lineBaselineOffset + delta,
+                           width: ceil(span.maxX) - floor(span.minX), height: height)
+                }
             }
-            func decorationFrame(for range: NSRange, height: CGFloat, delta: CGFloat = 0.0) -> CGRect {
-                let lower = floor(line.offset(at: range.location))
-                let upper = ceil(line.offset(at: NSMaxRange(range)))
-                let x = lower < upper ? lower : upper
-                return CGRect(x: workingLineOrigin.x + x, y: workingLineOrigin.y + lineBaselineOffset + delta,
-                              width: abs(upper - lower), height: height)
+            string.spoilers(in: lineRange) { range in
+                spoilerItems += frames(of: range, height: spoilerFrameHeight).map { .init(frame: $0, range: range) }
             }
             string.forEachSpan(in: lineRange) { span, range in
                 if span.strike {
                     let color = span.color ?? .black
-                    strikethroughItems.append(.init(frame: decorationFrame(for: range, height: fontLineHeight), color: color))
+                    strikethroughItems += frames(of: range, height: fontLineHeight).map { .init(frame: $0, color: color) }
                 }
                 if let color = span.marker {
-                    let frame: CGRect
-                    if let offset = span.face.baseline {
-                        let height = floorToScreenPixels(System.backingScale, fontLineHeight * 0.85)
-                        frame = decorationFrame(for: range, height: height, delta: CGFloat(offset) * 0.6)
-                    } else {
-                        frame = decorationFrame(for: range, height: fontLineHeight)
-                    }
-                    markedItems.append(.init(frame: frame, color: color))
+                    let height = span.face.baseline == nil ? fontLineHeight : floorToScreenPixels(System.backingScale, fontLineHeight * 0.85)
+                    markedItems += frames(of: range, height: height, delta: CGFloat(span.face.baseline ?? 0) * 0.6).map { .init(frame: $0, color: color) }
                 }
                 if let anchor = span.anchor { anchorItems.append(anchor) }
             }
