@@ -3,6 +3,7 @@ import LoomCompiler
 import LoomTelegram
 @testable import LoomCore
 import LoomUI
+import TelegramTheme
 @testable import InputDataUI
 
 final class LoomImageButtonTests: XCTestCase {
@@ -26,6 +27,18 @@ final class LoomImageButtonTests: XCTestCase {
         loom.runtime.perform(action: try XCTUnwrap(el.style.onLongPress), on: el); XCTAssertEqual(longPresses, 1)
         loom.runtime.set("enabled", .bool(false)); try click(loom, id: "button"); XCTAssertEqual(taps, 1)
         loom.runtime.set("enabled", .bool(true)); try click(loom, id: "button"); XCTAssertEqual(taps, 2)
+    }
+    func testAnIconKeepsItsSizeWhenTheScreenChangesItsScaleBeforeTheThemeFollows() throws {
+        defer { System.updateScaleFactor(2) }
+        for scale in [1, 2] as [CGFloat] {
+            System.updateScaleFactor(scale)
+            var style = LoomTheme.light
+            (style.images, style.imageScale) = (TelegramLoomImages.resolver(theme, host: .init()), scale)
+            System.updateScaleFactor(3 - scale)
+            let view = LoomView(document: try LoomCompiler.compile("GlassButton(image: \"theme:Icon_Empty_ShowTips:text\").id(\"button\")", prelude: LoomPrelude.telegram), theme: style, frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+            view.updateNow()
+            XCTAssertEqual(try XCTUnwrap(view.element(id: "button")).children.map(view.rect), [CGRect(x: 8, y: 8, width: 24, height: 24)])
+        }
     }
     func testRightButtonKeepsItsAnchorAndWidthAcrossChromeUpdates() throws {
         let source = "meta rightButton = \"action\"\nstate action = [\"image\": \"search\", \"label\": \"Search\", \"hidden\": true]\nstate taps = 0\non rightButton() { taps = taps + 1 }\nScreen { Text(\"Page\") }"
