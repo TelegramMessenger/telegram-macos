@@ -310,6 +310,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-app-manifest"
+version = "0.1.0"
+dependencies = [
+ "loom-asset-values",
+ "loom-mini-app-rules",
+ "loom-motion",
+ "loom-strings",
+]
+
+[[package]]
 name = "telegram-assistant-chats"
 version = "0.1.0"
 

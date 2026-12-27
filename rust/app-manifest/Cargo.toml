@@ -1,0 +1,12 @@
+[package]
+name = "telegram-app-manifest"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+loom-asset-values = { path = "../../packages/Loom/rust/asset-values" }
+loom-mini-app-rules = { path = "../mini-app-rules" }
+loom-motion = { path = "../../packages/Loom/rust/motion" }
+loom-strings = { path = "../../packages/Loom/rust/strings" }
