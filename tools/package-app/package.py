@@ -426,9 +426,11 @@ def rust_licences(output, folders):
     notices = output / "licenses/rust"
     notices.mkdir(parents=True, exist_ok=True)
     listed = {}
-    for folder in folders:
+    for entry in folders:
+        folder, manifest = entry if isinstance(entry, tuple) else (entry, None)
         host = re.search("^host: (.*)$", run("rustc", "-vV", cwd=folder, capture_output=True, encoding="utf-8").stdout, re.M).group(1)
-        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, cwd=folder, capture_output=True, encoding="utf-8").stdout)
+        manifest_args = ("--manifest-path", manifest) if manifest is not None else ()
+        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, *manifest_args, cwd=folder, capture_output=True, encoding="utf-8").stdout)
         nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
         crates = {crate["id"]: crate for crate in metadata["packages"]}
         waiting = [metadata["resolve"]["root"]] if metadata["resolve"]["root"] else list(metadata["workspace_members"])
@@ -847,7 +849,15 @@ class App:
 
     def rust_folders(self):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine") if self.script else None
-        return [(engine / folder.removeprefix("engine:") if folder.startswith("engine:") else self.tree / folder).resolve() for folder in self.rust_crates]
+        folders = []
+        for crate in self.rust_crates:
+            if isinstance(crate, dict):
+                folders.append(((self.tree / crate["cwd"]).resolve(), (self.tree / crate["manifest"]).resolve()))
+            elif crate.startswith("engine:"):
+                folders.append((engine / crate.removeprefix("engine:")).resolve())
+            else:
+                folders.append((self.tree / crate).resolve())
+        return folders
 
     def libraries(self):
         return [] if self.script else [LIBRARY(self.window["library"]), *(path.name for path in self.prebuilt)]

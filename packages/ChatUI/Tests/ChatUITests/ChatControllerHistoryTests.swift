@@ -222,6 +222,57 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
+    func testABoxStillSendsToItsChatAfterTheChatWasLeft() throws {
+        let chat = try makeChat()
+        chat.seed([anna], [message(1, in: anna)])
+        chat.open(anna)
+        let show = ChatUIHooks.showPreviewSender
+        defer { ChatUIHooks.showPreviewSender = show }
+        var current: (() -> Bool)?
+        ChatUIHooks.showPreviewSender = { _, _, _, _, _, _, validate, _ in current = validate }
+        weak var left = chat.chat
+        let interaction = chat.chat.chatInteraction
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([0]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        interaction.presentPreviewSenderWithJourney?([file], true, nil, interaction.captureAnalyticsContext(), nil)
+        for _ in 1 ... 2 {
+            let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
+            XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false), replacesSameClass: false))
+        }
+
+        chat.close()
+        _ = chat.reach(within: 1) { false }
+        XCTAssertNotNil(left)
+        XCTAssertEqual(current?(), true)
+        interaction.sendMedias([TelegramMediaDice(emoji: "\u{1F3B2}")], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+        XCTAssertTrue(chat.reach { chat.write { $0.getTopPeerMessageIndex(peerId: anna.id, namespace: Namespaces.Message.Local) } != nil })
+
+        chat.add([message(2, in: anna)])
+        _ = chat.reach(within: 1) { false }
+        XCTAssertEqual(chat.write { $0.getPeerReadStates(anna.id)?.first?.1.count }, 1)
+
+        current = nil
+        LoomDocumentModal.presented.last?.close()
+        _ = chat.reach(within: 1) { false }
+        XCTAssertNotNil(left)
+        LoomDocumentModal.presented.last?.close()
+        XCTAssertTrue(chat.reach { left == nil })
+    }
+
+    func testAHiddenChatEndsAtOnceWhenItIsLeftWithABoxOpen() throws {
+        let chat = try makeChat()
+        chat.seed([anna], [message(1, in: anna)])
+        chat.open(anna)
+        weak var left = chat.chat
+        chat.chat.chatInteraction.hiddenChatsFloor = 1
+        let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
+        XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
+        chat.close()
+        XCTAssertTrue(chat.reach { left == nil })
+        LoomDocumentModal.presented.forEach { $0.close() }
+    }
+
     func testTheFieldForALongTextFollowsTheWindow() throws {
         let chat = try openAnna(3)
         chat.type((1 ... 60).map(String.init).joined(separator: "\n"), in: anna)

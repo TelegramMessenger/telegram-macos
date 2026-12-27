@@ -52,6 +52,9 @@ public enum FormatterCache {
         formatter.locale = SystemLanguage.formats
         formatter.timeZone = NSTimeZone.default
         configure(formatter)
+        #if !canImport(Darwin)
+        formatter.dateFormat = formatter.dateFormat.replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
+        #endif
         lock.lock()
         defer { lock.unlock() }
         if let stored = storage.dateFormatters[key] {

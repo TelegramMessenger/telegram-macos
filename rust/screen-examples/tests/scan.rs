@@ -154,6 +154,58 @@ fn literal_keys_keep_their_own_names_and_first_lines_across_screens() {
 }
 
 #[test]
+fn matches_are_found_at_every_place_of_a_line() {
+    for before in 0..20 {
+        for inside in 1..20 {
+            let line = format!(
+                "{}1 Screen {{ Text(\"{} \\\" nav.a(\").mask(\"{}\") }} nav.open() from chats.list",
+                "7".repeat(before),
+                "x".repeat(inside),
+                "y".repeat(inside),
+            );
+            let indent = " ".repeat(before);
+            let source = format!("{indent}{line}\n\n\t{line}{indent}\t");
+            let found = make(&[&source]);
+            let literal = format!(".mask:{}", "y".repeat(inside));
+            let keys = [
+                "Screen",
+                "Text",
+                ".mask",
+                &literal,
+                "nav.open",
+                "chats.list",
+            ];
+            assert_eq!(found.keys, keys);
+            for (key, item) in (0..).zip(&found.uses) {
+                let first = &item.first;
+                assert_eq!((item.key, first.number, item.count), (key, 1, 2));
+                assert_eq!(
+                    &source[first.bytes.start as usize..first.bytes.end as usize],
+                    line
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn many_names_keep_their_own_keys() {
+    let calls: Vec<String> = (0..5_000).map(|name| format!(".a{name}()")).collect();
+    let source = [calls.join(" "), calls.join("\n")].join("\n");
+    let found = make(&[&source, &source]);
+    assert_eq!(found.keys.len(), calls.len());
+    for (index, item) in found.uses.iter().enumerate() {
+        let name = index % calls.len();
+        assert_eq!(
+            (item.key, item.first.number, item.count),
+            (name as u32, 1, 2)
+        );
+        assert_eq!(calls[name], format!("{}()", found.keys[name]));
+    }
+    assert_eq!(found.uses.len(), calls.len() * 2);
+}
+
+#[test]
 fn budget_refuses_inputs_before_scanning() {
     let vocabulary = Vocabulary::new([], []);
     assert!(scan(&vec![""; MAX_SOURCES + 1], &vocabulary).is_none());

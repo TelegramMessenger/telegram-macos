@@ -293,7 +293,7 @@ final class PeerPickerSession: LoomBoundLibrary {
 
     private func makeItems(query: Signal<String, NoError>) -> Signal<([PickerItem], Bool, String), NoError> {
         let account = context.account, engine = context.engine
-        func chatPeers(_ query: String, settings: PeerPickerSettings = []) -> Signal<[Peer], NoError> {
+        func chatPeers(_ query: String, settings: PeerPickerSettings = [], filter: ChatListFilterPredicate? = nil) -> Signal<[Peer], NoError> {
             switch settings.chatSource(for: query) {
             case let .search(text):
                 return engine.contacts.searchTypedPeers(text) |> map { $0.compactMap { $0.chatMainPeer?._asPeer() } }
@@ -301,7 +301,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                 return engine.messages.getAllLocalChannels(count: count) |> mapToSignal(engine.data.loomReadStoredPeers)
                     |> map { $0.map { $0._asPeer() } }
             case let .recent(count):
-                return account.viewTracker.tailChatListView(groupId: .root, count: count) |> map { value in
+                return account.viewTracker.tailChatListView(groupId: .root, filterPredicate: filter, count: count) |> map { value in
                     value.0.entries.reversed().compactMap { if case let .MessageEntry(d) = $0 { return d.renderedPeer.chatMainPeer }; return nil }
                 }
             }
@@ -351,9 +351,9 @@ final class PeerPickerSession: LoomBoundLibrary {
                 }
             }
         case let .chats(settings, excludeIds, premiumBlock, miniappsBlock, topAction):
-            let exclude = Set(excludeIds)
+            let exclude = Set(excludeIds), filter = settings.chatFilter(exclude: exclude)
             return query |> mapToSignal { q in
-                return chatPeers(q, settings: settings) |> deliverOn(prepareQueue) |> map { peers in
+                return chatPeers(q, settings: settings, filter: filter) |> deliverOn(prepareQueue) |> map { peers in
                     var items: [PickerItem] = []
                     if let topAction { items.append(.action(topAction.name, topAction.run)) }
                     func addCat(_ cat: ChatListFilterPeerCategories) {

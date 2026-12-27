@@ -1253,10 +1253,8 @@ extension ChatController {
                                 journey?.blocked(.missingFiles)
                             }
                             journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
-                            ChatUIHooks.showPreviewSender(updated, self.chatInteraction, asMedia, caption, analyticsContext, journey, { [weak self] in
-                                guard let self else { return false }
-                                guard let navigation = self.navigationController else { return true }
-                                return navigation.controller === self.page
+                            ChatUIHooks.showPreviewSender(updated, self.chatInteraction, asMedia, caption, analyticsContext, journey, { [weak self, location = self.chatInteraction.chatLocation] in
+                                self?.chatInteraction.chatLocation == location
                             }, { [weak self] in self?.genericView.inputView.attachMorphRegion })
                         }
                     } else {

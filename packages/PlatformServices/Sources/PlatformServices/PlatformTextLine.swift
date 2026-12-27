@@ -16,6 +16,7 @@ public protocol PlatformTextLine {
     var width: CGFloat { get }
     var trailingWhitespace: CGFloat { get }
     var stringRange: NSRange { get }
+    var containsRightToLeft: Bool { get }
     func offset(at index: Int) -> CGFloat
     func index(at position: CGPoint) -> Int
     func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)]
@@ -34,6 +35,7 @@ public struct TextLineRun {
 
 public extension PlatformTextLine {
     var trimmedWidth: CGFloat { width - trailingWhitespace }
+    var containsRightToLeft: Bool { false }
 
     func spans(of range: NSRange, in runs: [TextLineRun]) -> [(minX: CGFloat, maxX: CGFloat)] {
         var result: [(minX: CGFloat, maxX: CGFloat)] = []

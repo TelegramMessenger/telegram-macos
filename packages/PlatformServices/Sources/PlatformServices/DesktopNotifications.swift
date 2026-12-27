@@ -31,21 +31,24 @@ open class DesktopNotifications: PlatformNotifications {
     private let deliver: (@escaping () -> Void) -> Void
     private let sounds: () -> PlatformSounds
     private let soundPause: TimeInterval
+    private let quitTimeout: TimeInterval
     private let lock = NSLock()
     private var supported = true
     private var observation: PlatformObservation?
     private var replies: [String: PlatformNotificationReplyAction] = [:]
     private var lastSound = -TimeInterval.infinity
+    private var quitting: PlatformObservation?
+    private var hasQuit = false
 
     public init(label: String, isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
-                sounds: @escaping () -> PlatformSounds = { Platform.current.sounds }, soundPause: TimeInterval = 0.5) {
+                sounds: @escaping () -> PlatformSounds = { Platform.current.sounds }, soundPause: TimeInterval = 0.5, quitTimeout: TimeInterval = 1) {
         let queue = DispatchQueue(label: label)
         self.isolate = isolate ?? { body in
             let work = Work(body)
             queue.async { work.body() }
         }
-        (self.deliver, self.sounds, self.soundPause) = (deliver, sounds, soundPause)
+        (self.deliver, self.sounds, self.soundPause, self.quitTimeout) = (deliver, sounds, soundPause, quitTimeout)
     }
 
     deinit { observation?.cancel() }
@@ -54,6 +57,7 @@ open class DesktopNotifications: PlatformNotifications {
 
     public func setCategories(_ categories: [PlatformNotificationCategory]) {
         run { center in
+            center.limitToThisRun()
             center.replies = [:]
             for category in categories { center.replies[category.identifier] = category.reply }
         }
@@ -67,6 +71,8 @@ open class DesktopNotifications: PlatformNotifications {
     public func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { read({ $0.pendingItems() }, completion) }
     open func removeDelivered(identifiers: [String]) {}
     open func removePending(identifiers: [String]) {}
+    open func removeEarlierRuns() {}
+    open func removeShown() {}
     open func deliveredItems() -> [PlatformDeliveredNotification] { [] }
     open func pendingItems() -> [PlatformDeliveredNotification] { [] }
 
@@ -92,9 +98,25 @@ open class DesktopNotifications: PlatformNotifications {
         }
     }
 
+    public final func limitToThisRun() {
+        guard quitting == nil else { return }
+        removeEarlierRuns()
+        quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.quit() }
+    }
+
+    private func quit() {
+        let removed = DispatchSemaphore(value: 0)
+        isolate { [self] in
+            hasQuit = true
+            removeShown()
+            removed.signal()
+        }
+        _ = removed.wait(timeout: .now() + quitTimeout)
+    }
+
     public final func run(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (DesktopNotifications) -> Void) {
         isolate { [weak self, deliver] in
-            if let self { body(self) }
+            if let self, !self.hasQuit { body(self) }
             else if let fallback { deliver(fallback) }
         }
     }
