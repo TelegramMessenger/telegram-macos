@@ -301,7 +301,7 @@ component SideShade(side, visible) {
 }
 
 component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil, size = 11) {
-    MeasuredText(spans: spans).font(size: size).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
+    StoryHeaderRuns(spans: spans, size: size).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
         .padding(h: 2, v: 3)
         .margin(leading: x - 2, trailing: -2, top: y - 3)
         .accessibility(role: "none")
