@@ -47,26 +47,26 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19092 | Legend | 255 | 140 | 4877 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19130 | Legend | 256 | 140 | 4877 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18597 | Legend | 851 | 139 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10323 | Legend | 157 | 83 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5369 | Legend | 391 | 33 | 319 |
-| 8 | [@amrual](https://github.com/amrual) | 5110 | Legend | 80 | 19 | 2178 |
+| 8 | [@amrual](https://github.com/amrual) | 5148 | Legend | 81 | 19 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
-| 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
-| 12 | [@shttrkk](https://github.com/shttrkk) | 3799 | Legend | 89 | 31 | 433 |
+| 11 | [@shttrkk](https://github.com/shttrkk) | 3837 | Legend | 90 | 31 | 433 |
+| 12 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 13 | [@adirov](https://github.com/adirov) | 3733 | Legend | 60 | 33 | 413 |
 | 14 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3571 | Legend | 109 | 35 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3445 | Legend | 88 | 27 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3184 | Legend | 93 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
-| 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
-| 20 | [@null00x](https://github.com/null00x) | 2799 | Legend | 49 | 24 | 651 |
+| 19 | [@null00x](https://github.com/null00x) | 2837 | Legend | 50 | 24 | 651 |
+| 20 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 21 | [@Zebatuq](https://github.com/Zebatuq) | 2681 | Legend | 69 | 14 | 30 |
 | 22 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
