@@ -1,5 +1,6 @@
 mod blends;
 mod compact;
+mod crowds;
 mod letters;
 mod shapes;
 
@@ -10,8 +11,9 @@ pub use shapes::Case;
 
 pub type Answer = fn(u64) -> String;
 
-pub const KINDS: [(&str, Answer); 5] = [
+pub const KINDS: [(&str, Answer); 6] = [
     ("shapes", |seed| Case::new(seed).answer()),
+    ("crowds", crowds::answer),
     ("letters", letters::real),
     ("damaged", letters::damaged),
     ("compact", compact::answer),

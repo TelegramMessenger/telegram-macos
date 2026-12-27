@@ -37,6 +37,7 @@ let messageMenuLayout = 0
 let compactPlayer = 0
 let chatDateCalendar = 0
 let datePillFullWidth = 0
+let messageShareAlways = 0
 let folderSettingsLayout = 0
 let proxySettingsLayout = 0
 let languagePackLayout = 0
@@ -562,7 +563,7 @@ component InputRow(text, id, placeholder = "", limit = 0, secure = false, counte
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
-                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().onChange { emit("input", id, text) }.onTap { emit("submit", id) }
+                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
         }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
@@ -1503,28 +1504,13 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
 }
 component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
     VStack(spacing: 0) {
-        let hasIcon = any(items, x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-        if !hasIcon {
-            for i in range(0, count(items)) key i {
-                if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: false, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
-            }
-        } else {
-            let seps = filter(range(count(items)), j => items[j].separator == true)
-            if count(seps) == 0 {
-                for i in range(0, count(items)) key i {
-                    MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: true, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
-                }
-            } else {
-                let starts = [0] + map(seps, s => s + 1)
-                let ends = seps + [count(items)]
-                for b in range(0, count(starts)) key b {
-                    let blockLit = any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-                    for i in range(starts[b], ends[b]) key i {
-                        MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: blockLit, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
-                    }
-                    if b < count(seps) { MenuSeparator(color: separator) }
-                }
-            }
+        let seps = filter(range(count(items)), j => items[j].separator == true)
+        let starts = [0] + map(seps, s => s + 1)
+        let ends = seps + [count(items)]
+        let blocks = map(range(0, count(starts)), b => ["start": starts[b], "end": ends[b], "lit": any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)])
+        let lit = reduce(blocks, [], (all, block) => all + map(range(block.start, block.end + 1), i => block.lit))
+        for i in range(0, count(items)) key i {
+            if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: lit[i], slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
         }
     }.padding(top: padding, bottom: padding).fillWidth()
 }
@@ -2026,7 +2012,7 @@ component TrimTimelineHandle(id, left, top, width, height) {
         .onDrag { if !ended { emit("trimPointer", id, "drag", dx) } }
         .accessibility(role: "none")
 }
-let contractsVersion = 10
+let contractsVersion = 11
 let listTitleRoles = ["text": "primary", "secondary": "secondary", "accent": "accent", "red": "destructive"]
 let listTitleInks = ["primary": "text", "secondary": "secondary", "accent": "accent", "destructive": "red"]
 component Switch(on, enabled = true) { Toggle(value: on).disabled(!enabled) }
@@ -3134,12 +3120,12 @@ component MainWindowBackdrop(radius) {
 }
 component ShimmerScribble(path, width, area, at) {
     Rect().frame(width: width, height: 14)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95), "clear"], band: 180, duration: 2.0, within: area, at: at)
         .mask { Path(path).border("white", 1.5).frame(width: width, height: 14) }
 }
 component ShimmerDisc(size, area, at) {
     Rect().cornerRadius(size / 2).frame(width: size, height: size)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45), "clear"], band: 180, duration: 2.0, within: area, at: at)
 }
 component EdgeScrim(top, height, colors, stops) {
     VStack(spacing: 0) {

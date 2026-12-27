@@ -188,7 +188,7 @@ public enum PaletteColor: Int, CaseIterable, CodingKey {
 
     fileprivate var keepsAlpha: Bool {
         switch self {
-        case .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant:
+        case .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant, .selectMessage, .selectMessageBubble:
             return true
         default:
             return false
@@ -556,27 +556,10 @@ public class ColorPalette : ValueEquatable {
     }
 
     public func withoutAccentColor() -> ColorPalette {
-        switch self.name {
-        case whitePalette.name:
-            return whitePalette
-        case "Night Blue":
-            return nightAccentPalette
-        case nightAccentPalette.name:
-            return nightAccentPalette
-        case darkPalette.name:
-            return darkPalette
-        case dayClassicPalette.name:
-            return dayClassicPalette
-        case systemPalette.name:
-            return systemPalette
-        case monochromePalette.name:
-            return monochromePalette
-        case monochromeDarkPalette.name:
-            return monochromeDarkPalette
-        case "Mojave":
-            return darkPalette
-        default:
-            return self
+        switch name {
+        case "Night Blue": return nightAccentPalette
+        case "Mojave": return darkPalette
+        default: return TelegramBuiltinTheme(paletteName: name)?.palette ?? self
         }
     }
 

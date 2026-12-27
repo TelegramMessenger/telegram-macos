@@ -43,10 +43,6 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + chrome.monoforumInset + (listChrome?.leadingInset ?? 0) }
     let nameHide: String? = nil
 
-    override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
-        historyResizeAnchor(previous: previous)
-    }
-
     private struct MeasuredLayoutCache {
         let baseBlockWidth: CGFloat
         let cardBlockWidth: CGFloat
@@ -63,15 +59,11 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     private var measuredCache: MeasuredLayoutCache?
     private var contactPreview: DocumentContactPreview?
 
-    var isBubbled: Bool { renderType == .bubble }
     var peer: Peer? { listChrome?.peer ?? chrome.peer }
     var canHasFloatingPhoto: Bool { !chatInteraction.mode.isSavedMode && (listChrome.map { isIncoming && $0.showsAvatar } ?? (isIncoming && chrome.avatarInset > 0 || chrome.showsWideAvatar(rowWidth: width))) }
 
     override var height: CGFloat { geometry.map { $0.height + bubbleGapDelta } ?? 0 }
-    override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id && firstMessage?.adAttribute == nil }
-    override var accessibilityIsSelected: Bool {
-        firstMessage.map { chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false
-    }
+    override var isSelectable: Bool { super.isSelectable && firstMessage?.adAttribute == nil }
 
     static func eligibleAd(_ entry: ChatHistoryEntry, interaction: ChatInteraction) -> Bool {
         guard case let .MessageEntry(message, _, _, _, _, _, data) = entry, message.adAttribute != nil,

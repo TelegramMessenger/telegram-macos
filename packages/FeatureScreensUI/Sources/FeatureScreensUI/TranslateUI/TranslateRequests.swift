@@ -14,6 +14,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramUtils
 
 extension TranslateHost {
@@ -204,5 +205,51 @@ extension TranslateHost {
             if let translated { return .single((nil, translated.0, translated.1)) }
             return Translate.translateText(text: text, from: from, to: to) |> mapError { _ in .generic } |> map { ($0.detect, $0.result, []) }
         }
+    }
+}
+
+final class AIStylePage: LoomBoundLibrary, LoomPageBackend {
+    init?(_ arguments: LoomScreenArguments) { guard arguments.context != nil else { return nil } }
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .deleteStyle(inputId, inputAccessHash, forAll) = action.fields else { return false }
+        guard let id = Int64(inputId), let accessHash = Int64(inputAccessHash) else { return true }
+        let messages = backend.engine.messages, held = backend.hooks.analytics(call)()
+        let signal = forAll ? messages.deleteAITextStyle(id: id, accessHash: accessHash) : messages.unsaveAITextStyle(id: id, accessHash: accessHash)
+        _ = (signal |> afterDisposed { withExtendedLifetime(held) {} }).startStandalone()
+        return true
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard [.customStyleSlugs, .styleExample, .createStyle, .editStyle].contains(write.operation) else { return false }
+        let messages = backend.engine.messages, held = backend.hooks.analytics(call)()
+        func complete<T, E>(_ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> String = { _ in "failed" }) {
+            backend.complete(call, signal |> afterDisposed { withExtendedLifetime(held) {} }, value: value, error: error)
+        }
+        switch write.fields {
+        case let .createStyle(name, prompt, displayAuthor, fileId, savedLimit):
+            guard let fileId = Int64(fileId) else { complete(Signal<Never, String>.fail("generic"), error: { $0 }); break }
+            let created = messages.composeAIMessageStyles() |> take(1) |> castError(String.self) |> mapToSignal { cloudStyles -> Signal<Int64?, String> in
+                if cloudStyles.filter({ if case .custom = $0.content { return true } else { return false } }).count >= savedLimit { return .fail("savedLimit") }
+                return messages.createAITextStyle(displayAuthor: displayAuthor, emojiFileId: fileId, title: name, prompt: prompt)
+                |> map { if case let .custom(custom) = $0.content { custom.id } else { nil } }
+                |> mapError { if case .premiumRequired = $0 { "savedLimit" } else { "generic" } }
+            }
+            complete(created, value: { $0.map { .string(String($0)) } ?? .null }, error: { $0 })
+        case let .editStyle(key, hash, title, prompt, display, file):
+            guard let id = Int64(key), let accessHash = Int64(hash), let fileId = Int64(file) else { break }
+            complete(messages.editAITextStyle(id: id, accessHash: accessHash, displayAuthor: display, emojiFileId: fileId, title: title, prompt: prompt), error: { _ in "generic" })
+        case .customStyleSlugs:
+            complete(messages.composeAIMessageStyles() |> take(1), value: { styles in
+                .list(styles.compactMap { if case let .custom(custom) = $0.content { Value.string(custom.slug) } else { nil } })
+            })
+        case let .styleExample(slug, index):
+            complete(messages.getAIComposeToneExample(slug: slug, num: Int32(clamping: index)) |> take(1), value: { example in
+                example.map { .record(["before": .string($0.from.text), "after": .string($0.to.text)]) } ?? .null
+            })
+        default: break
+        }
+        return true
     }
 }

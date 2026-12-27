@@ -340,12 +340,12 @@ test "Author, badge, comments and share carry their region ids" {
     expect(element("comments-1").frame.width == 225 && element("comments-1").frame.height == 42)
 }
 
-test "Share stays hidden until the pointer is over the row" {
+test "Share shows under the pointer and hides while messages are selected" {
     scenario("chrome-outgoing")
-    expect(element("senderName-1").exists && !element("share-1").exists && !element("comments-1").exists)
+    expect(element("senderName-1").exists && !element("comments-1").exists)
     set(chromeHover: 1)
     expect(element("senderName-1").exists && element("share-1").exists)
-    set(chromeHover: -1)
+    set(ix: ["1": ["ck": ["s": false, "x": 300, "y": 20, "w": 22, "h": 22]]])
     expect(element("senderName-1").exists && !element("share-1").exists)
 }
 

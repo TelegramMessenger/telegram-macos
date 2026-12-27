@@ -90,14 +90,8 @@ extension ChatCompactMediaChromeRow where Self: HostedRowItem {
 }
 
 extension ChatCompactMediaChromeRow {
-    var context: any AccountContextProtocol { chatInteraction.interactionContext }
-    var message: Message? { parent }
-    var messages: [Message] { [parent] }
     var firstMessage: Message? { parent }
-    var lastMessage: Message? { parent }
-    var isBubbled: Bool { renderType == .bubble }
     var historyChannelCommentButton: Bool? { nil }
-    var isSelectedMessage: Bool { chatInteraction.presentation.isSelectedMessageId(parent.id) }
     var forwardHeader: ChatCompactForward.Header? { nil }
     var mediaHeader: ChatCompactChrome.Header? { mediaChrome?.header }
     var chromeHeaderLeading: CGFloat { 0 }
@@ -125,7 +119,7 @@ extension ChatCompactMediaChromeRow {
         if let listChrome { return isIncoming && listChrome.showsAvatar }
         return (mediaChrome?.avatarInset ?? 0) > 0 || mediaChrome?.showsWideAvatar(rowWidth: width) == true
     }
-    var isSharable: Bool { mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true }
+    var isSharable: Bool { listChrome?.share ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true) }
 
     func openInfo() {
         guard let peer, let message = firstMessage else { return }

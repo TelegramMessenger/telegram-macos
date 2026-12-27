@@ -23,10 +23,9 @@ import ui
 import timer from "telegram:timer"
 import "./calls.rtmp.shared.loom"
 
-state source = ""
-state credentials = nil from rtmp.groupCredentials(source)
-state call = ["ready": false] from calls.groupSettings(source)
-state captions = nil from calls.groupCaptions(source)
+state credentials = nil from rtmp.groupCredentials()
+state call = ["ready": false] from calls.groupSettings()
+state captions = nil from calls.groupCaptions()
 state devices = ["ready": false, "input": [], "output": [], "selected": ["input": "", "output": ""]] from calls.devices()
 state pending = ""
 state visible = true
@@ -103,7 +102,7 @@ on focusEmptyField() {
 
 on input(id, text) {
     if id == "title" {
-        if !titleLoaded || title != text { calls.setGroupTitle(source, text, false) }
+        if !titleLoaded || title != text { calls.setGroupTitle(text, false) }
         titleLoaded = true
         titleEdited = true
         title = text
@@ -114,7 +113,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleEdited { calls.setGroupTitle(source, title, true) }
+    if titleEdited { calls.setGroupTitle(title, true) }
 }
 
 on primary() { ui.done() }
@@ -126,23 +125,23 @@ on submit(id) {
 }
 
 on toggle(id) {
-    if id == "comments" { calls.setGroupComments(source, !(call.messagesEnabled.isEnabled == true)) }
+    if id == "comments" { calls.setGroupComments(!(call.messagesEnabled.isEnabled == true)) }
     if id == "recordVideo" { recordVideo = !recordVideo }
     if id == "ptt" {
         if call.mode == "none" { ui.publish(["checkPermission"]) }
-        calls.setInputMode(source, call.mode == "none" ? "pushToTalk" : "none")
+        calls.setInputMode(call.mode == "none" ? "pushToTalk" : "none")
     }
-    if id == "noise" { calls.setNoiseSuppression(source, !call.noise) }
-    if id == "captions" && captions.available { calls.setGroupCaptions(source, !captions.enabled) }
+    if id == "noise" { calls.setNoiseSuppression(!call.noise) }
+    if id == "captions" && captions.available { calls.setGroupCaptions(!captions.enabled) }
 }
 
 on open(id) {
-    if id == "allMembers" { calls.muteNewMembers(source, false) }
-    if id == "onlyAdmins" { calls.muteNewMembers(source, true) }
-    if id == "modeAlways" { calls.setInputMode(source, "always") }
-    if id == "modePushToTalk" { calls.setInputMode(source, "pushToTalk") }
+    if id == "allMembers" { calls.muteNewMembers(false) }
+    if id == "onlyAdmins" { calls.muteNewMembers(true) }
+    if id == "modeAlways" { calls.setInputMode("always") }
+    if id == "modePushToTalk" { calls.setInputMode("pushToTalk") }
     if id == "resetLink" {
-        calls.resetGroupLink(source)
+        calls.resetGroupLink()
         ui.toast(l10n("VoiceChat.Settings.ResetLink.Success"))
     }
     if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
@@ -166,10 +165,10 @@ on menu(id) {
 on inputPicked(id) { calls.setDevice("input", id) }
 on outputPicked(id) { calls.setDevice("output", id) }
 
-on joinAs(id) { calls.joinGroupAs(source, id) }
-on startRecording() { calls.recordGroup(source, true, recordName != "" ? recordName : nil, recordVideo ? portrait : nil) }
+on joinAs(id) { calls.joinGroupAs(id) }
+on startRecording() { calls.recordGroup(true, recordName != "" ? recordName : nil, recordVideo ? portrait : nil) }
 on stopRecording() {
-    calls.recordGroup(source, false, "", nil)
+    calls.recordGroup(false, "", nil)
     ui.toast(l10n("VoiceChat.Toast.Stop"))
 }
 on revokeKey() { emit("perform", "revokeKey") }
@@ -177,8 +176,8 @@ on perform(id) {
     if pending == "" {
         pending = id
         try {
-            if id == "end" { await calls.endGroup(source) }
-            else { await rtmp.revokeGroupKey(source) }
+            if id == "end" { await calls.endGroup() }
+            else { await rtmp.revokeGroupKey() }
             pending = ""
         } catch err {
             pending = ""

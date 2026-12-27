@@ -229,3 +229,48 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 }
+
+final class BotAdminPage: LoomBoundLibrary, LoomPageBackend {
+    private let context: any AccountContextProtocol
+
+    init?(_ arguments: LoomScreenArguments) { if let context = arguments.context { self.context = context } else { return nil } }
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .addBotAdmin(inputId, inputBot, isAdmin, inputRights, rank) = write.fields else { return false }
+        guard let chatId = backend.peerId(inputId), let botId = backend.peerId(inputBot) else { call.fail(["ok": false, "memberError": "generic"]); return true }
+        let peers = backend.engine.peers, manager = context.peerChannelMemberCategoriesContextsManager, flags = AdminRight.flags(named: inputRights.map(\.text))
+        enum AddError: Error { case group, member(AddChannelMemberError), convert(ConvertGroupToSupergroupError), rights(UpdateChannelAdminRightsError, PeerId?) }
+        let request: Signal<PeerId, AddError>
+        if isAdmin {
+            let promote: (PeerId, PeerId?) -> Signal<PeerId, AddError> = { target, upgraded in
+                manager.updateMemberAdminRights(peerId: target, memberId: botId, adminRights: .init(rights: flags), rank: rank, guardBotId: nil) |> map { _ in target } |> mapError { AddError.rights($0, upgraded) }
+            }
+            if chatId.namespace == Namespaces.Peer.CloudGroup {
+                request = peers.convertGroupToSupergroup(peerId: chatId) |> mapError(AddError.convert) |> deliverOnMainQueue
+                    |> mapToSignal { upgraded in promote(upgraded, upgraded) }
+            } else {
+                request = promote(chatId, nil)
+            }
+        } else if chatId.namespace == Namespaces.Peer.CloudGroup {
+            request = peers.addGroupMember(peerId: chatId, memberId: botId) |> mapError { _ in AddError.group } |> map { chatId }
+        } else {
+            request = manager.addMembers(peerId: chatId, memberIds: [botId]) |> map { _ in chatId } |> mapError(AddError.member)
+        }
+        call.waiveTimeout()
+        call.onCancel((request |> deliverOnMainQueue).start(next: { id in
+            call.reply(["ok": true, "peerId": .string(String(id.toInt64()))])
+        }, error: { error in
+            switch error {
+            case .convert(.tooManyChannels): call.fail(["ok": false, "inactive": true])
+            case let .rights(error, upgraded):
+                var fields: [String: Value] = ["ok": false, "rightsError": .string(error.code)]
+                if let upgraded { fields["peerId"] = .string(String(upgraded.toInt64())) }
+                call.fail(.record(fields))
+            case let .member(error): call.fail(["ok": false, "memberError": .string(error.code)])
+            case .group, .convert(.generic): call.fail(["ok": false, "memberError": "generic"])
+            }
+        }).dispose)
+        return true
+    }
+}

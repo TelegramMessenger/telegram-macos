@@ -45,10 +45,10 @@ impl Charset {
             Self::Koi8R => narrow(KOI8_R, bytes),
             Self::Koi8U => narrow(KOI8_U, bytes),
             Self::MacRoman => page(10000, bytes),
-            Self::ShiftJis => page(932, bytes),
-            Self::EucJp => page(932, &shift_jis(bytes)?),
+            Self::ShiftJis => wide(bytes, next_in_shift_jis).map(with_turned_controls),
+            Self::EucJp => wide(&shift_jis(bytes)?, next_in_shift_jis).map(with_turned_controls),
             Self::Gb18030 => wide(bytes, next_in_gb_18030),
-            Self::Big5 => page(950, bytes),
+            Self::Big5 => wide(bytes, next_in_big5),
             Self::EucKr => wide(bytes, next_in_euc_kr),
         }
     }
@@ -82,6 +82,24 @@ fn wide(bytes: &[u8], next: fn(&[u8]) -> Option<(char, usize)>) -> Option<String
     Some(text)
 }
 
+fn next_in_shift_jis(bytes: &[u8]) -> Option<(char, usize)> {
+    match *bytes {
+        [byte @ ..=0x7F, ..] => Some((byte.into(), 1)),
+        [byte @ 0xA1..=0xDF, ..] => Some((char::from_u32(0xFF61 + u32::from(byte - 0xA1))?, 1)),
+        [lead @ (0x81..=0x9F | 0xE0..=0xFE), trail, ..] => Some((CodePage::new(932).pair(lead, trail)?, 2)),
+        _ => None,
+    }
+}
+
+fn next_in_big5(bytes: &[u8]) -> Option<(char, usize)> {
+    match *bytes {
+        [byte @ ..=0x80, ..] => Some((byte.into(), 1)),
+        [0xFF, ..] => Some(('\u{F8F8}', 1)),
+        [lead, trail, ..] => Some((CodePage::new(950).pair(lead, trail)?, 2)),
+        _ => None,
+    }
+}
+
 fn next_in_gb_18030(bytes: &[u8]) -> Option<(char, usize)> {
     match *bytes {
         [byte @ ..0x80, ..] => Some((byte.into(), 1)),
@@ -99,6 +117,19 @@ fn next_in_euc_kr(bytes: &[u8]) -> Option<(char, usize)> {
         [lead @ 0xA1..=0xFE, trail @ 0xA1..=0xFE, ..] => Some((CodePage::new(949).pair(lead, trail)?, 2)),
         _ => None,
     }
+}
+
+fn with_turned_controls(text: String) -> String {
+    if text.is_ascii() || !text.contains(['\x1A', '\x1C', '\x7F']) {
+        return text;
+    }
+    let turned = |character| match character {
+        '\x1A' => '\x1C',
+        '\x1C' => '\x7F',
+        '\x7F' => '\x1A',
+        other => other,
+    };
+    text.chars().map(turned).collect()
 }
 
 fn newer(character: char) -> Option<char> {

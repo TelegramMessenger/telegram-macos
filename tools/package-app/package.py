@@ -1,4 +1,5 @@
 import argparse
+import filecmp
 import glob
 import importlib.util
 import json
@@ -262,7 +263,6 @@ def set_library_folders(path, folders):
             return
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
             paths = search_paths(data)
-            # Check every slot before writing anything to the package.
             for _, start in paths:
                 if len(replacement) - 1 > len(terminated(data, start)):
                     sys.exit(f"{path.name} has no room for the library path {folders}")
@@ -312,9 +312,10 @@ def check_package(output, programs):
     environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
     for program in programs:
         for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
-            name, _, found = line.strip().partition(" => ")
-            found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", found)
-            if found == "not found" or found.startswith("/") and not found.startswith(f"{output}/") and not system_library(name):
+            name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
+            if not arrow:
+                found = name
+            if found == "not found" or found.startswith("/") and not Path(found).resolve().is_relative_to(output) and not system_library(name):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
@@ -453,14 +454,20 @@ def rust_licences(output, folders):
 def collect_libraries(output, programs, own):
     libraries = output / "lib"
     (libraries / "sound").mkdir(parents=True)
-    found = {}
+    found, used_by = {}, {}
     for program in (*programs, *own):
         for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
             if path == "not found":
                 sys.exit(f"{program} needs {name}")
-            if path.startswith("/"):
+            if path.startswith("/") and not name.startswith("/"):
                 found[name] = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", path)
+                path = found[name]
+                if name in used_by and (name.startswith("libasound.") or not system_library(name)):
+                    previous, consumer = used_by[name]
+                    if previous != path and not os.path.samefile(previous, path) and not filecmp.cmp(previous, path, shallow=False):
+                        sys.exit(f"{consumer} needs {name} from {previous}, but {program} needs it from {path}; the package can hold only one copy")
+                used_by[name] = path, program
     shipped = {}
     for name, path in found.items():
         if name.startswith("libasound."):
@@ -819,13 +826,12 @@ class App:
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
         self.programs = [PROGRAM(name) for name in description["programs"]]
-        self.prebuilt, self.files, self.helpers = [], [], []
+        self.prebuilt, self.files = [], []
         if self.script:
             self.engine = tree / description["engine"]
             self.resources = self.window = None
             helpers = load(self.script).HELPERS
             self.programs += [PROGRAM(name) for names in helpers.values() for name in names]
-            self.helpers = [tree / ".build/helpers-build/release"]
             return
         self.window = description["window"]
         self.crates = description["crates"]
@@ -897,11 +903,10 @@ class App:
             shutil.copytree(self.tree / self.resources, output / self.resources)
         for name, source in self.licenses.items():
             (output / name).write_bytes(licence_text(self.tree, source))
-        for folder in (products, *self.helpers):
-            for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
-                for bundle in folder.glob(pattern):
-                    if not (output / bundle.name).exists():
-                        shutil.copytree(bundle, output / bundle.name)
+        for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
+            for bundle in products.glob(pattern):
+                if not (output / bundle.name).exists():
+                    shutil.copytree(bundle, output / bundle.name)
         if self.script:
             self.copy_helper_files(output)
             copy_links(products, self.tree / ".build", output)

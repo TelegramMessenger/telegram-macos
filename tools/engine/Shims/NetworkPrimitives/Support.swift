@@ -117,19 +117,25 @@ public protocol MTNetworkAvailabilityDelegate: AnyObject {
 
 public final class MTNetworkAvailability {
     public weak var delegate: MTNetworkAvailabilityDelegate?
+    private let renewWebProxy: () -> Void
     private var isAvailable = true
     private var address: Data?
-    private var observation: PlatformObservation?
+    private var observations: [PlatformObservation] = []
 
-    public init!(delegate: MTNetworkAvailabilityDelegate!) {
+    public init!(delegate: MTNetworkAvailabilityDelegate!, renewWebProxy: @escaping () -> Void = pc_web_proxy_renew) {
         self.delegate = delegate
-        self.observation = Platform.current.network.observePath(on: DispatchQueue(label: "org.telegram.network-availability")) { [weak self] path in
-            self?.follow(path)
-        }
+        self.renewWebProxy = renewWebProxy
+        let queue = DispatchQueue(label: "org.telegram.network-availability")
+        self.observations = [
+            Platform.current.network.observePath(on: queue) { [weak self] in self?.follow($0) },
+            Platform.current.workspace.observe(.didWake) { [weak self] in queue.async { [weak self] in self?.wake() } },
+        ]
     }
 
-    deinit {
-        self.observation?.cancel()
+    private func wake() {
+        if self.isAvailable {
+            self.report()
+        }
     }
 
     private func follow(_ path: PlatformNetworkPath) {
@@ -137,8 +143,15 @@ public final class MTNetworkAvailability {
         self.address = path.address ?? self.address
         if isAnother || self.isAvailable != path.hasWayOut {
             self.isAvailable = path.hasWayOut
-            self.delegate?.networkAvailabilityChanged(self, networkIsAvailable: path.hasWayOut)
+            self.report()
         }
+    }
+
+    private func report() {
+        if self.isAvailable {
+            self.renewWebProxy()
+        }
+        self.delegate?.networkAvailabilityChanged(self, networkIsAvailable: self.isAvailable)
     }
 }
 

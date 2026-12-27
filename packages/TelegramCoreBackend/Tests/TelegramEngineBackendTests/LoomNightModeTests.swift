@@ -30,18 +30,7 @@ final class LoomNightModeTests: XCTestCase {
     private let lisbon = PlatformLocationFix(latitude: 38.72, longitude: -9.14, accuracy: 100, date: Date())!
     private let north = PlatformLocationFix(latitude: 69.65, longitude: 18.96, accuracy: 100, date: Date())!
     private var answers: [String] = []
-    private lazy var manager: AccountManager<TelegramAccountManagerTypes> = {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
-        addTeardownBlock {
-            let opened = XCTestExpectation(description: "Account manager opened")
-            let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
-            XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 10), .completed)
-            request.dispose()
-            try? FileManager.default.removeItem(at: folder)
-        }
-        return manager
-    }()
+    private lazy var manager = temporaryAccountManager()
     private lazy var night = LoomAppDataNight(manager)
 
     override func setUp() { Platform.install(Platform.headless(location: location, geocoder: Names())) }

@@ -121,7 +121,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext, document: document)
         guard !state.pageFailed else { return nil }
         let content = ChatCompactWidgetContent(widget: widget, state: state, presentation: presentation, incoming: message.isIncoming(context.account, renderType == .bubble))
-        return prepare {
+        return ChatCompactRowHelpers.prepareMedia {
             ChatCompactWidgetMediaItem(size, entry: entry, message: message, interaction: interaction, presentation: presentation, read: read, type: type, widget: content)
         }
     }

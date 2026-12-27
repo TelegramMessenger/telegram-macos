@@ -3,18 +3,14 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-public struct AutomaticMediaDownloadCategoryPeers: Codable, Equatable {
-    public let privateChats: Bool
-    public let groupChats: Bool
-    public let channels: Bool
-    public let fileSize: Int32?
-    public init(privateChats: Bool, groupChats: Bool, channels: Bool, fileSize: Int32?) {
-        self.privateChats = privateChats
-        self.groupChats = groupChats
-        self.channels = channels
-        self.fileSize = fileSize
-    }
-    
+public struct AutomaticMediaDownloadCategoryPeers: Codable, SettingsRecord, Equatable {
+    public var privateChats: Bool
+    public var groupChats: Bool
+    public var channels: Bool
+    public var fileSize: Int32?
+}
+
+extension AutomaticMediaDownloadCategoryPeers {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
 
@@ -37,37 +33,17 @@ public struct AutomaticMediaDownloadCategoryPeers: Codable, Equatable {
             try container.encodeNil(forKey: "fs")
         }
     }
-    
-    public func withUpdatedPrivateChats(_ privateChats: Bool) -> AutomaticMediaDownloadCategoryPeers {
-        return AutomaticMediaDownloadCategoryPeers(privateChats: privateChats, groupChats: self.groupChats, channels: self.channels, fileSize: self.fileSize)
-    }
-    
-    public func withUpdatedGroupChats(_ groupChats: Bool) -> AutomaticMediaDownloadCategoryPeers {
-        return AutomaticMediaDownloadCategoryPeers(privateChats: self.privateChats, groupChats: groupChats, channels: self.channels, fileSize: self.fileSize)
-    }
-    
-    public func withUpdatedChannels(_ channels: Bool) -> AutomaticMediaDownloadCategoryPeers {
-        return AutomaticMediaDownloadCategoryPeers(privateChats: self.privateChats, groupChats: self.groupChats, channels: channels, fileSize: self.fileSize)
-    }
-    public func withUpdatedSizeLimit(_ sizeLimit: Int32?) -> AutomaticMediaDownloadCategoryPeers {
-        return AutomaticMediaDownloadCategoryPeers(privateChats: self.privateChats, groupChats: self.groupChats, channels: channels, fileSize: sizeLimit)
-    }
 }
 
-public struct AutomaticMediaDownloadCategories: Codable, Equatable {
-    public let photo: AutomaticMediaDownloadCategoryPeers
-    public let video: AutomaticMediaDownloadCategoryPeers
-    public let files: AutomaticMediaDownloadCategoryPeers
-    
-    public init(photo: AutomaticMediaDownloadCategoryPeers, video: AutomaticMediaDownloadCategoryPeers, files: AutomaticMediaDownloadCategoryPeers) {
-        self.photo = photo
-        self.video = video
-        self.files = files
-    }
-    
+public struct AutomaticMediaDownloadCategories: Codable, SettingsRecord, Equatable {
+    public var photo: AutomaticMediaDownloadCategoryPeers
+    public var video: AutomaticMediaDownloadCategoryPeers
+    public var files: AutomaticMediaDownloadCategoryPeers
+}
+
+extension AutomaticMediaDownloadCategories {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
         
         self.photo = try container.decode(AutomaticMediaDownloadCategoryPeers.self, forKey: "p")
         self.video = try container.decode(AutomaticMediaDownloadCategoryPeers.self, forKey: "vd")
@@ -80,23 +56,13 @@ public struct AutomaticMediaDownloadCategories: Codable, Equatable {
         try container.encode(self.video, forKey: "vd")
         try container.encode(self.files, forKey: "f")
     }
-    
-    public func withUpdatedPhoto(_ photo: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
-        return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
-    }
-    public func withUpdatedVideo(_ video: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
-        return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
-    }
-    public func withUpdatedFiles(_ files: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategories {
-        return AutomaticMediaDownloadCategories(photo: photo, video: video, files: files)
-    }
 }
 
-public struct AutomaticMediaDownloadSettings: Codable, Equatable {
-    public let categories: AutomaticMediaDownloadCategories
-    public let automaticDownload: Bool
-    public let downloadFolder: String
-    public let automaticSaveDownloadedFiles: Bool
+public struct AutomaticMediaDownloadSettings: Codable, SettingsRecord, Equatable {
+    public var categories: AutomaticMediaDownloadCategories
+    public var automaticDownload: Bool
+    public var downloadFolder: String
+    public var automaticSaveDownloadedFiles: Bool
     private static let storedDefaultSettings: AutomaticMediaDownloadSettings = {
         let categories = AutomaticMediaDownloadCategories(photo: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: nil), video: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 10 * 1024 * 1024), files: AutomaticMediaDownloadCategoryPeers(privateChats: false, groupChats: false, channels: false, fileSize: 10 * 1024 * 1024))
         return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: true, downloadFolder: Platform.current.workspace.defaultDownloadDirectory, automaticSaveDownloadedFiles: false)
@@ -105,15 +71,9 @@ public struct AutomaticMediaDownloadSettings: Codable, Equatable {
     public static var defaultSettings: AutomaticMediaDownloadSettings {
         return storedDefaultSettings
     }
+}
 
-    
-    init(categories: AutomaticMediaDownloadCategories, automaticDownload: Bool, downloadFolder: String, automaticSaveDownloadedFiles: Bool) {
-        self.categories = categories
-        self.automaticDownload = automaticDownload
-        self.downloadFolder = downloadFolder
-        self.automaticSaveDownloadedFiles = automaticSaveDownloadedFiles
-    }
-    
+extension AutomaticMediaDownloadSettings {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         self.categories = try container.decode(AutomaticMediaDownloadCategories.self, forKey: "c")
@@ -132,21 +92,9 @@ public struct AutomaticMediaDownloadSettings: Codable, Equatable {
         try container.encode(self.automaticSaveDownloadedFiles, forKey: "ad")
         
     }
-    
-    public func withUpdatedCategories(_ categories: AutomaticMediaDownloadCategories) -> AutomaticMediaDownloadSettings {
-        return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: automaticDownload, downloadFolder: self.downloadFolder, automaticSaveDownloadedFiles: self.automaticSaveDownloadedFiles)
-    }
-    
-    public func withUpdatedAutomaticDownload(_ automaticDownload: Bool) -> AutomaticMediaDownloadSettings {
-        return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: automaticDownload, downloadFolder: self.downloadFolder, automaticSaveDownloadedFiles: self.automaticSaveDownloadedFiles)
-    }
-    
-    public func withUpdatedDownloadFolder(_ folder: String) -> AutomaticMediaDownloadSettings {
-        return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: automaticDownload, downloadFolder: folder, automaticSaveDownloadedFiles: self.automaticSaveDownloadedFiles)
-    }
 
     public func withDefaultAutomaticDownload() -> AutomaticMediaDownloadSettings {
-        return AutomaticMediaDownloadSettings.defaultSettings.withUpdatedDownloadFolder(self.downloadFolder)
+        return AutomaticMediaDownloadSettings.defaultSettings.with(\.downloadFolder, self.downloadFolder)
     }
 }
 

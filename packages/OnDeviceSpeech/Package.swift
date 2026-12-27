@@ -92,7 +92,7 @@ let package = Package(
             dependencies: [
                 "OnDeviceSpeech", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "NamedPipeFixtures", package: "PlatformServices"),
             ] + documentProducts + macTestProducts + portableProducts,
             path: "Tests/OnDeviceSpeechTests",
             exclude: portableOnly ? macTests : []),

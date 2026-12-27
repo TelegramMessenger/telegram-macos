@@ -4,7 +4,7 @@ use std::{
 };
 
 use crate::{
-    Bytes, Dict, Lexer, Object, Reference, Stream,
+    Bytes, Dict, Lexer, Object, Reference, Stream, Unpack,
     budget::Budget,
     cipher::Cipher,
     tables::{Entry, Index},
@@ -19,23 +19,6 @@ const MOST_ITEMS: usize = 1 << 21;
 const MOST_NUMBERS: usize = 1 << 16;
 const MOST_PAGE_ITEMS: usize = 1 << 22;
 const DEEPEST: usize = 32;
-
-pub trait Unpack {
-    fn unpack(
-        &self,
-        filter: &str,
-        input: &[u8],
-        settings: &Dict<'_>,
-        limit: usize,
-        budget: &mut Budget<'_>,
-    ) -> Option<Vec<u8>>;
-}
-
-impl Unpack for () {
-    fn unpack(&self, _: &str, _: &[u8], _: &Dict<'_>, _: usize, _: &mut Budget<'_>) -> Option<Vec<u8>> {
-        None
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageBox {
@@ -151,7 +134,7 @@ pub struct File<'a> {
     pub trailer: BTreeMap<String, Object<'a>>,
     pub pages: Vec<Page<'a>>,
     pub budget: Budget<'a>,
-    unpacker: &'a dyn Unpack,
+    pub(crate) unpacker: &'a dyn Unpack,
 }
 
 pub(crate) fn find(bytes: &[u8], word: &[u8]) -> Option<usize> {
@@ -512,42 +495,6 @@ impl<'a> File<'a> {
         } else {
             Bytes::new(&[])
         }
-    }
-
-    fn list(&mut self, dict: &Dict<'a>, long: &str, short: &str) -> Vec<Object<'a>> {
-        match self.resolve(dict.get(long).or_else(|| dict.get(short))) {
-            Object::Null => Vec::new(),
-            Object::Array(values) => values.iter().take(9).map(|v| self.resolve(Some(v))).collect(),
-            other => vec![other],
-        }
-    }
-
-    pub fn data(&mut self, stream: &Stream<'a>) -> Option<Bytes<'a>> {
-        let mut data = self.plain(stream);
-        let filters = self.list(&stream.dictionary, "Filter", "F");
-        let params = self.list(&stream.dictionary, "DecodeParms", "DP");
-        if filters.is_empty() {
-            return self.budget.take(data.len()).then_some(data);
-        }
-        if filters.len() > 8 || !self.budget.spend(data.len() + 256) {
-            return None;
-        }
-        for (i, filter) in filters.iter().enumerate() {
-            let settings = self.dictionary(params.get(i)).unwrap_or_default();
-            let name = filter.name()?;
-            if name != "Crypt" {
-                let limit = self.budget.data().min(256 << 20);
-                let output = self.unpacker.unpack(name, &data, &settings, limit, &mut self.budget)?;
-                if output.len() > limit {
-                    return None;
-                }
-                data = Bytes::owned(output);
-            }
-            if !self.budget.take(data.len()) {
-                return None;
-            }
-        }
-        Some(data)
     }
 
     pub(crate) fn pack(&mut self, number: usize) -> bool {

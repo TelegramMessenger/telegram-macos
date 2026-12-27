@@ -22,7 +22,7 @@ component ModalChromeFooter(f, width, cancel = "") {
                     }
                     if leading { Spacer() }
                     if !f.hidden {
-                        TextButton(title: f.accept, size: 14, weight: "semibold", color: f.destructive ? "red" : "accent", hover: f.destructive ? "dangerHover" : "buttonHover", highlight: f.destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: f.enabled && !f.loading).ripple(f.destructive ? "red@0.2" : "buttonRipple")
+                        TextButton(title: f.loading ? f.label : f.accept, size: 14, weight: "semibold", color: f.destructive ? "red" : "accent", hover: f.destructive ? "dangerHover" : "buttonHover", highlight: f.destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: f.enabled && !f.loading).ripple(f.destructive ? "red@0.2" : "buttonRipple")
                             .onTap { emit("accept") }.accessibility(label: f.label, value: f.loading ? f.busyLabel : "").id("modal.accept")
                     }
                 }.pixelCenter("round").padding(leading: infoInset - 15, trailing: infoInset - 15).frame(height: f.height).fillWidth()

@@ -17,11 +17,18 @@ fn looks(tree: &Tree) -> Vec<Look> {
     looks
 }
 
+fn draw(data: &[u8], side: f64) -> bool {
+    let picture = ColorPicture::read(data.to_vec()).expect("a picture");
+    let [width, height] = picture.size.expect("a size");
+    black_box(picture.image(side / f64::from(width.max(height)))).is_ok()
+}
+
 fn main() {
     let arguments: Vec<String> = env::args().skip(1).collect();
-    let [mode, path, rounds] = arguments.as_slice() else {
-        panic!("svg_speed prepare|slots|preflight|read|looks FILE ROUNDS");
+    let [mode, path, rounds, side @ ..] = arguments.as_slice() else {
+        panic!("svg_speed prepare|slots|preflight|read|looks|draw FILE ROUNDS [SIDE]");
     };
+    let side: f64 = side.first().map_or(512.0, |side| side.parse().expect("a number of pixels"));
     let data = fs::read(path).expect("a file");
     let rounds: usize = rounds.parse().expect("a count");
     let mut times: Vec<f64> = (0..rounds)
@@ -31,6 +38,7 @@ fn main() {
                 "slots" => layout_of_slots(&data, 1000.0, 1000.0, None).is_ok(),
                 "preflight" => is_acceptable(&data, false),
                 "read" => black_box(ColorPicture::read(data.clone())).is_ok(),
+                "draw" => black_box(draw(&data, side)),
                 "looks" => Tree::read(data.clone()).is_ok_and(|tree| !black_box(looks(&tree)).is_empty()),
                 _ => black_box(prepare(&data, None)).is_ok(),
             };

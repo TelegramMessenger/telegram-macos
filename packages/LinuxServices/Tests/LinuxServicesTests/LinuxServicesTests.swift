@@ -30,10 +30,6 @@ final class LinuxServicesTests: XCTestCase {
         }
     }
 
-    private final class Network: PlatformNetwork {
-        func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
     private final class Passkeys: PlatformPasskeys {
         func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
     }
@@ -69,7 +65,7 @@ final class LinuxServicesTests: XCTestCase {
     }
 
     func testTheNetworkPasskeysAndCaptureDevicesOfTheStartFileStayUnderPlatformCurrent() {
-        let network = Network(), devices = HeadlessCaptureDevices(), passkeys = Passkeys(), codeSigning = UnsignedCode(verifySignature: { signature, message, algorithm, certificate in (signature, message, algorithm, certificate) == (Data([1]), Data([2]), .ecdsaSHA256, Data([3])) })
+        let network = PortableNetwork(), devices = HeadlessCaptureDevices(), passkeys = Passkeys(), codeSigning = UnsignedCode(verifySignature: { signature, message, algorithm, certificate in (signature, message, algorithm, certificate) == (Data([1]), Data([2]), .ecdsaSHA256, Data([3])) })
         let callSound = LinuxCallSound(native: LinuxNativeCallSound(served: { true }, open: { _ in 2 }, read: { _, _, _ in -1 }, close: { _ in }), microphone: nil)
         let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(network: network, passkeys: passkeys, captureDevices: devices, codeSigning: codeSigning, callSound: callSound))
         XCTAssertTrue(platform.network === network && platform.passkeys === passkeys && platform.captureDevices === devices && platform.codeSigning === codeSigning && platform.callSound === callSound)
@@ -206,16 +202,9 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false, systemProxy: replacement)))
         XCTAssertTrue((Platform.current.systemProxy as AnyObject) === proxy)
 
-        final class StaticNetwork: PlatformNetwork {
-            func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-                queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false, address: Data([10, 0, 0, 1]))) }
-                return PlatformBlockObservation {}
-            }
-        }
-
         let resolved = expectation(description: "resolved")
         let settings = UserDefaults(suiteName: "linux-proxy-test-\(UUID().uuidString)")!
-        let follower = SystemProxyFollower(service: Platform.current.systemProxy, network: StaticNetwork(), url: URL(string: "https://149.154.167.50:443/")!, settings: settings)
+        let follower = SystemProxyFollower(service: Platform.current.systemProxy, network: PortableNetwork(), url: URL(string: "https://149.154.167.50:443/")!, settings: settings)
         let observation = follower.observe { status in
             if status.route == .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)) {
                 resolved.fulfill()

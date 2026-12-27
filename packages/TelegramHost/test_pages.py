@@ -39,6 +39,23 @@ def shown(name, count=2, silent=(), missing=(), text="A"):
 
 
 class PagesTests(unittest.TestCase):
+    def test_swift_scan_prunes_package_build_and_test_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / "Example"
+            mac = root / "Telegram-Mac"
+            for folder in (package, mac):
+                for relative in ("Sources/Z.swift", "Package.swift", ".build/debug/Generated.swift", "Sources/Tests/Fake.swift"):
+                    file = folder / relative
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text(relative, encoding="utf-8")
+            with patch("os.scandir", wraps=pages.os.scandir) as scan:
+                self.assertEqual(list(pages.swift(package).values()), ["Package.swift", "Sources/Z.swift"])
+            visited = {Path(call.args[0]) for call in scan.call_args_list}
+            self.assertNotIn(package / ".build", visited)
+            self.assertNotIn(package / "Sources/Tests", visited)
+            self.assertIn("Sources/Tests/Fake.swift", pages.swift(mac).values())
+
     def test_typed_action_keys(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = {"Actions.swift": 'static var open: Self { .init("old.open") }\nstatic var get: AppAction<(Bool) -> Void, Signal<Int64?, NoError>> { .init("new.get") }'}

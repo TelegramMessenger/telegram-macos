@@ -112,7 +112,7 @@ let screens: [Target] = [
         ] + macTests,
         path: "Tests/GalleryUITests"),
     .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules", .product(name: "PlatformTestSupport", package: "PlatformServices")]),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules", .product(name: "NamedPipeFixtures", package: "PlatformServices")]),
 ]
 
 package = Package(
@@ -136,7 +136,7 @@ package = Package(name: "GalleryUI", dependencies: [.package(name: "PlatformServ
     galleryRules,
     galleryRulesTests,
     .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules", .product(name: "NamedPipeFixtures", package: "PlatformServices")]),
 ])
 galleryRules.dependencies = []
 galleryRules.exclude = [

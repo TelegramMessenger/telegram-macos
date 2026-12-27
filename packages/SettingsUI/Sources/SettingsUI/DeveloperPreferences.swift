@@ -67,13 +67,11 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
                 "logs": .bool(logging.logToFile),
                 "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
                 "nativeGraphicContext": .bool(FastSettings.useNativeGraphicContext),
-                "remoteVideo": .bool(self?.defaults["remoteVideo"] ?? true),
-                "remoteAudio": .bool(self?.defaults["remoteAudio"] ?? true),
-                "compactMemory": .bool(self?.defaults["compactMemory"] ?? true),
                 "freshLogin": .bool(DeveloperFreshLogin.isEnabled),
                 "debugWebApp": .bool(FastSettings.debugWebApp),
                 "downloads": networkSettings.useExperimentalDownload.map(Value.bool) ?? .null,
                 "showPeerId": .bool(FastSettings.canViewPeerId),
+                "showRedraws": .bool(LoomView.showsRedraws),
                 "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
                 "accessibilityTree": .bool(FastSettings.accessibilityTreeEnabled),
                 "newsFeed": .bool(newsFeedApiIsAvailable),
@@ -91,7 +89,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
                         "screenCount": .int(status.screenCount),
                         "rejected": .record(status.rejected.mapValues(Value.string)),
                 ]) } ?? .null,
-            ]
+            ].merging((self?.defaults ?? [:]).mapValues(Value.bool)) { status, _ in status }
             update(.record(status))
         })
         return { disposable.dispose() }
@@ -118,6 +116,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
 
         case "downloads": break
         case "showPeerId": FastSettings.canViewPeerId = on
+        case "showRedraws": LoomView.showsRedraws = on
         case "newsSkipReadHistory": FastSettings.newsSkipReadHistory = on
         case "recording" where developerIsDebugBuild: DeveloperLoomTools.recordingEnabled = on
         case "inspector", "inspectorInput":
@@ -244,16 +243,7 @@ private extension TelegramEngine {
     func addSampleUpdates(_ texts: [String]) {
         _ = account.postbox.transaction { transaction in
             let now = Int32(Date().timeIntervalSince1970)
-            let messages = texts.enumerated().map { index, text -> StoreMessage in
-                let header = text.prefix(while: { $0 != "\n" }).utf16.count
-                let attributes: [MessageAttribute] = [TextEntitiesMessageAttribute(entities: [
-                    MessageTextEntity(range: 0 ..< header, type: .Bold),
-                    MessageTextEntity(range: 0 ..< header, type: .Custom(type: AppUpdateMessage.entityType)),
-                ])]
-                return StoreMessage(peerId: servicePeerId, namespace: Namespaces.Message.Local, customStableId: nil, globallyUniqueId: nil, groupingKey: nil,
-                                    threadId: nil, timestamp: now - Int32(texts.count - index), flags: [.Incoming], tags: [], globalTags: [], localTags: [],
-                                    forwardInfo: nil, authorId: servicePeerId, text: text, attributes: attributes, media: [])
-            }
+            let messages = texts.enumerated().map { AppUpdateMessage.storeMessage(text: $1, timestamp: now - Int32(texts.count - $0)) }
             _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         }.start()
     }

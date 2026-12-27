@@ -153,7 +153,6 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { session?.perform(action, call) == true }
-    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
     private struct GiftCardInput: Equatable {
         let gift: ProfileGiftsContext.State.StarGift

@@ -407,7 +407,7 @@ final class ChatHistoryContentFallbackMount {
         switch action {
         case "menu": showMenu(event: canvas.menuInput)
         case "select": _ = item.accessibilityPerformPress()
-        case "updateApp": ChatCompactUnsupportedItem.openAppUpdate()
+        case "updateApp": openAppUpdate(item.chatInteraction.interactionContext)
         case "textPress":
             let event = Platform.current.input.currentEvent
             let x = event?.hostWindow === canvas.window ? event?.locationInWindow.x : canvas.window?.mouseLocationOutsideOfEventStream.x

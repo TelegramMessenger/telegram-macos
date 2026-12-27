@@ -7,6 +7,7 @@ meta height = 0
 meta button = "AiStylePreview.AddStyle"
 meta buttonState = "button"
 meta analytics = "chat.ai_editor.style_preview"
+meta host = "FeatureScreensUI.AIStylePage"
 
 import account
 import aiStyles

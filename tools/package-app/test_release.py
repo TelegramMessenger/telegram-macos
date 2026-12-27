@@ -1,4 +1,5 @@
 import io
+import os
 import plistlib
 import shutil
 import struct
@@ -96,6 +97,64 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual([one.get("url") for one in enclosures], [f"https://example.org/files/{path.name}" for path in packages])
         self.assertEqual([one.get("length") for one in enclosures], [str(path.stat().st_size) for path in packages])
         self.assertEqual(signer.call_args.args[0], "sign-feed")
+
+    def test_failed_feed_signing_leaves_output_alone(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        output = self.folder / "versions.xml"
+
+        def fail(command, *args):
+            if command == "sign-feed":
+                args[0].write_bytes(b"incomplete feed")
+                raise SystemExit("feed signing failed")
+            return self.stand_in(command, *args)
+
+        for previous in (None, b"previous feed"):
+            with self.subTest(previous=previous):
+                if previous is not None:
+                    output.write_bytes(previous)
+                before = set(self.folder.iterdir())
+                with patch.object(release, "signer", side_effect=fail), self.assertRaisesRegex(SystemExit, "feed signing failed"):
+                    self.run_script(package)
+                self.assertEqual(set(self.folder.iterdir()), before)
+                if previous is not None:
+                    self.assertEqual(output.read_bytes(), previous)
+
+    def test_read_only_feed_is_not_replaced(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous feed")
+        output.chmod(0o444)
+        self.addCleanup(output.chmod, 0o600)
+        if os.access(output, os.W_OK):
+            self.skipTest("the current user can still write to a read-only file")
+        with patch.object(release, "signer", side_effect=self.stand_in), self.assertRaisesRegex(SystemExit, "not writable"):
+            self.run_script(package)
+        self.assertEqual(output.read_bytes(), b"previous feed")
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX permissions and symlinks")
+    def test_publish_replaces_link_target_only_after_signing(self):
+        package = self.package("first.zip", windows_program(0x8664))
+        target = self.folder / "published.xml"
+        target.write_bytes(b"previous feed")
+        target.chmod(0o640)
+        output = self.folder / "versions.xml"
+        output.symlink_to(target.name)
+
+        def finish(command, *args):
+            if command == "sign-feed":
+                self.assertEqual(output.read_bytes(), b"previous feed")
+                self.assertIsNotNone(ElementTree.parse(args[0]).find("channel/item/enclosure"))
+                args[0].write_bytes(b"finished feed")
+                return ""
+            return self.stand_in(command, *args)
+
+        before = set(self.folder.iterdir())
+        with patch.object(release, "signer", side_effect=finish):
+            self.run_script(package)
+        self.assertEqual(set(self.folder.iterdir()), before)
+        self.assertTrue(output.is_symlink())
+        self.assertEqual(target.read_bytes(), b"finished feed")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o640)
 
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))

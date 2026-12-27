@@ -177,8 +177,6 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     private static func peerIds(_ values: [Value]) -> [PeerId] { values.compactMap { Int64($0.text).map(PeerId.init) } }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
 

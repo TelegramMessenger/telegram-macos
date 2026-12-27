@@ -30,6 +30,25 @@ test "scrolling the playlist collapses the player into a bar with its transport"
     expect(state("scrollY") == 0)
 }
 
+test "in a low window the player is as high as the window and the last row is reached" {
+    set(compact: false)
+    handle("windowSize", args: [911, 512])
+    expect(state("modalSize")[1] == 472)
+    expect(element("volume").visible && element("saveCurrent").visible)
+    scroll(2000, id: "playlist")
+    expect(element("t9").visible && element("t9").frame.y + element("t9").frame.height <= 472)
+}
+
+test "below the height of the player the cover gets smaller and every control stays inside" {
+    set(compact: false)
+    handle("windowSize", args: [683, 384])
+    expect(state("modalSize")[1] == 360)
+    expect(element("volume").frame.y + element("volume").frame.height <= 360)
+    expect(element("playPause").frame.y + element("playPause").frame.height <= 360)
+    scroll(2000, id: "playlist")
+    expect(element("t9").visible && element("t9").frame.y + element("t9").frame.height <= 360)
+}
+
 test "track rows show their length, built in the document from the raw duration" {
     set(tracks: ["mode": "profile", "title": "", "anchor": "a", "movable": false, "hasEarlier": false, "hasLater": false, "items": [
         ["id": "a", "saveId": "1", "title": "Midnight City", "artist": "M83", "duration": 180, "artwork": ""],

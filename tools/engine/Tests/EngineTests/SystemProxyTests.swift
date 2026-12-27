@@ -3,7 +3,7 @@ import Foundation
 @testable import MTProtoRustEngine
 import NetworkPrimitives
 import PlatformServices
-import TelegramCore
+@testable import TelegramCore
 import XCTest
 
 final class SystemProxyTests: XCTestCase {
@@ -57,15 +57,6 @@ final class SystemProxyTests: XCTestCase {
 
         override func object(forKey key: String) -> Any? { lock.withLock { values[key] } }
         override func set(_ value: Bool, forKey key: String) { lock.withLock { values[key] = value } }
-    }
-
-    private final class Serialization: MTSerialization {
-        func currentLayer() -> UInt { 1 }
-        func parseMessage(_ data: Data!) -> Any! { nil }
-        func exportAuthorization(_ datacenterId: Int32, data: inout NSData?) -> MTExportAuthorizationResponseParser! { nil }
-        func importAuthorization(_ authId: Int64, bytes: Data!) -> Data! { nil }
-        func requestDatacenterAddress(with data: inout NSData?) -> MTRequestDatacenterAddressListParser! { nil }
-        func requestNoop(_ data: inout NSData?) -> MTRequestNoopParser! { nil }
     }
 
     private struct LocalEngines: NetworkEngineFactory {
@@ -152,6 +143,12 @@ final class SystemProxyTests: XCTestCase {
         XCTAssertTrue(waits { port.connections > before }, "no new connection", file: file, line: line)
     }
 
+    private func connectThroughOffice() {
+        service.say(endpoint(office))
+        connect()
+        XCTAssertTrue(waits { office.connections > 0 })
+    }
+
     func testNothingConnectsBeforeTheSystemAnswers() {
         for hasKey in [false, true] {
             connect(hasKey: hasKey)
@@ -180,9 +177,7 @@ final class SystemProxyTests: XCTestCase {
     }
 
     func testChangesOfTheChosenProxyNeverConnectDirectly() {
-        service.say(endpoint(office))
-        connect()
-        XCTAssertTrue(waits { office.connections > 0 })
+        connectThroughOffice()
         for turn in 0 ..< 30 {
             choose(own)
             if turn % 10 == 0 { XCTAssertTrue(waits { context.apiEnvironment.socksProxySettings?.port == own.number }) }
@@ -209,9 +204,7 @@ final class SystemProxyTests: XCTestCase {
     }
 
     func testAChosenProxyThatIsAlsoTheOneOfTheSystemStaysAfterTheSystemHasNone() {
-        service.say(endpoint(office))
-        connect()
-        XCTAssertTrue(waits { office.connections > 0 })
+        connectThroughOffice()
         choose(office)
         XCTAssertEqual(context.apiEnvironment.systemProxy, .waiting)
         service.say(.direct)
@@ -222,9 +215,7 @@ final class SystemProxyTests: XCTestCase {
     }
 
     func testTheProxyInUseStaysWhileTheSystemHasNoUsableAnswer() {
-        service.say(endpoint(office))
-        connect()
-        XCTAssertTrue(waits { office.connections > 0 })
+        connectThroughOffice()
         let asked = service.questions
         service.say(.unavailable)
         network.move(to: 2)
@@ -326,9 +317,7 @@ final class SystemProxyTests: XCTestCase {
     }
 
     func testTheSwitchConnectsDirectlyAndBack() {
-        service.say(endpoint(office))
-        connect()
-        XCTAssertTrue(waits { office.connections > 0 })
+        connectThroughOffice()
         follower.setEnabled(false)
         XCTAssertTrue(waits { telegram.connections > 0 })
         follower.setEnabled(true)

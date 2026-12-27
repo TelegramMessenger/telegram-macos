@@ -9,9 +9,8 @@ import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
 
-final class LoomCallDevicesTests: XCTestCase {
-    private let source = HeadlessCaptureDevices(microphones: ["built-in", "headset"].map { HeadlessMicrophoneInput(uniqueID: $0) })
-    private lazy var manager: AccountManager<TelegramAccountManagerTypes> = {
+extension XCTestCase {
+    func temporaryAccountManager() -> AccountManager<TelegramAccountManagerTypes> {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
         addTeardownBlock {
@@ -22,7 +21,12 @@ final class LoomCallDevicesTests: XCTestCase {
             try? FileManager.default.removeItem(at: folder)
         }
         return manager
-    }()
+    }
+}
+
+final class LoomCallDevicesTests: XCTestCase {
+    private let source = HeadlessCaptureDevices(microphones: ["built-in", "headset"].map { HeadlessMicrophoneInput(uniqueID: $0) })
+    private lazy var manager = temporaryAccountManager()
     private lazy var devices = LoomAppDataCallDevices(manager, source: source, cameras: nil)
 
     private let platform = Platform.current

@@ -1,5 +1,6 @@
 use telegram_sound::{
-    Decoder, Encoder, FRAME, LARGEST_PACKET, LARGEST_SOUND, Message, Rate, Reader, checksum, stored_samples, trim,
+    Decoder, Encoder, FRAME, Gather, LARGEST_PACKET, LARGEST_SOUND, Message, Pages, Rate, Reader, again, checksum,
+    stored_samples, trim,
 };
 
 struct Quiet(usize);
@@ -18,17 +19,46 @@ impl Decoder for Quiet {
     }
 }
 
-fn file(position: i64) -> Vec<u8> {
+struct Failing(usize);
+
+impl Encoder for Failing {
+    fn encode(&mut self, _: &[i16; FRAME], _: &mut [u8; LARGEST_PACKET]) -> Option<usize> {
+        self.0 = self.0.checked_sub(1)?;
+        Some(3)
+    }
+}
+
+struct Once(usize, usize);
+
+impl Decoder for Once {
+    fn decode(&mut self, _: &[u8], sound: &mut [i16; LARGEST_SOUND]) -> Option<usize> {
+        self.0 += 1;
+        sound[..FRAME].fill(1);
+        (self.0 != self.1).then_some(FRAME)
+    }
+}
+
+fn seal(page: &mut [u8], position: i64) {
+    page[6..14].copy_from_slice(&position.to_le_bytes());
+    page[22..26].fill(0);
+    let sum = checksum(0, page);
+    page[22..26].copy_from_slice(&sum.to_le_bytes());
+}
+
+fn pages(lookahead: u16, frames: usize, positions: [i64; 3]) -> Vec<u8> {
     let mut file = Vec::new();
-    let mut message = Message::new(7, 312, "", &mut file);
-    message.write(&[1; 2 * FRAME], &mut Quiet(3), &mut file);
+    let mut message = Message::new(7, lookahead, "", &mut file);
+    message.write(&vec![1; frames * FRAME], &mut Quiet(3), &mut file);
     let last = file.len();
     message.flush(&mut file);
-    file[last + 6..last + 14].copy_from_slice(&position.to_le_bytes());
-    file[last + 22..last + 26].fill(0);
-    let sum = checksum(0, &file[last..]);
-    file[last + 22..last + 26].copy_from_slice(&sum.to_le_bytes());
+    let (head, others) = file.split_at_mut(47);
+    let (tags, sound) = others.split_at_mut(last - 47);
+    [head, tags, sound].into_iter().zip(positions).for_each(|(page, position)| seal(page, position));
     file
+}
+
+fn file(position: i64) -> Vec<u8> {
+    pages(312, 2, [0, 0, position])
 }
 
 #[test]
@@ -86,4 +116,165 @@ fn a_rate_refuses_a_small_buffer_and_keeps_its_state() {
         assert_eq!(first, second);
     }
     assert!(Rate::new(0).is_none() && Rate::new(-1).is_none() && Rate::new(1 << 31).is_none());
+}
+
+#[test]
+fn the_block_of_tags_has_the_length_of_swift() {
+    for (version, size) in [(0, 764), (13, 764), (236, 764), (237, 1019), (491, 1019), (492, 1274)] {
+        let mut file = Vec::new();
+        Message::new(7, 312, &"x".repeat(version), &mut file);
+        let laces = &file[47 + 27..][..usize::from(file[47 + 26])];
+        assert_eq!(laces.iter().map(|size| usize::from(*size)).sum::<usize>(), size);
+    }
+}
+
+#[test]
+fn an_empty_file_begins_a_new_message() {
+    let (mut fresh, mut continued) = (Vec::new(), Vec::new());
+    let mut first = Message::new(7, 312, "", &mut fresh);
+    let begun = Message::new(7, 312, "", &mut continued);
+    let mut second = again(&[], begun, &mut Quiet(FRAME), &mut Quiet(3), &mut continued).unwrap();
+    for (message, output) in [(&mut first, &mut fresh), (&mut second, &mut continued)] {
+        assert!(message.write(&[1; 3000], &mut Quiet(3), output) && message.finish(&mut Quiet(3), output));
+    }
+    assert_eq!(fresh, continued);
+    assert!(again(&[0], first, &mut Quiet(FRAME), &mut Quiet(3), &mut fresh).is_none());
+}
+
+#[test]
+fn an_equal_rate_never_gives_back_its_last_sample() {
+    let (mut rate, mut output) = (Rate::new(48_000).unwrap(), [0; 4]);
+    assert_eq!(rate.convert(&[1, 0, 2, 0, 3, 0], &mut output), Some(2));
+    assert_eq!(output, [1, 2, 0, 0]);
+    assert_eq!(rate.finish(), ([0; 3], 0));
+}
+
+#[test]
+fn an_encoder_that_fails_ends_the_message_as_in_swift() {
+    for (packets, answers, size) in
+        [(0, [false; 3], 841), (1, [true, false, false], 841), (2, [true; 3], 876), (3, [true; 3], 876)]
+    {
+        let (mut encoder, mut output) = (Failing(packets), Vec::new());
+        let mut message = Message::new(7, 312, "", &mut output);
+        let written = message.write(&[1; 1500], &mut encoder, &mut output);
+        let finished = [(); 2].map(|_| message.finish(&mut encoder, &mut output));
+        assert_eq!(([written, finished[0], finished[1]], output.len()), (answers, size));
+    }
+}
+
+#[test]
+fn pages_without_a_position_leave_the_length_alone() {
+    for (positions, samples) in [([-1, -1, -1], 0), ([0, 0, -1], 0), ([5, -1, -1], 5), ([-1, 5, -1], 5), ([7, 6, 5], 5)]
+    {
+        let (file, mut sound, mut heard) = (pages(0, 1, positions), [0; LARGEST_SOUND], 0);
+        let mut reader = Reader::open(&file[..]).unwrap();
+        while let Some(sound) = reader.next(&mut Quiet(FRAME), &mut sound) {
+            heard += sound.len();
+        }
+        assert_eq!((heard, reader.is_at_end(), stored_samples(&file)), (samples, true, samples as i64));
+    }
+}
+
+#[test]
+fn a_file_that_ends_with_its_head_has_no_length() {
+    let head = pages(0, 1, [5000, 0, 0]);
+    for (size, samples) in [(46, 0), (47, 0), (48, 5000), (49, 5000)] {
+        assert_eq!(stored_samples(&head[..size]), samples);
+    }
+}
+
+#[test]
+fn a_page_is_full_with_255_laces() {
+    let mut pages = Pages::new(1);
+    assert_eq!(pages.position(), 0);
+    for laces in 1..=256 {
+        pages.add(&[1], 0, false);
+        assert_eq!(pages.is_full(), laces >= 255);
+    }
+}
+
+#[test]
+fn a_reader_gives_what_is_left_and_stops_at_a_failure_as_in_swift() {
+    for (position, fails, heard, decoded, end) in [
+        (0, 1, &[][..], 0, true),
+        (1, 0, &[1], 1, true),
+        (1, 1, &[], 1, false),
+        (960, 2, &[960], 1, true),
+        (961, 0, &[960, 1], 2, true),
+        (961, 2, &[960], 2, false),
+        (2880, 0, &[960, 960, 960], 3, true),
+        (2880, 1, &[], 1, false),
+        (2881, 0, &[960, 960, 960], 3, false),
+    ] {
+        let (file, mut decoder, mut sound) = (pages(0, 3, [0, 0, position]), Once(0, fails), [0; LARGEST_SOUND]);
+        let mut reader = Reader::open(&file[..]).unwrap();
+        let answers = [(); 4].map(|_| reader.next(&mut decoder, &mut sound).map(<[i16]>::len));
+        assert_eq!(answers.iter().flatten().copied().collect::<Vec<_>>(), heard);
+        assert_eq!(answers[heard.len()..], [None; 4][heard.len()..]);
+        assert_eq!((decoder.0, reader.is_at_end()), (decoded, end));
+    }
+}
+
+#[test]
+fn a_cut_needs_a_whole_range_and_an_encoder_that_lasts_as_in_swift() {
+    let file = pages(0, 3, [0, 0, 2880]);
+    for (start, end, frames, samples) in [
+        (-0.01, 0.02, 9, None),
+        (-1e-9, 0.06, 9, None),
+        (0.02, 0.02, 9, None),
+        (0.0, 0.0601, 9, None),
+        (0.0, 0.06, 0, None),
+        (0.0, 0.06, 2, None),
+        (0.0, 0.06, 3, Some(2880)),
+        (0.01, 0.05, 1, None),
+        (0.01, 0.05, 2, Some(1920)),
+    ] {
+        let mut output = Vec::new();
+        let message = Message::new(7, 0, "", &mut output);
+        let done = trim(&file, start, end, message, &mut Quiet(FRAME), &mut Failing(frames), &mut output);
+        assert_eq!(done.then(|| stored_samples(&output)), samples, "{start} {end} {frames}");
+    }
+}
+
+#[test]
+fn the_last_sample_comes_at_the_end_and_only_once() {
+    let sound: Vec<u8> = [1000i16, -2000, 32767, -32768, 7].iter().flat_map(|sample| sample.to_le_bytes()).collect();
+    for (input, expected, count) in [
+        (16_000, &[1000, 0, -1000, -2000, 9589, 21178, 32767, 10922, -10923, -32768, -21843, -10918][..], 3),
+        (24_000, &[1000, -500, -2000, 15383, 32767, 0, -32768, -16380], 2),
+    ] {
+        let mut rate = Rate::new(input).unwrap();
+        let mut output = vec![0; rate.room(&sound)];
+        assert_eq!(rate.convert(&sound, &mut output), Some(expected.len()));
+        assert_eq!((&output[..], rate.finish(), rate.finish()), (expected, ([7; 3], count), ([0; 3], 0)));
+    }
+}
+
+#[test]
+fn a_cleared_gather_begins_anew() {
+    let mut gather = Gather::<u8, 4>::default();
+    assert_eq!(gather.next(&[1, 2]), (2, None));
+    gather.clear();
+    assert!(gather.held().is_empty());
+    assert_eq!(gather.next(&[3, 4, 5, 6, 7]), (4, Some(&[3, 4, 5, 6])));
+}
+
+#[test]
+fn the_buffers_have_the_sizes_of_the_opus_codec() {
+    assert_eq!((FRAME, LARGEST_PACKET, LARGEST_SOUND), (960, 3832, 5760));
+}
+
+#[test]
+fn a_low_rate_makes_only_so_much_sound_at_once() {
+    let sound = |samples: usize| vec![0; samples * 2];
+    let mut slow = Rate::new(1).unwrap();
+    assert_eq!(slow.room(&sound(22)), 21 * 48_000);
+    for samples in [23, 50, 100_000] {
+        assert_eq!(slow.room(&sound(samples)), 0);
+        assert_eq!(slow.convert(&sound(samples), &mut vec![0; 1 << 21]), None);
+    }
+    assert_eq!(slow.convert(&sound(22), &mut vec![0; 1 << 20]), Some(21 * 48_000));
+    for (rate, times) in [(8000, 6), (12_000, 4), (48_000, 1)] {
+        assert_eq!(Rate::new(rate).unwrap().room(&sound(2_000_001)), 2_000_000 * times);
+    }
 }

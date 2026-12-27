@@ -1,9 +1,12 @@
 #![forbid(unsafe_code)]
 
 mod address;
+pub mod html;
+pub mod inline;
 mod letters;
 pub mod markdown;
 mod names;
+pub mod rtf;
 mod scan;
 
 use std::ops::Range;

@@ -115,6 +115,10 @@ pub fn joins_the_last(character: char) -> bool {
     matches!(property(character), Property::Extend | Property::Joiner | Property::Spacing)
 }
 
+pub fn extends_the_last(character: char) -> bool {
+    property(character) == Property::Extend
+}
+
 #[inline]
 pub fn combining_class(character: char) -> u8 {
     find(character).1

@@ -1,8 +1,12 @@
 import AppUpdates
+import AppWiring
+import FeatureScreensUI
 import Foundation
 import LoomTelegramAPI
+import Postbox
 import SwiftSignalKit
 import TelegramEngineBackend
+import TelegramUtils
 
 final class StartUpdates {
     #if os(Windows)
@@ -16,7 +20,7 @@ final class StartUpdates {
     private let state: ValuePromise<LoomAppUpdate>
     private let source: AppUpdater.Source?, build: String?, installation = StartUpdates.installation, install: () -> Void
     private var updater: AppUpdater?, timer: Foundation.Timer?
-    private var isReady = false, isInstalling = false
+    private var ready: LoomAppUpdate?, isInstalling = false
     var states: Signal<LoomAppUpdate, NoError> { state.get() }
 
     init(_ information: [String: Any] = Bundle.main.infoDictionary ?? [:], install: @escaping () -> Void) {
@@ -39,15 +43,15 @@ final class StartUpdates {
         guard installation.isWritable else { return state.set(Self.shown(.failed(UpdateFailure.notWritable.localizedDescription))) }
         guard installation.claim() else { return }
         _ = installation.recover()
-        updater = AppUpdater(source, installation: installation) { [weak self] in self?.show($0) }
+        updater = AppUpdater(source, installation: installation) { [weak self] in self?.show(Self.shown($0)) }
         timer = Foundation.Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in self?.updater?.check() }
         updater?.check()
     }
 
-    private func show(_ update: AppUpdater.State) {
+    func show(_ update: LoomAppUpdate) {
         guard !isInstalling else { return }
-        if case .ready = update { isReady = true } else { isReady = false }
-        state.set(Self.shown(update))
+        ready = update.status == "ready" ? update : nil
+        state.set(update)
     }
 
     static func shown(_ state: AppUpdater.State) -> LoomAppUpdate {
@@ -64,14 +68,15 @@ final class StartUpdates {
         }
     }
 
-    func perform(_ action: LoomAppDataAction) {
+    func perform(_ action: LoomAppDataAction, accounts: Signal<[Postbox], NoError> = .single([])) {
         switch action {
+        case .downloadUpdate where source == nil: execute(inapp: .external(link: websiteURL.absoluteString, false))
         case .checkUpdate, .downloadUpdate: updater?.check()
         case .installUpdate, .installUpdateWithNotes:
-            guard isReady, !isInstalling else { return }
+            guard let ready, !isInstalling else { return }
             isInstalling = true
             state.set(LoomAppUpdate(status: "installing"))
-            install()
+            installAppUpdate(version: ready.version, notes: ready.text, withNotes: action == .installUpdateWithNotes, accounts: accounts, install: install)
         default: break
         }
     }

@@ -96,14 +96,14 @@ func nextSubtitle(model) {
         return ["text": nil, "mode": mode, "member": true]
     }
     if selected.counter != nil { return ["text": text, "mode": mode, "member": false, "counter": selected.counter] }
-    return text == nil ? nil : ["text": text, "mode": mode, "member": false]
+    return text == nil && subtitle == nil ? nil : ["text": text, "mode": mode, "member": false]
 }
 
 func updateCounters(model) {
     let inputs = [model.counts, model.bot, model.profile]
     if inputs != counterInputs {
         counterInputs = inputs
-        let labels = filter(map(model.counts ?? [], c => ["id": c.id, "text": counterText(c.id, c.count, model.bot)]), c => c.text != nil)
+        let labels = filter(map(filter(model.counts ?? [], c => c.count > 0), c => ["id": c.id, "text": counterText(c.id, c.count, model.bot)]), c => c.text != nil)
         counters = model.profile ? map(labels, c => [...c, "counter": profileCounter(c.text)]) : labels
     }
 }

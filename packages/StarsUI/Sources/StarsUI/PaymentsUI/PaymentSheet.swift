@@ -130,8 +130,6 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     var controls: LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         libraries.bind.app.paymentInfo { [self] field, call in

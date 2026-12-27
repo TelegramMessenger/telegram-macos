@@ -85,42 +85,39 @@ final class IsolatedChannelTests: XCTestCase {
         XCTAssertNil(client.channel.callAndWait(2, timeout: 0.05))
     }
 
-    func testTimedOutCallsReleasePendingCapacityForASuccessfulRequest() {
+    private func answeringTheSecondKind() -> (IsolatedChannelTable, IsolatedChannel, Locked<[IsolatedChannelEnvelope]>) {
         var channel: IsolatedChannel!
-        var sent: [IsolatedChannelEnvelope] = []
+        let sent = Locked<[IsolatedChannelEnvelope]>([])
         let table = IsolatedChannelTable(epoch: 1, maximumMessageBytes: 1024) { message in
             guard let envelope = IsolatedChannelEnvelope.decode(message.data) else { return }
-            sent.append(envelope)
+            sent.add(envelope)
             if envelope.kind == 2 {
                 channel.receive(IsolatedChannelEnvelope(epoch: envelope.epoch, channel: envelope.channel, event: .reply,
                                                         kind: envelope.kind, call: envelope.call, body: Data([2])), IsolatedAttachments())
             }
         }
         channel = table.add(1)
+        return (table, channel, sent)
+    }
+
+    func testTimedOutCallsReleasePendingCapacityForASuccessfulRequest() {
+        let (table, channel, sent) = answeringTheSecondKind()
+        defer { withExtendedLifetime(table) {} }
 
         for _ in 0 ..< IsolatedChannel.maximumBacklogMessages {
             XCTAssertNil(channel.callAndWait(1, timeout: 0))
         }
 
         XCTAssertEqual(channel.callAndWait(2, timeout: 0), Data([2]))
-        XCTAssertEqual(sent.filter { $0.event == .call }.count, IsolatedChannel.maximumBacklogMessages + 1)
+        XCTAssertEqual(sent.value.filter { $0.event == .call }.count, IsolatedChannel.maximumBacklogMessages + 1)
     }
 
     func testLateReplyAfterTimeoutDoesNotPreventTheNextRequest() {
-        var channel: IsolatedChannel!
-        var sent: [IsolatedChannelEnvelope] = []
-        let table = IsolatedChannelTable(epoch: 1, maximumMessageBytes: 1024) { message in
-            guard let envelope = IsolatedChannelEnvelope.decode(message.data) else { return }
-            sent.append(envelope)
-            if envelope.kind == 2 {
-                channel.receive(IsolatedChannelEnvelope(epoch: envelope.epoch, channel: envelope.channel, event: .reply,
-                                                        kind: envelope.kind, call: envelope.call, body: Data([2])), IsolatedAttachments())
-            }
-        }
-        channel = table.add(1)
+        let (table, channel, sent) = answeringTheSecondKind()
+        defer { withExtendedLifetime(table) {} }
 
         XCTAssertNil(channel.callAndWait(1, timeout: 0))
-        let late = sent[0]
+        let late = sent.value[0]
         XCTAssertTrue(channel.receive(IsolatedChannelEnvelope(epoch: late.epoch, channel: late.channel, event: .reply,
                                                               kind: late.kind, call: late.call, body: Data([1])), IsolatedAttachments()))
 

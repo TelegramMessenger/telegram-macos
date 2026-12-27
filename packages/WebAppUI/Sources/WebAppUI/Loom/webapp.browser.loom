@@ -33,8 +33,26 @@ func findSummary() = findQuery == "" ? ""
 func peerBadge(peer) = peer.verified ? "icon.peerVerified" : peer.scam ? "icon.peerScam"
     : peer.fake ? "icon.peerFake" : peer.premium ? "icon.peerPremium" : ""
 
+let browserFrameInset = 10
+let headerButtonInset = 40
+let tabOuterInset = 10
+let tabInnerInset = 10
+let tabIconWidth = 20
+let tabIconSpacing = 10
+let unselectedTabWidth = 40
+let minTabTextWidth = 40
+
 func reservedWidth(peer) = ceil((peer.verificationWidth != nil ? peer.verificationWidth + 4 : 0)
     + (peer.statusWidth != nil ? peer.statusWidth + 3 : 0))
+
+func tabMaxTextWidth(windowWidth, tabCount) {
+    let headerChrome = browserFrameInset * 2 + headerButtonInset * 2
+    let tabChrome = tabOuterInset * 2 + tabInnerInset * 2 + tabIconWidth + tabIconSpacing
+    let otherTabs = min(2, max(0, tabCount - 1)) * unselectedTabWidth
+    return max(minTabTextWidth, windowWidth - (headerChrome + tabChrome + otherTabs))
+}
+
+func tabMaxTitleWidth(maxTextWidth, peer) = max(minTabTextWidth, maxTextWidth - reservedWidth(peer))
 
 func pageAddress(url) {
     let address = url.host + url.path + (url.query != "" ? "?" + url.query : "") + (url.fragment != "" ? "#" + url.fragment : "")
@@ -223,11 +241,11 @@ component BrowserTabItem(tab) {
         ?? (tab.origin.kind == "game" ? "Game" : l10n("WebBrowser.InstantView"))
     let shaking = data.shakeId == tab.id && data.shakeSeq > 0
     if tab.selected {
-        let maxTextWidth = max(1, width - 280)
+        let maxTextWidth = tabMaxTextWidth(width, count(data.tabs))
         let hasURL = tab.pageURL != nil && tab.pageTitle != tab.pageURL.host
         BrowserTab(tab: tab, title: title, initial: siteInitial(tab.pageURL.host, tab.pageError), ink: "darkGrayText",
             badge: peerBadge(tab.peer), url: hasURL ? urlSpans(tab.pageURL) : [],
-            maxTextWidth: maxTextWidth, maxTitleWidth: max(1, maxTextWidth - reservedWidth(tab.peer)))
+            maxTextWidth: maxTextWidth, maxTitleWidth: tabMaxTitleWidth(maxTextWidth, tab.peer))
             .margin(top: 6)
             .id("tab:" + tab.id)
             .accessibility(title, role: "radioButton", value: true)
@@ -237,7 +255,7 @@ component BrowserTabItem(tab) {
     } else {
         ButtonFrame {
             BrowserTabIcon(tab: tab, initial: siteInitial(tab.pageURL.host, tab.pageError), ink: "darkGrayText")
-        }.spacing(0).justify(.center).pixelCenter().frame(width: 40, height: 38).margin(top: 6).pressScale(1.03).pressOpacity(1)
+        }.spacing(0).justify(.center).pixelCenter().frame(width: unselectedTabWidth, height: 38).margin(top: 6).pressScale(1.03).pressOpacity(1)
             .id("tab:" + tab.id)
             .accessibility(title, role: "radioButton", value: false)
             .onTap { ui.publish(["selectTab", tab.id]) }
@@ -258,7 +276,7 @@ BrowserFrame {
                             BrowserTabItem(tab: tab)
                         }
                     }.frame(height: 50).fillWidth()
-                }.padding(leading: 40, trailing: 40).frame(height: 50).fillWidth().accessibility(role: "tabGroup")
+                }.padding(leading: headerButtonInset, trailing: headerButtonInset).frame(height: 50).fillWidth().accessibility(role: "tabGroup")
                 BrowserButton(media: "webBrowser:backClose:" + (isBack ? "back" : "close"))
                     .id("close")
                     .accessibility(l10n(isBack ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))

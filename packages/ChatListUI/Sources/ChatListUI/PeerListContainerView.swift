@@ -126,6 +126,7 @@ public final class PeerListPane: LoomScreenLibrary {
             if let oldValue, let root = page?.loomView, oldValue.view.superview !== root,
                let key = root.runtime.value(of: "list")?.asString {
                 root.releaseNativeControl(id: "list." + key)
+                oldValue.view.layer?.opacity = 1
             }
             revision += 1
             page?.set("list", .string(listOverlay == nil ? "" : "rows.\(revision)"))
@@ -140,7 +141,6 @@ public final class PeerListPane: LoomScreenLibrary {
     func updateFolderPagingPosition(_ position: CGFloat, animated: Bool) {
         loomFolders?.updatePagingPosition(position, animated: animated)
     }
-
 
     public let searchView: ChatListSearchField
 

@@ -120,6 +120,9 @@ fn slots_have_their_places() {
     assert_eq!(layout_of_slots(&outside, 100.0, 100.0, None), Err(Error::Refused));
     assert_eq!((-6..6).map(|hash| neat_slot(9, hash)).collect::<Vec<_>>(), [1, 2, 0, 0, 0, 1, 2, 3, 4, 5, 6, 2]);
     assert_eq!([0, 1, 2, 3].map(|count| neat_slot(count, 4)), [0, 0, 1, 2]);
+    for count in [(1 << 63) - 1, 1 << 63, (1 << 63) + 1, usize::MAX] {
+        assert!([i64::MIN, -1, 0, 4, i64::MAX].iter().all(|hash| neat_slot(count, *hash) < count));
+    }
 }
 
 #[test]

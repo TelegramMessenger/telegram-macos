@@ -301,10 +301,10 @@ extension AccountMediaTests {
             return true
         })
         XCTAssertEqual(title, "Alice Cooper")
-        var hooks = LoomAppDataAccountHooks(context: stage.context, visibility: .complete())
-        hooks.connect(stage.context)
-        XCTAssertEqual(hooks.callLogsDirectory, callLogsPath(account: Self.account))
-        let call = try startsACall { hooks.redial(Self.friend, id, nil).start() }
+        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall {
+            page.handle("open", [.string(row)])
+            return EmptyDisposable
+        }
         XCTAssertEqual(call.peerId, Self.friend)
         end(call)
     }

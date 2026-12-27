@@ -27,9 +27,8 @@ import ThemeSettings
 
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 
-func installSettings(appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
+func installSettings() {
     SettingsHooks.themePreviewPNG = { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }
-    SettingsHooks.appUpdateState = appUpdateState
     AppActions.register(.chatPreview) { ChatLoomAppearancePreview(context: $0, layout: $1) }
     SettingsHooks.install()
     registerAvatarAppActions()

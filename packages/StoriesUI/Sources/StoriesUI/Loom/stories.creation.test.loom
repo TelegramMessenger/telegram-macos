@@ -5,6 +5,14 @@ test "window fitting keeps the camera preview within the available space" {
     expect(modalSize == [290, 568])
     handle("windowSize", args: [200, 300])
     expect(modalSize == [260, 360])
+    handle("windowSize", args: [1280, 614])
+    expect(modalSize == [388, 586])
+}
+
+test "a low window keeps every editor tool inside the tool bar" {
+    set(s: ["mode": "editor", "viewWidth": 388, "viewHeight": 586, "busy": false, "hasNoteCamera": false])
+    expect(element("toolAdjustments").frame.x + element("toolAdjustments").frame.width <= element("toolsGlass").frame.x + element("toolsGlass").frame.width)
+    expect(element("closeButton").frame.x == 10)
 }
 
 test "camera mode reaches its action" {
@@ -628,4 +636,9 @@ test "Curve controls and draft confirmation read the same keyed adjustments" {
     expect(curvePoints() == [0.0, 0.25, 0.5, 0.75, 1.0])
     expect(!creationColorEdits(["curves": ["blue": curvePoints()]]))
     expect(creationColorEdits(["values": ["contrast": -0.1]]))
+}
+
+test "a low window gives the adjustment tabs the width of the tool bar" {
+    set(s: ["mode": "adjustments", "viewWidth": 388, "viewHeight": 586, "isVideo": false])
+    expect(element("adjustmentModes").frame.width == 280)
 }

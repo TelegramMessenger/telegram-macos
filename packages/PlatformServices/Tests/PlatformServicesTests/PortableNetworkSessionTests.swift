@@ -21,13 +21,6 @@ private final class Answer: URLProtocol {
     override func stopLoading() {}
 }
 
-private final class Silence: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {}
-    override func stopLoading() {}
-}
-
 final class PortableNetworkSessionTests: XCTestCase {
     private func load(_ path: String, receives: Bool = true) throws -> (status: Int?, data: Data, error: Error?) {
         let configuration = URLSessionConfiguration.ephemeral, done = expectation(description: path)

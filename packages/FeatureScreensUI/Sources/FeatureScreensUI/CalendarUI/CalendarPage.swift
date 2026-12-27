@@ -67,8 +67,6 @@ final class CalendarPage: LoomBoundLibrary, LoomPageBackend {
         }).dispose
     }
 
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
         let work = MetaDisposable()
         func confirmed(_ peer: String, _ start: Int, _ end: Int, _ body: @escaping (EnginePeer, Range) -> Void) {

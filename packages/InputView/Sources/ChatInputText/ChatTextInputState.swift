@@ -182,7 +182,8 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
 }
 
 public extension ChatTextInputAttribute {
-
+    internal var isAnimated: Bool { if case .animated = self { true } else { false } }
+    internal var isExcluded: Bool { if case .analyticsExcluded = self { true } else { false } }
 
     func isSameAttribute(_ rhs: ChatTextInputAttribute) -> Bool {
         switch self {
@@ -218,17 +219,8 @@ public extension ChatTextInputAttribute {
 
     public var range:Range<Int> {
         switch self {
-        case let .bold(range), let .italic(range), let .pre(range, _), let .code(range), let .strikethrough(range), let .spoiler(range), let .underline(range):
-            return range
-        case let .uid(range, _):
-            return range
-        case let .url(range, _):
-            return range
-        case let .animated(range, _, _, _, _):
-            return range
-        case let .quote(range, _):
-            return range
-        case let .date(range, _, _), let .analyticsExcluded(range):
+        case let .bold(range), let .italic(range), let .pre(range, _), let .code(range), let .strikethrough(range), let .spoiler(range), let .underline(range),
+             let .uid(range, _), let .url(range, _), let .animated(range, _, _, _, _), let .quote(range, _), let .date(range, _, _), let .analyticsExcluded(range):
             return range
         }
     }
@@ -266,39 +258,24 @@ public extension ChatTextInputAttribute {
 }
 
 
-public func chatTextAttributes(from entities:TextEntitiesMessageAttribute) -> [ChatTextInputAttribute] {
-    var inputAttributes:[ChatTextInputAttribute] = []
-    for entity in entities.entities {
+public func chatTextAttributes(from entities: TextEntitiesMessageAttribute) -> [ChatTextInputAttribute] {
+    entities.entities.compactMap { entity in
         switch entity.type {
-        case .Bold:
-            inputAttributes.append(.bold(entity.range))
-        case .Italic:
-            inputAttributes.append(.italic(entity.range))
-        case .Code:
-            inputAttributes.append(.code(entity.range))
-        case let .Pre(language):
-            inputAttributes.append(.pre(entity.range, language))
-        case let .TextMention(peerId: peerId):
-            inputAttributes.append(.uid(entity.range, peerId.id._internalGetInt64Value()))
-        case let .TextUrl(url):
-            inputAttributes.append(.url(entity.range, url))
-        case .Strikethrough:
-            inputAttributes.append(.strikethrough(entity.range))
-        case .Spoiler:
-            inputAttributes.append(.spoiler(entity.range))
-        case .Underline:
-            inputAttributes.append(.underline(entity.range))
-        case let .CustomEmoji(_, fileId):
-            inputAttributes.append(.animated(entity.range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil))
-        case let .BlockQuote(collapsed):
-            inputAttributes.append(.quote(entity.range, collapsed))
-        case let .FormattedDate(format, date):
-            inputAttributes.append(.date(entity.range, date, format: format))
-        default:
-            break
+        case .Bold: .bold(entity.range)
+        case .Italic: .italic(entity.range)
+        case .Code: .code(entity.range)
+        case let .Pre(language): .pre(entity.range, language)
+        case let .TextMention(peerId): .uid(entity.range, peerId.id._internalGetInt64Value())
+        case let .TextUrl(url): .url(entity.range, url)
+        case .Strikethrough: .strikethrough(entity.range)
+        case .Spoiler: .spoiler(entity.range)
+        case .Underline: .underline(entity.range)
+        case let .CustomEmoji(_, fileId): .animated(entity.range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)
+        case let .BlockQuote(collapsed): .quote(entity.range, collapsed)
+        case let .FormattedDate(format, date): .date(entity.range, date, format: format)
+        default: nil
         }
     }
-    return inputAttributes
 }
 
 #if canImport(ObjectiveC)
@@ -389,12 +366,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
 
 
     public let attributes:[ChatTextInputAttribute]
-    public var hasExcludedAnalytics: Bool {
-        return attributes.contains { attribute in
-            if case let .analyticsExcluded(range) = attribute { return !range.isEmpty }
-            return false
-        }
-    }
+    public var hasExcludedAnalytics: Bool { attributes.contains { $0.isExcluded && !$0.range.isEmpty } }
     public var excludingAnalytics: ChatTextInputState {
         let length = inputText.utf16.count
         guard length > 0 else { return self }
@@ -417,80 +389,28 @@ public final class ChatTextInputState: Codable, ValueEquatable {
 
 
 
-    public var inlineMedia: [MediaId : Media] {
-        var media:[MediaId : Media] = [:]
-        for attribute in attributes {
-            switch attribute {
-            case .animated(_, _, let fileId, let file, _):
-                if let file = file {
-                    media[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] = file
-                }
-            default:
-                break
-            }
+    public var inlineMedia: [MediaId: Media] {
+        attributes.reduce(into: [:]) { media, attribute in
+            if case let .animated(_, _, fileId, file?, _) = attribute { media[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] = file }
         }
-        return media
     }
 
     public var upstairCollections: [ItemCollectionId] {
-        var media:[ItemCollectionId] = []
-        for attribute in attributes {
-            switch attribute {
-            case let .animated(_, _, _, _, info):
-                if let info = info {
-                    if !media.contains(info) {
-                        media.append(info)
-                    }
-                }
-            default:
-                break
-            }
+        attributes.reduce(into: []) { collections, attribute in
+            if case let .animated(_, _, _, _, collection?) = attribute, !collections.contains(collection) { collections.append(collection) }
         }
-        return media
     }
 
     public var withoutAnimatedEmoji: ChatTextInputState {
-        let attrs = self.attributes.filter { attr in
-            switch attr {
-            case .animated:
-                return false
-            default:
-                return true
-            }
-        }
-        return .init(inputText: self.inputText, selectionRange: self.selectionRange, attributes: attrs)
+        .init(inputText: inputText, selectionRange: selectionRange, attributes: attributes.filter { !$0.isAnimated })
     }
 
     public func withUpdatedRange(_ range: Range<Int>) -> ChatTextInputState {
         return .init(inputText: self.inputText, selectionRange: range, attributes: attributes)
     }
 
-    public func isFirstAnimatedEmoji(_ string: String) -> Bool {
-        for attribute in attributes {
-            switch attribute {
-            case let .animated(range, _, _, _, _):
-                if range == 0 ..< string.length {
-                    return true
-                }
-            default:
-                break
-            }
-        }
-        return false
-    }
-    public func isAnimatedEmoji(at query: NSRange) -> Bool {
-        for attribute in attributes {
-            switch attribute {
-            case let .animated(range, _, _, _, _):
-                if NSRange(range) == query {
-                    return true
-                }
-            default:
-                break
-            }
-        }
-        return false
-    }
+    public func isFirstAnimatedEmoji(_ string: String) -> Bool { attributes.contains { $0.isAnimated && $0.range == 0 ..< string.length } }
+    public func isAnimatedEmoji(at query: NSRange) -> Bool { attributes.contains { $0.isAnimated && NSRange($0.range) == query } }
 
     public init(inputText: String) {
         self.inputText = inputText
@@ -531,10 +451,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         try container.encode(self.inputText, forKey: "t")
         try container.encode(Int32(self.selectionRange.lowerBound), forKey: "s0")
         try container.encode(Int32(self.selectionRange.upperBound), forKey: "s1")
-        try container.encode(self.attributes.filter { attribute in
-            if case .analyticsExcluded = attribute { return false }
-            return true
-        }, forKey: "t.a")
+        try container.encode(self.attributes.filter { !$0.isExcluded }, forKey: "t.a")
         let exclusions = self.attributes.flatMap { attribute -> [Int32] in
             if case let .analyticsExcluded(range) = attribute, !range.isEmpty {
                 guard let lower = Int32(exactly: range.lowerBound), let upper = Int32(exactly: range.upperBound) else {
@@ -634,14 +551,8 @@ public final class ChatTextInputState: Codable, ValueEquatable {
             appliedText = subText.string
             parsedAttributes = subText.attributes
         }
-        let hasExcludedAnalytics = parsedAttributes.contains { attribute in
-            if case .analyticsExcluded = attribute { return true }
-            return false
-        }
-        let localAttributes = hasExcludedAnalytics ? parsedAttributes.filter { attribute in
-            if case .analyticsExcluded = attribute { return false }
-            return true
-        } : parsedAttributes
+        let hasExcludedAnalytics = parsedAttributes.contains(where: \.isExcluded)
+        let localAttributes = parsedAttributes.filter { !$0.isExcluded }
 
 
         let source = appliedText as NSString

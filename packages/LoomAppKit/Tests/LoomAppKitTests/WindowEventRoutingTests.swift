@@ -1,4 +1,5 @@
 import AppKit
+import LoomUI
 import Strings
 import XCTest
 @testable import LoomAppKit
@@ -114,12 +115,7 @@ final class WindowEventRoutingTests: XCTestCase {
         defer { window.close() }
         let owner = NSObject()
         var seen: [PlatformEventKind] = []
-        for type in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] {
-            window.set(mouseHandler: { event in
-                seen.append(event.kind)
-                return .invoked
-            }, with: owner, for: type, priority: .supreme)
-        }
+        observePointer(in: window, with: owner) { seen.append($0) }
 
         Window.dragsOnControlCommandGesture = { true }
         window.sendEvent(try mouse(.leftMouseDown, in: window, modifiers: [.control, .command]))
@@ -133,15 +129,38 @@ final class WindowEventRoutingTests: XCTestCase {
         XCTAssertEqual(seen, [.mouseDown, .mouseUp])
     }
 
+    func testDraggingOverMixedDirectionSearchTextSelectsIt() throws {
+        let firstMouse = try XCTUnwrap(class_getInstanceMethod(NSTextView.self, #selector(NSView.acceptsFirstMouse(for:))))
+        let accepts: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+        let original = method_setImplementation(firstMouse, imp_implementationWithBlock(accepts))
+        defer { method_setImplementation(firstMouse, original) }
+        let image = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        for (text, focused) in [("plain latin 2026", true), ("hi و 2026", true), ("hi و 2026", false)] {
+            let window = makeWindow()
+            defer { window.close() }
+            let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30), style: .init(background: .white, searchImage: image, clearImage: image, placeholder: "", textColor: .black, placeholderColor: .black))
+            window.contentView?.addSubview(field.slot.view)
+            field.change(state: .focus, animated: false)
+            field.setString(text)
+            let input = field.textInput
+            window.orderFront(nil)
+            for (start, end) in [(0, 20), (20, 40), (40, 0), (60, 20)] {
+                window.makeFirstResponder(focused ? input : nil)
+                input.setSelectedRange(NSRange(location: 0, length: 0))
+                let events = try [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)].map { try mouse($0, in: window, point: input.convert(NSPoint(x: $1, y: 8), to: nil)) }
+                events.dropFirst().forEach { NSApp.postEvent($0, atStart: false) }
+                window.sendEvent(events[0])
+                while let event = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.02), inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+                XCTAssertGreaterThan(input.selectedRange().length, 0, "\(text) focused \(focused) from \(start) to \(end)")
+            }
+        }
+    }
+
     func testComposedHeaderClaimsOnlyItsUnoccupiedDragRegion() throws {
         _ = NSApplication.shared
         let header = ComposedHeaderSurface(frame: NSRect(x: 20, y: 20, width: 100, height: 60))
         let child = NSButton(frame: NSRect(x: 18, y: 12, width: 10, height: 14))
         header.addSubview(child)
-        try assertHeaderBackgroundDrag(header, additionalContentHit: NSPoint(x: 42, y: 40))
-    }
-
-    private func assertHeaderBackgroundDrag(_ header: NSView, additionalContentHit: NSPoint? = nil) throws {
         let window = DragWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isMovable = true
@@ -160,12 +179,7 @@ final class WindowEventRoutingTests: XCTestCase {
 
         let owner = NSObject()
         var contentEvents: [PlatformEventKind] = []
-        for type in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] {
-            window.set(mouseHandler: { event in
-                contentEvents.append(event.kind)
-                return .invoked
-            }, with: owner, for: type, priority: .supreme)
-        }
+        observePointer(in: window, with: owner) { contentEvents.append($0) }
 
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
             window.sendEvent(try mouse(type, in: window, point: emptyHeader))
@@ -197,13 +211,12 @@ final class WindowEventRoutingTests: XCTestCase {
 
         XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
         XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 6))
-        if let additionalContentHit {
-            header.isHidden = false
-            XCTAssertTrue(content.hitTest(additionalContentHit) === header.subviews.first)
-            window.sendEvent(try mouse(.leftMouseDown, in: window, point: additionalContentHit))
-            XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
-            XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 7))
-        }
+        header.isHidden = false
+        let childPoint = NSPoint(x: 42, y: 40)
+        XCTAssertTrue(content.hitTest(childPoint) === child)
+        window.sendEvent(try mouse(.leftMouseDown, in: window, point: childPoint))
+        XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
+        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 7))
     }
 
     private final class ComposedHeaderSurface: NSView {
@@ -229,6 +242,12 @@ final class WindowEventRoutingTests: XCTestCase {
         return window
     }
 
+    private func observePointer(in window: Window, with owner: NSObject, _ record: @escaping (PlatformEventKind) -> Void) {
+        for type in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] {
+            window.set(mouseHandler: { record($0.kind); return .invoked }, with: owner, for: type, priority: .supreme)
+        }
+    }
+
     private func makeWindowWithEditor() -> (Window, NSTextView) {
         let window = makeWindow()
         let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 160, height: 40))
@@ -242,6 +261,6 @@ final class WindowEventRoutingTests: XCTestCase {
     }
 
     private func mouse(_ type: NSEvent.EventType, in window: Window, modifiers: NSEvent.ModifierFlags = [], point: NSPoint = NSPoint(x: 60, y: 40), clickCount: Int = 1) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1))
+        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: clickCount, pressure: type == .leftMouseUp ? 0 : 1))
     }
 }

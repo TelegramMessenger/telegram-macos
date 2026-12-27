@@ -1,6 +1,6 @@
 title "Telegram.GeneralSettingsViewController"
+meta titleState = "heading"
 meta analytics = "settings.general"
-meta titleState = "boxTitle"
 meta ready = "ready"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
@@ -10,7 +10,7 @@ import navigate
 import settings
 import ui
 
-state boxTitle = modalCloseTrailing == 1 ? "AccountSettings.Advanced" : ""
+state heading = accountInfoLayout == 1 ? "AccountSettings.Advanced" : ""
 state features = nil from app.features()
 state liteMode = nil from settings.get("power.saving")
 state spellWhileTyping = nil from settings.get("input.spell_check")

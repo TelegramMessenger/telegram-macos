@@ -301,7 +301,7 @@ final class GalleryWiringTests: XCTestCase {
                                      attributes: [.FileName(fileName: "plan.svg")], alternativeRepresentations: [])
         let pictures = { Set((try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "png" } ?? []) }, before = pictures()
         try withScreens { _, context in
-            _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.withUpdatedDownloadFolder(downloads) }.start()
+            _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.with(\.downloadFolder, downloads) }.start()
             try context.openGallery(.file(file, stored(file, in: context)))
             defer { QuickLookPreview.current.hide() }
             XCTAssertTrue(Self.wait(60) { !folders.shown.isEmpty })

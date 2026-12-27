@@ -2,6 +2,7 @@
 pub enum Error {
     Refused,
     MemoryLimit,
+    LeftOut,
 }
 
 const MOST_TEXT: usize = 1 << 26;
@@ -15,6 +16,10 @@ pub struct Memory {
 }
 
 impl Memory {
+    pub fn of(bytes: usize) -> Self {
+        Self { left: bytes }
+    }
+
     pub fn for_document(limit: Option<usize>) -> Self {
         Self { left: limit.map_or(usize::MAX, |limit| limit / 2) }
     }

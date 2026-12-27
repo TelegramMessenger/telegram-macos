@@ -147,37 +147,17 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
     }
 
     func testHeightCappedPortraitAlsoStartsAtContentOrigin() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 1080, height: 2400),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        let x = instantPageV2MediaOriginX(
-            horizontalInset: 5,
-            availableWidth: 320,
-            mediaWidth: size.width,
-            bleedAmount: 0,
-            shrinkToContent: true
-        )
-        XCTAssertEqual(size, CGSize(width: 144, height: 320))
-        XCTAssertEqual(x, 5)
+        XCTAssertEqual(cappedPortraitOriginX(shrinkToContent: true), 5)
     }
 
     func testHeightCappedNonChatPortraitRemainsCentered() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 1080, height: 2400),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        let x = instantPageV2MediaOriginX(
-            horizontalInset: 5,
-            availableWidth: 320,
-            mediaWidth: size.width,
-            bleedAmount: 0,
-            shrinkToContent: false
-        )
+        XCTAssertEqual(cappedPortraitOriginX(shrinkToContent: false), 93)
+    }
+
+    private func cappedPortraitOriginX(shrinkToContent: Bool) -> CGFloat {
+        let size = instantPageV2FittedMediaSize(CGSize(width: 1080, height: 2400), availableWidth: 320, maxHeight: 320)
         XCTAssertEqual(size, CGSize(width: 144, height: 320))
-        XCTAssertEqual(x, 93)
+        return instantPageV2MediaOriginX(horizontalInset: 5, availableWidth: 320, mediaWidth: size.width, bleedAmount: 0, shrinkToContent: shrinkToContent)
     }
 
     func testOrdinaryInstantViewStillCentersNarrowMedia() {

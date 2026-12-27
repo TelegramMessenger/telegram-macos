@@ -34,7 +34,6 @@ public struct AppLinks {
     public var wallet: (any WalletLinks)?
     public var plugin: (String, any AppAccountContext) -> Bool = { _, _ in false }
     public var loginCode: (String) -> Void = { _ in }
-    public var update: (Bool) -> Void = { _ in }
 
     public init(window: @escaping () -> PlatformWindow) { self.window = window }
 

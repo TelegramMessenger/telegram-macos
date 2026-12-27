@@ -6,6 +6,7 @@ use crate::payload::Payload;
 use crate::ply;
 use crate::source::Resources;
 use crate::stl;
+use crate::usd;
 
 pub fn read(data: &[u8], format: &str, limits: Limits, resources: &dyn Resources) -> Result<Payload, Error> {
     read_with_threads(data, format, limits, resources, 0)
@@ -18,7 +19,7 @@ pub fn read_with_threads(
     resources: &dyn Resources,
     threads: usize,
 ) -> Result<Payload, Error> {
-    if !matches!(format, "obj" | "stl" | "ply") {
+    if !matches!(format, "obj" | "stl" | "ply" | "usd" | "usda" | "usdc" | "usdz") {
         return Err(Error::UnsupportedFormat);
     }
     if data.len() as u64 > limits.max_file_size {
@@ -26,6 +27,9 @@ pub fn read_with_threads(
     }
     if data.is_empty() {
         return Err(Error::EmptyModel);
+    }
+    if format.starts_with("usd") {
+        return usd::payload(data, limits, resources);
     }
     let mut assembly = Assembly::new(limits, resources);
     match format {

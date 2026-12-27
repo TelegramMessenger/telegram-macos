@@ -1,6 +1,6 @@
 title "Telegram.AppearanceViewController"
+meta titleState = "heading"
 meta analytics = "settings.appearance"
-meta titleState = "boxTitle"
 meta rightButton = "more"
 meta priority = "medium"
 meta confirmLayout = "fullHeader"
@@ -18,7 +18,7 @@ import "./settings.scale.shared.loom"
 import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
-state boxTitle = modalCloseTrailing == 1 ? "AccountSettings.ChatSettings" : ""
+state heading = accountInfoLayout == 1 ? "AccountSettings.ChatSettings" : ""
 state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
 state monochromeFirst = nil
 state focus = ""
@@ -112,7 +112,12 @@ func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.Sys
     : family == "serif" ? l10n("Appearance.Settings.Font.Serif")
     : family == "monospaced" ? l10n("Appearance.Settings.Font.Monospaced")
     : family == "helveticaNeue" ? "Helvetica Neue" : family == "avenirNext" ? "Avenir Next" : ""
-func fontMenu() = map(filter(data.families, f => fontTitle(f) != ""), f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+func fontChoices() = filter(data.families ?? [], f => fontTitle(f) != "")
+func shownFontFamily() = any(fontChoices(), f => f == data.fontFamily) ? data.fontFamily : "system"
+func fontMenu() {
+    let shown = shownFontFamily()
+    return map(fontChoices(), f => f == shown ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+}
 
 func setScale(next) {
     previewScale = 0
@@ -484,7 +489,7 @@ SettingsPage(sections: [
                     if count(availableAccents) > 0 {
                         ScrollView(.horizontal) {
                             Spacer().frame(width: 20)
-                            CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button")
+                            CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button").id("accent.custom")
                             if !any(availableAccents, a => accentSelected(a)) {
                                 AccentSwatch(color: "accent", selected: true, ring: "card").padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentAccent), role: "button", value: l10n("VoiceOver.Common.Selected"))
                             }
@@ -538,10 +543,10 @@ SettingsPage(sections: [
                     SettingsSectionIcon(image: "font", name: "symbol:textformat:16:gray", iconSize: 20)
                     SettingsSectionRowTitle(title: l10n("Appearance.Settings.Font"), color: "text")
                     Spacer()
-                    if data.ready { RowValue(text: fontTitle(data.fontFamily)) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
+                    if data.ready { RowValue(text: fontTitle(shownFontFamily())) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
                     RowNext()
                 }.tapOnPress().onTap { if data.ready { emit("select", "theme_font_family") } }.disabled(!data.ready).id("theme_font_family")
-                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(data.fontFamily) : "")
+                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(shownFontFamily()) : "")
                 if !data.fixedFontSize {
                     HStack(spacing: 0) {
                         StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()

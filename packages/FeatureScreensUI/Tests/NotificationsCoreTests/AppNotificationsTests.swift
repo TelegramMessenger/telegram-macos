@@ -198,7 +198,7 @@ final class AppNotificationsTests: XCTestCase {
         change { [bob] in $0.applyIncomingReadMaxId(MessageId(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 2)) }
         server.delete([4])
         var isSaved = false
-        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.withUpdatedDisplayPreviews(false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
+        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.with(\.displayPreviews, false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
         wait("the setting") { isSaved }
         XCTAssertEqual(shown(2).map { [$0.title, $0.body] }, [["Ann", "New message"], ["Bob", "New message"]])
     }

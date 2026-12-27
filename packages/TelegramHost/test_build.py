@@ -117,6 +117,30 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_unchanged_programs_stay_in_place_and_same_size_edits_are_repaired(self):
+        self.shared_windows_build()
+        film = self.output / "FilmService.exe"
+        before = film.stat()
+        content = film.read_bytes()
+        film.write_bytes(b"x" * len(content))
+        os.utime(film, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+            build.place_helpers(self.output, self.ready)
+            self.assertEqual(film.read_bytes(), content)
+            build.place_helpers(self.output, self.ready)
+            programs = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).suffix == ".exe"]
+            self.assertEqual(programs, [film])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_restore_execute_permission_on_an_unchanged_helper(self):
+        self.helpers()
+        cached = self.ready / "FilmService/FilmService"
+        cached.chmod(0o755)
+        film = self.output / "FilmService"
+        film.chmod(0o644)
+        build.place_helpers(self.output, self.ready)
+        self.assertTrue(os.access(film, os.X_OK))
+
     def test_a_screen_builds_no_helper(self):
         self.helpers()
         self.write("packages/Screens/Sources/Screens/page.loom", "two")
@@ -150,6 +174,51 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), [])
         (self.root / local).unlink()
         self.assertEqual(self.helpers(), ["FilmService"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_compiled_symlink_tracks_its_source_contents(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        self.write("packages/Loom/Shared.swift", "one")
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not a source")
+        link = target / "build/value.swift"
+        link.symlink_to(self.root / "packages/Loom/Shared.swift")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write("packages/Loom/Shared.swift", "two")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+        self.git("add", "-f", "--", str(link))
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write("packages/Loom/Shared.swift", "two again")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_compiled_symlink_that_loses_its_file_prevents_reuse(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        self.write("packages/Loom/Shared.swift", "one")
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not a source")
+        source = self.root / "packages/Loom/Shared.swift"
+        link = target / "build/value.swift"
+        link.symlink_to(source)
+        self.helpers()
+        source.unlink()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        source.mkdir()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        source.rmdir()
+        os.mkfifo(source)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
 
     def test_a_source_missing_after_swiftpm_listed_it_prevents_reuse(self):
         self.helpers()
@@ -1226,6 +1295,40 @@ class RecordTests(unittest.TestCase):
                 self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
                 file.write_text("another")
                 self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
+
+
+class FootprintTests(unittest.TestCase):
+    def test_child_directories_use_the_scan_instead_of_reopening_each_path(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            child = root / "Sources"
+            child.mkdir()
+            (child / "Page.swift").write_text("one")
+            with patch.object(os, "stat", wraps=os.stat) as lookup:
+                before = build.unchanged.footprint([root])
+            self.assertNotIn(str(child), [call.args[0] for call in lookup.call_args_list])
+            info = child.stat()
+            os.utime(child, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
+            self.assertNotEqual(before, build.unchanged.footprint([root]))
+
+    def test_removed_child_during_scan_disables_reuse(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            child = root / "Sources"
+            child.mkdir()
+            scan = os.scandir
+
+            def remove_after_listing(folder):
+                if folder == str(root):
+                    with scan(folder) as entries:
+                        listed = list(entries)
+                        self.assertTrue(listed[0].is_dir())
+                    child.rmdir()
+                    return contextlib.nullcontext(listed)
+                return scan(folder)
+
+            with patch.object(os, "scandir", remove_after_listing):
+                self.assertIsNone(build.unchanged.inputs([root], []))
 
 
 @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")

@@ -100,7 +100,7 @@ SUITES = [
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "submodules": []},
-    {"package": "TelegramCallsCore", "suite": "CallRulesTests", "submodules": [], "platform": "linux"},
+    {"package": "TelegramCallsCore", "suite": "CallRulesTests", "submodules": []},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
     {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
     {"package": "ChatCompactRows", "suite": "LinkProgressHitTests", "submodules": []},

@@ -2,6 +2,8 @@ use crate::font::uint;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+const MOST_GLYPHS: usize = 1 << 16;
+
 pub fn index<Item>(
     bytes: &[u8],
     start: usize,
@@ -40,8 +42,8 @@ pub fn integer(bytes: &[u8], first: u8, at: &mut usize, missing: Option<i32>) ->
         28 => read(2).map(|value| i32::from(value as i16)),
         29 => read(4),
         32..=246 => Some(first - 139),
-        247..=250 => read(1).map(|value| (first - 247) * 256 + value + 108),
-        251..=254 => read(1).map(|value| (251 - first) * 256 - value - 108),
+        247..=250 => read(1).and_then(|value| ((first - 247) * 256 + 108).checked_add(value)),
+        251..=254 => read(1).and_then(|value| ((251 - first) * 256 - 108).checked_sub(value)),
         _ => None,
     }
 }
@@ -79,7 +81,7 @@ pub fn dictionary<Operand>(
 pub fn charset(bytes: &[u8], start: usize, glyphs: usize) -> Vec<u32> {
     let mut ids = vec![0];
     let Some(format) = uint(bytes, start, 1) else { return ids };
-    let (size, mut at) = (format.min(2), start + 1);
+    let (glyphs, size, mut at) = (glyphs.min(MOST_GLYPHS), format.min(2), start + 1);
     while ids.len() < glyphs {
         let (Some(first), Some(left)) = (uint(bytes, at, 2), uint(bytes, at + 2, size)) else { break };
         ids.extend(first as u32..=(first + left.min(glyphs - ids.len())) as u32);

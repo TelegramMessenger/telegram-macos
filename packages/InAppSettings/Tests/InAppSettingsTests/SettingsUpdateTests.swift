@@ -56,12 +56,12 @@ final class SettingsUpdateTests: XCTestCase {
         let stored: (ValueBoxKey) -> PreferencesEntry? = { [self] key in answers(of: postbox.transaction { $0.getPreferencesEntry(key: key) }).first ?? nil }
         let page = [MediaId(namespace: 0, id: 1): IVReadState(blockId: 2, blockOffset: 3)]
         var kept: [() -> Void] = []
-        kept.append(check(stored, AccountKeys.automaticMediaDownloadSettings, .defaultSettings, { $0.withUpdatedAutomaticDownload(false) }, { $0.withUpdatedDownloadFolder("/Files") }) { updateMediaDownloadSettingsInteractively(postbox: postbox, $0) })
-        kept.append(check(stored, AccountKeys.autoplayMedia, .defaultSettings, { $0.withUpdatedAutoplayGifs(false) }, { $0.withUpdatedAutoplayVideos(false) }) { updateAutoplayMediaSettingsInteractively(postbox: postbox, $0) })
-        kept.append(check(stored, AccountKeys.chatListSettings, .defaultValue, { $0.withUpdatedSidebar(true) }, { $0.withUpdatedSidebarInteracted(true) }) { updateChatListFolderSettings(postbox, $0) })
-        kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { InstantViewAppearance(fontSerif: $0.fontSerif, state: page) }, { $0.withUpdatedFontSerif(!$0.fontSerif) }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
+        kept.append(check(stored, AccountKeys.automaticMediaDownloadSettings, .defaultSettings, { $0.with(\.automaticDownload, false) }, { $0.with(\.downloadFolder, "/Files") }) { updateMediaDownloadSettingsInteractively(postbox: postbox, $0) })
+        kept.append(check(stored, AccountKeys.autoplayMedia, .defaultSettings, { $0.with(\.gifs, false) }, { $0.with(\.videos, false) }) { updateAutoplayMediaSettingsInteractively(postbox: postbox, $0) })
+        kept.append(check(stored, AccountKeys.chatListSettings, .defaultValue, { $0.with(\.sidebar, true) }, { $0.with(\.interacted, true) }) { updateChatListFolderSettings(postbox, $0) })
+        kept.append(check(stored, AccountKeys.instantViewAppearance, .defaultSettings, { InstantViewAppearance(fontSerif: $0.fontSerif, state: page) }, { $0.with(\.fontSerif, !$0.fontSerif) }) { updateInstantViewAppearanceSettingsInteractively(postbox: postbox, $0) })
         kept.append(check(stored, AccountKeys.someSettings, .defaultSettings, { var settings = $0; settings.appVersion = "12"; return settings }, { var settings = $0; settings.focusIntentStatusEnabled = true; return settings }) { updateSomeSettingsInteractively(postbox: postbox, $0) })
-        kept.append(check(stored, AccountKeys.stickerSettings, .defaultSettings, { $0.withUpdatedDynamicPackOrder(false) }, { $0.withUpdatedEmojiStickerSuggestionMode(.none) }) { updateStickerSettingsInteractively(postbox: postbox, $0) })
+        kept.append(check(stored, AccountKeys.stickerSettings, .defaultSettings, { $0.with(\.dynamicPackOrder, false) }, { $0.with(\.emojiStickerSuggestionMode, .none) }) { updateStickerSettingsInteractively(postbox: postbox, $0) })
         kept.forEach { $0() }
     }
 
@@ -82,11 +82,11 @@ final class SettingsUpdateTests: XCTestCase {
         let accounts = app()
         let stored: (ValueBoxKey) -> PreferencesEntry? = { [self] key in answers(of: accounts.transaction { $0.getSharedData(key) }).first ?? nil }
         var kept: [() -> Void] = []
-        kept.append(check(stored, AppKeys.additionalSettings, .defaultSettings, { $0.withUpdatedTouchId(true) }, { $0.withUpdatedPreviewChats(true) }) { updateAdditionalSettingsInteractively(accountManager: accounts, $0) })
-        kept.append(check(stored, AppKeys.baseAppSettings, .defaultSettings, { $0.withUpdatedShowCallsTab(false) }, { $0.withUpdatedBigEmoji(false) }) { updateBaseAppSettingsInteractively(accountManager: accounts, $0) })
-        kept.append(check(stored, AppKeys.dockSettings, .defaultSettings, { $0.withUpdatedIcon("blue") }, { $0.withUpdatedIcon(($0.iconSelected ?? "") + "2") }) { updateDockSettings(accountManager: accounts, $0) })
-        kept.append(check(stored, AppKeys.inAppNotificationSettings, .defaultSettings, { $0.withUpdatedMuteUntil(5) }, { $0.withUpdatedDisplayPreviews(false) }) { updateInAppNotificationSettingsInteractively(accountManager: accounts, $0) })
-        kept.append(check(stored, AppKeys.passcodeSettings, .defaultValue, { $0.withUpdatedTimeout(60) }, { $0.withUpdatedTimeout($0.timeout.map { $0 * 2 }) }) { updatePasscodeSettings(accounts, $0) })
+        kept.append(check(stored, AppKeys.additionalSettings, .defaultSettings, { $0.with(\.useTouchId, true) }, { $0.with(\.previewChats, true) }) { updateAdditionalSettingsInteractively(accountManager: accounts, $0) })
+        kept.append(check(stored, AppKeys.baseAppSettings, .defaultSettings, { $0.with(\.showCallsTab, false) }, { $0.with(\.bigEmoji, false) }) { updateBaseAppSettingsInteractively(accountManager: accounts, $0) })
+        kept.append(check(stored, AppKeys.dockSettings, .defaultSettings, { $0.with(\.iconSelected, "blue") }, { $0.with(\.iconSelected, ($0.iconSelected ?? "") + "2") }) { updateDockSettings(accountManager: accounts, $0) })
+        kept.append(check(stored, AppKeys.inAppNotificationSettings, .defaultSettings, { $0.with(\.muteUntil, 5) }, { $0.with(\.displayPreviews, false) }) { updateInAppNotificationSettingsInteractively(accountManager: accounts, $0) })
+        kept.append(check(stored, AppKeys.passcodeSettings, .defaultValue, { $0.with(\.timeout, 60) }, { $0.with(\.timeout, $0.timeout.map { $0 * 2 }) }) { updatePasscodeSettings(accounts, $0) })
         kept.append(check(stored, AppKeys.voiceCallSettings, .defaultSettings, { $0.withUpdatedNoiseSuppression(false) }, { $0.withUpdatedAudioInputDeviceId("microphone") }) { updateVoiceCallSettingsSettingsInteractively(accountManager: accounts, $0) })
         kept.forEach { $0() }
     }

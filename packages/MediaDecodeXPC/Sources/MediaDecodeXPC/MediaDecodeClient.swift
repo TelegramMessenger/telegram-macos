@@ -339,7 +339,7 @@ public final class MediaDecodeClient {
             } else if entry.failure == nil {
                 if entry.info == nil {
                     end(entry, error)
-                } else if entry.recovery.interrupted(at: ProcessInfo.processInfo.systemUptime) {
+                } else if entry.recovery.interrupted(at: PlatformClock.now) {
                     entry.isRecovering = true
                     entry.setState(.recovering)
                 } else {
@@ -748,7 +748,7 @@ public final class MediaDecodeClient {
 #if os(Linux) || os(Android) || os(Windows)
     private struct FileProbe {
         let stream = Int64.random(in: 1 ... Int64.max)
-        let deadline = ProcessInfo.processInfo.systemUptime + MediaDecodeClient.requestTimeout
+        let deadline = PlatformClock.now + MediaDecodeClient.requestTimeout
         let file: MediaDecodeFile
         let kind: MediaDecodeCommand.Kind
         let worker: Worker
@@ -775,7 +775,7 @@ public final class MediaDecodeClient {
 
     private func send(_ command: MediaDecodePortableCommand, for probe: FileProbe) {
         guard probe.connected else { return probe.finish(.failure(.interrupted)) }
-        let remaining = probe.deadline - ProcessInfo.processInfo.systemUptime
+        let remaining = probe.deadline - PlatformClock.now
         guard remaining > 0 else { return probe.abort(.interrupted) }
         let kind = command.kind
         probe.service.submit(kind.id, payload: command.data, timeout: remaining, priority: .background) { result in

@@ -19,6 +19,32 @@ test "A side reply grows the sticker row without pushing reactions into the bubb
     expect(plan.height == 116 && plan.bubble.h == 88 && plan.content.x == 302 && plan.measure == 294)
     expect(plan.reactions.x == 322 && plan.reactions.y == 46)
 }
+test "Time and views stand right of a large emoji in the Desktop skin" {
+    handle("measure", args: [["sticker": true, "bubbled": true, "incoming": true, "overlay": true,
+        "m": ["historyInset": 10, "historyWideWidth": 0, "timestampBottomInset": 4, "timestampBareOverlayInset": 0, "timestampOverlayMinimumX": 0,
+            "timestampOverlayTrailingOffset": 0, "timestampOverlayBottomOffset": 0, "mediaOverlayInset": 4], "width": 400, "size": [112, 112],
+        "stamp": [80, 18], "inset": 8, "left": 10, "shift": 0, "top": 2, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.stamp == ["x": plan.content.x + 118, "y": plan.content.y + 94, "w": 80, "h": 18])
+    handle("measure", args: [["emoji": true, "bubbled": true, "incoming": true, "overlay": true,
+        "m": ["historyInset": 10, "historyWideWidth": 0, "timestampBottomInset": 4, "timestampBareOverlayInset": 0, "timestampOverlayMinimumX": 0,
+            "timestampOverlayTrailingOffset": 0, "timestampOverlayBottomOffset": 0, "mediaOverlayInset": 4], "width": 240, "size": [112, 112],
+        "stamp": [80, 18], "inset": 8, "left": 10, "shift": 0, "top": 2, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.stamp.x == 108 && plan.stamp.y == plan.content.y + 94 && plan.height == 116)
+}
+test "The time stays below a reply that is taller than the emoji in the Desktop skin" {
+    handle("measure", args: [["emoji": true, "bubbled": true, "incoming": true, "overlay": true,
+        "m": ["historyInset": 10, "historyWideWidth": 0, "timestampBottomInset": 4, "timestampBareOverlayInset": 0, "timestampOverlayMinimumX": 0,
+            "timestampOverlayTrailingOffset": 0, "timestampOverlayBottomOffset": 0, "mediaOverlayInset": 4], "width": 400, "size": [40, 40],
+        "stamp": [80, 18], "inset": 8, "left": 10, "shift": 0, "top": 2, "header": 0, "replyBottom": 48, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.stamp.y == 52 && plan.height == 72)
+}
+test "The time of a sent sticker stays on it in the Desktop skin" {
+    handle("measure", args: [["sticker": true, "bubbled": true, "incoming": false, "overlay": true,
+        "m": ["historyInset": 10, "historyWideWidth": 0, "timestampBottomInset": 4, "timestampBareOverlayInset": 0, "timestampOverlayMinimumX": 0,
+            "timestampOverlayTrailingOffset": 0, "timestampOverlayBottomOffset": 0, "mediaOverlayInset": 4], "width": 400, "size": [112, 112],
+        "stamp": [80, 18], "inset": 8, "left": 10, "shift": 0, "top": 2, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.stamp.x + 80 <= plan.content.x + 112)
+}
 test "A live map insets its labels and places the timer at the trailing edge" {
     handle("measure", args: [["map": true, "live": true, "full": true, "bubbled": true, "incoming": true,
         "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "size": [240, 100], "width": 400,

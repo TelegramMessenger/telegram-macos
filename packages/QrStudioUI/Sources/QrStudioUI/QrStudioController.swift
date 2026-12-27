@@ -459,8 +459,6 @@ public enum QrCard {
             }
         }
 
-        public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
         public func observe(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
             sendEvent = call.send
             setScreen(call.ownerScreen)

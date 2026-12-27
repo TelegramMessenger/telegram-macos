@@ -30,7 +30,7 @@ swift_program = out / "swift-reference"
 reference = out / "main.swift"
 reference.write_bytes(args.reference.read_bytes())
 swift_sources = [reference, out / "validation.o"]
-swift_sources.insert(0, sources / "ImageDecodeHEIF" / "HEIFBitstream.swift")
+swift_sources[:0] = [sources / "ImageDecodeHEIF" / f"HEIF{name}.swift" for name in ("Bitstream", "Boxes", "Color", "Items", "Picture")]
 subprocess.run([swiftc, *flags, "-I", out, *swift_sources, "-o", swift_program], check=True, cwd=out)
 env = dict(os.environ, CARGO_TARGET_DIR=str(out / "target"), RUSTFLAGS="-C overflow-checks=on")
 subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
@@ -49,6 +49,9 @@ def damage(mode, prefix, data, budget):
     def line(changed):
         lines.append(f"{mode} {prefix}{hexed(changed)}")
 
+    if len(data) > 8192:
+        line(data)
+        return
     seed_lines.add(len(lines))
     line(data)
     ends = range(len(data)) if len(data) <= budget else sorted(rng.sample(range(len(data)), budget))
@@ -72,6 +75,12 @@ def damage(mode, prefix, data, budget):
 
 
 budget = max(20, int(110 * args.scale))
+for data in seeds.heif_variants():
+    damage("heif", "", data, budget)
+for data in seeds.header_seeds(rng):
+    damage("hdr", "", data, budget)
+for data in seeds.jp2_seeds(rng):
+    damage("pdi", "", data, budget)
 for data in seeds.pdf_seeds(rng):
     damage("scan", "", data, budget)
 for data in seeds.icns_seeds(rng):
