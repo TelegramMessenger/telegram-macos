@@ -79,4 +79,4 @@ func trackSubtitle(item) = item.artist == "" ? (item.size == nil ? "" : sizes.te
 
 func songTime(seconds) = seconds == nil ? "" : timer.clock(seconds)
 
-func trackRow(item, elapsed, compact) = [...item, "elapsed": songTime(elapsed), "length": compact ? songTime(item.duration) : trackLength(item), "subtitle": trackSubtitle(item)]
+func trackRow(item, elapsed, compact) = [...item, "title": item.title != "" ? item.title : l10n("Audio.UntitledSong"), "elapsed": songTime(elapsed), "length": compact ? songTime(item.duration) : trackLength(item), "subtitle": trackSubtitle(item)]
