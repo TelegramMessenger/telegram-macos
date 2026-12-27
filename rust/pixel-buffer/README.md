@@ -15,11 +15,17 @@ keeps dimensions, scale, colour space and native image identity.
   is clamped and rounded through single precision. Full mask opacity uses
   truncated squared coverage. A dimming alpha that rounds to zero returns
   `Overlay::Original` so the caller can reuse the input image.
-- The 64 MiB output ceiling applies to overlays. Plain conversion follows the
-  validated layout without imposing that extra ceiling.
+- The 64 MiB output ceiling applies to overlays and resized pictures. Plain
+  conversion follows the validated layout without imposing that extra ceiling.
+- `Layout::resized` is `PlatformImage.pixels(width:height:)` for a picture that
+  keeps its colour space. BGRA8 and RGBA8 rows are averaged where they lie, and
+  the channels are put in order in the small result. RGBA16 is expanded first.
+  The averages come from `picture-filters`.
 
 Run `cargo test --locked --offline -p telegram-pixel-buffer` in `rust/`.
 Each line of `tests/swift.txt` contains the format, width, height, row stride,
 offset, opaque flag, opacity, input bytes and three Swift answers (plain, dim,
-mask). Byte strings are hexadecimal. A dash means no result. The recorder is
-in the pull request text. This crate has no application callers yet.
+mask). Byte strings are hexadecimal. A dash means no result. Line n of
+`tests/resized.txt` is the hash of Swift's answer for the picture made from seed
+n, or 0 for no answer. The recorders are in the pull request texts. This crate
+has no application callers yet.

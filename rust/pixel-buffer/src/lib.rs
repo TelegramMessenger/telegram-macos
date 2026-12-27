@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod recognition;
+mod resized;
 pub use recognition::{GrayPicture, linux_text_picture, windows_text_picture};
 
 use std::borrow::Cow;
