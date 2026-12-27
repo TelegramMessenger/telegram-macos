@@ -312,9 +312,8 @@ Screen {
                     limit: messageLimit(live),
                     counter: messageLimit(live) > 5,
                     transforms: false
-                ).padding(trailing: 24)
-                ImageButton(image: live.appearanceRev == nil ? "" : "theme:Icon_CustomEmoji_Small:grayIcon", scale: 1.03)
-                    .padding(top: 9, trailing: 14)
+                ).padding(trailing: 48)
+                ImageButton(image: live.appearanceRev == nil ? "" : "theme:Icon_CustomEmoji_Small:grayIcon", width: 48, height: 38, scale: 1.03)
                     .accessibility(l10n("VoiceOver.Common.Emoji"))
                     .id("emojiButton")
                     .onTap { ui.insertEmoji("message", "emojiButton") }
