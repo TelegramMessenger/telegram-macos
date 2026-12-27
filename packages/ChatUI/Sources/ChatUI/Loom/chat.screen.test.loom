@@ -2137,7 +2137,7 @@ test "Composer actions preserve hold behavior, press feedback and accessibility 
 test "Attachment menu keeps action order, labels and animations for a private reply" {
     handle("attachmentMenu", args: [[
         "photos": true, "videos": true, "shortcuts": true, "premium": true, "history": true,
-        "interactionUser": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
+        "interactionUser": true, "giftMenu": true, "mainUser": true, "wallet": true,
         "moneyRecipient": true, "files": true, "music": true, "polls": true, "location": true,
         "editor": true, "editorSupported": true, "peer": ["user": true, "saved": true]
     ], [
@@ -2175,10 +2175,10 @@ test "Attachment special modes respect slow mode, the assistant and platform cap
         ["id": "folders", "title": "Folder", "icon": "menu_folder"], ["id": "picture", "title": "Camera", "icon": "menu_camera"]])
     expect(count(attachmentNormalRows(["files": true], [])) == 1)
     expect(attachmentNormalRows(["folders": true], []) == [])
-    expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
+    expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true,
         "moneyRecipient": true, "peer": ["saved": true]], []) == [])
-    expect(attachmentNormalRows(["scheduled": true, "wallet": true, "walletSupported": true, "moneyRecipient": true], []) == [])
-    expect(attachmentNormalRows(["wallet": true, "walletSupported": false, "moneyRecipient": true], []) == [])
+    expect(attachmentNormalRows(["scheduled": true, "wallet": true, "moneyRecipient": true], []) == [])
+    expect(attachmentNormalRows(["wallet": false, "moneyRecipient": true], []) == [])
     expect(attachmentNormalRows(["editor": true, "editorSupported": false], []) == [])
     expect(attachmentNormalRows(["editor": true, "editorSupported": true, "assistantLayout": true], []) == [])
     expect(attachmentNormalRows(["editor": true, "editorSupported": true, "restricted": true], []) == [])
