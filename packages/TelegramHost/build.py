@@ -123,6 +123,7 @@ def window_library(jobs):
 
 def forget_older(program):
     libraries = [file for pattern in ("*/build", "*/build/*") for file in (ROOT / "core-xprojects").glob(f"{pattern}/{stamp.NAME}")]
+    libraries.extend((ROOT / "rust/app/build").glob(stamp.NAME))
     if program.is_file() and any(library.stat().st_mtime > program.stat().st_mtime for library in libraries):
         program.unlink()
 
