@@ -5,7 +5,6 @@ import Foundation
 import HiddenChats
 import InputDataUI
 import LoomCore
-import LoomNavigation
 import LoomUI
 import PlatformServices
 import Postbox
@@ -22,23 +21,7 @@ import ThemeTestSupport
 import XCTest
 
 class AccountPageTestCase: XCTestCase {
-    static func wait(until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 60)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now() + 1)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
-
-    func value<T>(_ signal: Signal<T, NoError>) -> T? {
-        var value: T?
-        let work = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { work.dispose() }
-        _ = Self.wait { value != nil }
-        return value
-    }
+    static func wait(until isReady: () -> Bool) -> Bool { settles(isReady) }
 
     func press(_ id: String, in page: LoomScreenController) throws {
         let view = try XCTUnwrap(page.loomView)

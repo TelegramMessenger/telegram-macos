@@ -60,14 +60,14 @@ final class RequestedSendWindow: LoomBoundLibrary {
 }
 
 extension XCTestCase {
-    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: seconds)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+    static func settles(_ isReady: () -> Bool) -> Bool {
+        wait {
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            return isReady()
         }
-        return true
     }
+
+    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
 private final class ChosenPlace: PlatformFilePanels, PlatformPanel {

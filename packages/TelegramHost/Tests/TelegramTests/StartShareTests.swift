@@ -22,7 +22,7 @@ final class StartShareTests: XCTestCase {
     private var work: URL { folder.appendingPathComponent("work") }
     private var root: URL { folder.appendingPathComponent("root") }
     private var links: [[String]] = [], shared: [[String]] = []
-    private var share: StartShare?
+    private var arrives: XCTestExpectation?
 
     override func setUpWithError() throws {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -39,9 +39,10 @@ final class StartShareTests: XCTestCase {
     }
 
     private func firstCopy() throws -> (lock: PlatformFileLock, listener: AnyObject?) {
-        let share = StartShare(warn: { _ in }, activate: {})
-        share.connect { [unowned self] in shared.append($0.map(\.path)) }
-        self.share = share
+        let share = StartShare(warn: { _ in }, activate: {}) { [unowned self] in
+            shared.append($0.map(\.path))
+            arrives?.fulfill()
+        }
         return try StartLinks.hold(root, links: [], openLinks: { [unowned self] in links.append($0) }, openFiles: { share.receive($0) }, warn: { XCTFail($0) })
     }
 
@@ -62,10 +63,7 @@ final class StartShareTests: XCTestCase {
         let arrives = expectation(description: "the files arrive"), ends = expectation(description: "the second copy ends")
         arrives.isInverted = count == 0
         arrives.expectedFulfillmentCount = max(1, count)
-        share?.connect { [unowned self] in
-            shared.append($0.map(\.path))
-            arrives.fulfill()
-        }
+        self.arrives = arrives
         var result: (status: Int32, log: String)?
         DispatchQueue.global().async { [self] in
             result = try? secondCopy(arguments, in: directory)
@@ -179,68 +177,26 @@ final class StartShareTests: XCTestCase {
         XCTAssertNil(take("--day", "--", "x", "--share").files)
     }
 
-    private func received(_ share: StartShare, _ lists: [String]..., settles: Int? = nil) {
-        for list in lists { share.receive(list) }
-        let end = Date(timeIntervalSinceNow: 10)
-        while Date() < end, share.waitingLists < (settles ?? lists.count) { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-    }
-
-    func testFilesThatCameBeforeTheWindowIsReadyWaitForIt() throws {
-        let a = try make("a.txt"), b = try make("b.txt")
+    func testOnlyAListWithAFileBringsTheWindowForward() throws {
+        let a = try make("a.txt"), b = try make("b.txt"), gone = work.appendingPathComponent("gone.txt").path
         var activated = 0, warnings: [String] = [], got: [[String]] = []
-        let share = StartShare(warn: { warnings.append($0) }, activate: { activated += 1 })
-        received(share, [a, "/no/such/file"], [b])
-        XCTAssertTrue(share.isWaiting)
-        XCTAssertEqual(activated, 2)
-        XCTAssertEqual(warnings, ["Not shared: /no/such/file does not exist"])
-        share.connect { got.append($0.map(\.path)) }
+        let share = StartShare(warn: { warnings.append($0) }, activate: { activated += 1 }) { got.append($0.map(\.path)) }
+        [[gone], [a, gone], [b]].forEach(share.receive)
+        XCTAssertTrue(wait { got.count == 2 && warnings.count == 2 })
         XCTAssertEqual(Set(got), [[a], [b]], "two lists may be looked at in either order")
-        XCTAssertEqual(got.count, 2)
-        XCTAssertFalse(share.isWaiting)
-        share.receive(["/no/such/file"])
-        share.receive([a])
-        let end = Date(timeIntervalSinceNow: 10)
-        while Date() < end, got.count < 3 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-        XCTAssertEqual(got.last, [a])
-        XCTAssertEqual(got.count, 3)
-        XCTAssertEqual(activated, 3, "a list without a file doesn't bring the window forward")
-    }
-
-    func testTheMenusOfTheSystemAreOfferedOnlyWhenSomethingTakesTheFiles() {
-        let share = StartShare(warn: { _ in }, activate: {})
-        var written = 0
-        share.whenConnected { written += 1 }
-        XCTAssertEqual(written, 0, "nothing takes the files: a menu entry would do nothing")
-        XCTAssertFalse(share.isConnected)
-        share.connect { _ in }
-        XCTAssertTrue(share.isConnected)
-        share.whenConnected { written += 1 }
-        XCTAssertEqual(written, 1)
-    }
-
-    func testListsThatNobodyTakesAreKeptOnlyUpToTheLimit() throws {
-        let a = try make("a.txt")
-        var warnings: [String] = []
-        let share = StartShare(warn: { warnings.append($0) }, activate: {})
-        for _ in 0 ..< StartShare.waitingLimit + 3 { share.receive([a]) }
-        let end = Date(timeIntervalSinceNow: 10)
-        while Date() < end, warnings.count < 3 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-        XCTAssertEqual(share.waitingLists, StartShare.waitingLimit)
-        XCTAssertEqual(warnings.count, 3)
-        XCTAssertTrue(warnings.allSatisfy { $0.contains("the oldest was dropped") }, "\(warnings)")
+        XCTAssertEqual(activated, 2)
+        XCTAssertEqual(Set(warnings), ["Not shared: \(gone) does not exist"])
     }
 
     func testAPathThatDoesNotAnswerFreezesNothingAndIsGivenUp() throws {
         let a = try make("a.txt"), stuck = DispatchSemaphore(value: 0), hanging = work.appendingPathComponent("on-a-dead-drive").path
         defer { stuck.signal() }
         var warnings: [String] = [], got: [[String]] = []
-        let share = StartShare(warn: { warnings.append($0) }, activate: {}, inspect: { $0 == hanging ? (stuck.wait(timeout: .now() + 30) == .success ? nil : "never") : StartShare.problem($0) }, within: 0.5)
-        share.connect { got.append($0.map(\.path)) }
+        let share = StartShare(warn: { warnings.append($0) }, activate: {}, inspect: { $0 == hanging ? (stuck.wait(timeout: .now() + 30) == .success ? nil : "never") : StartShare.problem($0) }, within: 0.5) { got.append($0.map(\.path)) }
         let begin = Date()
         share.receive([hanging, a])
         XCTAssertLessThan(Date().timeIntervalSince(begin), 0.2, "receive must not wait for the paths")
-        let end = Date(timeIntervalSinceNow: 10)
-        while Date() < end, got.isEmpty { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertTrue(wait { !got.isEmpty })
         XCTAssertEqual(got, [[a]])
         XCTAssertGreaterThan(Date().timeIntervalSince(begin), 0.4, "the time to answer is waited for")
         XCTAssertEqual(warnings, ["Not shared: \(hanging) did not answer in time"])
@@ -249,11 +205,9 @@ final class StartShareTests: XCTestCase {
     func testOnlyTheFirstFilesOfAVeryLongListAreLookedAt() throws {
         let a = try make("a.txt")
         var warnings: [String] = [], got: [[String]] = []
-        let share = StartShare(warn: { warnings.append($0) }, activate: {})
-        share.connect { got.append($0.map(\.path)) }
+        let share = StartShare(warn: { warnings.append($0) }, activate: {}) { got.append($0.map(\.path)) }
         share.receive(Array(repeating: a, count: StartShare.pathLimit + 5))
-        let end = Date(timeIntervalSinceNow: 20)
-        while Date() < end, got.isEmpty { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertTrue(wait { !got.isEmpty })
         XCTAssertEqual(got.first?.count, StartShare.pathLimit)
         XCTAssertEqual(warnings, ["Not shared: only the first \(StartShare.pathLimit) of \(StartShare.pathLimit + 5) files are taken"])
     }

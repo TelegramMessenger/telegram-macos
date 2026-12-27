@@ -22,18 +22,16 @@ final class StartFolder {
     static let kept: Set<String> = [own, "lock", "links.socket"]
 
     let url: URL, key: AppEncryptionParameters, encryption: ValueBoxEncryptionParameters?
-    let share: StartShare
+    let share: StartShare, arrivals = ValuePipe<StartArrival>()
     let crashFolder: String, previousCrash: CrashMarker?
-    var openLink: ((String) -> Void)? { didSet { received([]) } }
-    private var waiting: [String]
     private let hold: (lock: PlatformFileLock, listener: AnyObject?), secretsObservation = WalletSecrets.closeOnLock()
 
     init(_ folder: URL, links: [String] = [], warn: @escaping (String) -> Void) throws {
         guard profileDataAccess(rootPath: folder.path) == .allowed else { throw TelegramStart.NewerProfile() }
         let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let arrivals = ValuePipe<[String]>(), share = StartShare(warn: warn)
-        let hold = try StartLinks.hold(folder, links: links, openLinks: arrivals.putNext, openFiles: { share.receive($0) }, shown: { Platform.current.application.activate(ignoringOtherApps: true) }, warn: warn)
+        let share = StartShare(warn: warn) { [arrivals] in arrivals.putNext(.files($0)) }
+        let hold = try StartLinks.hold(folder, links: links, openLinks: { [arrivals] in $0.forEach { arrivals.putNext(.link($0)) } }, openFiles: { share.receive($0) }, shown: { Platform.current.application.activate(ignoringOtherApps: true) }, warn: warn)
         if isNew { _ = PlatformFiles.save([], to: folder.appendingPathComponent(Self.own)) }
         let owned = Self.isOwn(folder)
         if owned {
@@ -47,7 +45,7 @@ final class StartFolder {
         crashFolder = owned ? folder.path : temporary.path
         armCrashMarker(folder: crashFolder)
         (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn)
-        (url, waiting, self.hold, self.share) = (folder, links, hold, share)
+        (url, self.hold, self.share) = (folder, hold, share)
         WalletSecrets.open(in: folder)
         let logger = Logger(rootPath: folder.path, basePath: ApiEnvironment.logsURL(in: folder).path)
         logger.logToConsole = false
@@ -59,7 +57,6 @@ final class StartFolder {
         }
         TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
         temporaryMediaFolder = TempBox.shared.tempDirectory().path + "/"
-        _ = arrivals.signal().start(next: { [weak self] in self?.received($0) })
     }
 
     static func isMarked(_ folder: URL) -> Bool { PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
@@ -70,14 +67,6 @@ final class StartFolder {
         guard Self.isOwn(url), writeLocalWipeMarker(rootPath: url.path) else { return false }
         _ = shredLocalDatabaseKey(rootPath: url.path) { [url] _ in DatabaseKey.forget(in: url, secrets: Platform.current.secrets) }
         return true
-    }
-
-    private func received(_ links: [String]) {
-        waiting += links
-        guard let openLink else { return }
-        let links = waiting
-        waiting = []
-        links.forEach(openLink)
     }
 }
 
