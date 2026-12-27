@@ -398,6 +398,7 @@ TELEGRAM_RUST_FILL(telegram_agent_markup_encode);
 TELEGRAM_RUST_FILL(telegram_agent_markup_decode);
 TELEGRAM_RUST_RAW_ANSWER(telegram_quote_slices);
 TELEGRAM_RUST_ANSWER(telegram_selection_copy);
+TELEGRAM_RUST_ANSWER(telegram_message_preview_cut);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_video_trim_layout);
 TELEGRAM_RUST_RAW_ANSWER(telegram_video_trim_frame_path);

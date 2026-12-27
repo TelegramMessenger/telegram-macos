@@ -156,11 +156,11 @@ final class ChatListTextTests: XCTestCase {
 
     func testPreviewPrefixKeepsStyleAndEmojiWhenDroppingExcessAccents() {
         let emoji = ChatListPreviewText.Style.emoji(fileId: 7, text: "🎉", file: nil)
-        var preview = ChatListPreviewText("a" + String(repeating: "\u{301}", count: 5) + "b🤡cd", style: .italic)
+        var preview = ChatListPreviewText("a" + String(repeating: "\u{301}", count: 5) + "b🤡" + String(repeating: "c", count: 398), style: .italic)
         preview.mark(NSRange(location: 7, length: 2), emoji)
-        let prefix = preview.previewPrefix(visibleCharacters: 4, markBudget: 5)
-        XCTAssertEqual(prefix.text, "a" + String(repeating: "\u{301}", count: 4) + "b🤡c")
-        XCTAssertEqual(prefix.marks, [.init(location: 0, length: 9, style: .italic),
+        let prefix = preview.previewPrefix(lines: 1)
+        XCTAssertEqual(prefix.text, "a" + String(repeating: "\u{301}", count: 4) + "b🤡" + String(repeating: "c", count: 397))
+        XCTAssertEqual(prefix.marks, [.init(location: 0, length: 405, style: .italic),
                                      .init(location: 6, length: 2, style: emoji)])
     }
 

@@ -73,6 +73,7 @@ mod menu_icons;
 mod model_wireframe;
 mod news_avatars;
 mod news_changes;
+mod message_preview;
 mod notification_store;
 mod png_pixels;
 mod png_writer;
@@ -225,6 +226,7 @@ loom_bridge::border! {
     answer telegram_selection_copy = selection_copy::copy;
     answer telegram_language_codes = language_model::codes;
     answer telegram_language_sentences = language_model::sentences;
+    answer telegram_message_preview_cut = message_preview::cut;
 }
 
 loom_bridge::border! {

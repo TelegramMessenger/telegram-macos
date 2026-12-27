@@ -114,11 +114,7 @@ extension ChatTextSpans {
     }
 
     public func previewPrefix(lines: Int) -> ChatTextSpans {
-        guard !string.isEmpty else { return self }
-        let count = max(1, lines)
-        let (end, removals) = string.previewBounds(visibleCharacters: count * String.previewCharactersPerLine,
-                                                   markBudget: count * String.previewMarksPerLine,
-                                                   embeddedRange: { index in emojis.first { $0.range.contains(index) }?.range })
+        let (end, removals) = string.previewCut(lines: lines, emojis: emojis.map(\.range))
         return (end < string.utf16.count ? slice(NSRange(0..<end)) : self).deleting(removals)
     }
 
