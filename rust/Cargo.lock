@@ -292,6 +292,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-shared-links"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-skin-folder"
 version = "0.1.0"
 dependencies = [
