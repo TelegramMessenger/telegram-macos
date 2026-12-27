@@ -193,6 +193,12 @@ TELEGRAM_RUST_ANSWER(telegram_jpeg_writer_take);
 
 TELEGRAM_RUST_FILL(telegram_clipboard_bitmap_bytes);
 TELEGRAM_RUST_ANSWER(telegram_clipboard_write_bitmap);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_read_unicode);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_read_ansi);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_write_html);
+TELEGRAM_RUST_FILL(telegram_clipboard_html_range);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_write_files);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_read_files);
 TELEGRAM_RUST_FILL(telegram_clipboard_probe_bitmap);
 TELEGRAM_RUST_FILL(telegram_clipboard_decode_bitmap);
 TelegramRustAnswer telegram_assistant_bubble_open(uint64_t id, const void *_Nonnull input, size_t count);
