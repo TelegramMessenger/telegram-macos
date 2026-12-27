@@ -41,3 +41,8 @@ test "the modal fits the window less 80 pt, at least 113 x 169" {
     handle("windowSize", args: [1000, 700])
     expect(state("width") == 920 && state("height") == 620 && state("modalSize") == [920, 620])
 }
+
+test "a hint too long for one line takes a second line" {
+    set(width: 200)
+    expect(element("hint").frame.height > 40)
+}

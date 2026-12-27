@@ -110,7 +110,7 @@ FillScreen(bottom: 0) {
             } else {
                 Surface(shape: .tile) { HStack(spacing: 10) {
                     StarLogo()
-                    Label(text: amount() < minimum() ? l10n("Fragment.Stars.MinWithdraw", minimum()) : l10n("Fragment.Stars.MaxWithdraw", maximum()), role: .textMedium).lineLimit(1)
+                    Label(text: amount() < minimum() ? l10n("Fragment.Stars.MinWithdraw", minimum()) : l10n("Fragment.Stars.MaxWithdraw", maximum()), role: .textMedium).lineLimit(2).id("limit-text")
                     Spacer()
                 }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth().id("limit").transition(.opacity)
             }

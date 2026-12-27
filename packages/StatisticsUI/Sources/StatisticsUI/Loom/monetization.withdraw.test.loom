@@ -36,3 +36,8 @@ test "from right to left the star stands to the right of the balance" {
     scenario("rtl")
     expect(element("balance-amount").frame.x + element("balance-amount").frame.width <= element("balance-star").frame.x)
 }
+
+test "a limit too long for one line takes a second line" {
+    set(amountText: "1", data: ["ready": true, "openingBalance": 50000, "availableBalance": 50000, "configuredMinimum": 100000000000000, "configuredMaximum": 10000000])
+    expect(element("limit-text").frame.height > 24)
+}
