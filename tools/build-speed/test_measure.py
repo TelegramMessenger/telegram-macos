@@ -97,6 +97,17 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(command[command.index("-derivedDataPath") + 1], os.path.abspath("dd"))
         self.assertNotIn("-workspace", command)
 
+    @patch.object(measure.subprocess, "call", return_value=0)
+    def test_only_mac_package_builds_drop_the_tool_call_id(self, call):
+        settings = {"LOOM_PORTABLE": "1", "SWIFT_DETERMINISTIC_HASHING": "0"}
+        parent = dict(settings, CODEX_TOOL_CALL_ID="synthetic")
+        with patch.dict(os.environ, parent, clear=True):
+            for mac, package in ((True, "LoomWidgets"), (True, None), (False, None)):
+                with self.subTest(mac=mac, package=package), patch.object(measure, "MAC", mac):
+                    measure.build("dd", io.StringIO(), [], package)
+                    self.assertEqual(call.call_args.kwargs.get("env"), settings if package else None)
+                    self.assertEqual(dict(os.environ), parent)
+
     @patch.object(measure, "MAC", True)
     def test_timing_summary_does_not_add_a_link(self):
         with tempfile.TemporaryDirectory() as folder:
