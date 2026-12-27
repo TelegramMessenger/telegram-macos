@@ -216,6 +216,24 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertFalse(window.isEditingText || window.hasTypedText)
     }
 
+    func testATextEditorTakesTheChoicesMadeWhileItWasLeft() {
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = focusedEditor(in: window)
+        let quotes = "AutomaticQuoteSubstitutionEnabledTGGrowingTextView", saved = UserDefaults.settings.object(forKey: quotes)
+        defer {
+            UserDefaults.settings.set(saved, forKey: quotes)
+            window.close()
+        }
+        for isOn in [true, false] {
+            window.makeFirstResponder(nil)
+            UserDefaults.settings.set(isOn, forKey: quotes)
+            window.makeFirstResponder(editor.view)
+            editor.insertText("\"", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(editor.string.last != "\"", isOn, editor.string)
+            XCTAssertEqual(editor.view.documentTextInput?.performCommand("toggleContinuousSpellChecking:"), true)
+            XCTAssertEqual(UserDefaults.settings.bool(forKey: quotes), isOn)
+        }
+    }
+
     func testAKeyOfTheScreenLeavesTheSpaceToAFocusedTextEditor() {
         let window = PortableWindow(size: CGSize(width: 200, height: 100))
         defer { window.close() }
