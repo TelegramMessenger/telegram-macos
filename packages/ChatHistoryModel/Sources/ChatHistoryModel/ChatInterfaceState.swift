@@ -198,6 +198,10 @@ public final class ChatEditState: ValueEquatable {
         )
     }
 
+    public func withoutAddedMedia() -> ChatEditState {
+        ChatEditState(message: message.withUpdatedMedia([]), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia)
+    }
+
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
     public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state) }
     public func withUpdatedEditedData(_ editedData: OpaqueEditedImageData?) -> ChatEditState { copy(editedData: .some(editedData)) }
