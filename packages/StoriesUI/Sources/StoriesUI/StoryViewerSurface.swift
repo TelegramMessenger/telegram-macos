@@ -369,7 +369,8 @@ public enum StoryViewerLoomLibrary {
     private static func present(_ context: any AccountContextProtocol, storyContent: StoryContentContext, peerId: PeerId,
                                 initial: StoryInitialIndex?, origin: AnalyticsContext) {
         let session = Session(context: context, stories: storyContent, initialId: initial, analyticsContext: origin.restricting(peerId: peerId))
-        LoomScreens.present("stories.viewer", context: context, native: ["session": session, "analyticsContext": session.analyticsOrigin], style: .background)
+        let viewer = LoomScreens.present("stories.viewer", context: context, native: ["session": session, "analyticsContext": session.analyticsOrigin], style: .background)
+        LoomModals.darkStages.add(viewer)
     }
 
     static func showStories<Context: AccountContextProtocol>(context: Context, isHidden: Bool, initialId: StoryInitialIndex?, singlePeer: Bool, analyticsContext: AnalyticsContext?) {
