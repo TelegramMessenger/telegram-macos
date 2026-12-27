@@ -72,22 +72,31 @@ impl Layout {
         Some((plane, Pixels::Bytes(bytes)))
     }
 
+    fn expand(self, plane: &[u8], pixel: impl Fn(u8) -> [u8; 4]) -> Vec<u8> {
+        let mut bytes = vec![0; self.height * self.stride];
+        for (dst, row) in bytes
+            .chunks_exact_mut(self.stride)
+            .zip(plane.chunks_exact(self.width))
+        {
+            for (out, &a) in dst.as_chunks_mut::<4>().0.iter_mut().zip(row) {
+                *out = pixel(a);
+            }
+        }
+        bytes
+    }
+
     pub fn bytes<'a>(self, pixels: &'a Pixels, plane: &[u8]) -> Option<Cow<'a, [u8]>> {
         let len = self.height * self.stride;
         match pixels {
             Pixels::Bytes(bytes) => bytes.get(..len).map(Cow::Borrowed),
             Pixels::Mask(color) => {
                 let plane = plane.get(..self.width * self.height)?;
-                let palette = ramp(*color);
-                let mut bytes = vec![0; len];
-                for (dst, row) in bytes
-                    .chunks_exact_mut(self.stride)
-                    .zip(plane.chunks_exact(self.width))
-                {
-                    for (pixel, &a) in dst.as_chunks_mut::<4>().0.iter_mut().zip(row) {
-                        *pixel = palette[usize::from(a)];
-                    }
-                }
+                let bytes = if color[..3] == [0; 3] {
+                    self.expand(plane, |a| [0, 0, 0, a])
+                } else {
+                    let palette = ramp(*color);
+                    self.expand(plane, |a| palette[usize::from(a)])
+                };
                 Some(Cow::Owned(bytes))
             }
         }
