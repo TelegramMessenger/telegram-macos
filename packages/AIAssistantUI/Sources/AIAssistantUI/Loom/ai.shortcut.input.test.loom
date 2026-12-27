@@ -3,3 +3,9 @@ test "return submits the trimmed value" {
     handle("submit", args: ["value"])
     expectCall("ui.done", args: ["Lisbon"], count: 1)
 }
+
+test "a value over the limit is not submitted" {
+    type("value", join(range(1001), ""))
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}
