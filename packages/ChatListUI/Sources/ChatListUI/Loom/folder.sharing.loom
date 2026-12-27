@@ -85,7 +85,7 @@ on primary() {
     if button.enabled && !joining {
         if folder.mode == "join" || folder.mode == "updates" {
             if (folder.mode == "updates" || folderExists()) && pendingSelection() == 0 {
-                if folder.mode == "updates" { folders.dismissUpdates() }
+                if folder.mode == "updates" && folder.updatesFolderId != nil { folders.dismissUpdates(folder.updatesFolderId) }
                 ui.done()
             } else {
                 joining = true
