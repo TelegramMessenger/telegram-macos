@@ -162,7 +162,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         case let .address(url): currentState.url = url.absoluteString
         case let .canGoBack(isPossible): currentState.isBackButton = isPossible
         case let .window(window): windowChanged(window as? PageWindow)
-        case let .newWindow(url): send("popup", [.string(url.absoluteString)])
+        case let .newWindow(url): browser.whenShown("newWindow") { [weak self] in self?.send("popup", [.string(url.absoluteString)]) }
         case .closed: send("webClosed")
         default: break
         }
@@ -212,6 +212,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func pageChanged() {
+        browser.dropWaiting()
         documentID = UUID()
         oauthRequestID = nil
         pendingLogin = nil

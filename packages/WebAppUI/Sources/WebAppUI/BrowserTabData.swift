@@ -64,6 +64,12 @@ final class BrowserLinkManager {
         session?.requestCloseTab(unique, checkConfirm: confirm)
     }
 
+    func whenShown(_ request: String, _ run: @escaping () -> Void) {
+        if let session { session.whenShown(unique, request, run) } else { run() }
+    }
+
+    func dropWaiting() { session?.dropWaiting(unique) }
+
     public func open(_ tab: BrowserTabData.Data) {
         if LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: .extended) == .allow {
             session?.insertTab(tab, inheritedOrigin: analyticsOrigin, uniqueId: nil)
