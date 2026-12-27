@@ -49,6 +49,11 @@ public protocol LoomPageBackend: AnyObject {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
 }
+public extension LoomPageBackend {
+    func observe(_: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
+    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+}
 public protocol LoomBackendFeatures: LoomPageBackend {
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
     func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
@@ -1847,7 +1852,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .rateCall: rateCall(requestAction)
         case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
         case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
-        case .deleteStyle: deleteStyle(requestAction, call)
         case .twoStepConfiguration, .twoStepCheck, .twoStepConfirmEmail, .twoStepDisable, .twoStepAbort, .twoStepRecoveryCode, .twoStepRecover,
              .twoStepReset, .twoStepDeclineReset, .twoStepForgetNew, .twoStepHoldPassword, .twoStepMatchPassword, .twoStepSetPassword, .twoStepSetEmail:
             hooks.passwordFlow(call)?.perform(requestAction, call, engine, hooks.secretText)
@@ -2222,7 +2226,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }, completed: { call.reply() })
         case let .applyBoosts(peer, slots): applyBoosts(peer, slots, call)
         case let .boost(peer, slot): applyFreeBoost(peer, slot, call)
-        case .addBotAdmin: addBotAdmin(requestWrite, call)
         case .setDataSensitive: setDataSensitive(requestWrite, call)
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
@@ -2257,7 +2260,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .deletePasskey(let inputId): complete(call, engine.auth.deletePasskey(id: inputId) |> take(1), value: Value.bool)
         case .updateTheme(let title, let slug): saveTheme(title, slug: slug, call)
         case .createTheme(let title): saveTheme(title, slug: nil, call)
-        case .customStyleSlugs, .styleExample, .createStyle, .editStyle: styleWrite(requestWrite, call)
         case .acceptTerms(let inputId):
             guard shownTerms.contains(inputId) else { return call.fail("invalid") }
             complete(call, engine.accountData.acceptTermsOfService(id: inputId))
@@ -2325,7 +2327,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .linkCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -2386,21 +2388,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 if case .adminRequired = $0 { return "adminRequired" }
                 return "failed"
             })
-        case .linkCommunity(_, let inputPeerId, let inputVisible):
-            guard let peer = peerId(inputPeerId) else { return call.fail("invalid") }
-            whenVisible(peer, otherwise: { call.fail("hidden") }) { [weak self] in
-                guard let self else { return }
-                let signal = self.engine.peers.toggleCommunityPeerLink(communityId: id, peerId: peer, action: .link(visible: inputVisible))
-                call.onCancel((signal |> deliverOnMainQueue).start(error: { error in
-                    switch error {
-                    case .requestCreated: call.reply(["status": "requested"])
-                    case .peersTooMuch: call.fail("peersTooMuch")
-                    case .adminRequired: call.fail("adminRequired")
-                    case .generic: call.fail("failed")
-                    case let .serverProvided(text): call.reply(["status": "rejected", "text": .string(text)])
-                    }
-                }, completed: { call.reply(["status": "linked"]) }).dispose)
-            }
         case .setCommunityAdmin(_, let inputMember, let inputRights):
             guard let member = peerId(inputMember) else { return call.fail("invalid") }
             whenVisible(member, otherwise: { call.fail("hidden") }) { [weak self] in
@@ -2726,43 +2713,6 @@ extension LoomAppDataAccountBackend {
             call.reply(.record(fields))
         }).dispose)
     }
-    private func addBotAdmin(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
-        guard case .addBotAdmin(let inputId, let inputBot, let inputAdmin, let inputRights, let inputRank) = requestWrite.fields else { return }
-        guard let chatId = peerId(inputId), let botId = peerId(inputBot) else { return call.fail(["ok": false, "memberError": "generic"]) }
-        let isAdmin = inputAdmin, flags = AdminRight.flags(named: inputRights.map(\.text)), rank = inputRank
-        enum AddError: Error { case group, member(AddChannelMemberError), convert(ConvertGroupToSupergroupError), rights(UpdateChannelAdminRightsError, PeerId?) }
-        let request: Signal<PeerId, AddError>
-        if isAdmin {
-            let promote: (PeerId, PeerId?) -> Signal<PeerId, AddError> = { [weak context = hooks.context] target, upgraded in
-                (context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: target, memberId: botId, adminRights: .init(rights: flags), rank: rank, guardBotId: nil) ?? .fail(.generic)) |> map { _ in target } |> mapError { AddError.rights($0, upgraded) }
-            }
-            if chatId.namespace == Namespaces.Peer.CloudGroup {
-                request = engine.peers.convertGroupToSupergroup(peerId: chatId) |> mapError(AddError.convert) |> deliverOnMainQueue
-                    |> mapToSignal { upgraded in promote(upgraded, upgraded) }
-            } else {
-                request = promote(chatId, nil)
-            }
-        } else if chatId.namespace == Namespaces.Peer.CloudGroup {
-            request = engine.peers.addGroupMember(peerId: chatId, memberId: botId) |> mapError { _ in AddError.group } |> map { chatId }
-        } else {
-            request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembers(peerId: chatId, memberIds: [botId]) ?? .fail(.generic)) |> map { _ in chatId } |> mapError(AddError.member)
-        }
-        call.waiveTimeout()
-        call.onCancel((request |> deliverOnMainQueue).start(next: { id in
-            call.reply(["ok": true, "peerId": .string(String(id.toInt64()))])
-        }, error: { error in
-            switch error {
-            case .convert(.tooManyChannels): call.fail(["ok": false, "inactive": true])
-            case let .rights(error, upgraded):
-                var fields: [String: Value] = ["ok": false, "rightsError": .string(error.code)]
-                if let upgraded { fields["peerId"] = .string(String(upgraded.toInt64())) }
-                call.fail(.record(fields))
-            case let .member(error): call.fail(["ok": false, "memberError": .string(Self.detailedMemberError(error))])
-            case .group, .convert(.generic): call.fail(["ok": false, "memberError": "generic"])
-            }
-        }).dispose)
-    }
-    static func detailedMemberError(_ error: AddChannelMemberError) -> String { error.code }
     private func termsOfService() -> AppDataSignal {
         var pinned: TermsOfServiceUpdate?
         return engine.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue |> map { [weak self] current in

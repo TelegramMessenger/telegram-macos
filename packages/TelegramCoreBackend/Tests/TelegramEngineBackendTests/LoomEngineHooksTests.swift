@@ -98,8 +98,6 @@ final class LoomEngineHooksTests: XCTestCase {
                 emit(LoomAppDataUpdate(.string(read.operation.rawValue)))
                 return {}
             }
-            func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-            func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
         }
         let chats = try PrivateChats(), page = Page()
         defer { chats.close() }

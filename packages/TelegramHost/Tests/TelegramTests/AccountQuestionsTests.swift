@@ -119,7 +119,6 @@ final class AccountQuestionsTests: XCTestCase {
                 default: return false
                 }
             }
-            func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
         }
         var requests: [String] = []
         func history(_ name: String, saved: Bool = false) throws -> LoomView {

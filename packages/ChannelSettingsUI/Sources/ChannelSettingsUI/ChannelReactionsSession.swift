@@ -80,9 +80,6 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
         return request.dispose
     }
 
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     private func selectedIds(_ selected: Value) -> [Int64] {
         (selected.asList ?? []).compactMap { value in
             Int64(value.text).map { $0 == paidId ? (paidPickerId ?? $0) : $0 }

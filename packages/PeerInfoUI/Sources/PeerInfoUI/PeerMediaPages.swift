@@ -192,8 +192,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         return true
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     func perform(_ value: Value) {
         guard case let .list(command) = value, let name = command.first?.asString else { return }
         let argument = command.count > 1 ? command[1] : nil
