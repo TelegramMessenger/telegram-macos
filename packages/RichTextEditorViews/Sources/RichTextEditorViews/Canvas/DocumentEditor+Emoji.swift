@@ -17,7 +17,7 @@ extension DocumentEditor {
 
     public func insertEmoji(id: String, altText: String?) {
         guard !boxes.isEmpty else { return }
-        if selectionIsEntirelyInCodeLanguageRegion() || caretIsInCodeRegion() { return }
+        if caretIsInCodeRegion() { return }
         let ref = EmojiRef(id: id, instanceID: BlockID.generate().rawValue, altText: altText)
         editing {
             if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
