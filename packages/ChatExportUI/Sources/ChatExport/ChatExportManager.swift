@@ -1,5 +1,6 @@
 import ChatPermissions
 import Foundation
+import Localization
 import PlatformServices
 import Postbox
 import TelegramCore
@@ -204,6 +205,8 @@ package func colorIndexForInt(_ value: Int64) -> Int {
 package func colorIndexFor(_ peerId: PeerId) -> Int {
     return colorIndexForInt(peerId.toInt64())
 }
+
+package var exportLocale: Locale { SystemLanguage.formats(for: appCurrentLanguage.languageCode) }
 
 package func isoDate(_ timestamp: Int32) -> String {
     let formatter = DateFormatter()

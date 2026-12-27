@@ -42,6 +42,20 @@ public struct SystemLanguage: Equatable {
 
     public static var phoneRegion: String? { current.phoneRegion ?? formats.regionCode }
 
+    private static let supported = Set(Locale.availableIdentifiers.map { $0.prefix { $0 != "_" && $0 != "-" } })
+
+    public static func formats(for language: String) -> Locale {
+        let system = formats
+        let code = tag(language).flatMap { supported.contains($0.prefix { $0 != "-" }) ? $0 : nil } ?? "en"
+        if code == system.languageCode { return system }
+        let identifier = system.regionCode.map { Self.language(code, in: $0) } ?? code
+        guard #available(macOS 13, *) else { return Locale(identifier: identifier) }
+        var components = Locale.Components(identifier: identifier)
+        components.measurementSystem = system.measurementSystem
+        components.hourCycle = system.hourCycle
+        return Locale(components: components)
+    }
+
     public let languages: [String]
     public let identifier: String
     public let formatsIdentifier: String

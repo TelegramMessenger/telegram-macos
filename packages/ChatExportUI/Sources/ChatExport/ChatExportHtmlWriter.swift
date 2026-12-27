@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -102,12 +101,9 @@ final class ChatExportHtmlWriter {
     private var lastTimestamp: Int32 = 0
     private var lastDayKey: String = ""
 
-    private let dayFormatter: DateFormatter
-    private let dividerFormatter: DateFormatter
-    private let timeFormatter: DateFormatter
-    private let fullDateFormatter: DateFormatter
+    private let dividerFormatter = DateFormatter(), timeFormatter = DateFormatter(), fullTimeFormatter = DateFormatter()
 
-    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = SystemLanguage.formats) {
+    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = exportLocale) {
         self.baseURL = baseURL
         self.chatName = chatName
         self.headerAvatarSrc = avatarSrc
@@ -116,16 +112,10 @@ final class ChatExportHtmlWriter {
         self.headerSubtitle = subtitle
         self.messagesPerPage = max(1, messagesPerPage)
         self.themeColors = themeColors
-        func formatter(_ format: String, localized: Bool = true) -> DateFormatter {
-            let f = DateFormatter()
-            if localized { f.locale = locale }
-            f.dateFormat = format
-            return f
-        }
-        self.dayFormatter = formatter("yyyy-MM-dd", localized: false)
-        self.dividerFormatter = formatter("d MMMM yyyy")
-        self.timeFormatter = formatter("HH:mm")
-        self.fullDateFormatter = formatter("d MMMM yyyy, HH:mm:ss")
+        for formatter in [dividerFormatter, timeFormatter, fullTimeFormatter] { formatter.locale = locale }
+        dividerFormatter.dateFormat = "d MMMM yyyy"
+        timeFormatter.setLocalizedDateFormatFromTemplate("jmm")
+        fullTimeFormatter.setLocalizedDateFormatFromTemplate("jmmss")
     }
 
     // MARK: - Lifecycle
@@ -190,33 +180,27 @@ final class ChatExportHtmlWriter {
 
     // MARK: - Appending
 
-    private func rolloverIfNeeded() throws {
+    private func beginMessage(id: Int32?, timestamp: Int32) throws -> Date {
         if messagesInCurrentPage >= messagesPerPage {
             try closePage(hasNext: true)
             currentPageIndex += 1
             messagesInCurrentPage = 0
             try openPage(currentPageIndex)
         }
-    }
-
-    private func insertDateDividerIfNeeded(_ timestamp: Int32) throws {
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let key = dayFormatter.string(from: date)
+        let key = dividerFormatter.string(from: date)
         if key != lastDayKey {
             lastDayKey = key
-            let text = dividerFormatter.string(from: date)
-            try writeServiceBlock(id: nil, html: esc(text))
+            try writeServiceBlock(id: nil, html: esc(key))
             lastAuthorId = nil
         }
+        if let id { pageIndexByMessageId[id] = currentPageIndex }
+        return date
     }
 
     func appendService(id: Int32?, html: String, timestamp: Int32) throws {
-        try rolloverIfNeeded()
-        try insertDateDividerIfNeeded(timestamp)
+        _ = try beginMessage(id: id, timestamp: timestamp)
         try writeServiceBlock(id: id, html: html)
-        if let id = id {
-            pageIndexByMessageId[id] = currentPageIndex
-        }
         lastAuthorId = nil
         lastTimestamp = timestamp
         messagesInCurrentPage += 1
@@ -228,9 +212,7 @@ final class ChatExportHtmlWriter {
     }
 
     func appendMessage(_ message: ExportMessageModel) throws {
-        try rolloverIfNeeded()
-        try insertDateDividerIfNeeded(message.timestamp)
-        pageIndexByMessageId[message.id] = currentPageIndex
+        let date = try beginMessage(id: message.id, timestamp: message.timestamp)
 
         let joined = message.authorId != nil
             && message.authorId == lastAuthorId
@@ -249,12 +231,8 @@ final class ChatExportHtmlWriter {
             }
         }
 
-        let dateTitle = esc(fullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp))))
-        let timeText = esc(timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp))))
-        var dateInner = timeText
-        if let edited = message.editedSuffix {
-            dateInner = esc(edited) + " " + timeText
-        }
+        let dateTitle = esc(lastDayKey + ", " + fullTimeFormatter.string(from: date))
+        let dateInner = esc((message.editedSuffix.map { $0 + " " } ?? "") + timeFormatter.string(from: date))
         var html = ""
 
         if !joined {

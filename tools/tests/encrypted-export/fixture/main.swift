@@ -161,9 +161,8 @@ func pseudoRandom(_ count: Int, seed: UInt64) -> Data {
     return Data(bytes)
 }
 
-func escape(_ text: String) -> String {
-    return ChatExportHtmlWriter.escapePlain(text, convertNewlines: true)
-}
+let exportLocale = Locale(identifier: "en_GB")
+let escape = { ChatExportHtmlWriter.escapePlain($0, convertNewlines: true) }
 
 func writeChat(at base: URL, title: String, peer: Int64, pageSize: Int, richMedia: Bool, bigFileSize: Int) throws -> URL {
     ensureDirectory(base)
