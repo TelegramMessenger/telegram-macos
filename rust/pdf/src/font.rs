@@ -357,7 +357,7 @@ impl<'a> Font<'a> {
                 if desc.get(key).is_some() {
                     embedded = Some(Program::System(Rc::default()));
                 }
-            } else if let Some(bytes) = file.stream(desc.get(key)).and_then(|s| file.data(&s))
+            } else if let Some(bytes) = file.stream(desc.get(key)).and_then(|s| file.kept_data(&s))
                 && let Some(program) = Program::read(bytes, &mut file.budget)
             {
                 embedded = Some(program);
@@ -396,7 +396,7 @@ impl<'a> Font<'a> {
         };
         let metrics = simple.unwrap_or_else(|| Metrics::keyed(&inner, encoding.is_vertical, file));
         let glyphs = if keyed {
-            file.stream(inner.get("CIDToGIDMap")).and_then(|s| file.data(&s)).map(|bytes| {
+            file.stream(inner.get("CIDToGIDMap")).and_then(|s| file.kept_data(&s)).map(|bytes| {
                 file.budget.charge(bytes.len().min(65536), 16);
                 bytes.as_chunks::<2>().0.iter().take(65536).copied().map(u16::from_be_bytes).collect::<Vec<_>>()
             })
