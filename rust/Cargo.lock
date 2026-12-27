@@ -400,6 +400,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-file-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-folder-badges"
 version = "0.1.0"
 
