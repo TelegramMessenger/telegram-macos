@@ -5,6 +5,7 @@ meta presentation = "modal"
 meta button = "ChannelParticipant.EditTag"
 meta buttonState = "button"
 meta closeButton = true
+meta closable = "canClose"
 meta width = 350
 meta height = 350
 meta returnKey = "primary"
@@ -27,6 +28,7 @@ state memberName = ""
 state isSelf = false
 state tagInput = ""
 state saving = false
+state canClose = true
 state button = ["title": "ChannelParticipant.EditTag", "enabled": false]
 
 func loaded() = peer != nil && (peer.kind == "group" || peer.kind == "channel")
@@ -35,6 +37,12 @@ func saveButton() = [
     "enabled": loaded(),
     "loading": saving
 ]
+
+func setSaving(active) {
+    saving = active
+    canClose = !active
+    button = saveButton()
+}
 
 on appear() { tagInput = initialTag; button = saveButton() }
 on change(name) {
@@ -64,18 +72,19 @@ on primary() {
         if tag == initialTag {
             ui.done()
         } else {
-            saving = true
-            button = saveButton()
+            let submitted = tagInput
+            setSaving(true)
             try {
                 await peers.setMemberRank(peerId, memberId, tag)
-                ui.done()
-                ui.toast(l10n("ChannelParticipant.TagUpdated"))
+                initialTag = tag
+                if tagInput == submitted {
+                    canClose = true
+                    ui.done()
+                    ui.toast(l10n("ChannelParticipant.TagUpdated"))
+                } else { setSaving(false) }
             } catch err {
-                if err != "cancelled" {
-                    saving = false
-                    button = saveButton()
-                    ui.toast(l10n("ChannelParticipant.TagUpdateError"))
-                }
+                setSaving(false)
+                if err != "cancelled" { ui.toast(l10n("ChannelParticipant.TagUpdateError")) }
             }
         }
     }
