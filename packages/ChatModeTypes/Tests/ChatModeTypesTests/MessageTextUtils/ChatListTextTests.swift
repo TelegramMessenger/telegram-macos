@@ -193,6 +193,17 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(preview.marks.map { (preview.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }, ["Ada"])
     }
 
+    func testAnAlbumOfPhotosAndVideosIsCalledMedia() {
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 1, size: .init(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        func label(_ media: [Media], _ caption: String = "") -> String {
+            pullText(from: message(caption, media: [media[0]]), album: media.map { message(caption, media: [$0]) }).string as String
+        }
+        func paid(_ durations: Int32?...) -> Media { TelegramMediaPaidContent(amount: 1, extendedMedia: durations.map { .preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: $0) }) }
+        XCTAssertEqual([label([photo, photo]), label([video, video]), label([photo, photo, video, video]), label([video, photo])], [ChatModeTypes.L.chat.listPhoto1(2), ChatModeTypes.L.chat.listVideo1(2), ChatModeTypes.L.sharedMedia.mediaCount(4), ChatModeTypes.L.sharedMedia.mediaCount(2)])
+        XCTAssertEqual([label([photo, video], "Hi"), label([paid(nil, nil)]), label([paid(1, 1)]), label([paid(nil, 1)])], ["\u{1F5BC} Hi", ChatModeTypes.L.chat.listPhoto1(2), ChatModeTypes.L.chat.listVideo1(2), ChatModeTypes.L.sharedMedia.mediaCount(2)])
+    }
+
     func testAVanishingPictureIsCalledThatWithoutItsText() {
         let timer = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
         let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

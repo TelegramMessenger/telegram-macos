@@ -4,24 +4,13 @@ import XCTest
 @testable import ChatModeTypes
 
 final class PullTextWebpageTests: XCTestCase {
-    func testVideoLinkPreviewUsesTheVideoEmoji() {
-        let text = pullText(from: message(previewing: file(mimeType: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])))
-        XCTAssertEqual(text.string as String, "📹 https://example.com/clip")
-    }
-
-    func testImageFileLinkPreviewUsesTheImageEmoji() {
-        let text = pullText(from: message(previewing: file(mimeType: "image/png", attributes: [])))
-        XCTAssertEqual(text.string as String, "🖼 https://example.com/clip")
-    }
-
-    func testRoundVideoLinkPreviewHasNoEmoji() {
-        let text = pullText(from: message(previewing: file(mimeType: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])))
-        XCTAssertEqual(text.string as String, "https://example.com/clip")
-    }
-
-    func testTextModeKeepsTheLinkUnchanged() {
-        let text = pullText(from: message(previewing: file(mimeType: "image/png", attributes: [])), mediaViewType: .text)
-        XCTAssertEqual(text.string as String, "https://example.com/clip")
+    func testLinkPreviewEmojiFollowsTheFileAndTheMediaViewType() {
+        func video(_ flags: TelegramMediaVideoFlags) -> [TelegramMediaFileAttribute] { [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)] }
+        func shown(_ mimeType: String, _ attributes: [TelegramMediaFileAttribute], _ type: MessageTextMediaViewType = .emoji) -> String { pullText(from: message(previewing: file(mimeType: mimeType, attributes: attributes)), mediaViewType: type).string as String }
+        XCTAssertEqual(shown("video/mp4", video([])), "📹 https://example.com/clip")
+        XCTAssertEqual(shown("image/png", []), "🖼 https://example.com/clip")
+        XCTAssertEqual(shown("video/mp4", video([.instantRoundVideo])), "https://example.com/clip")
+        XCTAssertEqual(shown("image/png", [], .text), "https://example.com/clip")
     }
 
     private func file(mimeType: String, attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
