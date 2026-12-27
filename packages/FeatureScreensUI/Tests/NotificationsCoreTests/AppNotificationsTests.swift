@@ -342,6 +342,20 @@ final class AppNotificationsTests: XCTestCase {
         wait("removed") { center.removed == ["reaction"] }
     }
 
+    func testAReactionSeenOnAnotherDeviceTakesItsNotificationAwayAndLeavesTheOthers() {
+        change { [ann, bob] in $0.replaceContactPeerIds([ann.id, bob.id]) }
+        for (id, chat) in [(1, ann), (2, bob)] as [(Int32, Peer)] {
+            _ = store(id, in: chat, flags: [])
+            server.react("❤", to: id, by: chat.id)
+        }
+        let shown = shown(2)
+        XCTAssertEqual(shown.map(\.title).sorted(), ["Ann", "Bob"])
+        server.readContents([1])
+        wait("removed") { !center.removed.isEmpty }
+        change { _ in }
+        XCTAssertEqual(center.removed, Set(shown.filter { $0.title == "Ann" }.map(\.identifier)))
+    }
+
     func testReadingOnAnotherDeviceClearsTheNotificationsOfAnAccountInTheBackground() {
         listener.updateAccounts((nil, [(offline.account.id, offline.account)]))
         server.send("Hello", from: ann.id, id: 1)
