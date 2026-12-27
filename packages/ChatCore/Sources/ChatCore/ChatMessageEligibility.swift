@@ -71,18 +71,12 @@ public enum ChatMessageEligibility {
         guard let message = message else {
             return false
         }
-        // A rich message (RichTextMessageAttribute) carries its content in the attribute and is sent with
-        // empty text + no `message.media`; it is rendered by ChatRichTextRowItem (InstantPage V2), so it is
-        // NOT an unsupported/empty message and must not show the "please update" placeholder + button.
         if message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
             return false
         }
         guard message.text.isEmpty else {
             return false
         }
-        // Media this build cannot parse is unsupported whoever sent it. `inlinePeer` is non-nil for every
-        // message in a bot chat, so it may only gate the weaker case below — a message that is merely
-        // empty, which upstream leaves blank there.
         if message.anyMedia is TelegramMediaUnsupported {
             return true
         }
