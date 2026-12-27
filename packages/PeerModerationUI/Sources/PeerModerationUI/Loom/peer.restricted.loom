@@ -34,6 +34,7 @@ state author = nil from peers.peer(bannedBy)
 state timeDifference = 0 from account.timeDifference()
 state editedFlags = nil
 state editedUntil = nil
+state editedInterval = nil
 state mediaExpanded = false
 state durationChoices = profileFieldLayout == 1
 state finished = false
@@ -60,10 +61,14 @@ func memberStatus(peer) = dates.userPresence(peerInfo.presence(peer, true), now,
 func memberOnline(peer) = dates.userOnline(peerInfo.presence(peer, true), now, timeDifference)
 func duration(expiry) = expiry == forever ? l10n("Timer.Forever") : timer.periodTitle(expiry - clock())
 
-func selectedInterval() = until() == forever ? forever : first([86400, 604800], seconds => seconds == timer.wholePeriod(until() - clock())) ?? until() - clock()
+func selectedInterval() = until() == forever ? forever : editedUntil != nil ? editedInterval
+    : first([86400, 604800], seconds => seconds == timer.wholePeriod(until() - clock())) ?? until() - clock()
 
 on customUntil(timestamp) {
-    if timestamp != nil && !ended(timestamp) && timestamp < forever { editedUntil = timestamp }
+    if timestamp != nil && !ended(timestamp) && timestamp < forever {
+        editedUntil = timestamp
+        editedInterval = nil
+    }
 }
 
 on toggleRight(bit, on) {
@@ -87,6 +92,7 @@ on open(id) {
 on durationPicked(seconds) {
     if contains(intervals, seconds) {
         editedUntil = seconds == forever ? forever : min(forever, clock() + seconds)
+        editedInterval = seconds
     }
 }
 
