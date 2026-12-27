@@ -25,6 +25,10 @@ component TopicArrow(active) {
         .frame(width: 8, height: 18).accessibility(role: "none")
 }
 
+component StoryReplyMark(active) {
+    Icon(name: active ? "icon.chatListStoryReplyActive" : "icon.chatListStoryReply").flipsForRightToLeft()
+}
+
 component AvatarUnreadBadge(text, state) {
     ZStack(alignment: .bottomTrailing) {
         UnreadCount(variant: .avatar, text: text, state: state).margin(trailing: 7, bottom: 7)

@@ -303,7 +303,7 @@ component ChatListHeaderButtonControl(image, label, id, spinning = false, retina
     Button {
         ZStack {
             if plain {
-                TemplateIcon(name: image, ink: "text")
+                TemplateIcon(name: image, ink: "text").flipsForRightToLeft(image == "icon.chatListBack" || image == "icon.instantViewBack")
             } else {
                 Image(image).accessibility(role: "none")
             }

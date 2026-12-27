@@ -115,7 +115,7 @@ component ForumPreviewMessage(chat, active, lines) {
         if indent > 0 {
             HStack(spacing: 2, alignment: .top) {
                 if rowFields.storyReply(chat) {
-                    Icon(name: active ? "icon.chatListStoryReplyActive" : "icon.chatListStoryReply")
+                    marks.StoryReplyMark(active: active)
                 }
                 for item in slice(media, 0, 3) key item.image {
                     ForumPreviewThumbnail(media: item)

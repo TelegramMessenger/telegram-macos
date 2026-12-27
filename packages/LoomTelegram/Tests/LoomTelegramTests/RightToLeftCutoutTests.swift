@@ -22,13 +22,7 @@ final class RightToLeftCutoutTests: XCTestCase {
     }
 
     private func isMirrored(_ element: Element) -> Bool {
-        var mirrored = false
-        var next: Element? = element
-        while let current = next {
-            if current.style.flipsForRightToLeft { mirrored.toggle() }
-            next = current.parent
-        }
-        return mirrored
+        sequence(first: element, next: \.parent).reduce(false) { $0 != $1.style.flipsForRightToLeft }
     }
 
     private func check(_ source: String, count: Int, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -36,9 +30,7 @@ final class RightToLeftCutoutTests: XCTestCase {
             let runtime = try root(source, rightToLeft: rightToLeft), found = cutouts(runtime)
             XCTAssertEqual(found.count, count, file: file, line: line)
             for cutout in found { XCTAssertEqual(isMirrored(cutout), rightToLeft, "the hole", file: file, line: line) }
-            runtime.root.forEachDescendant {
-                if $0.children.isEmpty { XCTAssertFalse(isMirrored($0), "the picture", file: file, line: line) }
-            }
+            runtime.root.forEachDescendant { if $0.children.isEmpty { XCTAssertFalse(isMirrored($0), "the picture", file: file, line: line) } }
         }
     }
 
@@ -76,6 +68,14 @@ final class RightToLeftCutoutTests: XCTestCase {
             var short: [Element] = []
             runtime.root.forEachDescendant { if $0.frame.size == CGSize(width: 60, height: 21) { short.append($0) } }
             XCTAssertEqual(short.map(\.frame.minX), [0])
+        }
+    }
+
+    func testDirectionArrowsMirrorFromRightToLeft() throws {
+        for source in [#"ChatListHeaderButtonControl(image: "icon.chatListBack", label: "a", id: "b")"#, #"WidgetNavButton(title: "a", image: "b")"#, #"MenuRow(title: "a", submenu: true)"#] {
+            var mirrored = 0
+            try root(source, rightToLeft: true).root.forEachDescendant { if $0.children.isEmpty && isMirrored($0) { mirrored += 1 } }
+            XCTAssertEqual(mirrored, 1, source)
         }
     }
 }
