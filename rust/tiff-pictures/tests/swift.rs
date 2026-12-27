@@ -289,7 +289,7 @@ fn a_stop_ends_the_work_of_every_thread() {
     assert!(picture.premultiplied_bgra(size, false, &host).is_some());
     let checks = host.calls.into_inner();
     for stop in (1..=checks).step_by(checks / 9) {
-        let host = Fake::new(stop..usize::MAX);
+        let host = Fake::new(stop..stop + 1);
         assert!(picture.premultiplied_bgra(size, false, &host).is_none(), "check {stop} of {checks}");
         let calls = host.calls.into_inner();
         assert!(calls < stop + 4, "{calls} checks after a stop at {stop}");
