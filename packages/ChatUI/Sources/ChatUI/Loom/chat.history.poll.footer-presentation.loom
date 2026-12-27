@@ -45,15 +45,15 @@ func pollTimeText(remaining) {
         : hours > 0 ? "\(hours):\(minutes):\(seconds)" : "\(minutes):\(seconds)"
 }
 
-func pollDeadlineReading(end, now) {
+func pollDeadlineReading(end, now, hidden) {
     let remaining = max(0, end - now)
     let duration = pollTimeText(remaining)
-    return ["duration": duration, "title": l10n("ChatPoll.ResultsIn", duration), "live": remaining > 0]
+    return ["duration": duration, "title": hidden ? l10n("ChatPoll.ResultsIn", duration) : l10n("ChatPoll.EndsIn", duration), "live": remaining > 0]
 }
 
 on prepare(facts) { output = pollFooterControls(facts) }
 on label(facts) { output = pollFooterActionLabel(facts) }
 on place(metrics, sizes) { output = pollFooterPlacement(metrics, sizes) }
-on read(end, now) { output = pollDeadlineReading(end, now) }
+on read(end, now, hidden) { output = pollDeadlineReading(end, now, hidden) }
 
 Spacer()

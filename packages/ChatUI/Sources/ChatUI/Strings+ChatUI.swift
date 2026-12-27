@@ -147,7 +147,6 @@ enum L {
         static var addOption: String { Localization.translate(key: "ChatPoll.AddOption", hash: 0x2293215c61dd1a4c) }
         static var explanation: String { Localization.translate(key: "ChatPoll.Explanation", hash: 0x3b7ef8e861f09fda) }
         static var resultsAfterEnd: String { Localization.translate(key: "ChatPoll.ResultsAfterEnd", hash: 0x5d55092eb10dca59) }
-        static func resultsIn(_ p1: String) -> String { Localization.translate(key: "ChatPoll.ResultsIn", hash: 0x7845519c346b98dd, [p1]) }
         static func viewVotes(_ p1: Int) -> String { Localization.translate(key: "ChatPoll.ViewVotes_other", pluralHashes: .init(zeroHolder: 0xdf3d9a98936b50d6, zero: 0x40960dec6ea1136b, one: 0x4f2e3e93321d535a, two: 0xc0f4ee7cbec11866, few: 0xeea6500ef2d8eb0b, many: 0xc5c3e06820d99849, other: 0x33d539f5ceb8d4d9), [p1]) }
     }
 
@@ -211,10 +210,6 @@ enum L {
         static var contextReport: String { Localization.translate(key: "Message.Context.Report", hash: 0xaefad28e49f6f37c) }
         static var invoiceLabel: String { Localization.translate(key: "Message.InvoiceLabel", hash: 0x82a9c062c5e0f598) }
         static var replyActionButtonShowReceipt: String { Localization.translate(key: "Message.ReplyActionButtonShowReceipt", hash: 0xe2d841914eec0240) }
-    }
-
-    enum messageTimer {
-        static func shortDays(_ p1: String) -> String { Localization.translate(key: "MessageTimer.ShortDays", hash: 0x8c8385d554cd39ed, [p1]) }
     }
 
     enum messages {
