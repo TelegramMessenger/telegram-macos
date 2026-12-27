@@ -121,6 +121,14 @@ name = "telegram-rich-text-copy"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-screen-updates"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-zip-archive",
+]
+
+[[package]]
 name = "telegram-sound"
 version = "0.1.0"
 
