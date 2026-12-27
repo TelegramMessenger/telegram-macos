@@ -193,3 +193,18 @@ test "all actions ask for every event type again after a narrower filter" {
     expect(state("flags") == 786431)
     expectCall("recentActions.history", args: ["", 786431, nil], count: 2)
 }
+
+test "a search or filter with no result does not say there were no events" {
+    scenario("empty-group")
+    handle("search", args: ["weekend"])
+    expect(element("no-results").exists)
+    expect(!element("empty").exists)
+    handle("search", args: [""])
+    expect(element("empty").exists)
+    handle("filtersApplied", args: [["selectedEvents": ["newMembers"], "full": false]])
+    expect(element("no-results").exists)
+    handle("filtersApplied", args: [["selectedEvents": ["newMembers"], "full": true]])
+    expect(element("empty").exists)
+    handle("filtersApplied", args: [["selectedAdmins": ["10"], "full": true]])
+    expect(element("no-results").exists)
+}
