@@ -32,6 +32,7 @@ state stickerCount = 0
 state position = 0.0
 state carouselAxis = 0
 state carouselSwipe = 0.0
+state turnedAt = 0.0
 state accepting = false
 state helloShown = []
 state helloPhrases = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
@@ -221,7 +222,7 @@ on prev(id, p) {
     }
 }
 
-on carouselScroll(dx, dy, phase, momentum, precise) {
+func swipe(dx, dy, phase, momentum) {
     if phase == "began" || (phase == "" && !momentum) {
         carouselAxis = 0
         carouselSwipe = 0.0
@@ -239,8 +240,19 @@ on carouselScroll(dx, dy, phase, momentum, precise) {
                 emit("next", "slides", current())
             }
         }
-    } else if carouselAxis == 1 {
-        position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005)
+    }
+}
+
+on carouselScroll(dx, dy, phase, momentum, precise) {
+    swipe(dx, dy, phase, momentum)
+    if carouselAxis == 1 { position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005) }
+}
+
+on pageScroll(dx, dy, phase, momentum, precise, t) {
+    swipe(dx, dy, phase, momentum)
+    if !precise && dy != 0 && t - turnedAt > 0.35 {
+        turnedAt = t
+        if dy < 0 { emit("next", "slides", current()) } else { emit("prev", "slides", current()) }
     }
 }
 
@@ -403,7 +415,12 @@ ZStack(alignment: .topLeading) {
     }
     Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides") {
         for s in [activeSlide] key s.id {
-            FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
+            if s.kind == "video" {
+                FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
+                    .onScroll { emit("pageScroll", dx, dy, phase, momentum, precise, t) }
+            } else {
+                FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)
+            }
         }
     }
     SheetIconButton(image: "icon.navigationBack", hardImage: true).flipsForRightToLeft().aboveNatives().onTap { emit("goBack") }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 7).id("back")

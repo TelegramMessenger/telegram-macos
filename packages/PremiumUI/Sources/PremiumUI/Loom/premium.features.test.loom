@@ -11,6 +11,11 @@ test "double limits renders all ten rows without host limitColors and navigates 
     tap("slides-page", x: 370, y: 200)
     expect(element("more_upload").exists)
     tap("slides-page", x: 10, y: 200)
+    handle("pageScroll", args: [0, -1, "", false, false, 10.0])
+    expect(element("more_upload").exists)
+    handle("pageScroll", args: [0, -1, "", false, false, 10.1])
+    expect(element("more_upload").exists)
+    handle("pageScroll", args: [0, 1, "", false, false, 11.0])
     expect(element("double_limits").exists)
 }
 
