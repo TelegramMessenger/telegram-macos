@@ -1,8 +1,12 @@
+use crate::lanes::{
+    Colors, LANES, Lane, between, cells, change, change_bytes, change_groups, change_row, level, opened, read,
+};
 use crate::parts::share;
 use crate::{
-    BYTE_TO_F32, Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
-    thread_count, thread_count_with, valid_rgba_layout,
+    Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64, thread_count,
+    thread_count_with, valid_rgba_layout,
 };
+use std::array::from_fn;
 
 #[inline(always)]
 fn add4(a: Ink, b: Ink) -> Ink {
@@ -1150,79 +1154,59 @@ impl ColorCube {
 
     #[inline(always)]
     pub fn lookup(&self, pixel: Ink) -> Ink {
+        let [ink] = self.find(&[[pixel[0]], [pixel[1]], [pixel[2]]]);
+        ink
+    }
+
+    #[inline(never)]
+    fn find<const N: usize>(&self, colors: &Colors<N>) -> [Ink; N] {
         let dim = self.dimension;
-        let scale = (dim - 1) as f32;
-        let red = swift_min_f32(1.0, swift_max_f32(0.0, pixel[0])) * scale;
-        let green = swift_min_f32(1.0, swift_max_f32(0.0, pixel[1])) * scale;
-        let blue = swift_min_f32(1.0, swift_max_f32(0.0, pixel[2])) * scale;
-        let max_cell = dim - 2;
-        let r = (red as usize).min(max_cell);
-        let g = (green as usize).min(max_cell);
-        let b = (blue as usize).min(max_cell);
-        let x = red - r as f32;
-        let y = green - g as f32;
-        let z = blue - b as f32;
-        let index = (b * dim + g) * dim + r;
-        let next_row = index + dim;
-        let plane = index + dim * dim;
-        let c000 = self.colors[index];
-        let c100 = self.colors[index + 1];
-        let c010 = self.colors[next_row];
-        let c110 = self.colors[next_row + 1];
-        let c001 = self.colors[plane];
-        let c101 = self.colors[plane + 1];
-        let c011 = self.colors[plane + dim];
-        let c111 = self.colors[plane + dim + 1];
-        let first = add4(c000, scale4(sub4(c100, c000), x));
-        let middle = add4(first, scale4(sub4(add4(c010, scale4(sub4(c110, c010), x)), first), y));
-        let low = add4(c001, scale4(sub4(c101, c001), x));
-        let high = add4(low, scale4(sub4(add4(c011, scale4(sub4(c111, c011), x)), low), y));
-        add4(middle, scale4(sub4(high, middle), z))
+        let [(reds, xs), (greens, ys), (blues, zs)] = colors.each_ref().map(|values| cells(values, dim));
+        let mut inks = [[0.0; 4]; N];
+        for (lane, ink) in inks.iter_mut().enumerate() {
+            let index = (blues[lane] * dim + greens[lane]) * dim + reds[lane];
+            let near = &self.colors[index..index + dim + 2];
+            let far = &self.colors[index + dim * dim..][..dim + 2];
+            let mixed = |side: &[Ink]| {
+                let first = mix(&side[0], &side[1], xs[lane]);
+                let second = mix(&side[dim], &side[dim + 1], xs[lane]);
+                mix(&first, &second, ys[lane])
+            };
+            *ink = mix(&mixed(near), &mixed(far), zs[lane]);
+        }
+        inks
     }
 
     pub fn apply_row(&self, line: &mut [Ink]) {
-        for pixel in line.iter_mut() {
+        let (groups, rest) = line.as_chunks_mut::<LANES>();
+        for group in groups {
+            let (colors, alphas) = opened(group);
+            for (pixel, (ink, alpha)) in group.iter_mut().zip(self.find(&colors).into_iter().zip(alphas)) {
+                *pixel = if alpha > 0.0 { scale4(ink, alpha) } else { [0.0; 4] };
+            }
+        }
+        for pixel in rest {
             *pixel = colored(*pixel, |c| self.lookup(c));
         }
     }
 
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
-        if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
-            return false;
-        }
-        let threads = thread_count(width * height, height);
-        let rows = &mut pixels[..height * row_bytes];
-        let run = |chunk: &mut [u8]| {
-            for row in chunk.chunks_exact_mut(row_bytes) {
-                for px in row[..width * 4].chunks_exact_mut(4) {
-                    let a = px[3];
-                    if a == 255 {
-                        let out = self.lookup([
-                            BYTE_TO_F32[px[0] as usize],
-                            BYTE_TO_F32[px[1] as usize],
-                            BYTE_TO_F32[px[2] as usize],
-                            1.0,
-                        ]);
-                        px.copy_from_slice(&ink_to_rgba(out));
-                    } else if a == 0 {
-                        px[0] = 0;
-                        px[1] = 0;
-                        px[2] = 0;
-                    } else {
-                        let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                        px.copy_from_slice(&ink_to_rgba(colored(ink, |c| self.lookup(c))));
-                    }
+        change_groups(pixels, (width, height, row_bytes), || {
+            |group, _, _| {
+                let (colors, whole) = read(group);
+                for (pixel, (ink, alpha)) in group.iter_mut().zip(self.find(&colors).into_iter().zip(whole)) {
+                    let levels = ink.map(|value| level(value * alpha));
+                    let changed = levels[0] | levels[1] << 8 | levels[2] << 16 | levels[3] << 24;
+                    *pixel = if *pixel >> 24 == 0 { 0 } else { changed };
                 }
             }
-        };
-        if threads <= 1 {
-            run(rows);
-        } else {
-            let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
-        }
-        true
+        })
     }
+}
+
+#[inline(always)]
+fn mix(a: &Ink, b: &Ink, share: f32) -> Ink {
+    from_fn(|part| a[part] + (b[part] - a[part]) * share)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1347,99 +1331,71 @@ impl HighlightsAndShadows {
     }
 
     #[inline(always)]
-    fn lookup(&self, value: f32) -> Ink {
-        let x = swift_min_f32(1.0, swift_max_f32(0.0, value)) * 256.0;
-        let i = (x as usize).min(255);
-        let a = self.response[i];
-        let b = self.response[i + 1];
-        add4(a, scale4(sub4(b, a), x - i as f32))
+    fn change<const N: usize>(&self, colors: &mut Colors<N>, linear: bool) {
+        let [red, green, blue] = &*colors;
+        let peaks: Lane<N> = from_fn(|lane| {
+            let peak = swift_max_f32(swift_max_f32(swift_max_f32(0.0, red[lane]), green[lane]), blue[lane]);
+            swift_min_f32(1.0, peak)
+        });
+        let ratios = colors.each_ref().map(|values| self.ratios(values, &peaks));
+        let [lifts, weights] = between(&self.response, &peaks, [0, 1]);
+        let (shifts, amounts) = self.shifts(&ratios, &peaks);
+        for (values, ratios) in colors.iter_mut().zip(&ratios) {
+            let [down] = between(&self.response, values, [2]);
+            let [chroma] = between(&self.response, ratios, [3]);
+            let bases = from_fn(|lane| values[lane] - down[lane] * weights[lane]);
+            let lifts = from_fn(|lane| lifts[lane] * (chroma[lane] + shifts[lane]));
+            let results = Self::lifted(&bases, &lifts, &amounts, linear);
+            for lane in 0..N {
+                let result = if linear && values[lane] < 0.0 { values[lane] } else { results[lane] };
+                values[lane] = if peaks[lane] > 0.0 { result } else { 0.0 };
+            }
+        }
     }
 
-    #[inline(always)]
-    fn lookup_lane(&self, value: f32, lane: usize) -> f32 {
-        let x = swift_min_f32(1.0, swift_max_f32(0.0, value)) * 256.0;
-        let i = (x as usize).min(255);
-        let a = self.response[i][lane];
-        let b = self.response[i + 1][lane];
-        a + (b - a) * (x - i as f32)
+    #[inline(never)]
+    fn lifted<const N: usize>(bases: &Lane<N>, lifts: &Lane<N>, amounts: &Lane<N>, linear: bool) -> Lane<N> {
+        from_fn(|lane| {
+            let base = bases[lane];
+            let result = swift_max_f32(0.0, (base + amounts[lane] * (base - 0.5)) + lifts[lane]);
+            if linear && result.is_finite() { result } else { swift_min_f32(1.0, result) }
+        })
+    }
+
+    #[inline(never)]
+    fn ratios<const N: usize>(&self, values: &Lane<N>, peaks: &Lane<N>) -> Lane<N> {
+        from_fn(|lane| swift_min_f32(peaks[lane], swift_max_f32(0.0, values[lane])) / peaks[lane])
+    }
+
+    #[inline(never)]
+    fn shifts<const N: usize>(&self, [red, green, blue]: &Colors<N>, peaks: &Lane<N>) -> (Lane<N>, Lane<N>) {
+        let shifts = from_fn(|lane| {
+            let bx = (red[lane] - 1.0) * self.saturation[0];
+            let by = (green[lane] - 1.0) * self.saturation[1];
+            let bz = (blue[lane] - 1.0) * self.saturation[2];
+            ((bx + by) + bz) * swift_min_f32(1.0, peaks[lane] * 32.0)
+        });
+        let amounts = from_fn(|lane| {
+            let green = swift_max_f32(0.0, (green[lane] - 0.5 * red[lane]) - 0.25 * blue[lane]);
+            let darkened = swift_min_f32(self.contrast, 1.7 * peaks[lane]) * (1.0 - 0.3 * green);
+            if self.darken { darkened } else { self.contrast }
+        });
+        (shifts, amounts)
     }
 
     #[inline(always)]
     pub fn apply(&self, color: Ink, linear: bool) -> Ink {
-        let peak = swift_min_f32(1.0, swift_max_f32(swift_max_f32(swift_max_f32(0.0, color[0]), color[1]), color[2]));
-        if !(peak > 0.0) {
-            return [0.0, 0.0, 0.0, 1.0];
-        }
-        let weights = self.lookup(peak);
-        let rx = swift_min_f32(peak, swift_max_f32(0.0, color[0])) / peak;
-        let ry = swift_min_f32(peak, swift_max_f32(0.0, color[1])) / peak;
-        let rz = swift_min_f32(peak, swift_max_f32(0.0, color[2])) / peak;
-        let bx = (rx - 1.0) * self.saturation[0];
-        let by = (ry - 1.0) * self.saturation[1];
-        let bz = (rz - 1.0) * self.saturation[2];
-        let shift = ((bx + by) + bz) * swift_min_f32(1.0, peak * 32.0);
-        let green = swift_max_f32(0.0, (ry - 0.5 * rx) - 0.25 * rz);
-        let amount =
-            if self.darken { swift_min_f32(self.contrast, 1.7 * peak) * (1.0 - 0.3 * green) } else { self.contrast };
-        let channel = |c: f32, ratio: f32| -> f32 {
-            if linear && c < 0.0 {
-                return c;
-            }
-            let base = c - self.lookup_lane(c, 2) * weights[1];
-            let lift = weights[0] * (self.lookup_lane(ratio, 3) + shift);
-            let result = swift_max_f32(0.0, (base + amount * (base - 0.5)) + lift);
-            if linear && result.is_finite() { result } else { swift_min_f32(1.0, result) }
-        };
-        [channel(color[0], rx), channel(color[1], ry), channel(color[2], rz), 1.0]
+        let mut colors = [[color[0]], [color[1]], [color[2]]];
+        self.change(&mut colors, linear);
+        [colors[0][0], colors[1][0], colors[2][0], 1.0]
     }
 
     pub fn apply_row(&self, line: &mut [Ink], linear: bool) {
-        for pixel in line.iter_mut() {
-            *pixel = colored(*pixel, |c| self.apply(c, linear));
-        }
+        change_row(line, |colors, _, _| self.change(colors, linear));
     }
 
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize, linear: bool) -> bool {
-        if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
-            return false;
-        }
-        let threads = thread_count(width * height, height);
-        let rows = &mut pixels[..height * row_bytes];
-        let run = |chunk: &mut [u8]| {
-            for row in chunk.chunks_exact_mut(row_bytes) {
-                for px in row[..width * 4].chunks_exact_mut(4) {
-                    let a = px[3];
-                    if a == 255 {
-                        let out = self.apply(
-                            [
-                                BYTE_TO_F32[px[0] as usize],
-                                BYTE_TO_F32[px[1] as usize],
-                                BYTE_TO_F32[px[2] as usize],
-                                1.0,
-                            ],
-                            linear,
-                        );
-                        px[0] = swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)).round() as u8;
-                        px[1] = swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)).round() as u8;
-                        px[2] = swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)).round() as u8;
-                    } else if a == 0 {
-                        px[0] = 0;
-                        px[1] = 0;
-                        px[2] = 0;
-                    } else {
-                        let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                        px.copy_from_slice(&ink_to_rgba(colored(ink, |c| self.apply(c, linear))));
-                    }
-                }
-            }
-        };
-        if threads <= 1 {
-            run(rows);
-        } else {
-            let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
-        }
-        true
+        change_bytes(pixels, (width, height, row_bytes), || |colors, _, _| self.change(colors, linear))
     }
 }
 
@@ -1493,61 +1449,28 @@ impl WhiteBalance {
         [(0.8951 * a + 0.2664) - 0.1614 * b, (-0.7502 * a + 1.7135) + 0.0367 * b, (0.0389 * a - 0.0685) + 1.0296 * b]
     }
 
+    #[inline(never)]
+    fn change<const N: usize>(&self, colors: &mut Colors<N>, linear: bool) {
+        change(colors, |color| {
+            from_fn(|i| {
+                let c = (self.red[i] * color[0] + self.green[i] * color[1]) + self.blue[i] * color[2];
+                if linear && c.is_finite() { c } else { swift_min_f32(1.0, swift_max_f32(0.0, c)) }
+            })
+        });
+    }
+
     #[inline(always)]
     pub fn apply(&self, color: Ink, linear: bool) -> Ink {
-        let r = (self.red[0] * color[0] + self.green[0] * color[1]) + self.blue[0] * color[2];
-        let g = (self.red[1] * color[0] + self.green[1] * color[1]) + self.blue[1] * color[2];
-        let b = (self.red[2] * color[0] + self.green[2] * color[1]) + self.blue[2] * color[2];
-        let channel = |c: f32| if linear && c.is_finite() { c } else { swift_min_f32(1.0, swift_max_f32(0.0, c)) };
-        [channel(r), channel(g), channel(b), 1.0]
+        let mut colors = [[color[0]], [color[1]], [color[2]]];
+        self.change(&mut colors, linear);
+        [colors[0][0], colors[1][0], colors[2][0], 1.0]
     }
 
     pub fn apply_row(&self, line: &mut [Ink], linear: bool) {
-        for pixel in line.iter_mut() {
-            *pixel = colored(*pixel, |c| self.apply(c, linear));
-        }
+        change_row(line, |colors, _, _| self.change(colors, linear));
     }
 
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize, linear: bool) -> bool {
-        if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
-            return false;
-        }
-        let threads = thread_count(width * height, height);
-        let rows = &mut pixels[..height * row_bytes];
-        let run = |chunk: &mut [u8]| {
-            for row in chunk.chunks_exact_mut(row_bytes) {
-                for px in row[..width * 4].chunks_exact_mut(4) {
-                    let a = px[3];
-                    if a == 255 {
-                        let out = self.apply(
-                            [
-                                BYTE_TO_F32[px[0] as usize],
-                                BYTE_TO_F32[px[1] as usize],
-                                BYTE_TO_F32[px[2] as usize],
-                                1.0,
-                            ],
-                            linear,
-                        );
-                        px[0] = swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)).round() as u8;
-                        px[1] = swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)).round() as u8;
-                        px[2] = swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)).round() as u8;
-                    } else if a == 0 {
-                        px[0] = 0;
-                        px[1] = 0;
-                        px[2] = 0;
-                    } else {
-                        let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                        px.copy_from_slice(&ink_to_rgba(colored(ink, |c| self.apply(c, linear))));
-                    }
-                }
-            }
-        };
-        if threads <= 1 {
-            run(rows);
-        } else {
-            let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), run);
-        }
-        true
+        change_bytes(pixels, (width, height, row_bytes), || |colors, _, _| self.change(colors, linear))
     }
 }

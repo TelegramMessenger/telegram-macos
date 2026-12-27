@@ -3,6 +3,7 @@
 mod adjustments;
 mod enhancement;
 mod filters;
+mod lanes;
 mod parts;
 mod pixel_average;
 mod reduction;
@@ -106,7 +107,7 @@ pub fn limited(pixel: Ink, low: f32, high: f32) -> Ink {
 
 #[inline(always)]
 pub(crate) fn limited_channel(v: f32, low: f32, high: f32) -> f32 {
-    let raised = if (v.to_bits() & 0x7fff_ffff) <= 0x7f80_0000 && v >= low { v } else { low };
+    let raised = if v >= low { v } else { low };
     if raised < high { raised } else { high }
 }
 

@@ -1,11 +1,16 @@
-use crate::parts::share;
-use crate::{
-    BYTE_TO_F32, Ink, Rect, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
-    thread_count, valid_rgba_layout,
-};
+use crate::lanes::{Colors, Lane, change_bytes, change_row, floor};
+use crate::{Ink, Rect, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64};
+use std::array::from_fn;
 
-const CACHE_SIZE: usize = 1024;
-const CACHE_MASK: usize = CACHE_SIZE - 1;
+const GRAIN: f32 = 2.3;
+const FEWEST_KNOWN: usize = 1 << 10;
+const MOST_KNOWN: usize = 1 << 14;
+
+#[derive(Clone, Copy, Debug)]
+struct KnownGradient {
+    point: [f32; 2],
+    gradient: [f32; 2],
+}
 
 #[derive(Clone, Debug)]
 struct GrainState {
@@ -14,20 +19,21 @@ struct GrainState {
     bottom_right: [f32; 2],
     top_left: [f32; 2],
     top_right: [f32; 2],
-    known_point: [[f32; 2]; CACHE_SIZE],
-    known_gradient: [[f32; 2]; CACHE_SIZE],
+    known: Vec<KnownGradient>,
 }
 
 impl GrainState {
-    fn new() -> Self {
+    fn new(params: &VignetteParams) -> Self {
+        let rows = (params.size_x / GRAIN) as usize;
+        let count =
+            if params.grain > 0.0 { rows.clamp(FEWEST_KNOWN / 4, MOST_KNOWN / 4).next_power_of_two() * 4 } else { 1 };
         Self {
             cell: [f32::INFINITY; 2],
             bottom_left: [0.0; 2],
             bottom_right: [0.0; 2],
             top_left: [0.0; 2],
             top_right: [0.0; 2],
-            known_point: [[f32::NAN; 2]; CACHE_SIZE],
-            known_gradient: [[0.0; 2]; CACHE_SIZE],
+            known: vec![KnownGradient { point: [f32::NAN; 2], gradient: [0.0; 2] }; count],
         }
     }
 
@@ -39,30 +45,27 @@ impl GrainState {
     #[inline(always)]
     fn gradient(&mut self, point: [f32; 2]) -> [f32; 2] {
         let slot = if point[0].abs() + point[1].abs() < 16_777_216.0 {
-            (((point[1] as i32) << 2) | ((point[0] as i32) & 3)) as usize & CACHE_MASK
+            (((point[1] as i32) << 2) | ((point[0] as i32) & 3)) as usize & (self.known.len() - 1)
         } else {
             0
         };
-        if self.known_point[slot] == point {
-            return self.known_gradient[slot];
+        if self.known[slot].point == point {
+            return self.known[slot].gradient;
         }
         let lx = (point[0] + 0.5) / 256.0;
         let ly = (point[1] + 0.5) / 256.0;
         let value = Self::hash(lx, ly) * 1.3647_f32;
-        let permutation = (value - value.floor()) * 2.0 - 1.0;
+        let permutation = (value - floor(value)) * 2.0 - 1.0;
         let seed = Self::hash(permutation, 0.5_f32 / 256.0_f32);
         let p0 = seed;
         let p1 = seed * 1.2154_f32;
-        let gradient = [(p0 - p0.floor()) * 8.0 - 5.0, (p1 - p1.floor()) * 8.0 - 5.0];
-        self.known_point[slot] = point;
-        self.known_gradient[slot] = gradient;
+        let gradient = [(p0 - floor(p0)) * 8.0 - 5.0, (p1 - floor(p1)) * 8.0 - 5.0];
+        self.known[slot] = KnownGradient { point, gradient };
         gradient
     }
 
     #[inline(always)]
-    fn noise(&mut self, px: f32, py: f32) -> f32 {
-        let nx = px.floor();
-        let ny = py.floor();
+    fn move_to(&mut self, nx: f32, ny: f32) {
         if nx != self.cell[0] || ny != self.cell[1] {
             if nx == self.cell[0] && ny == self.cell[1] + 1.0 {
                 self.bottom_left = self.top_left;
@@ -75,17 +78,43 @@ impl GrainState {
             self.top_right = self.gradient([nx + 1.0, ny + 1.0]);
             self.cell = [nx, ny];
         }
-        let fx = px - nx;
-        let fy = py - ny;
-        let bx = ((fx * fx) * fx) * (fx * (fx * 6.0 - 15.0) + 10.0);
-        let by = ((fy * fy) * fy) * (fy * (fy * 6.0 - 15.0) + 10.0);
-        let row = |left: [f32; 2], right: [f32; 2], y: f32| -> f32 {
-            let a = left[0] * fx + left[1] * y;
-            let b = right[0] * (fx - 1.0) + right[1] * y;
-            a + (b - a) * bx
+    }
+
+    #[inline(always)]
+    fn noise<const N: usize>(&mut self, xs: &Lane<N>, ys: &Lane<N>, weights: &Lane<N>) -> Lane<N> {
+        let ((left, fx), (below, fy)) = (Self::split(xs), Self::split(ys));
+        let mut corners = [[[0.0; N]; 4]; 2];
+        for lane in 0..N {
+            if weights[lane] > 0.0 {
+                self.move_to(left[lane], below[lane]);
+                let gradients = [self.bottom_left, self.bottom_right, self.top_left, self.top_right];
+                for (corner, gradient) in gradients.into_iter().enumerate() {
+                    corners[0][corner][lane] = gradient[0];
+                    corners[1][corner][lane] = gradient[1];
+                }
+            }
+        }
+        Self::blended(&corners, &[fx, fy])
+    }
+
+    #[inline(never)]
+    fn split<const N: usize>(places: &Lane<N>) -> (Lane<N>, Lane<N>) {
+        let starts = places.map(floor);
+        (starts, from_fn(|lane| places[lane] - starts[lane]))
+    }
+
+    #[inline(never)]
+    fn blended<const N: usize>([slopes_x, slopes_y]: &[[Lane<N>; 4]; 2], [fx, fy]: &[Lane<N>; 2]) -> Lane<N> {
+        let smooth = |f: f32| ((f * f) * f) * (f * (f * 6.0 - 15.0) + 10.0);
+        let row = |lane: usize, corner: usize, y: f32| {
+            let a = slopes_x[corner][lane] * fx[lane] + slopes_y[corner][lane] * y;
+            let b = slopes_x[corner + 1][lane] * (fx[lane] - 1.0) + slopes_y[corner + 1][lane] * y;
+            a + (b - a) * smooth(fx[lane])
         };
-        let lower = row(self.bottom_left, self.bottom_right, fy);
-        lower + (row(self.top_left, self.top_right, fy - 1.0) - lower) * by
+        from_fn(|lane| {
+            let lower = row(lane, 0, fy[lane]);
+            lower + (row(lane, 2, fy[lane] - 1.0) - lower) * smooth(fy[lane])
+        })
     }
 }
 
@@ -103,58 +132,81 @@ struct VignetteParams {
 
 impl VignetteParams {
     #[inline(always)]
-    fn apply_uv(&self, state: &mut GrainState, mut color: [f32; 3], u: f32, v: f32) -> [f32; 3] {
+    fn change<const N: usize>(&self, state: &mut GrainState, colors: &mut Colors<N>, us: &Lane<N>, v: f32) {
         if self.vignette != 0.0 {
-            let distance = ((u * u + v * v).sqrt() / self.inv_sqrt_half) * 0.7;
-            let power = 1.0_f32 / (1.0_f32 - 0.62_f32);
-            let curve = if distance > 0.5 {
+            self.shade(colors, us, v);
+        }
+        if self.grain > 0.0 {
+            let weights = Self::weights(colors);
+            let xs = self.turned(us, v, [self.cosine, -self.sine], self.size_x);
+            let ys = self.turned(us, v, [self.sine, self.cosine], self.size_y);
+            let noise = state.noise(&xs, &ys, &weights);
+            self.add_grain(colors, &noise, &weights);
+        }
+        for values in colors {
+            *values = values.map(|value| swift_min_f32(1.0, swift_max_f32(0.0, value)));
+        }
+    }
+
+    #[inline(never)]
+    fn shade<const N: usize>(&self, colors: &mut Colors<N>, us: &Lane<N>, v: f32) {
+        let power = 1.0_f32 / (1.0_f32 - 0.62_f32);
+        let distances: Lane<N> = us.map(|u| ((u * u + v * v).sqrt() / self.inv_sqrt_half) * 0.7);
+        let curves = distances.map(|distance| {
+            if distance > 0.5 {
                 1.0 - (2.0 - 2.0 * distance).powf(power) * 0.5
             } else {
                 (2.0 * distance).powf(power) * 0.5
-            };
-            let amount = (curve * self.vignette.abs()) * 0.645;
-            let exponent = 1.0 / (1.0 - amount);
-            let scale = 1.0 - amount * amount;
-            let neg = self.vignette < 0.0;
-            for c in &mut color {
-                let tone = if neg { 1.0 - *c } else { *c };
-                let shaded = swift_min_f32(1.0, swift_max_f32(0.0, tone)).powf(exponent) * scale;
-                *c = if neg { 1.0 - shaded } else { shaded };
             }
+        });
+        let amounts = curves.map(|curve| (curve * self.vignette.abs()) * 0.645);
+        let exponents = amounts.map(|amount| 1.0 / (1.0 - amount));
+        let facing = |value: f32| if self.vignette < 0.0 { 1.0 - value } else { value };
+        for values in colors {
+            let tones = values.map(|value| swift_min_f32(1.0, swift_max_f32(0.0, facing(value))));
+            let shaded: Lane<N> = from_fn(|lane| tones[lane].powf(exponents[lane]));
+            *values = from_fn(|lane| facing(shaded[lane] * (1.0 - amounts[lane] * amounts[lane])));
         }
-        if self.grain > 0.0 {
-            let luminance =
-                swift_min_f32(1.0, swift_max_f32(0.0, (color[0] * 0.299 + color[1] * 0.587) + color[2] * 0.114));
+    }
+
+    #[inline(never)]
+    fn turned<const N: usize>(&self, us: &Lane<N>, v: f32, [along, across]: [f32; 2], size: f32) -> Lane<N> {
+        us.map(|u| (((u * along + v * across) + 0.5) * size) / GRAIN)
+    }
+
+    #[inline(never)]
+    fn weights<const N: usize>([red, green, blue]: &Colors<N>) -> Lane<N> {
+        from_fn(|lane| {
+            let light = (red[lane] * 0.299 + green[lane] * 0.587) + blue[lane] * 0.114;
+            let luminance = swift_min_f32(1.0, swift_max_f32(0.0, light));
             let t = swift_min_f32(1.0, luminance / 0.2);
             let base = swift_min_f32(1.0, swift_max_f32(0.0, (1.0 - (t * t) * (3.0 - 2.0 * t)) + luminance));
-            let weight = 1.0 - ((base * base) * base) * base;
-            if weight > 0.0 {
-                let rx = u * self.cosine - v * self.sine;
-                let ry = u * self.sine + v * self.cosine;
-                let noise = state.noise(((rx + 0.5) * self.size_x) / 2.3, ((ry + 0.5) * self.size_y) / 2.3);
-                let delta = ((noise * weight) * self.grain) * 0.04;
-                color[0] += delta;
-                color[1] += delta;
-                color[2] += delta;
+            1.0 - ((base * base) * base) * base
+        })
+    }
+
+    #[inline(never)]
+    fn add_grain<const N: usize>(&self, colors: &mut Colors<N>, noise: &Lane<N>, weights: &Lane<N>) {
+        for values in colors {
+            for lane in 0..N {
+                let grainy = values[lane] + ((noise[lane] * weights[lane]) * self.grain) * 0.04;
+                values[lane] = if weights[lane] > 0.0 { grainy } else { values[lane] };
             }
         }
-        [
-            swift_min_f32(1.0, swift_max_f32(0.0, color[0])),
-            swift_min_f32(1.0, swift_max_f32(0.0, color[1])),
-            swift_min_f32(1.0, swift_max_f32(0.0, color[2])),
-        ]
     }
 
     #[inline(always)]
-    fn apply_with_state(&self, state: &mut GrainState, pixel: Ink, x: f64, y: f64) -> Ink {
-        let w = pixel[3];
-        if !(w > 0.0) || !self.bounds.covers(x, y) {
-            return [0.0; 4];
-        }
-        let u = ((x - self.bounds.x) as f32) / self.size_x - 0.5;
-        let v = (1.0 - ((y - self.bounds.y) as f32) / self.size_y) - 0.5;
-        let out = self.apply_uv(state, [pixel[0] / w, pixel[1] / w, pixel[2] / w], u, v);
-        [out[0] * w, out[1] * w, out[2] * w, w]
+    fn across(&self, x: f64) -> f32 {
+        ((x - self.bounds.x) as f32) / self.size_x - 0.5
+    }
+
+    #[inline(always)]
+    fn down(&self, y: f64) -> f32 {
+        (1.0 - ((y - self.bounds.y) as f32) / self.size_y) - 0.5
+    }
+
+    fn covers_row(&self, y: f64) -> bool {
+        y >= self.bounds.y && y < self.bounds.max_y()
     }
 }
 
@@ -182,102 +234,68 @@ impl VignetteAndGrain {
         }
         let vignette = swift_max_f64(-1.0, swift_min_f64(1.0, vignette)) as f32;
         let grain = swift_max_f64(0.0, swift_min_f64(1.0, grain)) as f32;
-        Some(Self {
-            params: VignetteParams {
-                bounds,
-                size_x,
-                size_y,
-                vignette,
-                grain,
-                sine: 1.425_f32.sin(),
-                cosine: 1.425_f32.cos(),
-                inv_sqrt_half: 0.5_f32.sqrt(),
-            },
-            state: GrainState::new(),
-        })
+        let params = VignetteParams {
+            bounds,
+            size_x,
+            size_y,
+            vignette,
+            grain,
+            sine: 1.425_f32.sin(),
+            cosine: 1.425_f32.cos(),
+            inv_sqrt_half: 0.5_f32.sqrt(),
+        };
+        Some(Self { params, state: GrainState::new(&params) })
     }
 
     #[inline(always)]
     pub fn apply(&mut self, pixel: Ink, x: f64, y: f64) -> Ink {
-        self.params.apply_with_state(&mut self.state, pixel, x, y)
+        let w = pixel[3];
+        if !(w > 0.0) || !self.params.bounds.covers(x, y) {
+            return [0.0; 4];
+        }
+        let mut colors = [[pixel[0] / w], [pixel[1] / w], [pixel[2] / w]];
+        self.params.change(&mut self.state, &mut colors, &[self.params.across(x)], self.params.down(y));
+        [colors[0][0] * w, colors[1][0] * w, colors[2][0] * w, w]
     }
 
     pub fn apply_row(&mut self, line: &mut [Ink], first_x: f64, y: f64) {
-        let params = self.params;
-        for (i, pixel) in line.iter_mut().enumerate() {
-            *pixel = params.apply_with_state(&mut self.state, *pixel, (first_x + i as f64) + 0.5, y);
+        let Self { params, state } = self;
+        if !params.covers_row(y) {
+            return line.fill([0.0; 4]);
+        }
+        let place = |index: usize| (first_x + index as f64) + 0.5;
+        change_row(line, |colors, _, first| {
+            let us = from_fn(|lane| params.across(place(first + lane)));
+            params.change(state, colors, &us, params.down(y));
+        });
+        for (index, pixel) in line.iter_mut().enumerate() {
+            if !params.bounds.covers(place(index), y) {
+                *pixel = [0.0; 4];
+            }
         }
     }
 
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
-        if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
-            return false;
-        }
-        let params = self.params;
+        let params = &self.params;
         let max_y = params.bounds.y + height as f64;
-        let u_vals: Vec<(f32, bool)> = (0..width)
-            .map(|col| {
-                let x = (params.bounds.x + col as f64) + 0.5;
-                let u = ((x - params.bounds.x) as f32) / params.size_x - 0.5;
-                (u, x >= params.bounds.x && x < params.bounds.max_x())
-            })
-            .collect();
-        let u_ref = &u_vals;
-        let strip_width = if params.grain > 0.0 { 256usize } else { width };
-        let threads = thread_count(width * height, height);
-        let rows = &mut pixels[..height * row_bytes];
-        let process_chunk = |start_row: usize, chunk: &mut [u8]| {
-            let mut state = GrainState::new();
-            let chunk_rows = chunk.len() / row_bytes;
-            let mut strip = 0usize;
-            while strip < width {
-                let strip_end = (strip + strip_width).min(width);
-                for offset in 0..chunk_rows {
-                    let row = start_row + offset;
-                    let y = (max_y - row as f64) - 0.5;
-                    let y_ok = y >= params.bounds.y && y < params.bounds.max_y();
-                    let v = (1.0 - ((y - params.bounds.y) as f32) / params.size_y) - 0.5;
-                    let row_slice = &mut chunk[offset * row_bytes + strip * 4..offset * row_bytes + strip_end * 4];
-                    if !y_ok {
-                        row_slice.fill(0);
-                        continue;
-                    }
-                    for (dx, px) in row_slice.chunks_exact_mut(4).enumerate() {
-                        let (u, x_ok) = u_ref[strip + dx];
-                        let a = px[3];
-                        if !x_ok || a == 0 {
-                            px[0] = 0;
-                            px[1] = 0;
-                            px[2] = 0;
-                            px[3] = 0;
-                        } else if a == 255 {
-                            let out = params.apply_uv(
-                                &mut state,
-                                [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]],
-                                u,
-                                v,
-                            );
-                            px[0] = (out[0] * 255.0).round() as u8;
-                            px[1] = (out[1] * 255.0).round() as u8;
-                            px[2] = (out[2] * 255.0).round() as u8;
-                        } else {
-                            let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                            let w = ink[3];
-                            let out = params.apply_uv(&mut state, [ink[0] / w, ink[1] / w, ink[2] / w], u, v);
-                            px.copy_from_slice(&ink_to_rgba([out[0] * w, out[1] * w, out[2] * w, w]));
-                        }
+        let place = |column: usize| (params.bounds.x + column as f64) + 0.5;
+        let is_drawn = change_bytes(pixels, (width, height, row_bytes), || {
+            let mut state = GrainState::new(params);
+            move |colors, first, row| {
+                let us = from_fn(|lane| params.across(place(first + lane)));
+                params.change(&mut state, colors, &us, params.down((max_y - row as f64) - 0.5));
+            }
+        });
+        if is_drawn {
+            for (row, line) in pixels.chunks_mut(row_bytes).take(height).enumerate() {
+                let covered = params.covers_row((max_y - row as f64) - 0.5);
+                for (column, pixel) in line[..width * 4].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    if !covered || place(column) >= params.bounds.max_x() {
+                        pixel.fill(0);
                     }
                 }
-                strip = strip_end;
             }
-        };
-        if threads <= 1 {
-            process_chunk(0, rows);
-        } else {
-            let chunk_rows = height.div_ceil(threads);
-            let chunk_bytes = chunk_rows * row_bytes;
-            share(rows.chunks_mut(chunk_bytes).enumerate(), |(index, chunk)| process_chunk(index * chunk_rows, chunk));
         }
-        true
+        is_drawn
     }
 }
