@@ -97,6 +97,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-model-wireframe"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-models"
 version = "0.1.0"
 
