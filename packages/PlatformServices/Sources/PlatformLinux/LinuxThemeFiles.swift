@@ -14,6 +14,11 @@ struct LinuxThemeFiles {
         themeOverride = value("GTK_THEME")
     }
 
+    var watchedFiles: [String] {
+        let names = ["kdeglobals", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini", "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml"]
+        return directories.flatMap { directory in names.map { directory + "/" + $0 } }.flatMap { [$0, URL(fileURLWithPath: $0).resolvingSymlinksInPath().path] }
+    }
+
     func read() -> PortalAppearanceSnapshot { desktops.contains("KDE") ? plasma() : gtk() }
 
     private func plasma() -> PortalAppearanceSnapshot {
