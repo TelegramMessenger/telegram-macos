@@ -392,6 +392,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         }
     }
 
+    public func withUpdatedDraft(_ draft: ChatTextInputState?) -> ChatInterfaceState { updating { $0.inputState = draft ?? $0.inputState } }
     public func withAddedDismissedPinnedIds(_ ids: [MessageId]) -> ChatInterfaceState { updating { $0.dismissedPinnedMessageId = ($0.dismissedPinnedMessageId + ids).uniqueElements } }
     public func withUpdatedDismissedForceReplyId(_ id: MessageId?) -> ChatInterfaceState { updating { $0.dismissedForceReplyId = id } }
     public func updatedEditState(_ f: (ChatEditState?) -> ChatEditState?) -> ChatInterfaceState { updating { $0.editState = f($0.editState) } }

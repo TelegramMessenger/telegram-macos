@@ -185,6 +185,10 @@ final class OpenChat {
         XCTAssertTrue(reach { self.savedText(in: peer) == text })
     }
 
+    func shownMessage(_ id: Int32) throws -> Message {
+        try XCTUnwrap(history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == id })
+    }
+
     func savedText(in peer: Peer) -> String {
         write { transaction in
             transaction.getPeerChatInterfaceState(peer.id)?.data.flatMap { try? AdaptedPostboxDecoder().decode(InternalChatInterfaceState.self, from: $0) }?.synchronizeableInputState?.text ?? ""
@@ -896,7 +900,7 @@ extension ChatHistoryMediaModeTests {
                 chat.type("abc", forwarding: [forwarded], in: anna)
                 var deleted: [MessageId] = []
                 interaction.deleteMessages = { ids, _ in deleted += ids }
-                let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
+                let edited = try chat.shownMessage(30)
                 interaction.update {
                     $0.updatedInterfaceState {
                         $0.withEditMessage(edited).withUpdatedInputState(ChatTextInputState(inputText: edit))
@@ -914,6 +918,23 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(chat.text, "abc", label)
                 XCTAssertEqual(chat.sent.count, 1, label)
             }
+        }
+    }
+
+    func testATextFromOutsideBecomesTheDraftAndLeavesAnEdit() throws {
+        let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5), text = ChatTextInputState(inputText: "from outside")
+        for (action, draft, forwards) in [
+            (.forward(messageIds: [forwarded], text: nil, behavior: .automatic), "abc", [forwarded]),
+            (.forward(messageIds: [forwarded], text: text, behavior: .automatic), "from outside", [forwarded]),
+            (.inputText(text: text, behavior: .automatic), "from outside", [])
+        ] as [(ChatInitialAction, String, [MessageId])] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction, edited = try chat.shownMessage(30)
+            chat.type("abc", in: anna)
+            interaction.update { $0.updatedInterfaceState { $0.withEditMessage(edited).withUpdatedInputState(ChatTextInputState(inputText: "changed")) } }
+            interaction.invokeInitialAction(action: action)
+            XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "changed")
+            XCTAssertEqual(chat.text, draft)
+            XCTAssertEqual(chat.forwards, forwards)
         }
     }
 
@@ -969,7 +990,7 @@ extension ChatHistoryMediaModeTests {
 
     func testAnEditOpenedRightAfterATextIsClosedByIt() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-        let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
+        let edited = try chat.shownMessage(30)
         chat.type("abc", in: anna)
         interaction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
