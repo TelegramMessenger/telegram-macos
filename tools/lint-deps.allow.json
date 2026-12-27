@@ -342,6 +342,7 @@
   "SceneEffectsCore -> TelegramRust": "Confetti and strike burst simulations run in the crate particles in the one Rust library of the app",
   "LockdownDialogs -> TelegramRust": "Lockdown confirmation particles run in the crate particles in the one Rust library of the app",
   "LottieFrameStorage -> TelegramRust": "Sticker frame pixel compression and binary index decoding run in the crate sticker-frames in the one Rust library of the app",
+  "QrStudioUI -> TelegramRust": "Placing the gifts and symbols behind the QR card runs in the crate particles in the one Rust library of the app",
   "ColorPalette -> TelegramRust": "BGRA content filtering runs in the crate theme-filter in the one Rust library of the app",
   "FoundationUtils -> TelegramRust": "QR code encoding runs in the crate qr-writer in the one Rust library of the app",
   "PlatformMac -> PlatformServices": "The AppKit implementation of the platform service protocols",

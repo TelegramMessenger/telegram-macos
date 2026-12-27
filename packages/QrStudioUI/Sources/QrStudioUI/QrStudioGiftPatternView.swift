@@ -4,6 +4,7 @@ import LoomCore
 import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
+import TelegramRust
 import UniqueGiftBackground
 
 func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
@@ -21,17 +22,6 @@ private final class QrStudioGiftSymbolNode {
 }
 
 final class QrStudioGiftPatternView: QrStudioBackgroundContent {
-    private struct Spot {
-        var point: CGPoint
-        var side: CGFloat
-        var angle: Double
-        var hash: Double
-        var key: Int64
-    }
-
-    private static let velocity = SIMD2<Double>(-2.5, -4.0)
-    private static let symbols = QrStudioLattice(dx: 44.0, dy: 38.0, velocity: velocity, lag: 0.03 ... 0.16, orbit: 2.0 ... 7.0)
-    private static let stickers = QrStudioLattice(dx: 170.0, dy: 150.0, velocity: velocity, lag: 0.06 ... 0.2, orbit: 5.0 ... 12.0)
     private static let modelSide: CGFloat = 94.0
     private static let symbolSide: CGFloat = 21.0
 
@@ -59,45 +49,23 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     private var shownAt: Double?
     private var isVisible = true
 
-    private static func spot(_ cell: QrStudioLattice.Cell) -> Spot {
-        let h = cell.hash
-        return Spot(
-            point: CGPoint(x: cell.point.x + CGFloat(qrStudioFract(h * 3.7) - 0.5) * 76.0, y: cell.point.y + CGFloat(qrStudioFract(h * 5.3) - 0.5) * 64.0),
-            side: 62.0 + 32.0 * CGFloat(qrStudioFract(h * 11.9)),
-            angle: (qrStudioFract(h * 17.3) - 0.5) * 22.0,
-            hash: h,
-            key: cell.key
-        )
-    }
-
-    private static func modelPoint(_ spot: Spot, time: Double) -> CGPoint {
-        CGPoint(x: spot.point.x, y: spot.point.y + CGFloat(3.0 * sin(time * 0.35 + spot.hash * 2.0 * .pi)))
-    }
-
-    private static func symbolPose(hash h: Double, time: Double) -> (side: Double, degrees: Double, twinkle: Double, opacity: Double) {
-        let h2 = qrStudioFract(h * 7.31), h5 = qrStudioFract(h * 41.9)
-        let twinkle = pow(0.5 + 0.5 * sin(time * (0.35 + 0.55 * h2) + h * 6.283), 2.0)
-        return (21.0 * (0.55 + 0.75 * h5 * h5), (h2 - 0.5) * 70.0, twinkle, 0.55 + 0.45 * twinkle)
-    }
-
-    private static func symbolPosition(for cell: QrStudioLattice.Cell, spots: [Spot]) -> CGPoint? {
-        guard qrStudioFract(cell.hash * 23.17) > 0.24 else { return nil }
-        let raw = CGPoint(x: cell.point.x + CGFloat(qrStudioFract(cell.hash * 3.1) - 0.5) * 38.0, y: cell.point.y + CGFloat(qrStudioFract(cell.hash * 6.7) - 0.5) * 32.0)
-        return spots.contains(where: { hypot($0.point.x - raw.x, $0.point.y - raw.y) < $0.side * 0.66 }) ? nil : raw
+    private static func places(_ numbers: [Double]) -> [Double]? {
+        telegram_particles_gifts(0, numbers, numbers.count * 8).bytes?.withUnsafeBytes { Array($0.bindMemory(to: Double.self)) }
     }
 
     static func canonicalExportItems(size: CGSize) -> [QrStudioExportPatternItem] {
-        let squeeze = QrStudioEdgeSqueeze(size: size), drift = QrStudioDrift(), tilt = SIMD2<Double>(0.0, 0.0)
-        let spots = stickers.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin + 60.0, drift: drift, tilt: tilt).map(spot)
-        var items = spots.map {
-            QrStudioExportPatternItem(content: .model, point: modelPoint($0, time: 0.0), side: $0.side, degrees: $0.angle, hash: $0.hash)
+        let places = self.places([size.width, size.height]) ?? []
+        return stride(from: 0, to: places.count, by: 8).map { (i: Int) -> QrStudioExportPatternItem in
+            let isSymbol = places[i] == 0.0, point = CGPoint(x: places[i + 2], y: places[i + 3])
+            return QrStudioExportPatternItem(
+                content: isSymbol ? .symbol : .model,
+                point: point,
+                side: places[i + 4],
+                degrees: places[i + 5],
+                hash: places[i + 7],
+                opacity: places[i + 6]
+            )
         }
-        for cell in symbols.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin, drift: drift, tilt: tilt) {
-            guard let raw = symbolPosition(for: cell, spots: spots) else { continue }
-            let pose = symbolPose(hash: cell.hash, time: 0.0)
-            items.append(QrStudioExportPatternItem(content: .symbol, point: raw, side: CGFloat(pose.side * (1.0 + 0.1 * pose.twinkle)), degrees: pose.degrees, hash: cell.hash, opacity: pose.opacity))
-        }
-        return items
     }
 
     init(context: any AccountContextProtocol, gift: QrStudioGift) {
@@ -184,40 +152,56 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
 
     func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
         guard self.isVisible, self.size.width > 0.0, self.size.height > 0.0 else { return }
-        let size = self.size, squeeze = QrStudioEdgeSqueeze(size: size), offset = pan.offset(at: time)
-        let since = time - self.bornAt, shaderTime = time.truncatingRemainder(dividingBy: 3600.0), shaderSince = min(since, 100.0)
-        let strength = QrStudioCurve.smooth(QrStudioCurve.clamp01(hypot(tilt.x, tilt.y) / 0.14))
-        let bandAt = 0.5 + tilt.x * 1.6 + tilt.y * 1.2
-        let spots = Self.stickers.cells(in: size, at: time, offset: offset, margin: squeeze.margin + 60.0, drift: drift, tilt: tilt).map(Self.spot)
+        let size = self.size, center = self.revealCenter, offset = pan.offset(at: time)
+        let way = drift.path(at: time), flow = drift.flow(at: time, tilt: tilt)
+        drift.record(time, way, flow)
+        var numbers: [Double] = [
+            size.width, size.height, center.x, center.y, time, self.bornAt, self.shownAt ?? .nan,
+            offset.width, offset.height, tilt.x, tilt.y, way.x, way.y, flow.x, flow.y,
+        ]
+        for (shortest, longest) in [(0.03, 0.16), (0.06, 0.2)] {
+            for i in 0 ..< 8 {
+                let past = drift.sample(at: time - (shortest + (longest - shortest) * Double(i) / 7.0))
+                numbers += [past.w.x, past.w.y, past.flow.x, past.flow.y]
+            }
+        }
+        guard let places = Self.places(numbers) else { return }
 
         qrStudioNoActions {
             for node in self.symbolNodes.values { node.isUsed = false }
 
-            for cell in Self.symbols.cells(in: size, at: time, offset: offset, margin: squeeze.margin, drift: drift, tilt: tilt) {
-                guard let raw = Self.symbolPosition(for: cell, spots: spots) else { continue }
-                let (point, k) = squeeze.apply(raw)
-                let alpha = squeeze.alpha(k), enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
-                guard alpha > 0.0, enter > 0.01 else { continue }
-                let pose = Self.symbolPose(hash: cell.hash, time: shaderTime)
-                let baseSide = pose.side * Double(k) * enter
-                let across = Double(point.x / size.width) * 0.55 + Double(point.y / size.height) * 0.45
-                let band = strength * exp(-pow((across - bandAt) / 0.11, 2.0))
-                let shine = min(1.0, band + QrStudioReveal.flash(point, center: self.revealCenter, since: shaderSince))
-                let scale = CGFloat(baseSide * (1.0 + 0.35 * shine + 0.1 * pose.twinkle)) / Self.symbolSide
-                let transform = qrStudioSpriteTransform(scale: scale, degrees: pose.degrees)
+            var usedKeys = Set<Int64>()
+            for i in stride(from: 0, to: places.count, by: 8) {
+                let key = Int64(bitPattern: places[i + 1].bitPattern)
+                let point = CGPoint(x: places[i + 2], y: places[i + 3])
+                let transform = qrStudioSpriteTransform(scale: places[i + 4], degrees: places[i + 5])
+                let opacity = Float(places[i + 6]), light = places[i + 7]
+                guard places[i] == 0.0 else {
+                    usedKeys.insert(key)
+                    let modelLayer = self.modelLayers[key] ?? {
+                        let l = qrStudioSpriteLayer(side: Self.modelSide)
+                        self.modelsLayer.addSublayer(l)
+                        self.modelLayers[key] = l
+                        self.modelAnimation?.attach(l, group: Int(places[i + 7]))
+                        return l
+                    }()
+                    modelLayer.position = point
+                    modelLayer.opacity = opacity
+                    modelLayer.setAffineTransform(transform)
+                    continue
+                }
 
-                let node = self.symbolNode(for: cell.key)
+                let node = self.symbolNode(for: key)
                 node.isUsed = true
                 node.layer.position = point
-                node.layer.opacity = Float(alpha * pose.opacity * 0.42)
+                node.layer.opacity = opacity
                 node.layer.setAffineTransform(transform)
 
-                let light = shine * alpha * 0.85
-                if light > 0.01 {
+                if light > 0.0 {
                     let shineLayer = self.shineLayer(for: node)
                     shineLayer.isHidden = false
                     shineLayer.position = point
-                    shineLayer.opacity = Float(min(1.0, light))
+                    shineLayer.opacity = Float(light)
                     shineLayer.setAffineTransform(transform)
                 } else if let shineLayer = node.shine, !shineLayer.isHidden {
                     shineLayer.isHidden = true
@@ -231,27 +215,6 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
                 self.symbolNodes.removeValue(forKey: key)
             }
 
-            var usedKeys = Set<Int64>()
-            if let shownAt = self.shownAt, let modelAnimation = self.modelAnimation {
-                let appear = QrStudioCurve.clamp01((time - shownAt) / 0.4)
-                for spot in spots {
-                    let (point, k) = squeeze.apply(Self.modelPoint(spot, time: time))
-                    let alpha = squeeze.alpha(k) * appear, enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
-                    guard alpha > 0.0, enter > 0.01 else { continue }
-                    usedKeys.insert(spot.key)
-                    let modelLayer = self.modelLayers[spot.key] ?? {
-                        let l = qrStudioSpriteLayer(side: Self.modelSide)
-                        self.modelsLayer.addSublayer(l)
-                        self.modelLayers[spot.key] = l
-                        modelAnimation.attach(l, group: qrStudioPhaseGroup(hash: spot.hash))
-                        return l
-                    }()
-                    let scale = spot.side * k * CGFloat(enter) / Self.modelSide
-                    modelLayer.position = point
-                    modelLayer.opacity = Float(alpha)
-                    modelLayer.setAffineTransform(qrStudioSpriteTransform(scale: scale, degrees: spot.angle))
-                }
-            }
             for (key, modelLayer) in self.modelLayers where !usedKeys.contains(key) {
                 self.modelAnimation?.detach(modelLayer)
                 modelLayer.removeFromSuperlayer()
