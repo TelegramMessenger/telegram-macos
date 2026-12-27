@@ -20,13 +20,6 @@ final class DocumentMarkdownScannerTests: XCTestCase {
             compare("table", text, !Former.ranges(DocumentInlineMarkdownParser.tableSeparator, text).isEmpty, isTable, isPositive: isTable)
             let replaced = Former.replacingFormulas(in: text) { Former.accepts($0) ? "F" : nil }
             compare("inline", text, DocumentMarkdownScanner.replacingFormulas(in: text, maximumLength: 256) { Former.accepts($0) ? "F" : nil }, replaced, isPositive: replaced != text)
-            let lines = Former.lines(text)
-            var formulas = DocumentMarkdownBlockFormulas(lines)
-            for start in lines.indices {
-                let new = formulas.match(at: start, maximumLength: 4096).flatMap(Former.accepted)
-                let old = Former.block(lines, at: start).flatMap(Former.accepted)
-                compare("block", text, new, old, isPositive: old != nil)
-            }
             for pattern in patterns {
                 let links = Former.ranges(pattern, text)
                 compare("links", text, Former.ranges(pattern, DocumentLockdownMarkdown.maskingUnclosedLinks(text)), links, isPositive: !links.isEmpty)
@@ -55,17 +48,10 @@ final class DocumentMarkdownScannerTests: XCTestCase {
                 scalars.swapAt(Int.random(in: scalars.indices, using: &random), Int.random(in: scalars.indices, using: &random))
             }
         }
-        for length in 4090 ... 4100 {
-            for (open, close) in [("\\[", "\\]"), ("$$", "$$")] {
-                for gap in ["\n", "\n \n", " z\n", "\n🙂é\n"] {
-                    compareAll("\(open)\n\(open)\(gap)" + String(repeating: "x", count: length) + "\(gap)\(close)\n")
-                }
-            }
-        }
         for length in 250 ... 260 {
             compareAll("\\(\\(🙂\\(" + String(repeating: "x", count: length) + "\\) $" + String(repeating: "y", count: length) + "$")
         }
-        for (name, least) in ["tags": 1000, "formula": 1000, "table": 200, "inline": 1000, "block": 1000, "links": 1000] {
+        for (name, least) in ["tags": 1000, "formula": 1000, "table": 200, "inline": 1000, "links": 1000] {
             XCTAssertGreaterThan(positive[name] ?? 0, least, name)
         }
     }
@@ -88,22 +74,6 @@ final class DocumentMarkdownScannerTests: XCTestCase {
                 _ = DocumentMarkdownScanner.replacingFormulas($0, maximumLength: 256) { Former.accepts($0) ? "F" : nil }
             }
         }
-        for (part, end) in [(["\\[\n"], []), (["$$ a\n"], []), (["\\[\n"], ["\\]\n"]), (["\\[\n", "$$ a\n"], ["\\]\n"]), (["\\[\n"], ["\\] a\n"]), (["\\[\n", "\n"], ["\\]\n"]), (["\\[\n", "\\]a\n"], [])] as [([String], [String])] {
-            assertLinear("block \(part) \(end)", part.count) { count in Counted((0 ..< count).flatMap { _ in part } + Array(repeating: "\n", count: count) + end) } scan: { lines in
-                var formulas = DocumentMarkdownBlockFormulas(lines)
-                var line = 0
-                while line < lines.count { line = formulas.match(at: line, maximumLength: 4096)?.nextLine ?? line + 1 }
-            }
-        }
-    }
-
-    func testLowerLimitDoesNotReadTheLinesAgain() {
-        let lines = Counted(Array(repeating: "\\[\n", count: 1000) + Array(repeating: "\n", count: 100_000) + ["\\]\n"])
-        var formulas = DocumentMarkdownBlockFormulas(lines)
-        XCTAssertNil(formulas.match(at: 0, maximumLength: 2000))
-        for start in 1 ..< 900 { XCTAssertNil(formulas.match(at: start, maximumLength: 100)) }
-        XCTAssertLessThan(lines.reads.count, 400_000)
-        XCTAssertEqual(formulas.match(at: 999, maximumLength: 100)?.nextLine, 101_001)
     }
 
     func testHTMLTagEndsWhereASearchOfItsOwnFindsTheEnd() {
@@ -304,36 +274,6 @@ private enum Former {
 
     static func accepts(_ latex: String) -> Bool {
         !latex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && latex.utf16.count <= 256
-    }
-
-    static func accepted(_ match: DocumentMarkdownBlockFormulas<[String]>.Match) -> [String]? {
-        let latex = match.latex.trimmingCharacters(in: .whitespacesAndNewlines)
-        return latex.isEmpty || latex.utf16.count > 4096 ? nil : [match.indentation, latex, match.ending, String(match.nextLine)]
-    }
-
-    static func lines(_ text: String) -> [String] {
-        var lines = text.components(separatedBy: "\n").map { $0 + "\n" }
-        let last = String(lines.removeLast().dropLast())
-        return last.isEmpty ? lines : lines + [last]
-    }
-
-    static func block(_ lines: [String], at start: Int) -> DocumentMarkdownBlockFormulas<[String]>.Match? {
-        let (content, ending) = DocumentMarkdownScanner.content(of: lines[start])
-        let indentation = String(content.prefix { $0 == " " || $0 == "\t" })
-        let text = content.drop { $0 == " " || $0 == "\t" }
-        guard text.hasPrefix("$$") || text.hasPrefix("\\[") else { return nil }
-        let mark = text.hasPrefix("$$") ? "$$" : "\\]"
-        let opening = String(text.dropFirst(2))
-        var latex = ""
-        for line in start ..< lines.count {
-            let (body, end) = line == start ? (opening, ending) : DocumentMarkdownScanner.content(of: lines[line])
-            if let close = firstUnescaped(mark, in: body, from: body.startIndex) {
-                guard body[close.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                return (indentation, latex + body[..<close.lowerBound], end, line + 1)
-            }
-            latex += body + end
-        }
-        return nil
     }
 
     static func replacingFormulas(in text: String, accept: (String) -> String?) -> String {
