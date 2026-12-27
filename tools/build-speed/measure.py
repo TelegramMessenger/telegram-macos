@@ -26,6 +26,7 @@ PROBE_SITES = {
 LOOM_PROBE = "packages/ChatUI/Sources/ChatUI/Loom/chat.dice.stake.loom"
 STRINGS = "Telegram-Mac/en.lproj/Localizable.strings"
 MAC = sys.platform == "darwin"
+WINDOWS_LOCK_OFFSET = 1 << 30
 SCENARIOS = ("body", "public", "internal", "loom", "strings", "noop")
 
 
@@ -223,6 +224,25 @@ def main():
     folder = args.dd if MAC else args.engine
     if not folder:
         parser.error("--dd is needed on the Mac" if MAC else "--engine is needed on Linux and Windows")
+    with open(__file__, "rb") as script:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                script.seek(WINDOWS_LOCK_OFFSET)
+                msvcrt.locking(script.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(script, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            sys.exit(f"Cannot lock this checkout for measurement. Run one measurement at a time. {error}")
+        try:
+            run_scenario(args, folder)
+        finally:
+            if sys.platform == "win32":
+                msvcrt.locking(script.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def run_scenario(args, folder):
     os.makedirs(args.out, exist_ok=True)
     label = " ".join(part for part in (args.scenario, args.module, args.xcode_package, args.label) if part)
     results = {}

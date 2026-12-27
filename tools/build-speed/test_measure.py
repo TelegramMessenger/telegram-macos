@@ -339,6 +339,30 @@ print(Path(sys.argv[sys.argv.index(flag) + 1]).resolve())
         self.assertEqual(numbered.read_bytes(), b"another saved log\n")
         self.assert_history(["noop edit 1"], ["New"])
 
+    def test_another_measurement_cannot_edit_during_either_build(self):
+        probe = self.root / "Probe.swift"
+        original = b"func probe() {\n}\n"
+        probe.write_bytes(original)
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.write_text("""import os
+import subprocess
+import sys
+
+if os.environ["MEASURE_TEST_TARGET"] == "outer":
+    command = [sys.executable, "-B", "tools/build-speed/measure.py", "body", "--site", "Probe.swift", "func probe() {",
+               "--dd", "other", "--engine", "other", "--out", "other"]
+    result = subprocess.run(command, env=dict(os.environ, MEASURE_TEST_TARGET="inner"),
+                            capture_output=True, text=True, timeout=10)
+    print(result.returncode, result.stderr)
+""")
+        self.measure_cli("outer", "body", "--site", "Probe.swift", "func probe() {")
+        self.assertEqual(len(self.rows()), 2)
+        for row in self.rows():
+            self.assertIn("1 Cannot lock this checkout", Path(row["log"]).read_text())
+        self.assertFalse((self.root / "other").exists())
+        self.assertEqual(probe.read_bytes(), original)
+        self.measure_cli("inner", "noop")
+
     def test_edit_and_undo_logs_are_retained_when_repeated(self):
         probe = self.root / "Probe.swift"
         original = b"func probe() {\r\n}\r\n"
