@@ -294,6 +294,7 @@ These keys sit next to `tokens` in `style`. Each one is optional. Leave a key ou
 | `scrollbar.hoverWidth` | 2–12 | Width of the indicator under the pointer and while dragged, 7 by default (or `scrollbar.width` if wider) |
 | `scrollbar.hold`, `scrollbar.fade` | 300–5000, 0–1000 | Milliseconds the indicator stays after the last scroll step and then fades out, 1000 and 300 by default |
 | `scrollbar.day`, `scrollbar.night` | colour | Indicator colour as `#RRGGBB` or `#RRGGBBAA` |
+| `accents.day`, `accents.night` | 1–12 `#RRGGBB` colours | Colours that Settings offers for each look, the own accent of the skin first. A chosen colour recolours the day or night colours of the skin whose hue is within 15 degrees of the first one, as Telegram Desktop does. Names, photos, red and green keep their colours. Without the key the first colour is the `palette` accent and the others are the built-in list |
 | `toast.fadeIn` | 0–1000 | Milliseconds the toast fades in, linear, instead of the built-in spring; 0 keeps the spring |
 | `toast.fadeOut` | 0–2000 | Milliseconds the toast fades out after its time is up, before it closes; 0 closes at once |
 | `toast.duration` | 1000–10000 | Milliseconds a toast stays before it fades out when the caller gives no time, instead of the reading time (5 to 10 seconds); success badges keep 1 second |

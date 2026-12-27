@@ -340,6 +340,10 @@
     "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"}
   },
   "scrollbar": {"width": 4, "radius": 2, "inset": 3, "top": 3, "bottom": 3, "hoverWidth": 4, "hold": 1000, "fade": 150, "day": "#00000053", "night": "#FFFFFF53"},
+  "accents": {
+    "day": ["#40A7E3", "#45BCE7", "#52B440", "#D46C99", "#DF8A49", "#9978C8", "#C55245", "#687B98", "#DEA922"],
+    "night": ["#5288C1", "#58BFE8", "#466F42", "#AA6084", "#A46D3C", "#917BBD", "#AB5149", "#697B97", "#9B834B"]
+  },
   "wallpaper": {
     "day": {
       "colors": ["#DBDDBB", "#6BA587", "#D5D88D", "#88B884"],

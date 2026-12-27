@@ -1,5 +1,6 @@
 import Foundation
 import ColorPalette
+import Colors
 import InputDataUI
 import LoomCompiler
 import LoomTools
@@ -50,7 +51,8 @@ public final class TelegramSkins {
 
     let queue = DispatchQueue(label: "Telegram.Skins", qos: .userInitiated)
     private let lock = NSLock()
-    private var current: RuntimeSkin?
+    private var untinted, current: RuntimeSkin?
+    private var look: ThemePaletteSettings.Skin?
     var variants: [ColorPalette] { current?.variants ?? [] }
     private var usesColors = false
     public var persistTheme: ((String?, Bool?) -> Void)?
@@ -64,8 +66,17 @@ public final class TelegramSkins {
             let loom = base.isDark ? style.night : style.day
             guard native?.isEmpty == false || loom?.isEmpty == false else { return nil }
             let key = "palette." + package.manifest.id + (base.isDark ? ".night" : ".day")
-            return patched(base, colors: native ?? [:]).withUpdatedName(key)
+            let accents = style.accents?[base.isDark ? "night" : "day"] ?? [native?["accent"] ?? loom?["accent"] ?? base.accent.hexString] + base.accentList.dropFirst().map(\.accent.hexString)
+            return patched(base, colors: (native ?? [:]).merging(["basicAccent": accents[0]]) { $1 }, accents: accents).withUpdatedName(key)
         }
+    }
+
+    func accent(of colors: ColorPalette) -> PlatformColor {
+        variants.contains { $0.name == colors.name } ? colors.basicAccent : colors.accent
+    }
+
+    func tinted(_ colors: ColorPalette, accent: PlatformColor) -> ColorPalette? {
+        variants.contains { $0.name == colors.name } ? untinted?.tinted([colors.isDark ? "night" : "day": accent.hexString]).variants.first { $0.isDark == colors.isDark } : nil
     }
 
     public func syncTheme() {
@@ -73,8 +84,13 @@ public final class TelegramSkins {
     }
 
     public func resolve(_ stored: ThemePaletteSettings) -> (settings: ThemePaletteSettings, skinned: Bool) {
-        let result = Self.resolve(stored, for: current)
-        if usesColors != result.skinned { usesColors = result.skinned; applyStyle() }
+        let runtime = look == stored.skin ? current : untinted.map { $0.tinted(stored.skin?.id == $0.package.manifest.id ? stored.skin?.accents ?? [:] : [:]) }
+        let result = Self.resolve(stored, for: runtime)
+        if usesColors != result.skinned || look != result.settings.skin {
+            (usesColors, look) = (result.skinned, result.settings.skin)
+            lock.withLock { current = runtime }
+            applyStyle()
+        }
         return result
     }
 
@@ -82,7 +98,7 @@ public final class TelegramSkins {
         let package = runtime?.package, variants = runtime?.variants ?? []
         let id = variants.isEmpty ? nil : package?.manifest.id
         let settings = stored.skin?.id == id ? stored : stored.applyingSkin(id, dark: variants.count == 1 ? variants.first?.isDark : nil)
-        let variant = settings.skin?.selected == true ? variants.first { $0.isDark == settings.palette.isDark } : nil
+        let variant = settings.skin?.selected == true ? runtime?.tinted(settings.skin?.accents ?? [:]).variants.first { $0.isDark == settings.palette.isDark } : nil
         let paletted = variant.map { settings.withUpdatedPalette($0, selecting: false) } ?? settings
         let fontFamily = package?.style?.fontFamily.flatMap(ThemeFontFamily.init(rawValue:))
         let sized = package?.style?.tokens?["fontSize"].map { paletted.withUpdatedFontSize(CGFloat($0)) } ?? paletted
@@ -348,6 +364,21 @@ public final class TelegramSkins {
         let implemented: Set<String>
         let icons: LoomIconSet?
         let themes: (day: LoomThemeStyle, night: LoomThemeStyle)
+        var accents: [String: String] = [:]
+
+        func tinted(_ accents: [String: String]) -> RuntimeSkin {
+            let bases = variants.filter { accents[$0.isDark ? "night" : "day"] != nil }.map { palette -> (String, Value) in
+                let colors = Dictionary(uniqueKeysWithValues: PaletteColor.allCases.map { ($0.stringValue, Value.string(palette[$0].loomSRGBHex)) })
+                return (palette.isDark ? "night" : "day", ["own": .string(palette.basicAccent.hexString), "colors": .record(LoomRecord(colors))])
+            }
+            guard accents != self.accents, let source = (try? JSONEncoder().encode(package.style)).flatMap({ LoomJSON.decodeUTF8($0, maxBytes: LoomSkinPackage.maxInput, maxNodes: 32768) }),
+                  let changed = LoomJSON.boundedObject(SettingsLogicDocument("settings.skin_tint").run("tint", [source, .record(LoomRecord(accents.mapValues(Value.string))), .record(LoomRecord(Dictionary(uniqueKeysWithValues: bases)))], result: "style")) as? [String: Any],
+                  let style = try? JSONDecoder().decode(LoomSkinStyle.self, from: JSONSerialization.data(withJSONObject: changed)) else { return self }
+            var package = package
+            package.style = style
+            return RuntimeSkin(package: package, skin: skin, variants: variants.map { TelegramSkins.patched($0, colors: ($0.isDark ? style.palette?.night : style.palette?.day) ?? [:]) },
+                               implemented: implemented, icons: icons, themes: TelegramSkins.themeStyles(package), accents: accents)
+        }
     }
 
     public static func runtime(_ compiled: LoomSkinPackage, source: URL) -> RuntimeSkin {
@@ -389,7 +420,8 @@ public final class TelegramSkins {
         let package = made?.package
         if preview == nil { defaults.set(id, forKey: domain + ".selected") }
         if package == nil, let launchURL { Self.removeCache(launchURL) }
-        lock.withLock { current = made }
+        untinted = made
+        lock.withLock { current = made?.tinted(look?.id == id ? look?.accents ?? [:] : [:]) }
         LoomSkinHost.presentations = (package?.style?.presentations ?? [:]).mapValues(\.record)
         LoomSkinHost.motionDuration = package?.style?.motion?.duration
         LoomSkinHost.modalCornerRadius = package?.style?.tokens?["modalCornerRadius"]
@@ -456,8 +488,9 @@ public final class TelegramSkins {
         }
     }
 
-    public static func patched(_ base: ColorPalette, colors: [String: String]) -> ColorPalette {
-        PaletteFile.patched(base, hexColors: colors.filter { LoomSkinPackage.paletteKeys.contains($0.key) && LoomSkinPackage.isPaletteColor($0.value) })
+    public static func patched(_ base: ColorPalette, colors: [String: String], accents: [String]? = nil) -> ColorPalette {
+        PaletteFile.patched(base, hexColors: colors.filter { LoomSkinPackage.paletteKeys.contains($0.key) && LoomSkinPackage.isPaletteColor($0.value) },
+                            accentList: accents?.compactMap { PlatformColor(hexString: $0).map { PaletteAccentColor($0) } })
     }
 
     static func image(width: Int, height: Int, rgba: Data) -> LoomPixelImage? {

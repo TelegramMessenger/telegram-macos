@@ -13,11 +13,11 @@ func showAccentPicker(context: any AccountContextProtocol, updateColor: @escapin
     preview.update(presentation: presentation)
 
     func palette() -> Value {
-        let colors = presentation.colors
+        let colors = presentation.colors, skins = TelegramSkins.shared
         return [
             "ready": true, "bubbled": .bool(presentation.bubbled),
-            "supportsTransparentFontDrawing": .bool(System.supportsTransparentFontDrawing),
-            "revision": .int(revision), "backdrop": .int(Int(presentation.colors.chatBackground.argb)), "accent": AccentTint.components(colors.accent),
+            "supportsTransparentFontDrawing": .bool(System.supportsTransparentFontDrawing && !skins.variants.contains { $0.name == colors.name }),
+            "revision": .int(revision), "backdrop": .int(Int(presentation.colors.chatBackground.argb)), "accent": AccentTint.components(skins.accent(of: colors)),
             "outgoing": .list(colors.bubbleBackground_outgoing.map(AccentTint.components)),
             "palette": [
                 "background": AccentTint.hex(colors.background), "border": AccentTint.hex(colors.border),
@@ -30,7 +30,7 @@ func showAccentPicker(context: any AccountContextProtocol, updateColor: @escapin
     guard let modal = LoomScreens.modal("settings.accent_color", context: context, state: ["data": palette()], native: ["media": preview.media, "mediaMeasure": preview.measure]) else { return }
     modal.screen.modalBottomInset = 0
     let refresh = { [weak modal] in
-        presentation = draftAccent.map { base.withUpdatedColors(base.colors.withoutAccentColor().withAccentColor($0, disableTint: false)) } ?? base
+        presentation = draftAccent.map { base.withUpdatedColors(TelegramSkins.shared.tinted(base.colors, accent: $0.accent) ?? base.colors.withoutAccentColor().withAccentColor($0, disableTint: false)) } ?? base
         preview.update(presentation: presentation)
         modal?.screen.set("data", palette())
     }
@@ -47,7 +47,7 @@ func showAccentPicker(context: any AccountContextProtocol, updateColor: @escapin
     modal.screen.onPublish = { value in
         let colors = presentation.colors
         if value == .string("save") {
-            updateColor(PaletteAccentColor(colors.accent, colors.bubbleBackground_outgoing))
+            updateColor(PaletteAccentColor(TelegramSkins.shared.accent(of: colors), colors.bubbleBackground_outgoing))
         } else if let draft = value.asList, draft.count == 2, let components = draft[1].asList,
                   let accent = AccentTint.accent(colors, messages: draft[0].isTruthy, components: components) {
             draftAccent = accent
