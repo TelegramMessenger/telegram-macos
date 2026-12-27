@@ -46,7 +46,7 @@ on savedEditSearch(active, query, responder) {
 }
 
 on scrollEnd() {
-    if search.query == "" && !historyLoading() { peerMediaSavedMessages.page("older") }
+    if !historyLoading() { peerMediaSavedMessages.page("older") }
 }
 
 on savedScrollTop() {
