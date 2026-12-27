@@ -1514,7 +1514,7 @@ public final class ChatInteraction {
         return state.editState == nil ? state.withUpdatedInputState(drafts.draft(field: SavedDraft(state)).input) : state
     }
 
-    private var storesDraft: Bool { hiddenChatsFloor == nil && mode.customChatContents == nil && mode.customChatLink == nil }
+    private var storesDraft: Bool { hiddenChatsFloor == nil && mode != .pinned && mode.customChatContents == nil && mode.customChatLink == nil }
 
     public var hasUnsavedDraft: Bool { storesDraft && drafts.isUnsaved(SavedDraft(savedInterfaceState)) }
 
@@ -1598,7 +1598,7 @@ public final class ChatInteraction {
     }
 
     public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, until deadline: DispatchTime? = nil, detached: Bool = false) {
-        guard hiddenChatsFloor == nil else { return }
+        guard hiddenChatsFloor == nil, mode != .pinned else { return }
         if deadline != nil {
             storePendingRichTextDraft?()
             storePendingRichTextEditorDraft?()

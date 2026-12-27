@@ -40,7 +40,6 @@ private final class EditRequests {
 
 private extension OpenChat {
     var edited: String? { state.interfaceState.editState?.inputState.inputText }
-    var field: String { state.interfaceState.inputState.inputText }
 
     func begin(_ id: Int32) {
         chat.chatInteraction.beginEditingMessage(write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id)) })
@@ -173,13 +172,13 @@ extension ChatHistoryMediaModeTests {
         chat.refuse(requests)
         XCTAssertEqual(requests.toasts, 1)
         XCTAssertNil(chat.edited)
-        XCTAssertEqual(chat.field, "a new message")
+        XCTAssertEqual(chat.text, "a new message")
         chat.write("")
         chat.settle()
         XCTAssertNil(chat.edited)
         chat.write("a new message")
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
-        XCTAssertTrue(chat.reach { chat.field.isEmpty && chat.sent.contains { $0.text == "a new message" } })
+        XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.contains { $0.text == "a new message" } })
         chat.settle()
         XCTAssertNil(chat.edited)
         XCTAssertEqual(requests.alerts, 0)
@@ -204,7 +203,7 @@ extension ChatHistoryMediaModeTests {
     func testRefusalWhileAMessageIsBeingSentKeepsTheEdit() throws {
         let (chat, requests, store) = try refuseWhileSending()
         store()
-        XCTAssertTrue(chat.reach { chat.field.isEmpty && chat.sent.contains { $0.text == "a draft" } })
+        XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.contains { $0.text == "a draft" } })
         chat.settle()
         XCTAssertNil(chat.edited)
         XCTAssertEqual(requests.notices, 1)
@@ -242,7 +241,7 @@ extension ChatHistoryMediaModeTests {
         chat.refuse(requests)
         chat.begin(60)
         XCTAssertEqual(chat.edited, "typed for ten minutes")
-        XCTAssertEqual(chat.field, "a new message")
+        XCTAssertEqual(chat.text, "a new message")
     }
 
     func testRefusedEditOfAClosedChatComesBackWhenItOpens() throws {
@@ -310,7 +309,7 @@ extension ChatHistoryMediaModeTests {
         for (text, isAbove, isLarge) in [("first", true, true), ("second", false, nil)] as [(String, Bool, Bool?)] {
             chat.write(text)
             interaction.sendMessage(false, nil, nil)
-            XCTAssertTrue(chat.reach { chat.field.isEmpty && chat.sent.contains { $0.text == text } })
+            XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.contains { $0.text == text } })
             let look = chat.sent.first { $0.text == text }?.webpagePreviewAttribute
             XCTAssertEqual(look?.leadingPreview, isAbove, text)
             XCTAssertEqual(look?.forceLargeMedia, isLarge, text)
