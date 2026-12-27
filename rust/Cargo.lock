@@ -379,6 +379,10 @@ name = "telegram-compact-rows"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-currency-format"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-design-review"
 version = "0.1.0"
 dependencies = [
