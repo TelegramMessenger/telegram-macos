@@ -24,7 +24,8 @@ final class RefusedEditsTests: XCTestCase {
     }
 
     private func composer(_ text: String = "", forwards: [MessageId] = [], reply: Int32? = nil, edit: ChatEditState? = nil, offer: ChatInterfaceState.ChannelSuggestPost? = nil) -> ChatInterfaceState {
-        ChatInterfaceState(timestamp: 0, inputState: ChatTextInputState(inputText: text), replyMessageId: reply.map { .init(messageId: message($0).id, quote: nil, innerSubject: nil) }, forwardMessageIds: forwards, editState: edit, suggestPost: offer)
+        ChatInterfaceState().withUpdatedInputState(ChatTextInputState(inputText: text)).withUpdatedReplyMessageId(reply.map { .init(messageId: message($0).id, quote: nil, innerSubject: nil) })
+            .withUpdatedForwardMessageIds(forwards).updatedEditState { _ in edit }.withUpdatedSuggestPost(offer)
     }
 
     private func place(_ peer: PeerId? = nil, account: PeerId? = nil, thread: Int64? = nil, mode: ChatMode = .history) -> SubmittedEdit.Place {
