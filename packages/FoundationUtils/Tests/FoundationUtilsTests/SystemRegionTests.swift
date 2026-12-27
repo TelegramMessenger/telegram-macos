@@ -32,6 +32,18 @@ final class SystemRegionTests: XCTestCase {
         }
     }
 
+    func testAShortDateFollowsTheOrderOfTheRegion() {
+        defer { SystemLanguage.refresh() }
+        var noon = tm()
+        (noon.tm_year, noon.tm_mon, noon.tm_mday, noon.tm_hour, noon.tm_isdst) = (126, 11, 5, 12, -1)
+        let date = Int32(mktime(&noon)), now = time_t(date) + 22 * 86_400
+        for (region, expected) in [("ja-JP", "2026/12/05"), ("zh-Hans-CN", "2026/12/05"), ("ko-KR", "2026.12.05."), ("hu-HU", "2026.12.05."), ("sv-SE", "2026-12-05"), ("en-CA", "2026-12-05"),
+                                   ("en-US", "12/5/26"), ("de-DE", "5.12.26"), ("ru-RU", "5.12.26"), ("en-GB", "5/12/26")] {
+            SystemLanguage.refresh(SystemLanguage(preferred: [region], formats: region))
+            XCTAssertEqual([DateUtils.string(forMessageListDate: date, now: now), DateUtils.string(forLastSeen: date, now: now), DateUtils.string(forRelativeLastSeen: date, now: now)], [expected, expected, expected], region)
+        }
+    }
+
     func testTheChosenClockCountsInEveryLanguage() {
         for (language, region) in [("en-US", "en-US"), ("en-US", "de-DE"), ("de-DE", "de-DE"), ("fr-FR", "fr-FR"), ("ru-RU", "ru-RU"), ("sv-SE", "sv-SE"), ("ja-JP", "ja-JP")] {
             for (hours, expected) in [("h12", true), ("h23", false)] {

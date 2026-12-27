@@ -136,6 +136,17 @@ test "the clock and the order of day and month come from the locale" {
     expect(messageListDateIn(1780848300, 1780837200, "en_US", "America/New_York") == "12:05 PM")
 }
 
+test "the year comes first where the locale writes it first" {
+    expect(messageListDateIn(1244347500, 1780790400, "ja_JP", "Asia/Tokyo") == "2009/06/07")
+    expect(messageListDateIn(1244347500, 1780790400, "zh_CN", "Asia/Tokyo") == "2009/06/07")
+    expect(messageListDateIn(1244347500, 1780790400, "ko_KR", "Asia/Tokyo") == "2009.06.07.")
+    expect(messageListDateIn(1244347500, 1780790400, "hu_HU", "Asia/Tokyo") == "2009.06.07.")
+    expect(messageListDateIn(1244347500, 1780790400, "sv_SE", "Asia/Tokyo") == "2009-06-07")
+    expect(messageListDateIn(1244347500, 1780790400, "en_CA", "Asia/Tokyo") == "2009-06-07")
+    expect(lastSeenIn(1244347500, 1780790400, "ja_JP", "Asia/Tokyo") == "2009/06/07")
+    expect(mediumDateIn(1244347500, 1780790400, "ko_KR", "Asia/Tokyo") == "2009.06.07.")
+}
+
 test "a full date has its year and its own zone" {
     expect(fullDateIn(1798758000, "en_US", "America/New_York") == "Dec 31, 2026 at " + shortTime(18, 0, "en_US"))
     expect(fullDateIn(1798758000, "en_US", "Pacific/Auckland") == "Jan 1, 2027 at " + shortTime(12, 0, "en_US"))
