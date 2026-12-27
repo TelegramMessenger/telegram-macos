@@ -104,3 +104,24 @@ fn stitching_selects_the_right_segment_at_a_bound() {
     assert_eq!(function.evaluate(&[0.5], &mut output, &mut file.budget), [0.25]);
     assert_eq!(function.evaluate(&[2.0], &mut output, &mut file.budget), [0.5]);
 }
+
+#[test]
+fn mixed_inks_keep_every_bit() {
+    let mut digest = 0xcbf2_9ce4_8422_2325_u64;
+    let mut add = |inks: [u8; 4]| {
+        for level in ColorSpace::mixed(inks.map(|ink| f64::from(ink) / 255.)) {
+            digest = (digest ^ u64::from(level.to_bits())).wrapping_mul(0x100_0000_01b3)
+        }
+    };
+    for ink in 0..4 {
+        for others in 0..16 {
+            for level in 0..=255 {
+                add(std::array::from_fn(|i| if i == ink { level } else { (others >> i & 1) * 255 }))
+            }
+        }
+    }
+    for i in 0..100_000_u32 {
+        add(i.wrapping_mul(0x9e37_79b1).to_le_bytes())
+    }
+    assert_eq!(digest, 0x83b1_a22d_e49a_522e);
+}

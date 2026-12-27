@@ -12,6 +12,7 @@ pub mod function;
 pub mod jbig2;
 pub mod jpeg;
 mod lexer;
+mod marks;
 pub mod matrix;
 pub mod names;
 mod object;

@@ -1,6 +1,7 @@
 use telegram_pdf::{
     Bytes, Dict, File, Lexer, Object, Unpack,
     budget::{Budget, MOST_HELD, PAGE_WORK},
+    color::ColorSpace,
     filters::{ImageKind, LARGEST},
     picture::Plate,
 };
@@ -122,4 +123,19 @@ fn crossed_masks_cancelled_rows_and_memory_release() {
     assert!(cancelled.hold(MOST_HELD).is_some());
     assert!(plate(&mut file, b"<</W 131073/H 1/CS/G>>", &[]).is_none());
     assert!(plate(&mut file, b"<</W 65536/H 65536/CS/G>>", &[]).is_none());
+}
+
+#[test]
+fn more_colours_than_the_table_holds() {
+    let mut file = reader();
+    let marks = (0..160_000_u32).map(|i| (i % 70_000).wrapping_mul(0x9e37_79b1).to_le_bytes());
+    let data: Vec<u8> = marks.clone().flatten().collect();
+    let plate = plate(&mut file, b"<</W 400/H 400/CS/CMYK>>", data.leak()).unwrap();
+    let mut budget = Budget::new(PAGE_WORK, &|| false);
+    let picture = plate.picture(1, 1, None, None, false, &mut budget).unwrap();
+    for (&pixel, mark) in picture.pixels().as_chunks::<4>().0.iter().zip(marks) {
+        let color = ColorSpace::mixed(mark.map(|ink| f64::from(ink) / 255.));
+        assert_eq!(pixel, color.map(|level| (level * 255. + 0.5) as u8));
+    }
+    assert_eq!(PAGE_WORK - budget.left(), 10_860_800);
 }
