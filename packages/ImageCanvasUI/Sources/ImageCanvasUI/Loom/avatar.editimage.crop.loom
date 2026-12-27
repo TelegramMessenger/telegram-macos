@@ -287,7 +287,12 @@ on mirrorRect() {
 
 on rotateRect(ox, oy, ow, oh, oldW, oldH, dim) {
     let target = rotatedRect(rect(ox, oy, ow, oh), oldW, oldH, w, h)
-    emit("setRect", target.x, target.y, target.w, target.h, dim, false)
+    if fixedSize != nil && rotatedAspect(dim) != dim {
+        let shift = (target.w - target.h) / 2
+        emit("setRect", target.x + shift, target.y - shift, target.h, target.w, dim, true)
+    } else {
+        emit("setRect", target.x, target.y, target.w, target.h, dim, false)
+    }
 }
 
 on cropDrag(dx, dy, ended, x, y) {
