@@ -137,6 +137,12 @@ final class OpenChat {
     var distanceToNewest: CGFloat { scroll.maxScrollOffset - scroll.scrollOffset.y }
     var isPinned: Bool { history.positionBridge.isPinned }
 
+    func assertRestsAtTheNewest(_ label: String = "") {
+        settle()
+        XCTAssertEqual(distanceToNewest, 0, accuracy: 0.5, label)
+        XCTAssertTrue(isPinned, label)
+    }
+
     func settle() {
         var last = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y), since = ProcessInfo.processInfo.systemUptime
         reach {
@@ -146,9 +152,7 @@ final class OpenChat {
         }
     }
 
-    private func messages(_ rows: Range<Int>) -> [Int32] {
-        rows.reversed().flatMap { ((history.item(at: $0) as? ChatHistoryMessageRow)?.messages ?? []).map(\.id.id) }
-    }
+    private func messages(_ rows: Range<Int>) -> [Int32] { rows.reversed().flatMap { ((history.item(at: $0) as? ChatHistoryMessageRow)?.messages ?? []).map(\.id.id) } }
     var ids: [Int32] { messages(0 ..< history.count) }
     var shown: [Int32] { Range(history.visibleRows()).map { messages($0.clamped(to: 0 ..< history.count)) } ?? [] }
 
@@ -434,9 +438,7 @@ extension ChatHistoryMediaModeTests {
 
     func testChatJumpsRightAfterReturningToTheNewest() throws {
         let chat = try openAnna(120)
-        for _ in 0 ..< 3 {
-            chat.scrollAndSettle(by: 100_000)
-        }
+        for _ in 0 ..< 3 { chat.scrollAndSettle(by: 100_000) }
         chat.chat.scrollup()
         XCTAssertTrue(chat.reach { !chat.history.isAnimateScrolling && chat.shown.last == 120 }, "\(chat.shown) \(chat.history.isAnimateScrolling)")
         chat.jump(to: 21, in: anna)
@@ -467,6 +469,17 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testThePreviewOfAChatHasTheCaretUntilItCloses() throws {
+        let chat = try openAnna(3), field = chat.chat.genericView.inputView.textView.responder
+        let page = LoomScreens.controller("chat.screen", environment: chat.context.chatEnvironment, account: chat.context, native: ["location": ChatLocation.peer(anna.id), "mode": ChatMode.preview])
+        let preview = LoomNavigationHost(try XCTUnwrap(page as? LoomScreenController), chat.window)
+        LoomScreens.present(preview, for: chat.window, style: .sheet.animated(false))
+        XCTAssertTrue(chat.reach { preview.modal != nil && chat.window.focusTarget !== field })
+        XCTAssertNil(chat.window.router.responderTargets(for: UITestBootstrap.key(116, [], characters: "", in: chat.window).loomEvent).first?(), "Page Up")
+        preview.modal?.close()
+        XCTAssertTrue(chat.reach { chat.window.focusTarget === field })
+    }
+
     func testChatFillsATallWindow() throws {
         let chat = try makeChat()
         chat.seed([anna], (1 ... 200).map { message($0, in: anna, text: "\($0)") })
@@ -486,9 +499,7 @@ extension ChatHistoryMediaModeTests {
             chat.add([message(id, in: anna, flags: [], text: text, media: media)])
             XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
             chat.write { $0.updateMessage(MessageId(peerId: anna.id, namespace: cloud, id: id), update: { _ in .update(message(id, in: anna, flags: [.Failed], text: text, media: media)) }) }
-            chat.settle()
-            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
-            XCTAssertTrue(chat.isPinned, "\(index)")
+            chat.assertRestsAtTheNewest("\(index)")
         }
     }
 
@@ -498,16 +509,12 @@ extension ChatHistoryMediaModeTests {
             chat.add([message(id, in: anna)])
             XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(id)")
         }
-        chat.settle()
-        XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5)
-        XCTAssertTrue(chat.isPinned)
+        chat.assertRestsAtTheNewest()
         for (index, count) in (1 ... 5).enumerated() {
             chat.type(Array(repeating: "line", count: count).joined(separator: "\n"), in: anna)
             chat.chat.chatInteraction.sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { chat.sent.count == index + 1 }, "\(count)")
-            chat.settle()
-            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(count)")
-            XCTAssertTrue(chat.isPinned, "\(count)")
+            chat.assertRestsAtTheNewest("\(count)")
         }
     }
 
@@ -547,9 +554,8 @@ extension ChatHistoryMediaModeTests {
             chat.settle()
             XCTAssertEqual(chat.top(anchor), top, accuracy: 0.5, "\(index)")
             chat.chat.scrollup()
-            chat.settle()
-            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5, "\(index)")
             XCTAssertTrue(chat.reach { chat.isPinned }, "\(index)")
+            chat.assertRestsAtTheNewest("\(index)")
         }
     }
 
@@ -600,10 +606,7 @@ extension ChatHistoryMediaModeTests {
         }
         note()
         telegramUpdateTheme(generateTheme(palette: theme.colors.isDark ? dayClassicPalette : nightAccentPalette, cloudTheme: nil, bubbled: theme.bubbled, fontSize: 13, wallpaper: theme.wallpaper, liquidGlass: false), animated: false)
-        chat.reach(within: 1) {
-            note()
-            return false
-        }
+        chat.reach(within: 1) { note(); return false }
         XCTAssertEqual(Set(drawn.values.map(\.count)), [2])
     }
 
@@ -714,9 +717,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach(within: 2) { chat.state.state == .normal })
         chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "To General")) }
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
-        func outgoing() -> Message? { chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.text == "To General" } }
-        XCTAssertTrue(chat.reach { outgoing() != nil })
-        XCTAssertEqual(outgoing()?.threadId, 1)
+        XCTAssertTrue(chat.reach { chat.sent.first?.threadId == 1 })
     }
 
     func testDirectMessageTopicsNeverMixOrReadEachOther() throws {
@@ -843,9 +844,7 @@ extension ChatHistoryMediaModeTests {
         chat.seed([reader], (1 ... 200).map { message($0, in: reader) })
         chat.open(reader)
         func inserted() -> [UInt8] { chat.history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message?.adAttribute?.opaqueId.first } }
-        for _ in 0 ..< 12 where inserted().count < 2 {
-            chat.scrollAndSettle(by: 700)
-        }
+        for _ in 0 ..< 12 where inserted().count < 2 { chat.scrollAndSettle(by: 700) }
         let before = inserted()
         XCTAssertGreaterThan(before.count, 1)
         chat.resize(width: 640, height: 700)
@@ -1170,8 +1169,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(30), view = chat.chat.genericView
         func inset(width: CGFloat) -> CGFloat {
             chat.resize(width: width, height: 700)
-            chat.settle()
-            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5)
+            chat.assertRestsAtTheNewest()
             return chat.chat.chatInteraction.bottomInset.with { $0 }
         }
         chat.type("We meet at the old boat house by the lake on Friday evening, bring the map with you", in: anna)
