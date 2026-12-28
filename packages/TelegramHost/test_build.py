@@ -1683,7 +1683,7 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def test_linux_matching_ffmpeg_header_ignores_other_architecture_marker(self):
         self.machine = "x86_64"
-        self.present.update(("rustup", "cc", "pkg-config"))
+        self.present.update(("rustup", "cc", "pkg-config", "patch"))
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
         self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
         (self.root / "core-xprojects/ffmpeg/build/x64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
