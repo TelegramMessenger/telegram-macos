@@ -162,7 +162,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             }
             return PlatformTextCommand(kind) { [weak self] in _ = self?.editor.performCommand(name) }
         }
-        var isShown = true
+        var isShown = false
         clicks += 1
         editor.misspelling(at: point) { [weak self, clicks] word in
             guard let self, clicks == self.clicks else { return }
