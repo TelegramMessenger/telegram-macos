@@ -87,9 +87,11 @@ func locationMeasured(row, data) {
     let side = row.map == "" ? 0 : 50
     let r = [...profileRowMetrics, "topInset": 10, "layoutWidth": data.width, "mapW": side, "mapH": side, ...row]
     let width = r.layoutWidth - r.leftInset - r.rightInset - (r.mapW > 0 ? r.mapW + 10 : 0)
-    let title = profileField(r.name, 13, data.label, width, "regular", nil)
-    let address = profileField(r.detail, 14, data.icon != "" ? "white" : "text", width, "regular", nil)
-    return [...r, "title": title, "address": address, "height": r.topInset * 2 + max(50, title.height + 4 + address.height)]
+    let stacked = profileFieldLayout == 1
+    let title = profileField(stacked ? fieldCapitalized(r.name) : r.name, stacked ? 14 : 13, data.label, width, "regular", nil)
+    let address = profileField(r.detail, stacked ? profileValueSize : 14, data.icon != "" ? "white" : stacked ? "accent" : "text", width, "regular", nil)
+    return stacked ? [...r, "address": [...address, "y": 8], "title": [...title, "y": address.height + 11], "height": 17 + max(r.mapH, address.height + 3 + title.height)]
+        : [...r, "title": title, "address": address, "height": r.topInset * 2 + max(50, title.height + 4 + address.height)]
 }
 
 func warningMeasured(row, data) {
@@ -107,32 +109,54 @@ func hoursMeasuredZone(z, right, zoneY, data) {
     let lh = box == nil ? (z.label.height ?? 0) : max(z.label.height, box[1])
     let w = box == nil ? (z.width ?? 0) : max(z.width, lw + 10)
     let h = box == nil ? (z.height ?? 0) : max(z.height, lh + 4)
-    let y = box == nil ? (z.y ?? 0) : max(z.y, zoneY)
+    let y = box == nil ? (z.y ?? 0) : profileFieldLayout == 1 ? zoneY : max(z.y, zoneY)
     let label = box == nil ? z.label : [...z.label, "width": lw, "height": lh, "x": floor((w - lw) / 2), "y": floor((h - lh) / 2)]
     return box == nil ? z : [...z, "label": label, "width": w, "height": h, "x": right - w, "y": y]
 }
 
+func hoursField(field, size, width, lines) {
+    let ink = size ?? field.size ?? 13
+    let spans = field.spans == nil ? nil : map(field.spans, span => [...span, "size": size ?? span.size ?? ink])
+    let box = spans == nil ? [0, 0] : text.measure(spans, ["size": ink, "rendered": true], max(1, width), lines)
+    return spans == nil ? field : [...field, "spans": spans, "width": max(field.width, box[0]), "height": max(field.height, box[1])]
+}
+
+func hoursLineStacked(stack, line, width) =
+    ["bottom": stack.bottom + 4 + line.height, "rows": stack.rows + [[...line, "x": width - line.width, "y": stack.bottom + 4]]]
+
+func hoursDayMeasured(day, size, width) {
+    let name = hoursField(day.name, size, width, 1)
+    let stack = reduce(map(day.lines, line => hoursField(line, size, width - name.width - 8, 1)), ["bottom": 4, "rows": []],
+        (stack, line) => hoursLineStacked(stack, line, width))
+    return [...day, "name": name, "lines": stack.rows, "height": max(name.y + name.height, stack.bottom)]
+}
+
+func hoursDaysMeasured(days, size, width) =
+    reduce(map(days, day => hoursDayMeasured(day, size, width)), ["height": 0, "rows": []], (stack, day) =>
+        ["height": stack.height + day.height, "rows": stack.rows + [[...day, "y": stack.height]]])
+
 func hoursMeasured(r, data) {
-    let valid = r.today != nil
-    let arrowX = r.arrowX ?? ((r.rightEdge ?? data.width) - (r.arrowW ?? 0))
-    let right = arrowX - 6
-    let titleBox = !valid || r.title.spans == nil ? nil : text.measure(r.title.spans, ["size": r.title.size ?? 13, "rendered": true], max(1, (r.rightEdge ?? data.width) - r.title.x), 1)
-    let title = titleBox == nil ? r.title : [...r.title, "width": max(r.title.width, titleBox[0]), "height": max(r.title.height, titleBox[1])]
-    let statusBox = !valid || r.status.spans == nil ? nil : text.measure(r.status.spans, ["size": r.status.size ?? 14, "rendered": true], max(1, r.status.width + 40), 1)
-    let statusH = statusBox == nil ? (r.status.height ?? 0) : max(r.status.height, statusBox[1])
-    let status = statusBox == nil ? r.status : [...r.status, "width": max(r.status.width, statusBox[0]), "height": statusH]
-    let todayBox = !valid || r.today.spans == nil ? nil : text.measure(r.today.spans, ["size": r.today.size ?? 13, "rendered": true], max(1, max(r.today.width, right - (status.x + status.width + 8))), nil)
-    let todayW = todayBox == nil ? (r.today.width ?? 0) : max(r.today.width, todayBox[0])
-    let todayH = todayBox == nil ? (r.today.height ?? 0) : max(r.today.height, todayBox[1])
-    let today = todayBox == nil ? r.today : [...r.today, "width": todayW, "height": todayH, "x": right - todayW]
-    let rowBottom = !valid ? 0 : max(status.y + statusH, today.y + todayH)
-    let zoneY = rowBottom + 4
-    let zone = valid ? hoursMeasuredZone(r.zone, right, zoneY, data) : r.zone
-    let zones = !valid || r.zones == nil ? r.zones : map(r.zones, z => hoursMeasuredZone(z, right, zoneY, data))
-    let bottom = zone == nil ? rowBottom : zone.y + zone.height
-    let daysY = r.daysY == nil ? nil : max(r.daysY, bottom)
-    let height = r.height == nil || daysY == nil ? r.height : max(r.height, daysY + (r.daysHeight ?? 0) + 10)
-    return !valid ? r : [...r, "title": title, "status": status, "today": today, "zone": zone, "zones": zones, "daysY": daysY, "height": height]
+    let stacked = profileFieldLayout == 1 && r.title.spans != nil
+    let size = stacked ? profileValueSize : nil
+    let edge = r.rightEdge ?? data.width
+    let right = (r.arrowX ?? (edge - (r.arrowW ?? 0))) - 6
+    let label = !stacked ? r.title : [...r.title, "text": fieldCapitalized(r.title.text), "spans": map(r.title.spans, span => [...span, "text": fieldCapitalized(span.text)])]
+    let title = hoursField(label, stacked ? 14 : nil, edge - label.x, 1)
+    let status = [...hoursField(r.status, size, r.status.width + 40, 1), "y": stacked ? 8 : r.status.y]
+    let line = hoursField(r.today, size, max(r.today.width, right - (status.x + status.width + 8)), nil)
+    let today = r.today.spans == nil ? r.today : [...line, "x": right - line.width, "y": stacked ? 8 : line.y]
+    let rowBottom = max(status.y + (status.height ?? 0), today.y + (today.height ?? 0))
+    let zone = hoursMeasuredZone(r.zone, right, rowBottom + 4, data)
+    let zones = r.zones == nil ? nil : map(r.zones, z => hoursMeasuredZone(z, right, rowBottom + 4, data))
+    let labelBottom = stacked ? rowBottom + 3 + title.height : rowBottom
+    let bottom = zone == nil ? labelBottom : max(labelBottom, zone.y + zone.height)
+    let daysY = r.daysY == nil ? nil : stacked ? bottom : max(r.daysY, bottom)
+    let fits = count(r.days ?? []) > 0 && all(r.days, day => day.name.spans != nil)
+    let days = fits ? hoursDaysMeasured(r.days, size, right - (r.daysX ?? 0)) : ["height": r.daysHeight ?? 0, "rows": r.days]
+    let daysHeight = fits && r.revealed != true ? 0 : days.height
+    let height = r.height == nil || daysY == nil ? r.height : stacked ? daysY + daysHeight + 9 : max(r.height, daysY + daysHeight + 10)
+    return [...r, "title": stacked ? [...title, "y": rowBottom + 3] : title, "status": status, "today": today, "zone": zone, "zones": zones,
+        "days": days.rows, "daysY": daysY, "daysHeight": daysHeight, "height": height]
 }
 
 func indented(r, extra) = extra <= 0 || r.contactMode != nil ? r : r.kind == "unofficialWarning" ? [...r, "left": (r.left ?? 14) + extra, "right": (r.right ?? 14) + extra]
@@ -148,7 +172,7 @@ func infoLayout(row, data) {
     if r.kind == "footer" && profileFieldLayout == 1 { return [...r, "textY": 8, "height": r.textHeight + 24] }
     if r.kind == "unofficialWarning" { return warningMeasured(r, data) }
     if r.info == true { return infoMeasured(r, data) }
-    if r.kind == "hours" { return hoursMeasured([...hoursArrow(r, data), ...r], data) }
+    if r.kind == "hours" { return r.today == nil ? [...hoursArrow(r, data), ...r] : hoursMeasured([...hoursArrow(r, data), ...r], data) }
     if r.name == nil { return r }
     if r.contactMode != nil { return [...r, "height": r.contactMode == 27 ? 58 : 42] }
     if r.kind == "action" { return actionMeasured(actionFacts(r, data), data) }
@@ -445,7 +469,7 @@ component HoursRow(r, data) {
                 ZStack(alignment: .topLeading) {
                     HoursText(field: r.exposesDays == false ? [...day.name, "axText": nil] : day.name, lines: 1, alignment: .leading, id: "weekday:" + r.id + ":" + day.id)
                     for line in day.lines key line.id {
-                        HoursText(field: r.exposesDays == false ? [...line, "axText": nil] : line, lines: 1, alignment: .leading, id: "interval:" + r.id + ":" + day.id + ":" + line.id, interval: true)
+                        HoursText(field: r.exposesDays == false ? [...line, "axText": nil] : line, lines: 1, alignment: .trailing, id: "interval:" + r.id + ":" + day.id + ":" + line.id, interval: true)
                     }
                 }.frame(width: r.daysWidth ?? data.width, height: day.height ?? r.daysHeight)
                     .clip(day.height != nil).margin(top: day.y ?? 0)
@@ -488,11 +512,13 @@ component LocationRow(r, data) {
                 .frame(width: address.width, height: address.height).margin(leading: address.x, top: address.y)
                 .id("address:" + r.id).accessibility(role: "none")
         }
-        ZStack(alignment: .topLeading) {
-            RoundedPicture(name: r.map, radius: 4).frame(width: r.mapW, height: r.mapH).id("snapshot:" + r.id)
-            Picture(name: r.pin ?? "icon.locationPin").frame(width: pinSize, height: pinSize)
-                .margin(leading: r.pinX ?? round((r.mapW - pinSize) / 2), top: r.pinY ?? round((r.mapH - pinSize) / 2)).id("pin:" + r.id)
-        }.frame(width: r.mapW, height: r.mapH).margin(leading: mapX, top: mapY).id("map:" + r.id)
+        if r.map != "" {
+            ZStack(alignment: .topLeading) {
+                RoundedPicture(name: r.map, radius: 4).frame(width: r.mapW, height: r.mapH).id("snapshot:" + r.id)
+                Picture(name: r.pin ?? "icon.locationPin").frame(width: pinSize, height: pinSize)
+                    .margin(leading: r.pinX ?? round((r.mapW - pinSize) / 2), top: r.pinY ?? round((r.mapH - pinSize) / 2)).id("pin:" + r.id)
+            }.frame(width: r.mapW, height: r.mapH).margin(leading: mapX, top: mapY).id("map:" + r.id)
+        }
         if r.border {
             ProfileRowRule(color: data.separator).frame(width: max(0, data.width - 28), height: 1)
                 .margin(leading: 14, top: r.height - 1).id("separator:" + r.id)
