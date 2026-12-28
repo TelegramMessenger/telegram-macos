@@ -212,6 +212,21 @@ test "both creating and sharing require a visible folder name within the field l
     expectCall("folderEditor.createInviteLink", count: 1)
 }
 
+test "a refused name is scrolled back into view" {
+    scenario("many")
+    set(title: "")
+    scroll(100000)
+    expect(element("name").frame.y < 0)
+    handle("done")
+    advance(1)
+    expect(element("name").frame.y >= 0)
+    scroll(100000)
+    expect(element("name").frame.y < 0)
+    handle("shareInvite")
+    advance(1)
+    expect(element("name").frame.y >= 0)
+}
+
 test "both plus signs stand one under the other" {
     expect(element("addInclude.icon").frame.x == element("addExclude.icon").frame.x)
 }

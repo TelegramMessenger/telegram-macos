@@ -305,3 +305,13 @@ test "the name cannot be typed into while the group is created" {
     type("name", " NEW")
     expect(name == "Friends")
 }
+
+test "a refused name is scrolled back into view" {
+    scenario("short")
+    set(name: "")
+    scroll(100000)
+    expect(element("name").frame.y < 0)
+    handle("done")
+    advance(1)
+    expect(element("name").frame.y >= 0)
+}

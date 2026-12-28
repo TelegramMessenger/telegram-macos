@@ -12,6 +12,7 @@ import peers
 import navigate
 import typedName from "telegram:typedName"
 import ui
+import scroll
 
 state labeledFields = accountInfoLayout == 1
 state requiresUsername = false
@@ -52,12 +53,15 @@ on done() {
         let title = typedName.title(name)
         if title == "" {
             ui.shake("name")
+            scroll.to("name")
         } else if utf16(about) > 255 {
             ui.shake("about")
+            scroll.to("about")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
         } else if options.requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
+            scroll.to("username")
         } else {
             submitted = ["name": name, "about": about, "username": username]
             creating = true
