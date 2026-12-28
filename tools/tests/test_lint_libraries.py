@@ -158,5 +158,33 @@ class BaselineComparisonTests(unittest.TestCase):
         self.assertEqual(uses[LIBRARY]["args-text"], [(3, "let value = args /* gap */ [0].text")])
 
 
+import importlib.machinery
+import importlib.util
+from unittest.mock import patch
+
+
+class LintLibrariesRegressionTests(unittest.TestCase):
+    @staticmethod
+    def _load():
+        tool = Path(__file__).resolve().parents[1] / "lint-libraries"
+        loader = importlib.machinery.SourceFileLoader("lint_libraries_reg", str(tool))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def test_parse_baseline_rejects_boolean_counts(self):
+        mod = self._load()
+        with self.assertRaises(ValueError):
+            mod.parse_baseline('{"files":{"x":{"lines":true}}}', "x")
+
+    def test_allowlist_rejects_carriage_return_in_reason(self):
+        mod = self._load()
+        data = {"allow": [{"path": "packages/P/PLoomLibrary.swift", "reason": "a\rb"}]}
+        with patch.object(mod, "load_json", return_value=data):
+            with self.assertRaisesRegex(ValueError, "one-line reason"):
+                mod.load_allowlist(".")
+
+
 if __name__ == "__main__":
     unittest.main()
