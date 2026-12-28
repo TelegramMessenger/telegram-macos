@@ -206,7 +206,7 @@ class ChangedFilesTests(unittest.TestCase):
             git(root, "commit", "-qm", "Pin unavailable commit")
             tools = Path(__file__).resolve().parents[1]
             (root / "tools/loom").mkdir()
-            for path in ("tgcheck", "loom/layout_gate.py"):
+            for path in ("tgcheck", "native_bash.py", "loom/layout_gate.py"):
                 shutil.copyfile(tools / path, root / "tools" / path)
             command = [sys.executable, "-B", "tools/tgcheck", "--changed", "--base"]
             before = subprocess.run(command + ["HEAD~"], cwd=root, capture_output=True)
