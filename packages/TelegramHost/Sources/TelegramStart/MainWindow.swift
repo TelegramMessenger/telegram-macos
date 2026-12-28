@@ -4,6 +4,7 @@ import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -31,7 +32,7 @@ final class MainWindow {
             guard let window, let panes else { return }
             let movable = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"]?.isEmpty != false
             let change = folderWindow(window.frame, screen: window.visibleScreenFrame, fixed: window.isFullScreen == true, width: panes.foldersWidth, delta: delta, onRight: right, movable: movable)
-            window.minSize = change.minimum
+            window.minSize = CGSize(width: change.minimum.width, height: min(change.minimum.height, TelegramStart.lowestHeight(on: Platform.current.screens.all)))
             if let frame = change.frame { window.setFrame(frame, display: true) }
         }
         FeatureNavigationHooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage

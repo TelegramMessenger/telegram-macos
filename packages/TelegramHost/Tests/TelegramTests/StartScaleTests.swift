@@ -37,7 +37,7 @@ final class StartScaleTests: XCTestCase {
         defer { NotificationCenter.default.removeObserver(observer) }
         for (number, scale) in [CGFloat(2), 1.25, 1].enumerated() {
             start.window.backingScaleFactor = scale
-            XCTAssertEqual(start.window.minSize, CGSize(width: 380, height: 550))
+            XCTAssertEqual(start.window.minSize, CGSize(width: 380, height: 500))
 
             XCTAssertEqual(System.backingScale, scale)
             XCTAssertEqual(changes.count, number + 1)
@@ -68,12 +68,22 @@ final class StartScaleTests: XCTestCase {
         }
         let usual = CGSize(width: 380, height: 550), large = CGSize(width: 1920, height: 1040)
         XCTAssertEqual(minimum(), usual)
-        XCTAssertEqual(minimum(TelegramStart.size, large), usual)
-        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 1280, height: 630)), usual)
-        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 960, height: 492)), CGSize(width: 380, height: 412))
-        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 320, height: 900)), CGSize(width: 320, height: 550))
-        XCTAssertEqual(minimum(CGSize(width: 300, height: 700), large), CGSize(width: 300, height: 550))
+        XCTAssertEqual(minimum(TelegramStart.size, large), CGSize(width: 380, height: 480))
+        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 1280, height: 630)), CGSize(width: 380, height: 275))
+        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 960, height: 492)), CGSize(width: 380, height: 206))
+        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 320, height: 900)), CGSize(width: 320, height: 410))
+        XCTAssertEqual(minimum(CGSize(width: 300, height: 700), large), CGSize(width: 300, height: 480))
         XCTAssertEqual(minimum(CGSize(width: 700, height: 400), large), CGSize(width: 380, height: 400))
+    }
+
+    func testTheMinimumOfTheWindowFitsAQuarterOfItsScreen() {
+        func minimum(_ size: CGSize, _ area: CGSize) -> CGSize {
+            TelegramStart.minimumSize(for: size, on: [PlatformScreen(displayID: nil, frame: .zero, visibleFrame: CGRect(origin: .zero, size: area), backingScaleFactor: 1)])
+        }
+        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 1920, height: 1080)).height, 500)
+        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 1366, height: 768)).height, 344)
+        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 2560, height: 1440)).height, 550)
+        XCTAssertLessThanOrEqual(minimum(TelegramStart.size, CGSize(width: 1280, height: 360)).height, 140)
     }
 }
 

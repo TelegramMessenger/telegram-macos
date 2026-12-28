@@ -1,6 +1,7 @@
 import AppWiring
 import InputDataUI
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -13,7 +14,7 @@ enum StartChatWindows {
             guard LoomPresentedWindow.presenter != nil else { return nil }
             let window = PortableWindow(size: size)
             window.orderOut(nil)
-            (window.minSize, window.backingScaleFactor) = (minimum, System.backingScale)
+            (window.minSize, window.backingScaleFactor) = (CGSize(width: minimum.width, height: min(minimum.height, TelegramStart.lowestHeight(on: Platform.current.screens.all))), System.backingScale)
             StartMenuKeys.install(in: window)
             return StartContext(parent.account, shared: parent.sharedContext, window: window, environment: parent.loomUI, isExternal: true,
                                 initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: .init(value: parent.appConfiguration)))

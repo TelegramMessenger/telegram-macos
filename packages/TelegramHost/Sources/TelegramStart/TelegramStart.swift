@@ -37,7 +37,13 @@ public final class TelegramStart {
 
     static func minimumSize(for size: CGSize, on screens: [PlatformScreen]) -> CGSize {
         let areas = screens.map(\.visibleFrame.size), available = CGSize(width: areas.map(\.width).min() ?? 0, height: areas.map { $0.height - systemBars }.min() ?? 0)
-        return LoomWindowScalePlan.clampedMinimum(minimum: WindowColumns.minimumSize, frame: size, maximum: CGSize(width: CGFloat.infinity, height: .infinity), available: available)
+        let minimum = CGSize(width: WindowColumns.minimumSize.width, height: lowestHeight(on: screens))
+        return LoomWindowScalePlan.clampedMinimum(minimum: minimum, frame: size, maximum: CGSize(width: CGFloat.infinity, height: .infinity), available: available)
+    }
+
+    static func lowestHeight(on screens: [PlatformScreen]) -> CGFloat {
+        let available = screens.map { $0.visibleFrame.height - systemBars }.min() ?? 0
+        return available > 0 ? min(WindowColumns.minimumSize.height, available / 2) : WindowColumns.minimumSize.height
     }
 
     public static func takeMarkedLinks(from arguments: inout [String]) -> [String] {
