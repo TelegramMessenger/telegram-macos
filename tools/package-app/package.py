@@ -76,6 +76,10 @@ here=${launcher%/*}
 for folder in /lib /usr/lib /lib64 /usr/lib64 @MULTIARCH@; do
     [ -e "$folder/libasound.so.2" ] && exec "$here/@PROGRAM@" "$@"
 done
+if [ -z "${ALSA_CONFIG_PATH:-}" ] && [ -z "${ALSA_CONFIG_DIR:-}" ] &&
+   [ ! -r /usr/share/alsa/alsa.conf ] && [ -r "$here/lib/sound/alsa/alsa.conf" ]; then
+    export ALSA_CONFIG_DIR="$here/lib/sound/alsa"
+fi
 LD_LIBRARY_PATH='$ORIGIN/lib/sound' exec "$here/@PROGRAM@" "$@"
 """
 MENU = r"""#!/bin/sh
@@ -629,6 +633,27 @@ def collect_libraries(output, programs, own):
     folders = f"/lib/{multiarch} /usr/lib/{multiarch}" if multiarch else ""
     launcher.write_text(LAUNCHER.replace("@PROGRAM@", programs[0]).replace("@MULTIARCH@", folders))
     launcher.chmod(0o755)
+    return shipped
+
+
+def collect_alsa_data(output):
+    source = Path("/usr/share/alsa")
+    target = output / "lib/sound/alsa"
+    files = [source / "alsa.conf"]
+    for directory in ("cards", "pcm"):
+        entries = sorted((source / directory).glob("*.conf"))
+        if not entries:
+            sys.exit(f"bundled ALSA needs its configuration files in {source / directory}")
+        files.extend(entries)
+    shipped = {}
+    for file in files:
+        if not file.is_file() or not file.resolve().is_relative_to(source.resolve()):
+            sys.exit(f"bundled ALSA needs a configuration file in {source}: {file}")
+        relative = file.relative_to(source)
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(file, destination)
+        shipped[f"alsa/{relative.as_posix()}"] = str(file)
     return shipped
 
 
@@ -1215,6 +1240,8 @@ def main():
         if SYSTEM == "Linux":
             programs = [packed(program) for program in app.programs]
             found = collect_libraries(folder, programs, app.libraries())
+            if "libasound.so.2" in found:
+                found.update(collect_alsa_data(folder))
             if app.library_licences is not None:
                 try:
                     library_licences(folder, found, app.library_licences)
