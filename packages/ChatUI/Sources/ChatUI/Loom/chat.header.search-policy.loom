@@ -27,14 +27,12 @@ func chatSearchStep(previous, index, loaded) = previous ? min(index + 1, loaded 
 func chatSearchWantsOlder(previous, index, loaded) = previous && loaded > 0 && index == loaded - 1
 
 func chatSearchDraft(f) {
-    let chooseSender = !f.token && f.request == f.senderKeyword && (f.group || f.supergroup)
-    return [
-        "chooseSender": chooseSender,
-        "published": chooseSender ? "" : f.request,
-        "query": chooseSender ? "" : (f.incompleteSender ? nil : f.request),
-        "loading": !chooseSender && !f.incompleteSender,
-        "clearTag": !f.token && !chooseSender
-    ]
+    if !f.token && (f.group || f.supergroup) && f.senderKeyword != "" && endsWith(" " + f.request, " " + f.senderKeyword) {
+        return ["chooseSender": true, "words": trim(substring(f.request, 0, count(f.request) - count(f.senderKeyword)))]
+    }
+    return ["chooseSender": false,
+        "query": f.incompleteSender ? nil : f.request,
+        "loading": !f.incompleteSender, "clearTag": !f.token]
 }
 
 on draft(f) { output = chatSearchDraft(f) }
@@ -59,13 +57,11 @@ func searchFieldTokens(f) {
     return ["tokens": tokens, "inset": sum(tokens, t => t.frame[2] + gap)]
 }
 
-func searchFieldCancel(mode, member, complete, query) =
-    mode == "tag" ? (query != "" ? "clear" : "remove") :
-    mode == "from" ? (complete && query != "" ? "clear" : !complete && member != "" ? "clearSender" : complete ? "sender" : "remove") :
-    "base"
+func searchFieldCancel(mode, query) =
+    mode == "tag" && query != "" ? "clear" : mode == "none" ? "base" : "remove"
 
 on fieldTokens(f) { output = searchFieldTokens(f) }
-on fieldCancel(mode, member, complete, query) { output = searchFieldCancel(mode, member, complete, query) }
+on fieldCancel(mode, query) { output = searchFieldCancel(mode, query) }
 on fieldCommand(backspace, query, mode) {
     output = backspace && query == "" ? (mode == "none" ? "swallow" : "cancel") : "pass"
 }

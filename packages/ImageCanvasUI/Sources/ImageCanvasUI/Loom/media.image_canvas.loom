@@ -326,7 +326,7 @@ func fontMenuItem(font, index) = ["title": font[0], "id": index, "spans": [font[
 
 on fontsMenu() {
     let fonts = [["San Francisco", "semibold"], ["Typewriter", ""], ["Avenir Next", "semibold"], ["Courier New", "bold"], ["Noteworthy", "bold"], ["Georgia", "bold"], ["Papyrus", ""], ["Snell Roundhand", "bold"]]
-    ui.menu("fontPicked", map(fonts, (font, index) => fontMenuItem(font, index)))
+    ui.menu("fontPicked", map(data.selectedText.fonts, id => fontMenuItem(fonts[id], id)))
 }
 
 on fontPicked(fontId) {
@@ -856,7 +856,7 @@ ZStack(alignment: .topLeading) {
                 .id("text-alignment")
                 .accessibility(l10n("EditImage.CanvasControls.TextAlignment"), role: "button")
                 .onTap { emit("cycleTextAlignment") }
-            CanvasFontButton(title: data.selectedText.fontTitle ?? fontTitle(data.selectedText.fontId), spans: fontSpans(data.selectedText.fontId))
+            CanvasFontButton(title: data.selectedText.fontTitle ?? fontTitle(data.selectedText.fontId), spans: data.selectedText.fontName == nil ? fontSpans(data.selectedText.fontId) : [["text": fontTitle(data.selectedText.fontId), "name": data.selectedText.fontName]])
                 .id("text-font")
                 .accessibility(data.selectedText.fontTitle ?? fontTitle(data.selectedText.fontId), role: "button")
                 .onTap { emit("openFontsMenu") }

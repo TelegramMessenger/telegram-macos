@@ -1,10 +1,22 @@
-pub fn language_code(identifier: &str) -> Option<String> {
+fn base_code<'a>(identifier: &str, buffer: &'a mut [u8; 3]) -> Option<&'a str> {
     if !identifier.is_ascii() {
         return None;
     }
-    let base = identifier.split(['-', '_']).find(|part| !part.is_empty()).unwrap_or("").to_ascii_lowercase();
-    let is_code = (2..=3).contains(&base.len()) && base.bytes().all(|byte| byte.is_ascii_lowercase());
-    is_code.then(|| if base == "nb" || base == "nn" { "no".into() } else { base })
+    let base = identifier.split(['-', '_']).find(|part| !part.is_empty())?;
+    if !(2..=3).contains(&base.len()) || !base.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+        return None;
+    }
+    let bytes = &mut buffer[..base.len()];
+    bytes.copy_from_slice(base.as_bytes());
+    bytes.make_ascii_lowercase();
+    match std::str::from_utf8(bytes).ok()? {
+        "nb" | "nn" => Some("no"),
+        code => Some(code),
+    }
+}
+
+pub fn language_code(identifier: &str) -> Option<String> {
+    base_code(identifier, &mut [0; 3]).map(str::to_owned)
 }
 
 pub fn labels(codes: &[&str]) -> Option<Vec<String>> {
@@ -27,8 +39,11 @@ pub fn ordered<'a>(language: &str, codes: &[&'a str], script: &str) -> Vec<&'a s
     let mut seen = Vec::new();
     let mut own = Vec::new();
     for &code in codes {
+        if base_code(code, &mut [0; 3]) != Some(language) {
+            continue;
+        }
         let lower = code.to_ascii_lowercase();
-        if language_code(code).as_deref() == Some(language) && !seen.contains(&lower) {
+        if !seen.contains(&lower) {
             seen.push(lower);
             own.push(code);
         }
@@ -37,15 +52,13 @@ pub fn ordered<'a>(language: &str, codes: &[&'a str], script: &str) -> Vec<&'a s
         return own;
     }
     let tagged = format!("{language}-{script}");
-    let preferred = own
+    let preferred = seen
         .iter()
-        .find(|code| code.to_ascii_lowercase() == language)
-        .or_else(|| own.iter().find(|code| code.to_ascii_lowercase().replace('_', "-") == tagged))
-        .copied()
-        .unwrap_or(own[0]);
-    let mut result = vec![preferred];
-    result.extend(own.iter().copied().filter(|&code| code != preferred));
-    result
+        .position(|code| code == language)
+        .or_else(|| seen.iter().position(|code| code.replace('_', "-") == tagged))
+        .unwrap_or(0);
+    own[..=preferred].rotate_right(1);
+    own
 }
 
 pub fn resolve<'a>(

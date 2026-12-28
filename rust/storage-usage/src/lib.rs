@@ -30,6 +30,14 @@ pub fn selected_bytes(chats: &[SelectedChat<'_>], selected: &[(MessageId, i64)])
         if chat.messages.is_empty() {
             continue;
         }
+        if let &[(id, size)] = chat.messages {
+            if let Some(selected_size) = messages.get_mut(&id) {
+                *selected_size = 0;
+            } else {
+                total = total.checked_sub(size)?;
+            }
+            continue;
+        }
         let excluded = if chat.messages.len() < large.capacity() / 8 {
             if chat.messages.len() < small.capacity() / 8 {
                 small = HashMap::new();

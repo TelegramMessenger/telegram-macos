@@ -6,7 +6,6 @@ import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomUI
-import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 
@@ -26,10 +25,8 @@ final class ChatSearchView {
     private var policyRuntime: LoomRuntime?
     private(set) var tokens = Value.list([])
     private var tokensWidth: CGFloat = 0
-    let tokenPromise: ValuePromise<TokenSearchState> = ValuePromise(.none, ignoreRepeated: true)
-    var tokenState: TokenSearchState = .none {
-        didSet { updateTokens(); tokenPromise.set(tokenState) }
-    }
+    private var pendingWords: String?
+    private(set) var tokenState: TokenSearchState = .none { didSet { updateTokens() } }
 
     var searchTheme: SearchTheme? {
         didSet { field.style = .init(searchTheme ?? presentation.search); field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear") }
@@ -58,12 +55,12 @@ final class ChatSearchView {
         }
         field.onText = { [weak self] text in
             guard let self else { return }
+            if self.searchPolicy("fieldTracksSender", [.string(self.tokenMode), .bool(self.fromToken.complete)])?.isTruthy == true {
+                self.tokenState = .from(query: self.query, complete: false)
+            }
             self.searchInteractions?.textModified(SearchState(state: self.state, request: text, responder: self.field.isResponder))
             if self.state == .Focus, self.query.isEmpty, let window = self.field.window as? HandlerWindow, window.focusTarget !== self.field.textInput {
                 window.makeFirstResponder(self.field.textInput)
-            }
-            if self.searchPolicy("fieldTracksSender", [.string(self.tokenMode), .bool(self.fromToken.complete)])?.isTruthy == true {
-                self.tokenState = .from(query: self.query, complete: false)
             }
             self.updateClearButton()
         }
@@ -89,6 +86,7 @@ final class ChatSearchView {
     func setString(_ string: String) { _ = field.textInput; field.setString(string) }
 
     private func escape() -> Bool {
+        if pendingWords != nil { cancelSearch(); return true }
         setString("")
         if state == .Focus { cancelSearch() } else { change(state: .Focus, true) }
         return true
@@ -148,19 +146,33 @@ final class ChatSearchView {
     }
 
     func cancelSearch() {
-        let (name, complete) = fromToken
-        switch searchPolicy("fieldCancel", [.string(tokenMode), .string(name), .bool(complete), .string(query)])?.asString {
-        case "clear": setString(""); return
-        case "clearSender": setString(""); tokenState = .from(query: "", complete: false)
-        case "sender": tokenState = .from(query: "", complete: false)
-        case "remove": tokenState = .none
-        default: field.cancelSearch(); return
+        switch searchPolicy("fieldCancel", [.string(tokenMode), .string(query)])?.asString {
+        case "clear": setString("")
+        case "remove": editSender(.none)
+        default: field.cancelSearch()
         }
-        searchInteractions?.textModified(.init(state: state, request: query, responder: true))
     }
 
-    func initToken() { tokenState = .from(query: "", complete: false); setString(""); change(state: .Focus, false) }
-    func completeToken(_ name: String) { tokenState = .from(query: name, complete: true); setString("") }
+    private func editSender(_ token: TokenSearchState) {
+        tokenState = token
+        let text = pendingWords ?? query
+        pendingWords = nil
+        if query == text { field.onText?(text) } else { setString(text) }
+        #if canImport(AppKit)
+        field.textInput.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+        #else
+        (field.textInput as? LoomViewInput)?.view?.surface.fieldSelection = text.utf16.count..<text.utf16.count
+        #endif
+    }
+
+    func initToken(words: String? = nil) {
+        pendingWords = words ?? query
+        tokenState = .from(query: "", complete: false)
+        change(state: .Focus, false)
+        if query.isEmpty { field.onText?("") } else { setString("") }
+    }
+
+    func completeToken(_ name: String) { editSender(.from(query: name, complete: true)) }
     func completeEmojiToken(_ tag: EmojiTag) { tokenState = .emojiTag(tag: tag); change(state: .Focus, true); searchInteractions?.textModified(.init(state: state, request: query, responder: true)) }
     func cancelEmojiToken(animated: Bool) { tokenState = .none; change(state: .Focus, animated); searchInteractions?.textModified(.init(state: state, request: query, responder: true)) }
 }
