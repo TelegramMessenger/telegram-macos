@@ -177,3 +177,11 @@ fn deep_ignored_elements_use_no_recursion() {
     let body = format!("{US}{}{}", "<x>".repeat(10000), "</x>".repeat(10000));
     assert_eq!(parse(&body).languages("us"), ["en"]);
 }
+
+#[test]
+fn each_group_gets_only_its_own_layout_and_variant() {
+    let r = parse(US);
+    assert_eq!(r.resolve("us,,us,us", "missing,,,", 2), (vec!["en"], Some("en")));
+    assert_eq!(r.resolve("us,,us", "missing,,", 1), (vec!["en"], None));
+    assert_eq!(r.resolve("us,us", ",\u{301}", 1), (vec!["en"], None));
+}
