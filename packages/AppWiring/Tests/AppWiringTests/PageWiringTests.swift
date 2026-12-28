@@ -224,6 +224,31 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(OpenedScreen.opened.map { $0.native("forbidden") }, [[TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)], []])
     }
 
+    func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
+        watch("channel.visibility")
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var said = 0
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
+            said += 1
+            reply(.record(LoomRecord(["button": .string("ok"), "ok": .bool(true)])))
+        }
+        let server = PendingPageServer("create", "updateUsername"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server)
+        let made = Api.Updates.updateShort(.init(update: .updateNewMessage(.init(message: .messageEmpty(.init(flags: 1, id: 1, peerId: .peerChannel(.init(channelId: 2)))), pts: 0, ptsCount: 0)), date: 0))
+        for (name, write, args, isChannel) in [("channel.create", LoomAppDataWrite.createChannel, ["News", "", "lake"], true), ("group.create", .createGroup, ["Plans", [], .null, "lake", false, true], false)] as [(String, LoomAppDataWrite, [Value], Bool)] {
+            let page = try XCTUnwrap(LoomScreens.configuration(name, account: context, state: [:])?.hosts.first as? any LoomPageBackend, name)
+            OpenedScreen.opened = []
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app) { _, _ in }, context.loomAppData), name)
+            waitUntil("\(name) asks the server") { server.requestCount == 1 }
+            try server.reply { made.serialize($0, true) }
+            waitUntil("\(name) asks for the link") { server.requestCount == 1 }
+            server.refuse("USERNAME_OCCUPIED")
+            waitUntil("\(name) shows where the link is chosen") { OpenedScreen.opened.count == 1 }
+            XCTAssertEqual(said, isChannel ? 1 : 2, name)
+            XCTAssertEqual(OpenedScreen.opened.first?.state["isChannel"], .bool(isChannel), name)
+        }
+    }
+
     func testOnlyPeopleWhoCouldNotBeAddedAreOfferedTheLink() throws {
         let context = try account(), group = PeerId(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
