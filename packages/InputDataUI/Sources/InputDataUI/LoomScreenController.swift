@@ -861,6 +861,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override var defaultBarTitle: String {
         if sectionsSlot != nil && contentSectionsBar == nil { return "" }
+        if let key = meta["accountInfoTitle"]?.asString, let id = screenId, LoomSkinHost.token("accountInfoLayout", screen: id) == 1 { return localize(key) }
         return stateTitle ?? titleText ?? environment.context.localize(titleKey.isEmpty ? document.title : titleKey)
     }
     private var hasClearBackground: Bool { document.meta["background"]?.asString == "clear" }
