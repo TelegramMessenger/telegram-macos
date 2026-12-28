@@ -359,14 +359,16 @@ component EditField(field, text, data, colors, separatorId) {
     }.id(data.key + "row:" + field.id)
 }
 
+func editNameLine(text) = contains(text, "\n") ? join(map(split(text, "\n"), part => trim(part)), " ") : text
+
 component ManageTitle(field, text, id, saving) {
     DesktopFormField(focused: focusedField == id, placeholder: l10n(field.peerKind == "channel" ? "PeerInfo.Manage.ChannelName" : "PeerInfo.Manage.GroupName"), filled: text != "") {
         slot input(fill, hint) {
             HStack(spacing: 10) {
                 PlainTextInput(text: text, placeholder: hint, fill: fill)
-                    .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20)
+                    .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 24, maxHeight: 160).margin(bottom: -4)
                     .limit(editTextLimit(field)).id(id).fillWidth().disabled(saving == true)
-                    .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
+                    .onChange { text = editNameLine(text); emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                 ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
                     .frame(width: 24, height: 24)
                     .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
