@@ -150,7 +150,7 @@ public final class ChatEditState: ValueEquatable {
     public let linkBelowMessage: Bool
     public let largeMedia: Bool?
 
-    public init(message: Message, originalMedia: Media? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool = true, largeMedia: Bool? = nil) {
+    public init(message: Message, originalMedia: Media? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil) {
         self.message = message
         self.originalMedia = originalMedia ?? message.anyMedia
         if let state {
@@ -171,8 +171,8 @@ public final class ChatEditState: ValueEquatable {
         self.editedData = editedData
         self.addedMedia = addedMedia
         self.disableUrlPreview = disableUrlPreview
-        self.linkBelowMessage = linkBelowMessage
-        self.largeMedia = largeMedia
+        self.linkBelowMessage = linkBelowMessage ?? !(message.webpagePreviewAttribute?.leadingPreview ?? false)
+        self.largeMedia = largeMedia ?? message.webpagePreviewAttribute?.forceLargeMedia
     }
 
     public var hasNewText: Bool { !inputState.inputText.isEmpty && changesText }
@@ -198,7 +198,10 @@ public final class ChatEditState: ValueEquatable {
     }
 
     public var hasUnsavedChanges: Bool {
-        editMedia != .keep || invertMedia != message.invertMedia || inputState.inputText != ChatEditState(message: message).inputState.inputText
+        let opened = ChatEditState(message: message)
+        return editMedia != .keep || invertMedia != opened.invertMedia || changesText
+            || linkBelowMessage != opened.linkBelowMessage || largeMedia != opened.largeMedia
+            || (disableUrlPreview != nil && message.media.contains { $0 is TelegramMediaWebpage })
     }
 
     public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
@@ -223,11 +226,10 @@ public final class ChatEditState: ValueEquatable {
     public func withUpdatedInvertMedia(_ invertMedia: Bool) -> ChatEditState { copy(invertMedia: invertMedia) }
 
     public func isValueEqual(to rhs: ChatEditState) -> Bool {
-        let lhs = self
-        return lhs.message.id == rhs.message.id && lhs.message.stableId == rhs.message.stableId && lhs.inputState == rhs.inputState
-            && lhs.loadingState == rhs.loadingState && lhs.editMedia == rhs.editMedia && lhs.editedData == rhs.editedData
-            && lhs.invertMedia == rhs.invertMedia && lhs.addedMedia == rhs.addedMedia && lhs.disableUrlPreview == rhs.disableUrlPreview
-            && lhs.linkBelowMessage == rhs.linkBelowMessage && lhs.largeMedia == rhs.largeMedia
+        message.id == rhs.message.id && message.stableId == rhs.message.stableId && inputState == rhs.inputState
+            && loadingState == rhs.loadingState && editMedia == rhs.editMedia && editedData == rhs.editedData
+            && invertMedia == rhs.invertMedia && addedMedia == rhs.addedMedia && disableUrlPreview == rhs.disableUrlPreview
+            && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
     }
 }
 

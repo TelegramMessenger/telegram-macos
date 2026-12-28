@@ -114,14 +114,18 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(requests.toasts, 0)
     }
 
-    func testUnchangedAndAcceptedEditsWaitForTheAnswerAndDoNotComeBack() throws {
+    func testUnchangedEditSendsNothingAndAnsweredEditsDoNotComeBack() throws {
         let (chat, requests) = try openEditing()
-        for isChanged in [false, true] {
-            chat.submit(60, isChanged ? "typed for ten minutes" : "message 60", to: requests)
+        chat.begin(60)
+        chat.chat.chatInteraction.sendMessage(false, nil, nil)
+        XCTAssertNil(chat.edited)
+        XCTAssertFalse(chat.reach(within: 1) { requests.held.with { !$0.isEmpty } })
+        for isAccepted in [false, true] {
+            chat.submit(60, "typed for ten minutes", to: requests)
             chat.settle()
             XCTAssertNil(chat.edited)
             XCTAssertEqual(requests.held.with { $0.count }, 1)
-            if isChanged { try requests.accept() } else { requests.answer("MESSAGE_NOT_MODIFIED") }
+            if isAccepted { try requests.accept() } else { requests.answer("MESSAGE_NOT_MODIFIED") }
             chat.untilNothingIsPending()
             XCTAssertNil(chat.edited)
             XCTAssertEqual(requests.alerts, 0)
@@ -315,7 +319,7 @@ extension ChatHistoryMediaModeTests {
         for isAbove in [true, false] {
             let (chat, requests) = try openLink()
             XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
-            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(!isAbove) } }
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(!isAbove).withUpdatedLargeMedia(true) } }
             chat.chat.chatInteraction.sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == (isAbove ? 1 : 0) }, "\(isAbove)")
         }
