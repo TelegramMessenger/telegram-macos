@@ -342,7 +342,10 @@ final class StoryListView {
             isPaused = true
         }
         if value.closed { chrome?.captionHover.closed = true }
-        if oldValue.isMuted != value.isMuted { value.isMuted ? current?.mute() : current?.unmute() }
+        if oldValue.isMuted != value.isMuted {
+            value.isMuted ? current?.mute() : current?.unmute()
+            if let story, current?.mediaId == value.focusedStoryId { arguments?.quietAudioPlayer(under: story.storyItem) }
+        }
         if oldValue.volume != value.volume { current?.setVolume(value.volume) }
         syncChromeMute(isMuted: value.isMuted, volume: value.volume)
         if value.inputRecording != oldValue.inputRecording { updateLayout(animated: animated) }
@@ -581,6 +584,7 @@ final class StoryListView {
         current.onLoading = { [weak self] in self?.chrome?.setLoading($0) }
         chrome?.setLoading(current.loading)
         current.appear(isMuted: arguments.interaction.presentation.isMuted, volume: arguments.interaction.presentation.volume)
+        arguments.quietAudioPlayer(under: entry.item.storyItem)
         updateStoryState(current.state)
         inputView?.update(entry.item, animated: false)
         updateText(entry.item.storyItem, revealed: false, animated: false)

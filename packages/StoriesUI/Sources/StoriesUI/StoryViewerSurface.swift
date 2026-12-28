@@ -60,6 +60,18 @@ struct StoryReactionAction {
 }
 
 final class StoryInteraction {
+    private var resumesAudio: (() -> Void)?
+
+    func quietAudio(_ pause: () -> (() -> Void)?) {
+        if resumesAudio == nil { resumesAudio = pause() }
+    }
+
+    func resumeAudio() {
+        let resume = resumesAudio
+        resumesAudio = nil
+        resume?()
+    }
+
     struct State: Equatable {
         struct StreamCall: ValueEquatable {
             func isValueEqual(to rhs: StoryInteraction.State.StreamCall) -> Bool {
@@ -245,6 +257,17 @@ final class StoryArguments {
         self.interaction = interaction
         self.chatSession = chatSession
         self.actions = actions
+    }
+
+    func quietAudioPlayer(under story: EngineStoryItem) {
+        guard !interaction.presentation.isMuted, !interaction.hasNoSound(story) else { return }
+        interaction.quietAudio { [context] in
+            guard let player = APController.current(context), player.pause() else { return nil }
+            return {
+                guard APController.current(context) === player, !context.sharedContext.hasActiveCall, !MediaPlaybackControlCenter.isLocked else { return }
+                _ = player.play()
+            }
+        }
     }
 
     func makeRecording(analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via?) -> ChatRecordingState? {
@@ -1072,6 +1095,7 @@ public enum StoryViewerLoomLibrary {
             guard !didCleanUp else { return }
             didCleanUp = true
             prepareClose()
+            interactions.resumeAudio()
             playback?.close()
             playback = nil
             statePublish = nil
