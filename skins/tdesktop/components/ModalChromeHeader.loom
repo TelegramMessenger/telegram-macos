@@ -11,7 +11,8 @@ component ModalChromeHeader(header, height, titleOpacity) {
     let leftClose = header.left != nil && header.left.close
     let giftMenu = header.directory == -5 && header.right != nil && !header.right.close
     let rightClose = header.right != nil && header.right.close
-    let showClose = giftMenu || (!actions && (leftClose || rightClose))
+    let menuBeside = giftMenu || header.box == true && back && header.right != nil && !rightClose && header.right.kind != "text"
+    let showClose = menuBeside || (!actions && (leftClose || rightClose))
     ZStack(alignment: .topLeading) {
         Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(actions || titleOnly ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
         HStack(spacing: 0, alignment: .center) {
@@ -48,9 +49,9 @@ component ModalChromeHeader(header, height, titleOpacity) {
             }
             if showClose {
                 IconAction(variant: .sheet, image: "icon.glassClose", size: compact ? 48 : 40)
-                    .onTap { emit("headerButton", giftMenu ? "close" : leftClose ? "left" : "right") }
-                    .accessibility(giftMenu ? l10n("Navigation.Close") : leftClose ? header.left.label : header.right.label, role: "button").id(giftMenu ? "modal.close" : leftClose ? "modal.left" : "modal.right")
-                    .margin(leading: giftMenu ? 0 : 8, trailing: compact ? 0 : 8)
+                    .onTap { emit("headerButton", menuBeside ? "close" : leftClose ? "left" : "right") }
+                    .accessibility(menuBeside ? l10n("Navigation.Close") : leftClose ? header.left.label : header.right.label, role: "button").id(menuBeside ? "modal.close" : leftClose ? "modal.left" : "modal.right")
+                    .margin(leading: menuBeside ? 0 : 8, trailing: compact ? 0 : 8)
             }
             if (header.right == nil || rightClose) && !showClose {
                 Rect().frame(width: 24, height: 1).opacity(0).accessibility(role: "none")

@@ -13,22 +13,25 @@ import counts from "telegram:counts"
 state feeExceptions = false
 state data = ["ready": false, "items": []]
 state editing = false
-state bar = [["id": "edit", "title": "Navigation.Edit"]]
+state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
 func categoryRows(items, name) = filter(items, p => p.category == name)
 func orderedRows(items) = categoryRows(items, "miniApps") + categoryRows(items, "premiumUsers") + categoryRows(items, nil)
+func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.items) == 0]]
 func listed(id) = any(data.items, p => p.id == id)
 func apply(items) {
     data = ["ready": true, "items": items]
+    bar = editBar()
     ui.publish(map(items, p => p.key ?? p.id))
 }
 
 func memberStatus(members) = members == nil ? "" : counts.grouped(l10nPlural("PrivacySettings.GroupMembersCount", members), members)
 
+on appear() { bar = editBar() }
 on barButton(id) {
     if id == "edit" {
         editing = !editing
-        bar = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit"]]
+        bar = editBar()
     }
 }
 on open(id) { if !editing && any(data.items, p => p.id == id && p.category == nil) { navigate.peer(id) } }
