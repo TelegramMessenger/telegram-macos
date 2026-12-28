@@ -121,4 +121,17 @@ extension XCTestCase {
     }
 
     func wait(until isReady: () -> Bool) -> Bool { Self.wait(until: isReady) }
+
+    func install(_ platform: PlatformServicing) {
+        let usual = Platform.current
+        addTeardownBlock { Platform.install(usual) }
+        Platform.install(platform)
+    }
+
+    func newFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
 }

@@ -2,12 +2,13 @@ import Foundation
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import TelegramUtils
 
 public final class StartClosing {
     private let window: PortableWindow
     private let staysInTray: (Bool) -> Void
     private let hide: () -> Void
-    private var observer: NSObjectProtocol?, intercepts = false
+    private var observer: NSObjectProtocol?
 
     public init(_ window: PortableWindow, staysInTray: @escaping (Bool) -> Void, hide: @escaping () -> Void = { Platform.current.application.hide() }) {
         (self.window, self.staysInTray, self.hide) = (window, staysInTray, hide)
@@ -20,10 +21,13 @@ public final class StartClosing {
     func apply() {
         let action = PlatformCloseAction.current
         staysInTray(action == .tray)
-        if action != .minimize {
-            if intercepts { (window.closeInterceptor, intercepts) = (nil, false) }
-        } else if window.closeInterceptor == nil {
-            (window.closeInterceptor, intercepts) = ({ [hide] in hide(); return true }, true)
+        guard window.closeInterceptor == nil else { return }
+        window.closeInterceptor = { [hide] in
+            guard PlatformCloseAction.current != .minimize else { hide(); return true }
+            var leaves = false, isAsking = false
+            AppQuit.asking { isAsking ? Platform.current.application.terminate() : (leaves = true) }
+            isAsking = true
+            return !leaves
         }
     }
 }

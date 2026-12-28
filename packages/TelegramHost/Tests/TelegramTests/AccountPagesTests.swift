@@ -91,6 +91,7 @@ final class AccountPagesTests: AccountPageTestCase {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size, isDark: false, warn: { problem = $0 })
+            OfflineAccountsTestCase.loggers.append(.shared)
             start.start(sample: folder.path)
             _ = wait { StartContext.current?.panes != nil }
         } catch {

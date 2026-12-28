@@ -18,12 +18,7 @@ final class ScreensTests: XCTestCase {
     private let signIn = "Log in to Telegram by QR Code"
     private var folder = URL(fileURLWithPath: "/")
 
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try newFolder() }
 
     private var tree: URL { folder.appendingPathComponent("tree.json") }
 
@@ -406,9 +401,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testGeneralSettingsLeaveOutForceTouch() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try newFolder()
         let page = try page("--sample", folder.path, "--open", "settings.general", shows: "Show Icon in System Tray")
         XCTAssertEqual(page.filter { $0.uppercased().contains("FORCE TOUCH") }, [])
     }

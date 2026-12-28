@@ -7,11 +7,10 @@ import XCTest
 final class StartLinksTests: XCTestCase {
     private typealias Held = (lock: PlatformFileLock, listener: AnyObject?)
 
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-links-" + UUID().uuidString)
+    private var folder: URL!
     private var opened: [[String]] = [], shown = 0, arrives: XCTestExpectation?
 
-    override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try newFolder() }
 
     private func start(_ links: [String] = []) throws -> Held {
         try StartLinks.hold(folder, links: links, openLinks: { [unowned self] in opened.append($0); arrives?.fulfill() }, shown: { [unowned self] in shown += 1 }, warn: { XCTFail($0) })
@@ -19,7 +18,7 @@ final class StartLinksTests: XCTestCase {
 
     private func startAgain(_ links: [String], while work: () -> Void = {}, isOver: @escaping (Result<Held, Error>) -> Bool) {
         let ends = expectation(description: "the second start ends as it should"), begins = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { [folder] in
+        DispatchQueue.global().async { [folder = folder!] in
             begins.signal()
             if isOver(Result { try StartLinks.hold(folder, links: links, openLinks: { _ in XCTFail("wrong copy") }, warn: { XCTFail($0) }) }) { ends.fulfill() }
         }

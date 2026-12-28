@@ -30,15 +30,12 @@ final class DatabaseKeyTests: XCTestCase {
         }
     }
 
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("database-key-" + UUID().uuidString), keyring = Keyring()
+    private var folder: URL!, keyring = Keyring()
     private var nameFile: URL { folder.appendingPathComponent("device-key.id") }
 
-    override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    override func setUpWithError() throws { folder = try newFolder() }
 
-    override func tearDown() {
-        AppEncryptionParameters.setDeviceKeyProvider(nil, owner: false)
-        try? FileManager.default.removeItem(at: folder)
-    }
+    override func tearDown() { AppEncryptionParameters.setDeviceKeyProvider(nil, owner: false) }
 
     private func key(_ warn: (String) -> Void = { XCTFail($0) }) throws -> Data { try DatabaseKey.open(in: folder, secrets: keyring, warn: warn).key.decrypt()?.key ?? Data() }
 

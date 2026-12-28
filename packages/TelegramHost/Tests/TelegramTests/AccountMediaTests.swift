@@ -499,9 +499,7 @@ final class AccountMediaTests: XCTestCase {
         throw XCTSkip()
         #else
         try needs("ImageDecodeService", "MediaDecodeService")
-        let usual = Platform.current
-        addTeardownBlock { Platform.install(usual) }
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
+        install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
         #endif
     }
 
@@ -1021,9 +1019,8 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func useHelpers() -> HeadlessIsolatedHelpers {
-        let usual = Platform.current, helpers = HeadlessIsolatedHelpers()
-        addTeardownBlock { Platform.install(usual) }
-        Platform.install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
+        let helpers = HeadlessIsolatedHelpers()
+        install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
         return helpers
     }
 

@@ -113,10 +113,7 @@ final class PictureHelperTests: XCTestCase {
     }
 
     func testWithoutTheHelperNothingIsDecodedInTheProgram() throws {
-        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("no-helper-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: empty) }
-        use(empty)
+        use(try newFolder())
         let started = Date()
         XCTAssertNil(decode(Self.jpeg))
         XCTAssertNil(decode(Self.png))

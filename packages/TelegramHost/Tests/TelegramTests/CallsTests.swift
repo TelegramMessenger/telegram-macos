@@ -211,9 +211,8 @@ extension AccountMediaTests {
     }
 
     func testTheScreenButtonOfACallOpensOneWindowThatFollowsTheCall() throws {
-        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }, usual = Platform.current
-        Platform.install(Platform.headless(screenSharing: SharedWindow()))
-        defer { Platform.install(usual) }
+        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }
+        install(Platform.headless(screenSharing: SharedWindow()))
         XCTAssertTrue(settles { stage.shown.count == 1 })
         weak var picker: LoomPresentedWindow?
         func press(_ leave: () -> Void) {
@@ -264,9 +263,9 @@ extension AccountMediaTests {
     }
 
     func testTheMicrophoneTurnedOffAfterShareStaysOffWhenTheScreenStarts() throws {
-        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }, usual = Platform.current
-        let devices = try XCTUnwrap(usual.captureDevices as? HeadlessCaptureDevices)
-        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices))
+        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }
+        let devices = try XCTUnwrap(Platform.current.captureDevices as? HeadlessCaptureDevices)
+        install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices))
         devices.cameras = [SharedPhone()]
         devices.makeDefault("")
         var states: [CallState] = []
@@ -276,7 +275,6 @@ extension AccountMediaTests {
             end(call)
             devices.cameras = []
             devices.makeDefault("")
-            Platform.install(usual)
         }
         XCTAssertTrue(settles { stage.shown.count == 1 })
         for turnsOffLater in [false, true] {
