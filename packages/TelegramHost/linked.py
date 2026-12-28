@@ -44,20 +44,28 @@ class LinkedSources:
         folder = Path(folder).resolve()
         roots = next((made["targets"] for made in self._package(folder)["products"] if made["name"] == product), [product])
         wanted, seen = [(folder, name) for name in roots], set()
-        targets = []
+        targets, indices, providers = [], {}, {}
         while wanted:
             place = wanted.pop()
             if place in seen:
                 continue
             seen.add(place)
             here, name = place
-            target = next((target for target in self._package(here)["targets"] if target["name"] == name), None)
+            index = indices.get(here)
+            if index is None:
+                index = {entry["name"]: entry for entry in self._package(here)["targets"]}
+                indices[here] = index
+            target = index.get(name)
             if target is None:
                 raise LookupError(f"{here} has no target {name}")
             targets.append((here, target))
             wanted += [(here, other) for other in target.get("target_dependencies", [])]
             for other in target.get("product_dependencies", []):
-                where, names = self._provider(here, other)
+                found = providers.get((here, other))
+                if found is None:
+                    found = self._provider(here, other)
+                    providers[(here, other)] = found
+                where, names = found
                 wanted += [(where, name) for name in names]
         manifests = {here / "Package.swift" for here, _ in seen}
         if self.bundles is not None:

@@ -1928,6 +1928,60 @@ class LinkedSourcesTests(unittest.TestCase):
         self.assertEqual(folders, {root.resolve() / "Sources/App": frozenset({"main.swift"}), root.resolve() / "Sources/Core": frozenset({"core.swift"})})
         self.assertEqual(resources, set())
 
+    def test_of_indexes_targets_once_and_caches_product_providers(self):
+        root = Path(tempfile.mkdtemp())
+        dep = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(shutil.rmtree, dep)
+        iterated = 0
+
+        class CountingList(list):
+            def __iter__(self):
+                nonlocal iterated
+                for item in super().__iter__():
+                    iterated += 1
+                    yield item
+
+        chain = [
+            {
+                "name": f"T{i}",
+                "path": f"Sources/T{i}",
+                "sources": [f"t{i}.swift"],
+                "target_dependencies": [f"T{i + 1}"] if i < 99 else [],
+                "product_dependencies": ["Lib"],
+            }
+            for i in range(100)
+        ]
+        packages = {
+            root.resolve(): {
+                "name": "Demo",
+                "products": [{"name": "App", "targets": ["T0"]}],
+                "targets": CountingList(chain),
+                "dependencies": [{"identity": "lib", "type": "fileSystem", "path": str(dep)}],
+            },
+            dep.resolve(): {
+                "name": "LibPkg",
+                "products": [{"name": "Lib", "targets": ["Lib"]}],
+                "targets": [{"name": "Lib", "path": "Sources/Lib", "sources": ["lib.swift"], "target_dependencies": [], "product_dependencies": []}],
+                "dependencies": [],
+            },
+        }
+        resolve = Path.resolve
+        dep_resolves = 0
+
+        def record(path, *args, **kwargs):
+            nonlocal dep_resolves
+            if path == dep:
+                dep_resolves += 1
+            return resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", record):
+            manifests, folders, _ = LinkedSources(describe=packages.__getitem__).of(root, "App")
+        self.assertEqual(iterated, 100)
+        self.assertEqual(dep_resolves, 1)
+        self.assertEqual(len(folders), 101)
+        self.assertEqual(manifests, sorted([root.resolve() / "Package.swift", dep.resolve() / "Package.swift"]))
+
 
 if __name__ == "__main__":
     unittest.main()
