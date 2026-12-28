@@ -6,32 +6,14 @@ import SwiftSignalKit
 
 
 public enum FetchManagerCategory: Int32 {
-    case image
     case file
     case voice
     case animation
 }
 
-public enum FetchManagerLocationKey: ValueComparable, Hashable {
+public enum FetchManagerLocationKey: Comparable, Hashable {
     case messageId(MessageId)
     case free
-    
-    public func isValueLess(than rhs: FetchManagerLocationKey) -> Bool {
-        switch self {
-        case let .messageId(lhsId):
-            if case let .messageId(rhsId) = rhs {
-                return lhsId < rhsId
-            } else {
-                return true
-            }
-        case .free:
-            if case .free = rhs {
-                return false
-            } else {
-                return false
-            }
-        }
-    }
 }
 
 public struct FetchManagerPriorityKey: ValueComparable {
@@ -90,12 +72,8 @@ public enum FetchManagerLocation: Hashable {
     case chat(PeerId)
 }
 
-public enum FetchManagerPriority: ValueComparable {
+public enum FetchManagerPriority: Comparable {
     case userInitiated
-    
-    public func isValueLess(than rhs: FetchManagerPriority) -> Bool {
-        return false
-    }
 }
 
 public protocol FetchManager {

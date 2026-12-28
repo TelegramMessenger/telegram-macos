@@ -2781,7 +2781,7 @@ Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, 
 File: `packages/TelegramMediaResources/Sources/TelegramMediaResources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
 
 **State:**
-- Per entry: `references` (Bag), `userInitiated`, `userInitiatedPriorityIndices`, `isPaused` (`:31-73`)
+- Per entry: `references` (Bag), `userInitiated`, `userInitiatedPriority`, `isPaused` (`:31-73`)
 - Per category: `topEntryIdAndPriority` and `activeContexts[id]` (`:131-141`)
 - Status: `FetchManagerStatusContext.isPaused` (`:114-128`), mapped to `.Paused(progress)` (`:85-110`)
 

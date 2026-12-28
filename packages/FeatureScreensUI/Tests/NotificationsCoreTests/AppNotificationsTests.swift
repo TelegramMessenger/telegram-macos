@@ -106,6 +106,13 @@ final class AppNotificationsTests: XCTestCase {
         return messageId
     }
 
+    @discardableResult private func react(to id: Int32, in chat: Peer, isUnseen: Bool = true) -> MessageId {
+        let message = store(id, in: chat, flags: [])
+        change { [ann, bob, guide] in $0.replaceContactPeerIds(Set([ann, bob, guide].map(\.id))) }
+        server.react("❤", to: message, isUnseen: isUnseen)
+        return message
+    }
+
     private func sent(to chat: Peer) -> [Message] {
         var messages: [Message] = []
         change { $0.withAllMessages(peerId: chat.id, namespace: Namespaces.Message.Local) { messages.append($0); return true } }
@@ -191,6 +198,8 @@ final class AppNotificationsTests: XCTestCase {
     func testNothingIsLostWhileAPictureLoadsAndWhatIsReadDeletedOrSwitchedOffStaysHidden() {
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1, height: 1), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)
         change { [ann] in $0.updatePeersInternal([ann.withUpdatedPhoto([photo])]) { $1 } }
+        react(to: 5, in: ann)
+        server.readContents([5])
         for (index, chat) in [ann, bob, bob, guide].enumerated() {
             server.send("Private", from: chat.id, id: Int32(index + 1))
             wait("the message") { unread(chat) > 0 }
@@ -342,15 +351,48 @@ final class AppNotificationsTests: XCTestCase {
         wait("removed") { center.removed == ["reaction"] }
     }
 
+    func testASeenReactionTakesOnlyItsNotificationAwayAndSoDoesTheNextOne() {
+        let messages = [ann, bob, guide].enumerated().map { react(to: Int32($0 + 1), in: $1, isUnseen: $1 !== guide) }
+        server.send("Hello", from: ann.id, id: 4)
+        let seen = NotificationKey.deliveredMessage(messages[0], accountId: offline.account.id)
+        XCTAssertEqual(shown(4).map(\.title).sorted(), ["Ann", "Ann", "Bob", "Guide"])
+        server.readContents([1])
+        wait("removed") { !center.removed.isEmpty }
+        change { _ in }
+        XCTAssertEqual(center.removed, [seen])
+        center.removed = []
+        server.react("🔥", to: messages[0])
+        XCTAssertEqual(shown(5).last?.identifier, seen)
+        change { _ in }
+        XCTAssertEqual(center.removed, [])
+        offline.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: [messages[0]])
+        wait("removed again") { center.removed == [seen] }
+    }
+
+    func testAReactionThatComesWhileTheSeenOneIsTakenAwayStays() {
+        react(to: 1, in: ann)
+        var next = shown()[0], asked = 0
+        next.userInfo["reaction"] = "the next one"
+        center.whenAskedForPending = { [center] in (asked, center.posted) = (asked + 1, [next]) }
+        server.readContents([1])
+        wait("the request") { asked > 0 }
+        change { _ in }
+        XCTAssertEqual(center.removed, [])
+    }
+
     func testReadingOnAnotherDeviceClearsTheNotificationsOfAnAccountInTheBackground() {
+        react(to: 3, in: guide)
+        let reaction = shown()[0].identifier
         listener.updateAccounts((nil, [(offline.account.id, offline.account)]))
         server.send("Hello", from: ann.id, id: 1)
         server.send("Kept", from: bob.id, id: 2)
-        let shown = shown(2), ann = ann.id
+        let posted = shown(3), ann = ann.id
         change { $0.applyIncomingReadMaxId(MessageId(peerId: ann, namespace: Namespaces.Message.Cloud, id: 1)) }
         wait("removed") { !center.removed.isEmpty }
         change { _ in }
-        XCTAssertEqual(center.removed, [shown[0].identifier])
+        XCTAssertEqual(center.removed, [posted[1].identifier])
+        server.readContents([3])
+        wait("the reaction") { center.removed == [posted[1].identifier, reaction] }
     }
 
     func testOpeningAndAnUnknownAccountStayWithTheApp() {

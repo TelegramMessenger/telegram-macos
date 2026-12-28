@@ -105,6 +105,7 @@ public struct NotificationComposer {
             setNotificationMessageId(MessageId(peerId: message.id.peerId, namespace: message.id.namespace, id: 1), for: "thread", in: &info)
         }
         if let threadData = source.threadData, let data = CodableEntry(threadData)?.data { info["thread_data"] = data }
+        if source.isUnseenReaction { info["reaction"] = UUID().uuidString }
         setNotificationMessageId(message.id, for: "reply", in: &info)
         return info
     }
