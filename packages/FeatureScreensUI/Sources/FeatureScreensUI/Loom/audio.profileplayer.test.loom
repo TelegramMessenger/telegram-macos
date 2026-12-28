@@ -268,4 +268,6 @@ test "a window wider than the player leaves its width as it was" {
     handle("windowSize", args: [396, 550])
     expect(state("modalSize")[0] == 380)
     expect(element("playerEdge").frame.width == 340)
+    handle("windowSize", args: [380, 550])
+    expect(state("modalSize")[0] == 380)
 }

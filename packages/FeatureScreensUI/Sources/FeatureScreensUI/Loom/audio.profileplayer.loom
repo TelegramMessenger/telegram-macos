@@ -141,7 +141,7 @@ func panelHeight(rows) = rows < 2 ? 0 : min(280, 6 + 49 * rows + 2) + 10
 func playlistOffset(index) = compact ? 49 * index : 377 - shortBy() + 56 * index
 
 on windowSize(width, height) {
-    modalSize = compact ? [344, 290] : [min(380, max(1, width - 16)), clamp(height - 40, min(360, height), 636)]
+    modalSize = compact ? [344, 290] : [width < 380 ? max(1, width - 16) : 380, clamp(height - 40, min(360, height), 636)]
 }
 
 on playlistScrolled(previousOffset, scrollPosition) {
