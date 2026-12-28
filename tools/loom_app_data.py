@@ -141,6 +141,8 @@ def value_expr(value):
     if isinstance(value, list):
         return ".list([" + ", ".join(value_expr(v) for v in value) + "])"
     if isinstance(value, dict):
+        if not value:
+            return ".record([:])"
         items = ", ".join(f"{swift_string(k)}: {value_expr(v)}" for k, v in value.items())
         return f".record([{items}])"
     raise ValueError(f"Unsupported default value: {value!r}")
@@ -204,7 +206,8 @@ def generate(catalog, output, swift_name, swift_type):
         prefix = library["name"] + "."
         for function in library["functions"]:
             if "command" in function:
-                commands[function["command"]].append((prefix + function["name"], function))
+                short = function["name"].removeprefix(prefix)
+                commands[function["command"]].append((prefix + short, {**function, "name": short}))
             if "appData" in function:
                 if not function["name"].startswith(prefix):
                     function["name"] = prefix + function["name"]
@@ -290,7 +293,7 @@ def validation(out, functions, swift_name):
 
 def decode(t):
     raw = t.rstrip("?")
-    reader = {"[string]": "strings", "[int]": "integers", "[any]": "list", "value": "any"}.get(raw, raw)
+    reader = {"[string]": "strings", "[int]": "integers", "[any]": "list", "[value]": "list", "value": "any"}.get(raw, raw)
     method = "optional" if t.endswith("?") else "required"
     return "decoder.value()" if reader == "any" else f"try decoder.{method}(.{reader})"
 
@@ -307,7 +310,7 @@ def command(out, family, functions, swift_name, swift_type):
         op = swift_name(f["name"])
         params = [swift_type(t, False) for t in types]
         args = [decode(t) for t in types]
-        if family == "workspace" and all(t == "string" for t in types):
+        if family == "workspace" and len(types) < len(workspace_groups) and all(t == "string" for t in types):
             group = workspace_groups[len(types)]
             groups[group].append(op)
             args.insert(0, "." + op)
