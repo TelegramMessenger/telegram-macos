@@ -430,6 +430,30 @@ class ScriptTests(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.run_tool("Missing")
 
+    def test_reduced_engine_packages_do_not_count_as_whole(self):
+        shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
+        packages = {
+            "ChatModeTypes": (["PreviewRanges"], ["MessageTypes", "ChatPermissions"]),
+            "InstantPageUI": (["InstantPageState"], ["InstantPageDocument"]),
+            "PeerModerationUI": (["ModerationRules"], []),
+            "PollResultsUI": (["PollDraftRules"], []),
+            "RichTextEditorViews": (["EditorButtonLayout", "EditorButtonColors", "EditorTextGeometry"], []),
+        }
+        for name in packages:
+            package = self.root / "packages" / name
+            package.mkdir()
+            (package / "Package.swift").touch()
+        for whole in (False, True):
+            for name, (rules, extra) in packages.items():
+                modules = rules + ([name, *extra] if whole else [])
+                targets = [{"name": module + suffix} for module in modules for suffix in ("", "Tests")]
+                self.write_manifest(name, {"targets": targets})
+            code, output = self.run_tool(*packages)
+            self.assertEqual(code, 0)
+            self.assertIn(f"{5 if whole else 0} of 5 packages build whole.", output)
+            for name in packages:
+                self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
+
     def test_named_telegram_xpc_requires_the_widget_client_and_its_tests(self):
         listed = json.loads((TOOLS.parent / tool.LIST).read_text(encoding="utf-8"))
         (self.root / tool.LIST).write_text(json.dumps(listed))
