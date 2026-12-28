@@ -75,6 +75,7 @@ mod menu_icons;
 mod model_wireframe;
 mod news_avatars;
 mod news_changes;
+mod news_reader_plan;
 mod message_preview;
 mod notification_store;
 mod png_pixels;
