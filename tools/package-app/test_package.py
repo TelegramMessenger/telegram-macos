@@ -751,6 +751,15 @@ class TelegramPackageTests(unittest.TestCase):
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
 
+    def test_windows_rejects_a_foreign_cargo_target_before_building(self):
+        build = package.load(HOST / "build.py")
+        with patch.object(build, "SYSTEM", "Windows"), patch.object(sys, "argv", ["build.py", "--engine", str(HOST), "--unchecked"]), \
+                patch.dict(os.environ, {"CARGO_BUILD_TARGET": "aarch64-pc-windows-msvc"}), \
+                patch.object(build, "run", return_value="host: x86_64-pc-windows-msvc\n") as run:
+            with self.assertRaisesRegex(SystemExit, "Windows.*aarch64-pc-windows-msvc.*x86_64-pc-windows-msvc"):
+                build.main()
+            run.assert_called_once_with("cargo", "-vV", cwd=build.WINDOW, output=subprocess.PIPE)
+
     def test_cargo_outputs_stay_where_swift_and_packaging_look_for_them(self):
         build = package.load(HOST / "build.py")
 
@@ -764,23 +773,28 @@ class TelegramPackageTests(unittest.TestCase):
             grammars = engine / "grammars.dat"
             grammars.touch()
             for system in ("Linux", "Windows", "Darwin"):
-                for target in (None, str(engine / "external target"), "relative target"):
-                    with self.subTest(system=system, target=target):
+                cases = [{}, {"CARGO_TARGET_DIR": str(engine / "external target")}, {"CARGO_TARGET_DIR": "relative target"}]
+                if system != "Darwin":
+                    host = "x86_64-pc-windows-msvc" if system == "Windows" else "x86_64-unknown-linux-gnu"
+                    cases.extend([{"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"}])
+                for environment in cases:
+                    with self.subTest(system=system, environment=environment):
                         outputs, variables = {}, {}
 
                         def run(*command, **options):
+                            if command == ("cargo", "-vV"):
+                                return f"host: {host}\n"
                             if command[0] == "cargo":
                                 cargo = command[:command.index("--")] if "--" in command else command
                                 destination = cargo[cargo.index("--target-dir") + 1] if "--target-dir" in cargo else os.environ.get("CARGO_TARGET_DIR", "target")
                                 cwd = Path(options["cwd"])
-                                outputs[cwd] = (cwd / destination / "release").resolve()
+                                outputs[cwd] = (cwd / destination / os.environ.get("CARGO_BUILD_TARGET", "") / "release").resolve()
                             elif command[:2] == ("swift", "build"):
                                 variables.update(options)
                                 raise ReachedSwift()
                             else:
                                 self.fail(f"Unexpected command: {command}")
 
-                        environment = {} if target is None else {"CARGO_TARGET_DIR": target}
                         with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
                                 patch.object(build, "inputs", return_value=None), patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
