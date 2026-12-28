@@ -6,7 +6,7 @@ import TelegramCore
 import XCTest
 @testable import ChatListUI
 
-final class ChatListTopicDayTests: XCTestCase {
+final class ChatListTopicDayTests: ChatListTestCase {
     private let context = SearchCaptionTestContext(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
 
     private func field(_ name: String, of item: EngineChatList.Item, message: Message) -> Value? {
@@ -16,7 +16,6 @@ final class ChatListTopicDayTests: XCTestCase {
     }
 
     func testATopicShowsTheLocalDayOfItsLastMessage() throws {
-        TestTheme.scaledOnce
         let midnight = Int32(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000)).timeIntervalSince1970)
         for timestamp in [midnight - 1, midnight, 0, .max] {
             let item = try XCTUnwrap(ChatListLoomBench.sampleTopicItems(ChatListLoomBench.sampleUsers(1), base: timestamp).first)
@@ -27,7 +26,6 @@ final class ChatListTopicDayTests: XCTestCase {
     }
 
     func testAForwardedMessageIsMarkedInAChatButNotInSavedMessages() throws {
-        TestTheme.scaledOnce
         let item = try XCTUnwrap(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1).first), message = item.messages[0]._asMessage().withUpdatedAuthor(nil)
         let cases: [(PeerId, MessageForwardInfo.Flags?, Bool)] = [(message.id.peerId, nil, false), (message.id.peerId, [], true), (message.id.peerId, .isImported, false), (context.peerId, [], false)]
         for (chat, flags, marked) in cases {
@@ -37,7 +35,6 @@ final class ChatListTopicDayTests: XCTestCase {
     }
 
     func testAFailedMessageLooksFailedInAChatWithoutThatMark() throws {
-        TestTheme.scaledOnce
         let users = ChatListLoomBench.sampleUsers(2), context = SearchCaptionTestContext(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
         let items = [ChatListLoomBench.sampleItems(users, base: 100)[0], ChatListLoomBench.sampleItems(users, base: 100, mix: "noPeer")[1], ChatListLoomBench.sampleTopicItems(users, base: 100)[0]]
         for (item, flags) in items.flatMap({ item in [MessageFlags.Failed, .Unsent, []].map { (item, $0) } }) {

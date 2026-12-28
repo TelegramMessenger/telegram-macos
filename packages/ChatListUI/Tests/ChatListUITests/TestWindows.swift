@@ -7,6 +7,16 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import XCTest
+
+class ChatListTestCase: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        TestTheme.scaledOnce
+    }
+
+    func field(_ value: Value, _ key: String) -> Value? { if case let .record(r) = value { return r[key] }; return nil }
+}
 
 extension TestWindow {
     static func hosting(_ view: LoomPlatformView) -> TestWindow {
