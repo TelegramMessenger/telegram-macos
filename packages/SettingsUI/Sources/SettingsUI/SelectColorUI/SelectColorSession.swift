@@ -138,6 +138,22 @@ struct SelectColorState: Equatable {
         ]
     }
 
+    static func profileColor(of peer: EnginePeer) -> PeerColor? {
+        if case let .starGift(_, _, _, _, _, innerColor, _, _, _) = peer.emojiStatus?.content { return .preset(.other(innerColor)) }
+        return peer.profileColor.flatMap { .preset($0) }
+    }
+
+    func nameColor(over now: EnginePeer) -> (color: PeerColor, emojiId: Int64?) {
+        let chosen = selected ?? peer.nameColor
+        return ((chosen != peer.nameColor ? chosen : now.nameColor) ?? .preset(.blue),
+                backgroundEmojiId != peer.backgroundEmojiId ? backgroundEmojiId : now.backgroundEmojiId)
+    }
+
+    func profileColor(over now: EnginePeer) -> (color: PeerNameColor?, emojiId: Int64?) {
+        (selected_profile != Self.profileColor(of: peer) ? selected_profile?.nameColor : now.profileColor,
+         backgroundEmojiId_profile != peer.profileBackgroundEmojiId ? backgroundEmojiId_profile : now.profileBackgroundEmojiId)
+    }
+
     mutating func select(_ next: LoomRecord, from gifts: [StarGift.UniqueGift]) {
         func text(_ field: String) -> String { next[field]?.text ?? "" }
         selected_Gift = SelectColorSelection.gift(text("nameGift"), current: selected_Gift, available: gifts, id: \.id)
@@ -383,11 +399,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             self.mutateState { current in
                 current.peer = peer
                 current.emojiStatus = peer.emojiStatus
-                if case let .starGift(_, _, _, _, _, innerColor, _, _, _) = peer.emojiStatus?.content {
-                    current.selected_profile = .preset(.other(innerColor))
-                } else {
-                    current.selected_profile = peer.profileColor.flatMap { .preset($0) }
-                }
+                current.selected_profile = SelectColorState.profileColor(of: peer)
                 current.selected = peer.nameColor
                 current.backgroundEmojiId_profile = peer.profileBackgroundEmojiId
                 current.backgroundEmojiId = peer.backgroundEmojiId
@@ -928,11 +940,8 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             return call.reply(.string("gift"))
         }
 
-        let nameColor = state.selected ?? state.peer.nameColor ?? .preset(.blue)
-        let backgroundEmojiId = state.backgroundEmojiId
+        let nameState = state
         let profileState = profile?.state ?? state
-        let profileColor = profileState.selected_profile
-        let profileBackgroundEmojiId = profileState.backgroundEmojiId_profile
         let emojiStatus = profileState.emojiStatus
         let emojiStatusGift = profileState.emojiStatusGift
         let wallpaper = state.wallpaper
@@ -941,22 +950,24 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let actualEmojiPack = state.actualEmojiPack
 
         guard source.key == "account" ? (profile != nil || context.isPremium) : state.status != nil else { return call.reply(.string("none")) }
-        var signals: [Signal<Never, SelectColorSaveError>]
-        if case .account = source {
-            signals = SelectColorStatusUpdate.accountUpdateSignals(
-                context: context, peer: profileState.peer, nameColor: nameColor, backgroundEmojiId: backgroundEmojiId,
-                profileColor: profileColor?.nameColor, profileBackgroundEmojiId: profileBackgroundEmojiId,
-                emojiStatus: emojiStatus, emojiStatusGift: emojiStatusGift
-            )
-            if profile != nil { signals.reverse() }
-        } else {
-            signals = [
-                context.engine.peers.updatePeerNameColorAndEmoji(peerId: peerId, nameColor: nameColor.nameColor ?? .blue, backgroundEmojiId: backgroundEmojiId, profileColor: profileColor?.nameColor, profileBackgroundEmojiId: profileBackgroundEmojiId) |> ignoreValues |> mapError { _ in .generic },
-            ]
-            if emojiPack != actualEmojiPack {
-                signals.append(context.engine.peers.updateGroupSpecificEmojiset(peerId: peerId, info: emojiPack) |> ignoreValues |> mapError { _ in .generic })
+        let engine = context.engine, peerId = peerId, isAccount = source.key == "account"
+        let colors = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            |> castError(SelectColorSaveError.self)
+            |> mapToSignal { now -> Signal<Never, SelectColorSaveError> in
+                guard let now else { return .fail(.generic) }
+                let name = nameState.nameColor(over: now), profile = profileState.profileColor(over: now)
+                if isAccount {
+                    return engine.accountData.updateNameColorAndEmoji(nameColor: name.color.getUpdate(name.emojiId), profileColor: profile.color, profileBackgroundEmojiId: profile.emojiId)
+                        |> ignoreValues |> mapError { _ in .generic }
+                }
+                return engine.peers.updatePeerNameColorAndEmoji(peerId: peerId, nameColor: name.color.nameColor ?? .blue, backgroundEmojiId: name.emojiId, profileColor: profile.color, profileBackgroundEmojiId: profile.emojiId)
+                    |> ignoreValues |> mapError { _ in .generic }
             }
-            signals.append(SelectColorStatusUpdate.request(context: context, peer: state.peer, status: emojiStatus, gift: emojiStatusGift))
+        var signals = [colors, SelectColorStatusUpdate.request(context: context, peer: isAccount ? profileState.peer : nameState.peer, status: emojiStatus, gift: emojiStatusGift)]
+        if isAccount {
+            if profile != nil { signals.reverse() }
+        } else if emojiPack != actualEmojiPack {
+            signals.append(engine.peers.updateGroupSpecificEmojiset(peerId: peerId, info: emojiPack) |> ignoreValues |> mapError { _ in .generic })
         }
 
         if profile == nil && wallpaper != actualWallpaper {
