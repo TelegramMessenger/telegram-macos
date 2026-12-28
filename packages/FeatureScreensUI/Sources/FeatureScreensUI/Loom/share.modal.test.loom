@@ -34,6 +34,35 @@ test "the field with the chips is the search that typed letters go to" {
     expect(showCaption())
 }
 
+test "a forward cannot go to the previous search result" {
+    scenario("focused")
+    set(isForward: true, multipleSelection: false, searchFocused: true)
+    handle("searchChanged", args: ["https://t.me/ada"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    set(items: ["ready": false, "query": "@ada", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada"]]])
+    handle("change", args: ["items"])
+    expectCall("share.selectRecipient", count: 0)
+    handle("clearSearch")
+    handle("returnPressed")
+    expectCall("share.selectRecipient", count: 0)
+    handle("searchChanged", args: ["https://t.me/ada"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", args: ["recipientDone", "5", "", "", [], "returnKey"], count: 1)
+}
+
+test "a new search cannot mark a previous recipient or send to the chosen ones" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("search")
+    handle("tokenTextChanged", args: ["Alice"])
+    handle("key", args: ["down"])
+    expect(highlighted == "")
+    handle("key", args: ["return"])
+    expect(query == "Alice" && !inDestination())
+    expect(count(tokens) == 1 && tokens[0].id == "400")
+    expectCall("share.submit", count: 0)
+}
+
 test "return in the field with the chips picks the marked recipient or the first one found" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
     focus("search")
@@ -41,7 +70,7 @@ test "return in the field with the chips picks the marked recipient or the first
     handle("key", args: ["up"])
     handle("key", args: ["return"])
     expect(count(tokens) == 2 && tokens[1].id == "300")
-    set(query: "Lab", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:500", "peerId": "500", "title": "Lab Group", "selectable": true]]])
+    set(query: "Lab", items: ["ready": true, "query": "Lab", "rows": [["kind": "peer", "id": "peer:500", "peerId": "500", "title": "Lab Group", "selectable": true]]])
     handle("key", args: ["return", [], true])
     expect(count(tokens) == 2)
     handle("key", args: ["return"])
@@ -136,6 +165,8 @@ test "topics and community chats are filtered by the query in the document" {
     expect(count(listRows()) == 2)
     set(query: "lab")
     expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
+    handle("moveHighlight", args: [1])
+    expect(highlighted == "topic:2")
     set(query: "notes ")
     expect(count(listRows()) == 1 && listRows()[0].id == "topic:2")
     set(query: "дфи")
@@ -316,7 +347,7 @@ test "return in the comment sends to the recipient picked with the keyboard" {
 
 test "return in the comment sends to the picked chats and adds none of the found ones" {
     handle("togglePeer", args: ["300", "Lab Group", false, ""])
-    set(query: "Design", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
+    set(query: "Design", items: ["ready": true, "query": "Design", "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
     type("comment", "For the group only")
     focus("comment")
     key("return")
