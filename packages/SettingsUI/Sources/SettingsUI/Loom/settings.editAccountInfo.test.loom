@@ -326,3 +326,15 @@ test "a bio typed while the save runs is still unsaved" {
     set(about: "Hello")
     expect(hasDraft())
 }
+
+test "the overview asks before losing a bio too long to save" {
+    set(layout: 1)
+    handle("input", args: ["about", "1234567890123456789012345678901🙂"])
+    expect(hasDraft())
+    handle("submit", args: ["about"])
+    expectCall("account.updateProfile", count: 0)
+    handle("input", args: ["about", "123456789012345678901234567890🙂"])
+    expect(!hasDraft())
+    handle("submit", args: ["about"])
+    expectCall("account.updateProfile", args: [nil, nil, "123456789012345678901234567890🙂"], count: 1)
+}
