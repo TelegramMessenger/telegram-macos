@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramTheme
 import XCTest
@@ -8,7 +7,7 @@ import XCTest
 final class SelectColorStateTests: XCTestCase {
     private func state(nameColor: PeerNameColor? = .red, status: PeerEmojiStatus? = nil, icon: Int64 = 7, profile: PeerNameColor? = nil, profileIcon: Int64? = nil) -> SelectColorState {
         UITestBootstrap.install()
-        let peer = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nameColor.map { .preset($0) }, backgroundEmojiId: icon, profileColor: profile, profileBackgroundEmojiId: profileIcon, subscriberCount: nil, verificationIconFileId: nil)
+        let peer = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nameColor.map { .preset($0) }, backgroundEmojiId: icon, profileColor: profile, profileBackgroundEmojiId: profileIcon, subscriberCount: nil, verificationIconFileId: nil)
         return SelectColorState(peer: .user(peer), selected: peer.nameColor, selected_profile: peer.profileColor.map(PeerColor.preset), backgroundEmojiId: icon, backgroundEmojiId_profile: profileIcon, emojiStatus: status, theme: theme)
     }
 
@@ -48,7 +47,7 @@ final class SelectColorStateTests: XCTestCase {
     }
 
     func testAPickedStatusGiftIsOfferedUntilItIsBought() {
-        func gift(owner: PeerId) -> StarGift.UniqueGift {
+        func gift(owner: EnginePeer.Id) -> StarGift.UniqueGift {
             StarGift.UniqueGift(id: 9, giftId: 1, title: "Desk Calendar", number: 9, slug: "DeskCalendar-9",
                                 owner: .peerId(owner), attributes: [], availability: .init(issued: 1, total: 1000),
                                 giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil,
@@ -58,7 +57,7 @@ final class SelectColorStateTests: XCTestCase {
         var picked = state()
         let me = picked.peer.id
         picked.emojiStatus = PeerEmojiStatus(content: .starGift(id: 9, fileId: 5, title: "Desk Calendar", slug: "DeskCalendar-9", patternFileId: 6, innerColor: 0, outerColor: 0, patternColor: 0, textColor: 0), expirationDate: nil)
-        picked.emojiStatusGift = gift(owner: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)))
+        picked.emojiStatusGift = gift(owner: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)))
         XCTAssertNil(picked.selected_Gift)
         XCTAssertEqual(picked.giftScope(by: me, profile: picked), "profile")
         XCTAssertEqual(picked.emojiStatusGift?.id, 9)

@@ -4,7 +4,7 @@ import TelegramCore
 import TelegramUtils
 
 extension TelegramEngine {
-    func mergePrivacyExceptionPeers(_ current: [SelectivePrivacyPeer], picked peerIds: [PeerId]) -> Signal<[SelectivePrivacyPeer], NoError> {
+    func mergePrivacyExceptionPeers(_ current: [SelectivePrivacyPeer], picked peerIds: [EnginePeer.Id]) -> Signal<[SelectivePrivacyPeer], NoError> {
         account.postbox.transaction { transaction in
             let selectedPeerIds = Set(peerIds)
             var updatedPeers = current.filter { selectedPeerIds.contains($0.peer.id) }

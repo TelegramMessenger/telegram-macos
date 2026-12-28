@@ -51,13 +51,13 @@ enum NotificationTones {
 
 final class NotificationExceptions {
     struct Exception { let peer: EnginePeer, settings: TelegramPeerNotificationSettings }
-    private static var saved: [PeerId: (list: NotificationExceptionsList, peerIds: [PeerId])] = [:]
-    private static var open: [PeerId: () -> NotificationExceptions?] = [:]
+    private static var saved: [EnginePeer.Id: (list: NotificationExceptionsList, peerIds: [EnginePeer.Id])] = [:]
+    private static var open: [EnginePeer.Id: () -> NotificationExceptions?] = [:]
 
-    private let context: any AccountContextProtocol, list = Promise<NotificationExceptionsList?>(nil), peerIds = ValuePromise<[PeerId]>([], ignoreRepeated: true)
+    private let context: any AccountContextProtocol, list = Promise<NotificationExceptionsList?>(nil), peerIds = ValuePromise<[EnginePeer.Id]>([], ignoreRepeated: true)
     private let disposable = MetaDisposable()
     let inAppSounds = ValuePromise(FastSettings.inAppSounds, ignoreRepeated: true)
-    private var currentList: NotificationExceptionsList?, currentIds: [PeerId] = [], changes = 0, refused = false
+    private var currentList: NotificationExceptionsList?, currentIds: [EnginePeer.Id] = [], changes = 0, refused = false
 
     static func shared(_ context: any AccountContextProtocol) -> NotificationExceptions {
         if let current = open[context.peerId]?() { return current }
@@ -76,12 +76,12 @@ final class NotificationExceptions {
 
     deinit { disposable.dispose() }
 
-    static func merged(_ current: [PeerId], adding incoming: Dictionary<PeerId, TelegramPeerNotificationSettings>.Keys) -> [PeerId] {
+    static func merged(_ current: [EnginePeer.Id], adding incoming: Dictionary<EnginePeer.Id, TelegramPeerNotificationSettings>.Keys) -> [EnginePeer.Id] {
         let known = Set(current)
         return current + incoming.filter { !known.contains($0) }
     }
 
-    private func apply(_ list: NotificationExceptionsList?, _ ids: [PeerId]) {
+    private func apply(_ list: NotificationExceptionsList?, _ ids: [EnginePeer.Id]) {
         (currentList, currentIds) = (list, ids)
         if let list {
             Self.saved[context.peerId] = (list, ids)
@@ -90,7 +90,7 @@ final class NotificationExceptions {
         peerIds.set(ids)
     }
 
-    func add(_ peerId: PeerId) { apply(currentList, [peerId] + currentIds.filter { $0 != peerId }) }
+    func add(_ peerId: EnginePeer.Id) { apply(currentList, [peerId] + currentIds.filter { $0 != peerId }) }
     func removeAll() { apply(currentList, []) }
 
     var state: Signal<(exceptions: [Exception], loaded: Bool, session: RecentAccountSession?, inAppSounds: Bool), NoError> {
@@ -166,7 +166,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     private func changeInApp(_ f: @escaping (InAppNotificationSettings) -> InAppNotificationSettings) {
         _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, f).start()
     }
-    private func peerSettings(_ id: PeerId) -> Signal<TelegramPeerNotificationSettings, NoError> {
+    private func peerSettings(_ id: EnginePeer.Id) -> Signal<TelegramPeerNotificationSettings, NoError> {
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)) |> map { $0._asNotificationSettings() }
     }
 
@@ -190,7 +190,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
                 return Self.category(category, global, inApp.tone, list, state.exceptions, loaded: state.loaded, automatic: recent)
             }
         case let .notificationException(peer, category):
-            guard let id = Int64(peer).map(PeerId.init) else { return {} }
+            guard let id = Int64(peer).map(EnginePeer.Id.init) else { return {} }
             let visible = HiddenChatsContext.context(for: context.account).visibility |> map { [own = context.peerId] in id == own || $0.isVisible(id) } |> distinctUntilChanged
             values = combineLatest(queue: .mainQueue(), peerSettings(id), global |> take(1), inApp |> take(1), sounds, maxSaved, visible) |> map { settings, global, inApp, list, maxSaved, visible in
                 visible ? Self.exception(category, settings, global, inApp.tone, list?.sounds, maxSaved: maxSaved) : .null
@@ -216,7 +216,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
             let path = Self.sound(category)
             return (global |> map { $0[keyPath: path] }, { [weak self] sound in self?.change { $0[keyPath: path] = sound } })
         case "peer":
-            guard let id = target["peer"]?.asString.flatMap(Int64.init).map(PeerId.init) else { return nil }
+            guard let id = target["peer"]?.asString.flatMap(Int64.init).map(EnginePeer.Id.init) else { return nil }
             if category == "stories" { return (peerSettings(id) |> map(\.storySettings.sound), { _ = peers.updatePeerStorySoundInteractive(peerId: id, sound: $0).start() }) }
             return (peerSettings(id) |> map(\.messageSound), { _ = peers.updatePeerNotificationSoundInteractive(peerId: id, threadId: nil, sound: $0).start() })
         default: return nil
@@ -249,7 +249,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case .toggleCategoryPreviews("stories"): change { $0.privateChats.storySettings.hideSender = $0.privateChats.storySettings.hideSender == .hide ? .show : .hide }
         case let .toggleCategoryPreviews(category): change { $0[keyPath: Self.settings(category)].displayPreviews.toggle() }
         case let .removeExceptions(category, ids):
-            let ids = ids.compactMap { Int64($0.text).map(PeerId.init) }
+            let ids = ids.compactMap { Int64($0.text).map(EnginePeer.Id.init) }
             _ = (category == "stories" ? peers.removeCustomStoryNotificationSettings(peerIds: ids) : peers.removeCustomNotificationSettings(peerIds: ids)).start()
         case let .setNotificationTone(target, id):
             guard let tone = tone(target), let sound = NotificationTones.sound(id) else { return }
@@ -273,16 +273,16 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    private func visible(_ peer: String, _ f: @escaping (NotificationPage, PeerId) -> Void) {
-        guard let id = Int64(peer).map(PeerId.init) else { return }
+    private func visible(_ peer: String, _ f: @escaping (NotificationPage, EnginePeer.Id) -> Void) {
+        guard let id = Int64(peer).map(EnginePeer.Id.init) else { return }
         _ = (HiddenChatsContext.context(for: context.account).visibility |> take(1) |> deliverOnMainQueue).start(next: { [weak self] visibility in
             if let self, id == self.context.peerId || visibility.isVisible(id) { f(self, id) }
         })
     }
 
-    private func mute(_ id: PeerId, _ change: PeerMuteRules.Change) { _ = context.engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: change.muteInterval).start() }
+    private func mute(_ id: EnginePeer.Id, _ change: PeerMuteRules.Change) { _ = context.engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: change.muteInterval).start() }
 
-    private func save(_ id: PeerId, stories: Bool, mute: Bool? = nil, previews: Bool? = nil, tone: PeerMessageSound? = nil) {
+    private func save(_ id: EnginePeer.Id, stories: Bool, mute: Bool? = nil, previews: Bool? = nil, tone: PeerMessageSound? = nil) {
         let peers = context.engine.peers
         if mute == nil && previews == nil && tone == nil { return }
         if stories {

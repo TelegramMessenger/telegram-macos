@@ -1,6 +1,5 @@
 import Colors
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import ThemeSettings
 import ColorPalette

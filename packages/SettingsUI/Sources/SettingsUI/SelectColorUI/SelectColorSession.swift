@@ -147,7 +147,7 @@ struct SelectColorState: Equatable {
         gift.map { ["id": Self.key($0.id), "owner": $0.owner?.peerId.map { Self.key($0.toInt64()) } ?? .null, "host": $0.hostPeerId.map { Self.key($0.toInt64()) } ?? .null] } ?? .null
     }
 
-    func giftScope(by peerId: PeerId, profile: Self) -> String? {
+    func giftScope(by peerId: EnginePeer.Id, profile: Self) -> String? {
         Self.rules.run("gift", [Self.key(peerId.toInt64()), Self.giftFacts(selected_Gift), Self.giftFacts(profile.emojiStatusGift), .string(Self.statusKey(profile.emojiStatus)), .bool(profile.emojiStatus != profile.peer.emojiStatus)], result: "result").asString
     }
 
@@ -188,7 +188,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private let peer: Peer
     private let source: String
     private let destination: SelectColorType
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private var state: SelectColorState
     private let giftCards: any SelectColorGiftCards
     private let avatars: any LoomPeerAvatarSource
@@ -603,7 +603,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         if let cached = previewCache, cached.rev == revision, cached.width == width, cached.themePtr == themePtr, cached.sample == sample {
             return cached.item
         }
-        let fakePeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
+        let fakePeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
         let previewPeer: Peer?
         if let user = peer as? TelegramUser {
             previewPeer = TelegramUser(id: fakePeerId, accessHash: user.accessHash, firstName: user.firstName, lastName: user.lastName, username: user.username, phone: user.phone, photo: user.photo, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: state.emojiStatus, usernames: [], storiesHidden: nil, nameColor: state.selected, backgroundEmojiId: state.backgroundEmojiId, profileColor: state.selected?.nameColor, profileBackgroundEmojiId: state.backgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
