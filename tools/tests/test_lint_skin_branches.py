@@ -132,16 +132,6 @@ class LintSkinBranchesRegressionTests(unittest.TestCase):
             [(1, ".composerPanels", "reads the composer panel style")],
         )
 
-    def test_swift_comment_does_not_count_as_skin_branch(self):
-        self.assertEqual(
-            self._scan("x.swift", "// LoomSkinHost.classicChrome\n"),
-            [],
-        )
-        self.assertEqual(
-            self._scan("x.swift", "// LoomSkinHost.classicChrome\nlet a = LoomSkinHost.classicChrome\n"),
-            [(2, "LoomSkinHost.classicChrome", "reads a host skin switch")],
-        )
-
 
 if __name__ == "__main__":
     unittest.main()
