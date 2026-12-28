@@ -27,7 +27,7 @@ final class StartFolder {
     let crashFolder: String, previousCrash: CrashMarker?
     private let hold: (lock: PlatformFileLock, listener: AnyObject?), secretsObservation = WalletSecrets.closeOnLock()
 
-    init(_ folder: URL, links: [String] = [], files: [String] = [], warn: @escaping (String) -> Void) throws {
+    init(_ folder: URL, links: [String] = [], files: [String] = [], activationToken: @escaping (String) -> Void = { _ in }, warn: @escaping (String) -> Void) throws {
         guard profileDataAccess(rootPath: folder.path) == .allowed else { throw TelegramStart.NewerProfile() }
         #if !os(Windows)
         guard folder.path.utf8.count <= Self.longest else { throw StartAccounts.FolderUnavailable(description: "The path of the data folder is \(folder.path.utf8.count) bytes long, Telegram can keep its data in a folder of up to \(Self.longest)") }
@@ -35,7 +35,7 @@ final class StartFolder {
         let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let share = StartShare(warn: warn) { [arrivals] in arrivals.putNext(.files($0)) }
-        let hold = try StartLinks.hold(folder, links: links, files: files, openLinks: { [arrivals] in $0.forEach { arrivals.putNext(.link($0)) } }, openFiles: { share.receive($0) }, shown: { Platform.current.application.activate(ignoringOtherApps: true) }, warn: warn)
+        let hold = try StartLinks.hold(folder, links: links, files: files, openLinks: { [arrivals] in $0.forEach { arrivals.putNext(.link($0)) } }, openFiles: { share.receive($0) }, shown: { Platform.current.application.activate(ignoringOtherApps: true) }, activationToken: activationToken, warn: warn)
         if isNew { _ = PlatformFiles.save([], to: folder.appendingPathComponent(Self.own)) }
         let owned = Self.isOwn(folder)
         if owned {

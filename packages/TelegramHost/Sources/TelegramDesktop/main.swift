@@ -109,7 +109,7 @@ do {
     }
     let start: TelegramStart
     do {
-        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, files: sharedFiles, warn: report)
+        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, files: sharedFiles, activationToken: { loom_host_activation_token($0) }, warn: report)
     } catch let error where !(error is TelegramStart.LinksHandedOver) {
         let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size, isDark: isDark)
         report(failure.text)
