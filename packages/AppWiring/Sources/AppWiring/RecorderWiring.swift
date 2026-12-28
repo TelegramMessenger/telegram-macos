@@ -1,4 +1,3 @@
-import ChatUI
 import DataUsageUI
 import MediaRecorder
 import SwiftSignalKit
