@@ -72,10 +72,13 @@ extension ChatHistoryMediaModeTests {
             let emojiCard = try XCTUnwrap(ChatCompactTodoCard.make(try XCTUnwrap(ChatCompactTodoCard.source(cardMessage(chat: peer, media: [emojiTodo]), context: context, presentation: theme, isIncoming: false)), blockWidth: 320))
             XCTAssertTrue((emojiCard.title as? TelegramTextLayout)?.embeddedItems.count == 1 && (emojiCard.options[0].name as? TelegramTextLayout)?.embeddedItems.count == 1)
             let groupTodo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1), .init(text: "Pack", entities: [], id: 2)],
-                                              completions: [.init(id: 1, date: 1_800_000_000, completedBy: long.id), .init(id: 2, date: 1_800_000_000, completedBy: missingId)])
+                                              completions: [.init(id: 1, date: 1_800_000_000, completedBy: long.id), .init(id: 2, date: 1_800_000_000, completedBy: missingId), .init(id: 3, date: 1_800_000_000, completedBy: long.id)])
+            applyMacEnglishStrings(["Chat.Message.Todo.Total": "%1$@ of %2$@ completed"])
+            defer { applyMacEnglishStrings([:]) }
             let todoCard = try XCTUnwrap(ChatCompactTodoCard.make(try XCTUnwrap(ChatCompactTodoCard.source(cardMessage(chat: peer, media: [groupTodo], peers: [long]), context: context, presentation: theme, isIncoming: false)), blockWidth: 320))
             XCTAssertLessThanOrEqual(try XCTUnwrap(todoCard.options[0].author).layoutSize.width, 320 - ChatCompactTodoCard.leftOptionInset + 0.5)
             XCTAssertNil(todoCard.options[1].author)
+            XCTAssertEqual(todoCard.source.total.string, "2 of 2 completed")
         }
     }
 
