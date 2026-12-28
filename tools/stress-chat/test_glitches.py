@@ -133,6 +133,33 @@ class DetectorTests(unittest.TestCase):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_incomplete_capture_is_rejected_before_decoding(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import glitches
+
+        def group(name, count=3, rows=True):
+            meta = dict(image="frame.jpg", rows=[[1]] if rows else [], bounds=[0, 0, 384, 288, 384, 288])
+            return name, [[i / 120] + [0] * 7 + [meta] for i in range(count)]
+
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            (folder / "frames" / "frame.jpg").touch()
+            drag = group("drag")
+            for groups, error in [
+                ([], "No gestures"),
+                ([group("drag", 2)], "Missing captured frames during drag"),
+                ([group("drag", rows=False), drag], "The history did not open before drag"),
+                ([drag, group("idle", 1)], "Missing captured frames during idle"),
+                ([drag, group("resize")], "Window width did not change during resize"),
+            ]:
+                with self.subTest(error=error), patch.object(glitches, "decode", side_effect=AssertionError("decoded incomplete capture")):
+                    with self.assertRaisesRegex(ValueError, error):
+                        glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
+            self.assertFalse((folder / "report.json").exists())
+
     def test_replay(self):
         import json
         import shutil
@@ -176,3 +203,10 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual((evidence / (label + ".jpg")).read_bytes(), (frames / "normal.jpg").read_bytes())
             glitches.analyze(folder, trace(True))
             self.assertEqual(first, report.read_bytes())
+
+            resized = trace(False)
+            _, samples = resized["groups"][0]
+            samples[0][8]["bounds"] = [0, 0, w, h, w + 8, h]
+            resized["groups"] = [("resize", samples)]
+            glitches.analyze(folder, resized)
+            self.assertEqual(json.loads(report.read_text())["gestures"], {"resize": 8})
