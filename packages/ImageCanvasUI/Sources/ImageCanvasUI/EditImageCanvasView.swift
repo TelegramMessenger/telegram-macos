@@ -799,14 +799,13 @@ final class EditImageCanvasArea {
         }
     }
 
+    private var idleSession: EditImageCanvasSession? { session?.state.editingEntityId == nil ? session : nil }
+
     func secondaryPress(at point: CGPoint, event: PlatformInputEvent?) {
-        guard let session else {
+        guard let session = idleSession else {
             return
         }
         let state = session.state
-        guard state.editingEntityId == nil else {
-            return
-        }
         if let entity = hitEntity(at: point, state: state) {
             session.updateState(false, { state in
                 state.selectedEntityId = entity.id
@@ -818,13 +817,10 @@ final class EditImageCanvasArea {
     }
 
     func magnify(_ magnification: CGFloat, at point: CGPoint, ended: Bool) {
-        guard let session else {
+        guard let session = idleSession else {
             return
         }
         let state = session.state
-        guard state.editingEntityId == nil else {
-            return
-        }
         defer {
             if ended { gestureUndoPushed = false }
         }
@@ -858,11 +854,7 @@ final class EditImageCanvasArea {
     }
 
     func rotate(_ degrees: CGFloat, ended: Bool) {
-        guard let session else {
-            return
-        }
-        let state = session.state
-        guard state.editingEntityId == nil, let entity = state.selectedEntity, !entity.isVector else {
+        guard let session = idleSession, let entity = session.state.selectedEntity, !entity.isVector else {
             return
         }
         defer {

@@ -382,7 +382,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         func bind(_ keys: [KeyboardKey], modifiers: PlatformModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
             for key in keys {
                 window.set(key, modifiers, with: self, priority: .modal) { [weak self] _ in
-                    guard let self, self.currentWindow?.hasTextResponder != true, canHandle() else { return .invokeNext }
+                    guard let self, self.currentWindow?.hasTextResponder != true, self.loomView?.isHiddenOrHasHiddenAncestor != true, canHandle() else { return .invokeNext }
                     guard let loomView = self.loomView else { return .invoked }
                     return loomView.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
                 }
@@ -1168,8 +1168,8 @@ enum EditImageCanvasLoomLibrary {
     }
 }
 
-public func makeImageCanvas(_ image: LoomPixelImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
-    makeMediaEditor("media.image_canvas", context: context, state: ["alone": .bool(options.alone), "embedded": .bool(options.embeddedInStory)],
+public func makeImageCanvas(_ image: LoomPixelImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, keeps: Bool = true, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
+    makeMediaEditor("media.image_canvas", context: context, state: ["alone": .bool(options.alone), "embedded": .bool(options.embeddedInStory), "overClosing": .bool(!keeps)],
         host: EditImageCanvasSession(image: image, actions: actions, entities: entities, context: context, updatedImage: updated, closeHandler: closed, options: options),
         analytics: options.analyticsContext, onResult: onResult)
 }

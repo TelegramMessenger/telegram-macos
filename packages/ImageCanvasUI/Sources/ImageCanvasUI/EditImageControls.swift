@@ -297,30 +297,23 @@ public struct EditedImageData : Equatable {
     }
 
     public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, drawPaintings: Bool = true, allowsAnimation: Bool = false) -> Signal<EditedImageExportResult, NoError> {
-        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
+        let export = { () -> EditedImageExportResult in
             guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil,
                   let image = isolatedEditorImage(contentsOf: data.originalUrl) else {
-                subscriber.putNext(.failure)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return .failure
             }
             if selectedRect == CGRect(origin: .zero, size: selectedImageSize), data.hasntData {
-                subscriber.putNext(.success(data.originalUrl))
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return .success(data.originalUrl)
             }
             let exportData = data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
             guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: exportData.orientation)),
                   let cropped = exportData.composed(image, crop: crop, paint: drawPaintings) else {
-                subscriber.putNext(.failure)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return .failure
             }
-            if let url = editImageExportToTemp(cropped) {
-                subscriber.putNext(.success(url))
-            } else {
-                subscriber.putNext(.failure)
-            }
+            return editImageExportToTemp(cropped).map { .success($0) } ?? .failure
+        }
+        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
+            subscriber.putNext(export())
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(exportQueue)
