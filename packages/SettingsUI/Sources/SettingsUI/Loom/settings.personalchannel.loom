@@ -12,7 +12,7 @@ import peers
 import ui
 import counts from "telegram:counts"
 
-state data = ["ready": false, "channels": [], "selected": ""] from account.personalChannels()
+state data = ["ready": true, "channels": [], "selected": ""] from account.personalChannels()
 state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
 state firstChannels = nil
 
