@@ -50,7 +50,6 @@ final class ChatSearchController {
     private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
     private let inputContextHelper: (any ChatSearchInputContextHelper)?
     private let inputInteraction = CSearchInteraction()
-    private let tokenDisposable = MetaDisposable()
     private let subscriptions = DisposableSet()
     private var isRemoved = false
     private weak var document: ChatHeaderDocumentView?
@@ -126,7 +125,6 @@ final class ChatSearchController {
         inputInteraction.update(animated: false) { $0.inputQueryResult = nil }
         if !isRemoved { parentInteractions.updateSearchRequest(SearchMessagesResultState("", [])) }
         disposable.dispose()
-        tokenDisposable.dispose()
         contextQueryState?.1.dispose()
     }
 
@@ -149,15 +147,6 @@ final class ChatSearchController {
     }
 
     private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView) {
-        tokenDisposable.set(searchView.tokenPromise.get().start(next: { [weak self] state in
-            guard let self else { return }
-            let peerId = self.inputInteraction.state.peerId
-            self.inputInteraction.update { $0.setToken(state) }
-            if peerId != self.inputInteraction.state.peerId {
-                self.searchView.searchInteractions?.textModified(.init(state: self.searchView.state, request: self.searchView.query, responder: true))
-            }
-        }))
-
         searchView.searchInteractions = SearchInteractions({ [weak self] state, _ in
             if state.state == .None {
                 self?.parentInteractions.loadingMessage.set(.single(false))
@@ -170,6 +159,7 @@ final class ChatSearchController {
         }, { [weak self] state in
             guard let self else { return }
             self.inputInteraction.update {
+                $0.setToken(self.searchView.tokenState)
                 $0.clearResults()
                 $0.searchState = state
             }
@@ -242,7 +232,7 @@ final class ChatSearchController {
 
     func update(with state: ChatHeaderState, animated: Bool) {
         guard case let .search(_, _, _, tags, tag, _) = state.main else { return }
-        if let controls = searchControls(inputInteraction.state, token: .none) {
+        if let controls = searchControls(inputInteraction.state, token: searchView.tokenState) {
             calendar.hidden = controls["calendar"]?.isTruthy != true
             from.hidden = controls["from"]?.isTruthy != true
         }
@@ -302,7 +292,6 @@ final class ChatSearchController {
         guard !isRemoved else { return }
         isRemoved = true
         searchView.searchInteractions = nil
-        tokenDisposable.set(nil)
         disposable.set(nil)
         contextQueryState?.1.dispose()
         contextQueryState = nil
@@ -504,13 +493,12 @@ final class ChatSearchController {
             "token": .bool(token != .none), "incompleteSender": .bool(incompleteSender),
             "group": .bool(peer?.isGroup == true), "supergroup": .bool(peer?.isSupergroup == true)
         ]
-        guard case let .record(plan)? = searchView.searchPolicy("draft", [.record(facts)]),
-              let published = plan["published"]?.asString else { return }
-        parentInteractions.updateSearchRequest(SearchMessagesResultState(published, []))
+        guard case let .record(plan)? = searchView.searchPolicy("draft", [.record(facts)]) else { return }
+        if let words = plan["words"]?.asString { return searchView.initToken(words: words) }
+        parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
         parentInteractions.loadingMessage.set(.single(plan["loading"]?.isTruthy == true))
         query.set(SearchStateQuery(plan["query"]?.asString, nil))
         if plan["clearTag"]?.isTruthy == true { parentInteractions.setLocationTag(nil) }
-        if plan["chooseSender"]?.isTruthy == true { searchView.initToken() }
     }
 
     private func resetSearchForLocationChange() {
