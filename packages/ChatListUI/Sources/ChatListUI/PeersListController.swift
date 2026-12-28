@@ -902,8 +902,11 @@ public class PeerListSession<Context: AccountContextProtocol> {
             context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
-                } else if self?.pane.searchView.state == .None || self?.searchesPeople == true {
-                    _ = self?.moveListSelection?(direction, wraps)
+                } else if let self, self.pane.searchView.state == .None || self.searchesPeople {
+                    #if !os(macOS)
+                    if self.searchesPeople { (self.pane.searchView.input as? LoomViewInput)?.view?.updateNow() }
+                    #endif
+                    _ = self.moveListSelection?(direction, wraps)
                 }
                 return .invoked
             })

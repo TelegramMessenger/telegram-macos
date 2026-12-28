@@ -386,6 +386,21 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertNotNil(try opened("channel.eventlog"))
     }
 
+    func testReturnOpensTheMatchInTheContactsWindow() throws {
+        let context = try context, window = Self.start.window, saved = LoomSkinHost.presentations
+        defer { LoomSkinHost.presentations = saved }
+        LoomSkinHost.presentations["contacts.list"] = ["kind": "modal"]
+        let contacts = PeerListSession(context, isContacts: true, searchOptions: [.chats])
+        XCTAssertTrue(LoomSkinHost.present("contacts.list", controller: contacts.makePage(), in: window))
+        XCTAssertTrue(Self.wait { contacts.navigationController?.modal != nil && contacts.pane.listOverlay != nil })
+        let list = try XCTUnwrap(contacts.pane.listOverlay?.view.subviews.compactMap { $0 as? LoomView }.first)
+        contacts.pane.searchView.change(state: .Focus, false)
+        contacts.pane.searchView.setString("Bob")
+        XCTAssertTrue(Self.wait { list.runtime.value(of: "query") == "Bob" && field("items", list.runtime.value(of: "data"))?.asList?.count == 1 })
+        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: "\r", charactersIgnoringModifiers: "\r", keyPress: 36, location: .zero))
+        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.bob && !LoomModals.has(in: window) })
+    }
+
     func testKeysGoToTheTabOnScreenAndANarrowWindowForgetsTheChatItLeft() throws {
         let context = try context, window = Self.start.window, pages = context.bindings.rootNavigation(), shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
         let contacts = shell.contacts.controller, list = try XCTUnwrap(PeerListSession<StartContext>.binding(contacts))
