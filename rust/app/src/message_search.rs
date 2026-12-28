@@ -291,6 +291,38 @@ pub fn rank(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+pub fn thread_tree(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        if id != 0 { return None; }
+        let mut r = Reader { rest: input };
+        let root = r.str()?;
+        let depth = r.i64()?;
+        let most = r.i64()?;
+        let count = r.len()?;
+        if count > r.rest.len() / 17 { return None; }
+        let mut messages = Vec::with_capacity(count);
+        for _ in 0..count {
+            messages.push(telegram_message_search::Answer { id: r.str()?, reply_to: r.opt_str()?, timestamp: r.i64()? });
+        }
+        if !r.rest.is_empty() { return None; }
+        let result = telegram_message_search::thread(&messages, root, depth, most)?;
+        let mut out = Vec::with_capacity(25 + 48 * result.nodes.len());
+        push_u64(&mut out, result.root.map_or(u64::MAX, |index| index as u64));
+        push_u64(&mut out, result.nodes.len() as u64);
+        push_u64(&mut out, result.depth as u64);
+        out.push(u8::from(result.truncated));
+        for node in result.nodes {
+            push_u64(&mut out, node.message as u64);
+            push_u64(&mut out, node.parent.map_or(u64::MAX, |index| index as u64));
+            push_u64(&mut out, node.depth as u64);
+            push_u64(&mut out, node.replies as u64);
+            push_u64(&mut out, node.children.len() as u64);
+            for index in node.children { push_u64(&mut out, index as u64); }
+        }
+        Some(out)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,4 +380,35 @@ mod tests {
         assert_eq!(sr.len(), Some(1));
         assert!(answer_id(rank(0, &req[..req.len() - 1])).is_none());
     }
+
+    #[test]
+    fn thread_wire_preserves_duplicate_nodes_and_rejects_truncation() {
+        let mut req = Vec::new();
+        push_str(&mut req, "1");
+        push_i64(&mut req, 4);
+        push_i64(&mut req, 100);
+        push_u64(&mut req, 3);
+        for (id, parent, timestamp) in [("1", None, 0), ("2", Some("1"), 4), ("2", Some("1"), 1)] {
+            push_str(&mut req, id);
+            if let Some(parent) = parent { req.push(1); push_str(&mut req, parent); } else { req.push(0); }
+            push_i64(&mut req, timestamp);
+        }
+        let result = answer_id(thread_tree(0, &req)).unwrap();
+        let bytes = find::<Vec<u8>>(result).unwrap();
+        let mut r = Reader { rest: &bytes };
+        assert_eq!(r.u64(), Some(0));
+        assert_eq!(r.len(), Some(3));
+        assert_eq!(r.len(), Some(1));
+        assert_eq!(r.bool(), Some(false));
+        assert_eq!(r.len(), Some(0));
+        assert_eq!(r.u64(), Some(u64::MAX));
+        assert_eq!(r.len(), Some(0));
+        assert_eq!(r.len(), Some(2));
+        assert_eq!(r.len(), Some(2));
+        assert_eq!(r.len(), Some(2));
+        assert_eq!(r.len(), Some(1));
+        assert!(answer_id(thread_tree(0, &req[..req.len()-1])).is_none());
+        assert!(answer_id(thread_tree(1, &req)).is_none());
+    }
+
 }

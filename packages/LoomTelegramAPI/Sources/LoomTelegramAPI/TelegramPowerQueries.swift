@@ -524,80 +524,70 @@ public enum TelegramThreadTreeBuilder {
     public static func build(
         peerId: String, rootMessageId: String, messages: [NodeInput], maxDepth: Int = 4, maxNodes: Int = 100
     ) -> Value {
-        let depthCap = max(1, min(8, maxDepth))
-        let nodeCap = max(1, min(200, maxNodes))
-
-        var byId: [String: NodeInput] = [:]
-        var childrenByParent: [String: [NodeInput]] = [:]
-        for msg in messages {
-            byId[msg.messageId] = msg
-            if let parent = msg.replyToMessageId, parent != msg.messageId {
-                childrenByParent[parent, default: []].append(msg)
-            }
+        func empty() -> Value {
+            TelegramPowerQueryRecords.threadTree(peerId: peerId, rootMessageId: rootMessageId, root: .null,
+                totalNodes: 0, maxDepthReached: 0, truncated: false, nodes: [])
         }
+        func ascii(_ id: String) -> Bool { id.utf8.allSatisfy { $0 < 128 } }
+        guard ascii(rootMessageId), messages.allSatisfy({ ascii($0.messageId) && ($0.replyToMessageId.map(ascii) ?? true) }) else {
+            return unicodeTree(peerId: peerId, rootMessageId: rootMessageId, messages: messages, maxDepth: maxDepth, maxNodes: maxNodes) ?? empty()
+        }
+        var w = MessageSearchWriter(); w.bytes.reserveCapacity(64 + messages.count * 48)
+        w.str(rootMessageId); w.i64(Int64(maxDepth)); w.i64(Int64(maxNodes)); w.u64(UInt64(messages.count))
+        for message in messages { w.str(message.messageId); w.optStr(message.replyToMessageId); w.i64(Int64(message.timestamp)) }
+        guard let bytes = telegram_message_search_thread(0, w.bytes, w.bytes.count).bytes else { return empty() }
+        var r = MessageSearchReader(bytes: bytes)
+        guard let root = r.int(), root < messages.count, let count = r.int(), count <= messages.count,
+              let depth = r.int(), let truncated = r.bool() else { return empty() }
+        var nodes: [Value] = []; nodes.reserveCapacity(count)
+        for _ in 0..<count {
+            guard let index = r.int(), index < messages.count, let parent = r.u64(), let level = r.int(),
+                  let replies = r.int(), let childCount = r.int(), childCount <= messages.count else { return empty() }
+            var parentId: String? = nil
+            if parent != .max { guard let index = Int(exactly: parent), index < messages.count else { return empty() }; parentId = messages[index].messageId }
+            var children: [String] = []; children.reserveCapacity(childCount)
+            for _ in 0..<childCount {
+                guard let child = r.int(), child < messages.count else { return empty() }
+                children.append(messages[child].messageId)
+            }
+            let message = messages[index]
+            nodes.append(TelegramPowerQueryRecords.threadTreeNode(messageId: message.messageId, parentId: parentId,
+                depth: level, replyCount: replies, childIds: children, message: message.value))
+        }
+        return TelegramPowerQueryRecords.threadTree(peerId: peerId, rootMessageId: rootMessageId, root: messages[root].value,
+            totalNodes: nodes.count, maxDepthReached: depth, truncated: truncated, nodes: nodes)
+    }
+
+    private static func unicodeTree(peerId: String, rootMessageId: String, messages: [NodeInput], maxDepth: Int, maxNodes: Int) -> Value? {
+        var root: NodeInput?, childrenByParent: [String: [NodeInput]] = [:]
+        for message in messages {
+            if message.messageId == rootMessageId { root = message }
+            if let parent = message.replyToMessageId, parent != message.messageId { childrenByParent[parent, default: []].append(message) }
+        }
+        guard let root else { return nil }
         for key in childrenByParent.keys {
-            childrenByParent[key]?.sort { lhs, rhs in
-                if lhs.timestamp != rhs.timestamp { return lhs.timestamp < rhs.timestamp }
-                return lhs.messageId < rhs.messageId
-            }
+            childrenByParent[key]?.sort { $0.timestamp == $1.timestamp ? $0.messageId < $1.messageId : $0.timestamp < $1.timestamp }
         }
-
-        guard let root = byId[rootMessageId] else {
-            return TelegramPowerQueryRecords.threadTree(
-                peerId: peerId,
-                rootMessageId: rootMessageId,
-                root: .null,
-                totalNodes: 0,
-                maxDepthReached: 0,
-                truncated: false,
-                nodes: []
-            )
-        }
-
-        var visited = Set<String>([rootMessageId])
-        var queue: [(input: NodeInput, parentId: String?, depth: Int)] = [(root, nil, 0)]
-        var cursor = 0
-        var nodes: [Value] = []
-        var maxReached = 0
-        var truncated = false
-
+        let depthCap = max(1, min(8, maxDepth)), nodeCap = max(1, min(200, maxNodes))
+        var visited = Set([rootMessageId]), queue: [(input: NodeInput, parentId: String?, depth: Int)] = [(root, nil, 0)]
+        var cursor = 0, maxReached = 0, truncated = false, nodes: [Value] = []
         while cursor < queue.count {
-            let current = queue[cursor]
-            cursor += 1
-            let directChildren = (childrenByParent[current.input.messageId] ?? []).filter { !visited.contains($0.messageId) }
-            var admittedChildIds: [String] = []
+            let current = queue[cursor]; cursor += 1
+            let direct = (childrenByParent[current.input.messageId] ?? []).filter { !visited.contains($0.messageId) }
+            var admitted: [String] = []
             if current.depth < depthCap {
-                for child in directChildren {
-                    if visited.count >= nodeCap {
-                        truncated = true
-                        break
-                    }
-                    visited.insert(child.messageId)
-                    admittedChildIds.append(child.messageId)
+                for child in direct {
+                    if visited.count >= nodeCap { truncated = true; break }
+                    visited.insert(child.messageId); admitted.append(child.messageId)
                     queue.append((child, current.input.messageId, current.depth + 1))
                 }
-            } else if !directChildren.isEmpty {
-                truncated = true
-            }
-            if current.depth > maxReached { maxReached = current.depth }
-            nodes.append(TelegramPowerQueryRecords.threadTreeNode(
-                messageId: current.input.messageId,
-                parentId: current.parentId,
-                depth: current.depth,
-                replyCount: directChildren.count,
-                childIds: admittedChildIds,
-                message: current.input.value
-            ))
+            } else if !direct.isEmpty { truncated = true }
+            maxReached = max(maxReached, current.depth)
+            nodes.append(TelegramPowerQueryRecords.threadTreeNode(messageId: current.input.messageId, parentId: current.parentId,
+                depth: current.depth, replyCount: direct.count, childIds: admitted, message: current.input.value))
         }
-
-        return TelegramPowerQueryRecords.threadTree(
-            peerId: peerId,
-            rootMessageId: rootMessageId,
-            root: root.value,
-            totalNodes: nodes.count,
-            maxDepthReached: maxReached,
-            truncated: truncated,
-            nodes: nodes
-        )
+        return TelegramPowerQueryRecords.threadTree(peerId: peerId, rootMessageId: rootMessageId, root: root.value,
+            totalNodes: nodes.count, maxDepthReached: maxReached, truncated: truncated, nodes: nodes)
     }
+
 }

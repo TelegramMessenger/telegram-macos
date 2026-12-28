@@ -383,6 +383,7 @@ TELEGRAM_RUST_ANSWER(telegram_mini_app_call);
 TELEGRAM_RUST_ANSWER(telegram_message_search_words);
 TELEGRAM_RUST_ANSWER(telegram_message_search_analytics);
 TELEGRAM_RUST_ANSWER(telegram_message_search_rank);
+TELEGRAM_RUST_ANSWER(telegram_message_search_thread);
 
 uint32_t telegram_text_runs(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_emoji_glyphs_sequences);
