@@ -114,9 +114,8 @@ TELEGRAM_RUST_ANSWER(telegram_models_step);
 TELEGRAM_RUST_FILL(telegram_svg_preflight);
 TELEGRAM_RUST_FILL(telegram_svg_playback_validate);
 TELEGRAM_RUST_ANSWER(telegram_svg_prepare);
-TELEGRAM_RUST_ANSWER(telegram_svg_picture_read);
+TELEGRAM_RUST_ANSWER(telegram_svg_monochrome_render);
 TELEGRAM_RUST_ANSWER(telegram_svg_slots_layout);
-TELEGRAM_RUST_FILL(telegram_svg_document_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_open);
 TELEGRAM_RUST_FILL(telegram_svg_color_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_image);
@@ -128,7 +127,6 @@ TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
 TELEGRAM_RUST_RAW_FILL(telegram_svg_tint);
-TELEGRAM_RUST_RAW_FILL(telegram_svg_transform);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
 TELEGRAM_RUST_RAW_FILL(telegram_story_histograms);
 TELEGRAM_RUST_RAW_FILL(telegram_folder_badges);

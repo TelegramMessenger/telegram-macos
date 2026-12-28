@@ -157,7 +157,7 @@ loom_bridge::border! {
     answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
     answer telegram_svg_prepare = svg::prepare_svg;
-    answer telegram_svg_picture_read = svg::picture_read;
+    answer telegram_svg_monochrome_render = svg::monochrome_render;
     answer telegram_svg_slots_layout = svg::slots_layout;
     answer telegram_svg_color_open = svg::color_open;
     answer telegram_svg_color_image = svg::color_image;
@@ -275,10 +275,8 @@ loom_bridge::border! {
     fill telegram_images_heif_has_header = images::heif_has_header;
     fill telegram_images_heif_bitstream = images::heif_bitstream;
     fill telegram_svg_tint = svg::tint;
-    fill telegram_svg_transform = svg::transform;
     fill telegram_svg_preflight = svg::preflight;
     fill telegram_svg_playback_validate = svg::playback_validate;
-    fill telegram_svg_document_size = svg::document_size;
     fill telegram_svg_color_size = svg::color_size;
     fill telegram_webp_levels = webp_writer::levels;
     fill telegram_story_histograms = picture_color::story_histograms;
