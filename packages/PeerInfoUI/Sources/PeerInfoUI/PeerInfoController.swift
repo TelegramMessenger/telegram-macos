@@ -1,3 +1,4 @@
+import ChatModeTypes
 import ChatMessageContent
 import ChatCore
 import Strings
@@ -234,11 +235,11 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         pullNavigation().map { PeerInfoSession<Context>.push(navigation: $0, context: context, peerId: peerId) }
     }
 
-    func peerChat(_ peerId: PeerId, postId: MessageId? = nil) {
-        (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any]) as? LoomScreenController).map(pushViewController)
+    func peerChat(_ peerId: PeerId, postId: MessageId? = nil, action: ChatInitialAction? = nil) {
+        (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController).map(pushViewController)
     }
 
-    func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil) { if toChat { peerChat(peerId, postId: postId) } else { peerInfo(peerId) } }
+    func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil, action: ChatInitialAction? = nil) { if toChat { peerChat(peerId, postId: postId, action: action) } else { peerInfo(peerId) } }
 
     func searchChat() {
         if let navigation = pullNavigation(), isChat(navigation.previousController, with: peerId) {
