@@ -1,82 +1,36 @@
+import LoomCore
+import LoomUI
 import PlatformServices
-import Foundation
-import SwiftSignalKit
-
-extension StoryCanvasEdits {
-    package func animatedPreviewFrames(_ image: PlatformImage) -> ((Double) -> PlatformImage?)? {
-        var base = image
-        let width = 720
-        if image.width > width {
-            let height = max(1, Int((CGFloat(image.height) * (CGFloat(width) / CGFloat(image.width))).rounded()))
-            base = image.resized(width: width, height: height) ?? image
-        }
-        return base.cgImage.flatMap(animatedPhotoFrames).map { frame in { frame($0).map { PlatformImage($0) } } }
-    }
-}
 
 package final class StoryPhotoPreviewAnimation {
-    private static let queue = Queue(name: "StoryPhotoPreviewAnimation")
-    private let prepare: () -> ((Double) -> PlatformImage?)?
-    private let onFrame: (PlatformImage) -> Void
-    private var frames: ((Double) -> PlatformImage?)?
-    private var timer: SwiftSignalKit.Timer?
-    private var rendering = false, isPlayable = false
-    private var position = 0.0
-    private var startTime: CFTimeInterval?
+    package let layer = SimpleLayer()
+    private var make: (() -> LoomHostedArtwork?)?
+    private var photo: LoomHostedArtwork?
+    package var isShown = false { didSet { refresh() } }
+    package var isPlayable = false { didSet { refresh() } }
 
-    package init(prepare: @escaping () -> ((Double) -> PlatformImage?)?, onFrame: @escaping (PlatformImage) -> Void) {
-        self.prepare = prepare
-        self.onFrame = onFrame
+    package init() {}
+
+    package func show(_ image: PlatformImage?, canvas: (any StoryCanvasEdits)?) {
+        photo?.layer.removeFromSuperlayer()
+        photo = nil
+        make = { image?.cgImage.flatMap { canvas?.animatedPhoto($0) } }
     }
 
-    private var time: Double { startTime.map { ProcessInfo.processInfo.systemUptime - $0 } ?? position }
-
-    package func setPlayable(_ playable: Bool) {
-        guard isPlayable != playable else { return }
-        isPlayable = playable
-        if playable {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.start() }
-        } else {
-            timer?.invalidate()
-            timer = nil
-            position = time
-            startTime = nil
+    package func place(_ frame: CGRect, scale: CGFloat) {
+        for layer in [layer, photo?.layer].compactMap({ $0 }) {
+            (layer.contentsScale, layer.frame) = (scale, frame)
+            layer.setNeedsLayout()
         }
     }
 
-    private func start() {
-        guard isPlayable, timer == nil else { return }
-        let timer = SwiftSignalKit.Timer(timeout: 1.0 / 30, repeat: true, completion: { [weak self] in
-            self?.tick()
-        }, queue: .mainQueue())
-        self.timer = timer
-        timer.start()
-        tick()
-    }
-
-    private func tick() {
-        guard !rendering else { return }
-        rendering = true
-        let time = self.time, known = frames, prepare = self.prepare
-        Self.queue.async { [weak self] in
-            guard self != nil else { return }
-            let frames = known ?? prepare(), frame = frames?(time)
-            Queue.mainQueue().async { [weak self] in
-                guard let self else { return }
-                self.rendering = false
-                self.frames = frames
-                if frames == nil {
-                    self.timer?.invalidate()
-                    self.timer = nil
-                    return
-                }
-                if self.isPlayable, self.startTime == nil {
-                    self.startTime = ProcessInfo.processInfo.systemUptime - self.position
-                }
-                frame.map(self.onFrame)
-            }
+    private func refresh() {
+        if isShown, photo == nil, let next = make?() {
+            photo = next
+            layer.addSublayer(next.layer)
+            place(layer.frame, scale: layer.contentsScale)
         }
+        layer.isHidden = !isShown
+        photo?.setPlayable(isShown && isPlayable)
     }
-
-    deinit { timer?.invalidate() }
 }
