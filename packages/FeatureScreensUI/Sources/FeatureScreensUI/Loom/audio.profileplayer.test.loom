@@ -252,3 +252,20 @@ test "the window closes when its queue has played to the end" {
     expectCall("ui.done", count: 1)
     expect(playback == nil)
 }
+
+test "in a window narrower than the player it is as wide as the window and nothing is cut" {
+    scenario("narrow")
+    set(compact: false)
+    handle("windowSize", args: [304, 440])
+    expect(state("modalSize")[0] == 288)
+    for id in ["playerEdge", "progress", "elapsed", "remaining", "shuffle", "previous", "playPause", "next", "repeat", "volume", "saveCurrent", "albumCover"] {
+        expect(element(id).frame.x >= 0 && element(id).frame.x + element(id).frame.width <= 288)
+    }
+}
+
+test "a window wider than the player leaves its width as it was" {
+    set(compact: false)
+    handle("windowSize", args: [396, 550])
+    expect(state("modalSize")[0] == 380)
+    expect(element("playerEdge").frame.width == 340)
+}

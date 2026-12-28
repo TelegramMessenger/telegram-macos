@@ -177,6 +177,7 @@
     }
   },
   "scenarios": {
+    "narrow": {"width": 288},
     "half": {
       "actions": [
         {
