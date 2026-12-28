@@ -709,7 +709,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var unsavedInput: () -> Bool = { false }
-    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue } } }
+    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private final class DiscardOwner {}; private lazy var discardOwner = DiscardOwner()
@@ -732,10 +732,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return true
     }
     public func finish(_ result: Value) {
-        if pendingLeave != nil {
-            pendingLeave = nil
-            LoomAlertsBackend.closeAsk(owner: discardOwner)
-        }
         hasUnsavedInput = false
         onResult?(result)
         if !isDispatchingRemoval { leave() }
