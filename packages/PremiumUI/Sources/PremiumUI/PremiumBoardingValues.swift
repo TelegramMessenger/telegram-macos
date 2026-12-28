@@ -6,10 +6,6 @@ import TelegramCore
 import LoomCore
 import LoomUI
 
-public enum PremiumBoardingEntryTag {
-    case toggleAds
-}
-
 public func findPremiumBoarding(in window: PlatformWindow?, isAboveTo modal: ModalPresentable? = nil) -> LoomScreenModal? {
     for window in window.map({ [$0] }) ?? Platform.current.application.openWindows.compactMap({ $0 as? PlatformWindow }) {
         let controllers = LoomModals.controllers(in: window)
