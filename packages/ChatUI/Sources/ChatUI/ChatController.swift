@@ -583,7 +583,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }, error: { _ in
                 setThreadLoading(nil)
                 currentThreadId = nil
-                LoomAppUI.info(L.chat.discussionMessageDeleted, for: context.window)
+                (isChannelPost ? MissingThread.post : .message).say(in: context.window)
             }))
         }
 

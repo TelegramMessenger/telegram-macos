@@ -105,7 +105,7 @@ public struct ForumUI {
         let ready: Promise<Bool> = Promise()
         
         var receivedResult = false
-        _ = origin.preserving(signal |> take(1)).start(next: { result in
+        _ = origin.preserving((signal |> take(1)).saying(.topic, in: context.window)).start(next: { result in
             receivedResult = true
             
             let updatedMode: ChatMode
@@ -127,8 +127,6 @@ public struct ForumUI {
                 ready.set(controller.ready.get())
             })
             
-        }, error: { error in
-            ready.set(.single(false))
         }, completed: {
             if !receivedResult {
                 ready.set(.single(false))

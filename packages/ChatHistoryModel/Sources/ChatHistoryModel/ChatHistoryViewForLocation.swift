@@ -3,6 +3,8 @@ import Strings
 import Postbox
 import TelegramCore
 import InAppSettings
+import InputDataUI
+import PlatformServices
 import SwiftSignalKit
 import LoomCore
 import LoomUI
@@ -323,6 +325,23 @@ public struct ThreadInfo {
 public enum ThreadSubject {
     case channelPost(MessageId)
     case groupMessage(MessageId)
+}
+
+public enum MissingThread {
+    case post, topic, message
+
+    public func say(in window: PlatformWindow) {
+        LoomAppUI.info(self == .post ? L.chat.discussionMessageDeleted : self == .topic ? L.chatSend.failureTopicDeleted : L.chat.openMessageNotExist, for: window)
+    }
+}
+
+public extension Signal where E == FetchChannelReplyThreadMessageError {
+    func saying(_ missing: MissingThread, in window: PlatformWindow, while isWanted: (() -> Bool)? = nil) -> Signal<T, NoError> {
+        self |> deliverOnMainQueue |> `catch` { _ in
+            if isWanted?() != false { missing.say(in: window) }
+            return .complete()
+        }
+    }
 }
 
 public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, subject: ThreadSubject, atMessageId: MessageId? = nil, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
