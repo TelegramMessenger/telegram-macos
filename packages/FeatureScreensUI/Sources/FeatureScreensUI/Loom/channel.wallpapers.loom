@@ -27,6 +27,7 @@ state hovered = ""
 state customEdited = false
 state importedCustom = nil
 state canApply = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 func hexColor(rgb) = "#" + padStart(hex(rgb), 6, "0")
 func tileColors(tile) = tile.plain == true ? ["background"] : map(tile.colors ?? [], rgb => hexColor(rgb))
@@ -45,7 +46,9 @@ func tilePattern(tile, dark) {
 func defaultTile() = ["id": "none", "emoji": "❌", "sticker": "", "image": "", "colors": []]
 func customTile() = customEdited ? importedCustom : data.custom
 func tiles() = data.loaded || customTile() != nil ? [customTile() ?? defaultTile()] + data.tiles : []
-func selectedId() = any(tiles(), tile => tile.id == picked) ? picked : (any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (customTile().id ?? "none"))
+func installedId() = any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (customTile().id ?? "none")
+func selectedId() = any(tiles(), tile => tile.id == picked) ? picked : installedId()
+func hasDraft() = customEdited || selectedId() != installedId()
 
 on appear() {
     titleKey = isGroup ? "ChannelWallpaper.Title.Group" : "ChannelWallpaper.Title"

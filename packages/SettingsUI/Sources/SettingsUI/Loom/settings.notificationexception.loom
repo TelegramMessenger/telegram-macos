@@ -31,6 +31,7 @@ state awaitingUpload = false
 state menuId = ""
 state busy = ""
 state canSave = true
+state unsaved = false from ui.unsaved(hasDraft())
 
 on appear() { heading = chat == nil ? nil : ["text": peerTitle(chat)] }
 
@@ -40,20 +41,24 @@ func currentMuteOn() = peerMute() == "default" ? inheritedMuteOn() : peerMute() 
 func timedMute() = !stories && settings.mute == "muted" && settings.muteUntil < 2147483646 && !currentMuteOn()
 func startMute() = isNew && peerMute() == "default" ? (inheritedMuteOn() ? "off" : "on") : ""
 func pendingMute() = mute != "" ? mute : startMute()
+func savedMute() = currentMuteOn() ? "on" : timedMute() ? "until" : "off"
 func muteChoice() {
     let pending = pendingMute()
-    return pending != "" ? pending : currentMuteOn() ? "on" : timedMute() ? "until" : "off"
+    return pending != "" ? pending : savedMute()
 }
 func muteOn() = muteChoice() == "on"
-func previewsOn() {
+func previewsOn() = previews != "" ? previews == "on" : savedPreviewsOn()
+func savedPreviewsOn() {
     let setting = stories ? settings.hideSender : settings.displayPreviews
     let inherited = stories ? settings.categoryHideSender != "hide" : settings.categoryDisplayPreviews
-    return previews != "" ? previews == "on" : setting == "default" ? inherited : setting == "show"
+    return setting == "default" ? inherited : setting == "show"
 }
 func selected() {
     let id = sound != "" ? sound : tones.selectedId(settings.tone, settings.toneLegacy)
     return tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
 }
+func hasDraft() = (mute != "" && mute != savedMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
+    (sound != "" && sound != tones.selectedId(settings.tone, settings.toneLegacy))
 func canAdd() = count(settings.cloud) < settings.maxSaved
 
 on change(slot) {

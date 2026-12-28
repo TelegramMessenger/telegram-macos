@@ -37,3 +37,14 @@ test "a community admin goes after a yes" {
     handle("open", args: ["dismiss"])
     expectCall("peers.setCommunityAdmin", args: ["42", "7", nil], count: 1)
 }
+
+test "a switched right counts as unsaved until it is switched back" {
+    expect(!hasDraft())
+    handle("toggle", args: ["changeInfo"])
+    expect(hasDraft())
+    handle("toggle", args: ["changeInfo"])
+    expect(!hasDraft())
+    handle("toggle", args: ["banUsers"])
+    handle("primary")
+    expect(!hasDraft())
+}
