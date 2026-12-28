@@ -327,7 +327,6 @@ open class GroupCallSession {
     private let loadPeerDisposable = MetaDisposable()
 
     private let startDisposable = MetaDisposable()
-    private let subscribeDisposable = MetaDisposable()
     private let updateGroupCallJoinAsDisposable = MetaDisposable()
     private let sendAsDisposable = MetaDisposable()
     
@@ -766,7 +765,6 @@ open class GroupCallSession {
         self.devicesDisposable.dispose()
         self.loadPeerDisposable.dispose()
         self.startDisposable.dispose()
-        self.subscribeDisposable.dispose()
         self.updateGroupCallJoinAsDisposable.dispose()
         self.settingsDisposable?.dispose()
         self.dredWeightsDisposable?.dispose()
@@ -2036,15 +2034,10 @@ open class GroupCallSession {
         }))
     }
         
-    public func toggleScheduledSubscription(_ subscribe: Bool) {
-        guard case let .active(callInfo) = self.internalState, callInfo.scheduleTimestamp != nil, self.peerId != nil else { return }
-        
-        guard let peerId = self.peerId else { return }
-        
-        self.stateValue.subscribedToScheduled = subscribe
-        
-        self.subscribeDisposable.set((engine.calls.toggleScheduledGroupCallSubscription(peerId: peerId, reference: .id(id: callInfo.id, accessHash: callInfo.accessHash), subscribe: subscribe)
-        |> deliverOnMainQueue).start())
+    public func toggleScheduledSubscription(_ subscribe: Bool) -> Signal<Void, ToggleScheduledGroupCallSubscriptionError> {
+        guard case let .active(callInfo) = self.internalState, callInfo.scheduleTimestamp != nil, let peerId = self.peerId else { return .fail(.generic) }
+        return engine.calls.toggleScheduledGroupCallSubscription(peerId: peerId, reference: .id(id: callInfo.id, accessHash: callInfo.accessHash), subscribe: subscribe)
+            |> deliverOnMainQueue |> beforeNext { [weak self] _ in self?.stateValue.subscribedToScheduled = subscribe }
     }
     
     public func sendMessage(text: String, entities: [MessageTextEntity], paidStars: Int64?) {
