@@ -53,7 +53,7 @@ state revealTick = 0
 func followFold(before) {
     if !minimised && !narrowForm && !sliding { return }
     foldJob.cancel()
-    if minimised && !before[0] && !sliding { wideWidth = before[1] > 91 ? min(300, before[1]) : 300 }
+    if minimised && !before[0] && !sliding { wideWidth = before[1] > 91 ? before[1] : 300 }
     narrowForm = minimised && viewportWidth < 91
     sliding = !narrowForm && viewportWidth < wideWidth
     fold = sliding ? min(1, (wideWidth - viewportWidth) / (wideWidth - 90)) : 0
@@ -1470,6 +1470,6 @@ ZStack(alignment: .topLeading) {
                 AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
             }.rowHeight(row.height)
         }
-    }.frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).offset(x: tokens.chatRowHeight == nil ? 10 * fold : 0).onAppear { followFold([false, 0]) }.onChange(of: [minimised, viewportWidth]) { followFold(oldValue) }
+    }.frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).offset(x: tokens.chatRowHeight == nil ? 10 * fold : 0).onAppear { followFold([false, 0]) }.onChange(of: [minimised, min(300, viewportWidth)]) { followFold(oldValue) }
     if marked != nil { ChatListSelection().margin(top: spaceHeight) }
 }.fillWidth().fillHeight()
