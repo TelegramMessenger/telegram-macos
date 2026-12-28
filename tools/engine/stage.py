@@ -157,7 +157,9 @@ def generated_api(cache, *, jobs=None):
     inputs = GENERATOR_REVISION + "\0" + scheme
     output = cache / "api"
     stamp = cache / "api.stamp"
-    if not changed and stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
+    saved = stamp.read_text() if stamp.is_file() else None
+    current = source_stamp(inputs, output) if not changed and saved is not None else None
+    if not changed and saved is not None and saved == current:
         return output, companion
     if changed:
         if os.path.lexists(extended(tree)):
@@ -175,7 +177,7 @@ def generated_api(cache, *, jobs=None):
         if not program.is_file():
             sys.exit("SwiftTL did not build its program")
         write(revision, GENERATOR_REVISION)
-    if not stamp.is_file() or stamp.read_text() != source_stamp(inputs, output):
+    if saved is None or saved != (source_stamp(inputs, output) if changed else current):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
         output.mkdir(parents=True)

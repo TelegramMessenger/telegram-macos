@@ -672,6 +672,14 @@ class SchemeTests(FolderTests):
             self.generate()
         self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
 
+    def test_stale_scheme_stamps_the_old_output_once(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with patch.object(stage, "source_stamp", wraps=stage.source_stamp) as stamped:
+            self.generate()
+        self.assertEqual(stamped.call_count, 2)
+
     def test_swifttl_build_passes_an_explicit_job_limit(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
         self.generate()
