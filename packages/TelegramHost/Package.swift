@@ -102,8 +102,8 @@ let package = Package(
         .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
                           linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux, .macOS, .windows]))]),
         .testTarget(name: "DeviceNameTests", dependencies: [
-            "TelegramStart",
-        ] + ["ApiCredentials", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers"].map { .product(name: $0, package: $0) }),
+            "TelegramStart", .product(name: "LoomDesktopHost", package: "LoomDesktop"),
+        ] + ["ApiCredentials", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers"].map { .product(name: $0, package: $0) }, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux]))]),
         .testTarget(name: "TelegramTests", dependencies: [
             "TelegramStart", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "AppUpdates", package: "FoundationUtils"),
