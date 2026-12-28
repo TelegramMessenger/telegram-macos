@@ -96,16 +96,20 @@ test "Channel views centre the eye and count and lead past the signature" {
     expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).viewsIcon == ["x": 2, "y": 1, "w": 15, "h": 15])
     expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).views == ["x": 19, "y": 2, "w": 20, "h": 12])
     expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).signature == ["x": 41, "y": 2, "w": 30, "h": 12])
-    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).lead == 71)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "signature": [30, 12], "height": 16]).lead == 75)
     expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "height": 16]).signature == nil)
     expect(leadingParts(["viewsIcon": [15, 15], "signature": [30, 12], "height": 16]).lead == 0)
+}
+
+test "The view count keeps a space before the time" {
+    expect(bubbleStampFrames(["leading": leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "height": 16]).lead, "date": [30, 12], "height": 16, "incoming": true]).normal.date.x == 45)
 }
 
 test "Pin, views, edited label and stars follow each other without touching" {
     expect(leadingParts(["pin": [14, 15], "viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "paidIcon": [13, 11], "paid": [17, 13], "height": 16]) ==
         ["effect": nil, "pin": ["x": 2, "y": 1, "w": 14, "h": 15], "viewsIcon": ["x": 18, "y": 1, "w": 15, "h": 15], "views": ["x": 35, "y": 2, "w": 20, "h": 12],
-         "signature": nil, "edit": ["x": 57, "y": 2, "w": 40, "h": 12], "paidIcon": ["x": 99, "y": 2, "w": 13, "h": 11],
-         "paid": ["x": 114, "y": 2, "w": 17, "h": 13], "pinLead": 16, "lead": 131])
+         "signature": nil, "edit": ["x": 61, "y": 2, "w": 40, "h": 12], "paidIcon": ["x": 103, "y": 2, "w": 13, "h": 11],
+         "paid": ["x": 118, "y": 2, "w": 17, "h": 13], "pinLead": 16, "lead": 135])
     expect(leadingParts(["pin": [14, 15], "paidIcon": [13, 11], "paid": [17, 13], "height": 16]).paidIcon.x == 18)
     expect(leadingParts(["height": 16]).lead == 0)
 }
@@ -118,8 +122,8 @@ test "A message effect keeps its slot in front of the pin and the edited label" 
 
 test "A plate insets its marks and keeps the lead free of the inset" {
     expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).viewsIcon.x == 6)
-    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).edit.x == 45)
-    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).lead == 81)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).edit.x == 49)
+    expect(leadingParts(["viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "height": 16, "overlay": true]).lead == 85)
     expect(leadingParts(["pin": [14, 15], "height": 16, "overlay": true]).pin.x == 6)
 }
 
