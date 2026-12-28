@@ -1390,6 +1390,20 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
                          f"[Added Associations]\n{tg}={other};\n{removed}")
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_removes_a_final_handler_from_a_crlf_list(self):
+        self.installed()
+        tg = "x-scheme-handler/tg"
+        default = f"[Default Applications]\r\n{tg}="
+        added = f"[Added Associations]\r\n{tg}="
+        kept = f"[Removed Associations]\r\n{tg}=telegram.desktop\r\n"
+        links = self.put("config/mimeapps.list", "")
+        links.write_bytes(f"{default}other.desktop;telegram.desktop\r\n"
+                          f"{added}telegram.desktop\r\n{kept}".encode())
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertEqual(links.read_bytes(), f"{default}other.desktop;\r\n"
+                         f"[Added Associations]\r\n{kept}".encode())
+
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
 
