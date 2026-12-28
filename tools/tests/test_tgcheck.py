@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from io import StringIO
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 tgcheck = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tgcheck"))
 changed_files = tgcheck["changed_files"]
@@ -26,7 +26,7 @@ class OptionTests(unittest.TestCase):
         target = {"path": "packages/Demo"}
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
                 patch.dict(main.__globals__, changed_files=lambda base: ["Demo.swift"],
-                           resolve=lambda arg: ([target], None) if arg == "Demo.swift" else ([], "missing"),
+                           resolve=lambda arg, get_targets: ([target], None) if arg == "Demo.swift" else ([], "missing"),
                            typecheck=lambda target, dd, *args: (0 if dd == "build=a" else 2, [])):
             self.assertEqual(main(["--changed", "--base=origin/loom", "--dd=build=a"]), 0)
             self.assertEqual(run.call_args.args[0][-2:], ["--base", "origin/loom"])
@@ -38,7 +38,7 @@ class OptionTests(unittest.TestCase):
             with patch("sys.stderr", new_callable=StringIO) as errors:
                 self.assertEqual(main([r"Z:\Other.swift", "Demo"]), 2)
                 self.assertIn(r"Z:\Other.swift", errors.getvalue())
-        resolve.assert_called_once_with("Demo")
+        resolve.assert_called_once_with("Demo", ANY)
 
     def test_missing_values_stop_before_changed_checks(self):
         main = tgcheck["main"]
@@ -77,6 +77,32 @@ class ToolchainTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+
+    def test_each_invocation_reads_a_package_once_and_sees_manifest_changes(self):
+        main = tgcheck["main"]
+        targets = Mock(wraps=tgcheck["targets_of"])
+        check = Mock(return_value=(0, []))
+        with tempfile.TemporaryDirectory() as root, patch("sys.stdout", new_callable=StringIO), \
+                patch.dict(main.__globals__, ROOT=root, targets_of=targets, typecheck=check):
+            package = Path(root, "packages/Demo")
+            (package / "Sources").mkdir(parents=True)
+            files = [package / "Sources" / name for name in ("One.swift", "Two.swift")]
+            for file in files:
+                file.touch()
+            arguments = [str(file) for file in files] + ["Demo"]
+            for name in ("First", "Second"):
+                (package / "Package.swift").write_text(
+                    f'let package = Package(name: "Demo", targets: [.target(name: "{name}", path: "Sources")])')
+                targets.reset_mock()
+                self.assertEqual(main(arguments), 0)
+                targets.assert_called_once_with(str(package))
+                self.assertEqual(check.call_args.args[0]["name"], name)
+            targets.reset_mock()
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"")) as run:
+                self.assertEqual(main(["--1013", *arguments]), 0)
+                targets.assert_called_once_with(str(package))
+                run.assert_called_once()
+                self.assertIn("Second", run.call_args.args[0])
 
     def test_macos_checks_only_the_active_manifest_target_and_its_flags(self):
         with tempfile.TemporaryDirectory() as directory:
