@@ -216,17 +216,6 @@ final class ExportArchiveTests: XCTestCase {
         return result
     }
 
-    private func hexBytes(_ text: String) -> [UInt8] {
-        var bytes: [UInt8] = []
-        var index = text.startIndex
-        while index < text.endIndex {
-            let next = text.index(index, offsetBy: 2)
-            bytes.append(UInt8(text[index ..< next], radix: 16)!)
-            index = next
-        }
-        return bytes
-    }
-
     func testPasswordShapeClassesAndEntropy() throws {
         var seen = Set<String>()
         var counts: [UInt8: Int] = [:]

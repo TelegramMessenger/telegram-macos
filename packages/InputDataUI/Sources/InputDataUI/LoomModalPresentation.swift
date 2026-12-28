@@ -203,6 +203,11 @@ public enum LoomModals {
     }
     public static func keep(_ page: AnyObject, in window: PlatformWindow) { controllers(in: window).forEach { ($0 as? LoomScreenModal)?.keptPages.append(page) } }
     public static func closeAll(in window: PlatformWindow? = nil) { closable(in: window).forEach { $0.close() } }
+    public static func closeAll(in window: PlatformWindow? = nil, then proceed: @escaping () -> Void) {
+        let close = { closeAll(in: window); proceed() }
+        if !asks(closable(in: window).flatMap { ($0.content as? ModalPresentable)?.screens ?? [] }, then: close) { close() }
+    }
+    fileprivate static func asks(_ screens: [LoomScreenHost], then leave: @escaping () -> Void) -> Bool { screens.reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: leave) == true } }
     public static func dismissAll(in window: PlatformWindow) { closable(in: window).forEach { ($0.content as? ModalPresentable)?.modalBackgroundClick() } }
     public static func putAway(in window: PlatformWindow) { closable(in: window).forEach { if $0.overlayPresentation == nil, ($0.content as? ModalPresentable)?.holdsInput == true { $0.rootView.view.isHidden = true } else { $0.close() } } }
     public static func bringBack() { LoomDocumentModal.presented.forEach { $0.rootView.view.isHidden = false } }
@@ -459,7 +464,8 @@ public extension ModalPresentable {
     var modalCornerRadius: CGFloat { cornerRadius }
     var modalBackgroundColor: LoomColor? { containerBackground.cgColor }
     func modalDidResize(_ size: NSSize, animated: Bool) {}
-    var holdsInput: Bool { ((self as? LoomNavigationHost)?.stack ?? (self as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? []).contains { ($0 as? LoomScreenController).map { $0.hasUnsavedInput || $0.meta["holdsInput"]?.isTruthy == true } == true } }
+    var screens: [LoomScreenHost] { (self as? LoomNavigationHost)?.stack ?? (self as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }
+    var holdsInput: Bool { screens.contains { ($0 as? LoomScreenController).map { $0.hasUnsavedInput || $0.meta["holdsInput"]?.isTruthy == true } == true } }
     func close() { close(animationType: .common) }
     func close(animationType: ModalAnimationCloseBehaviour) { modal?.close(animationType: animationType) }
     func modalBackgroundClick() { _ = modal?.route("defaultBackground") }
@@ -527,7 +533,7 @@ public extension ModalPresentable {
 public extension LoomNavigationHost {
     var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
     func asksBeforeReplacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], then replace: @escaping () -> Void) -> Bool {
-        (stack.dropFirst(count) + boxes.flatMap { ($0 as? LoomNavigationHost)?.stack ?? ($0 as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
+        LoomModals.asks(stack.dropFirst(count) + boxes.flatMap(\.screens), then: replace)
     }
     func replacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], dropping: Bool = false, _ replace: @escaping () -> Void) {
         if !asksBeforeReplacing(keeping: count, under: boxes, then: { [weak self] in if dropping { self?.to(index: count - 1) }; replace() }) { replace() }

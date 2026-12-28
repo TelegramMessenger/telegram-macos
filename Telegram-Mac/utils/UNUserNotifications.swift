@@ -34,10 +34,6 @@ final class UNUserNotifications {
         notifications = AppNotifications(host)
     }
     
-    private var bindings: SharedNotificationBindings {
-        return manager.bindings
-    }
-    
     func registerCategories() {
         notifications.registerCategories()
     }
@@ -66,9 +62,11 @@ final class UNUserNotifications {
             _ = AIAssistantChats.activateNotification(account: accountId, conversation: conversation)
         case .story, .message:
             guard let (accountId, action) = NotificationOpening.launch(userInfo), manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
-            LoomModals.closeAll()
-            bindings.navigate(accountId, action)
             focusWindow(accountId)
+            LoomModals.closeAll { [weak self] in
+                self?.manager.bindings.navigate(accountId, action)
+                self?.focusWindow(accountId)
+            }
         case nil:
             focusWindow(nil)
         }
