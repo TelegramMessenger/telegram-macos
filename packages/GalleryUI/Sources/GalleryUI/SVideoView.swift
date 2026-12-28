@@ -62,6 +62,7 @@ public class SVideoView: LoomHostView {
             refreshCaptions()
         }
     }
+    private var captionOnTop: GalleryCaptionPanel? { !isInFullScreen && window != nil && messageCaption?.view.window === window ? messageCaption : nil }
     private let videoPlayback: GalleryVideoPlayback?
     private var overlayController: LoomScreenHost?
     private var controlsMouseTracking = false
@@ -88,7 +89,9 @@ public class SVideoView: LoomHostView {
     public var insideControls: Bool { hostWindow.map { containsControls(at: $0.pointerLocation) } ?? false }
 
     func containsControls(at windowPoint: CGPoint) -> Bool {
-        videoPlayback?.insideControls(in: self, at: point(windowPoint, fromHost: nil)) ?? false
+        if mouseDownIncontrols { return true }
+        if captionOnTop?.containsContent(at: windowPoint) == true { return false }
+        return videoPlayback?.insideControls(in: self, at: point(windowPoint, fromHost: nil)) ?? false
     }
 
     func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
@@ -123,8 +126,7 @@ public class SVideoView: LoomHostView {
 
         if let context, let playback {
             playback.captionInset = { [weak self] in
-                guard let self, let panel = self.messageCaption?.view, let window = self.window, !self.isInFullScreen, panel.window === window,
-                      !panel.isHidden, panel.alphaValue > 0.01 else { return 0 }
+                guard let self, let panel = self.captionOnTop?.view, !panel.isHidden, panel.alphaValue > 0.01 else { return 0 }
                 let rect = self.convert(panel.bounds, from: panel)
                 return self.bounds.intersects(rect) ? max(0, self.bounds.maxY - rect.minY) : 0
             }

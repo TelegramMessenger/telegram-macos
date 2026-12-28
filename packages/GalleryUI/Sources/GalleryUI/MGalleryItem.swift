@@ -138,8 +138,7 @@ public enum GalleryEntry: Comparable {
     public var identifier: String {
         switch self {
         case let .message(entry): return "\(entry.message?.stableId ?? 0)"
-        case let .photo(_, stableId, _, _, _, _, _, _, _): return "\(stableId)"
-        case .instantMedia: return "\(stableId)"
+        case .photo, .instantMedia: return "\(stableId)"
         case let .media(media, _, _): return "media_\(media.id?.id ?? 0)"
         }
     }
@@ -333,13 +332,9 @@ public class MGalleryItem {
     }
 
     final func orientedPreview(_ image: LoomPixelImage?, orientation: GalleryTurn?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
-        if let orientation, let source = image, let transformed = LoomImageTransform.undoOrientation(rawValue: orientation.rawValue, of: source) {
-            return .image(LoomImage(transformed, size: size ?? transformed.size), orientation)
-        }
-        if let image {
-            return .image(LoomImage(image, size: size ?? image.size), orientation)
-        }
-        return .image(nil, preserveNilOrientation ? orientation : nil)
+        guard let image else { return .image(nil, preserveNilOrientation ? orientation : nil) }
+        let turned = orientation.flatMap { LoomImageTransform.undoOrientation(rawValue: $0.rawValue, of: image) } ?? image
+        return .image(LoomImage(turned, size: size ?? turned.size), orientation)
     }
 
     final func galleryVideoSize(_ dimensions: CGSize?) -> CGSize {

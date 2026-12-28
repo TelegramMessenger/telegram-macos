@@ -25,11 +25,7 @@ class MGalleryVideoItem: MGalleryItem {
         playback.isLoaded ? playback.mediaPlayer.videoQualityState() : nil
     }
 
-    override convenience init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize) {
-        self.init(context, entry, pagerSize, cachedData: nil)
-    }
-
-    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: CachedPeerData?) {
+    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: CachedPeerData? = nil) {
         playback = SVideoController(context: context, reference: entry.reference(for: entry.file!), message: entry.message, isProtected: entry.isProtected(cachedData: cachedData), isControlsLimited: entry.message?.adAttribute != nil)
         super.init(context, entry, pagerSize)
         self.cachedPeerData = cachedData
