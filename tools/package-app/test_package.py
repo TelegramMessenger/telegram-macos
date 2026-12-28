@@ -611,6 +611,24 @@ class TelegramPackageTests(unittest.TestCase):
             data = (output / source.name / strings.name).read_bytes()
             self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"Window": "Window"})
 
+    def test_english_strings_are_read_without_plutil(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            source, output = root / "en.lproj", root / "products"
+            source.mkdir()
+            output.mkdir()
+            strings = source / "Localizable.strings"
+            strings.write_bytes(('// a comment\r\n/* "no" = "entry"; */\r\n"a" = "1\\n2\\t\\"3\\" \\\\ \\U00e9";\r\n'
+                                 'bare.key = "two\r\nlines";\r\n').encode("utf-16"))
+            package.copy_data(root, "en.lproj/Localizable.strings", output)
+            data = (output / "en.lproj/Localizable.strings").read_bytes()
+            self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"a": '1\n2\t"3" \\ \u00e9', "bare.key": "two\r\nlines"})
+
+            strings.write_bytes('"a" = "1";\n"b" = "2"\n"c" = "3";\n'.encode("utf-16"))
+            with self.assertRaises(SystemExit) as stopped:
+                package.copy_data(root, "en.lproj/Localizable.strings", output)
+            self.assertIn("Localizable.strings:2:", str(stopped.exception.code))
+
     @unittest.skipUnless(package.SYSTEM == "Linux", "WebKitGTK runs on Linux")
     def test_webkit_is_packed_as_an_executable_beside_telegram(self):
         script = package.load(HOST / "build.py")
@@ -822,6 +840,7 @@ class WindowsPackageTests(unittest.TestCase):
                          "app/.build/helpers-build/release/Retired_Helper.resources/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf"):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(b"x")
+            (root / "app/data/en.lproj/Localizable.strings").write_text('"a" = "b";', encoding="utf-16")
             description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings"],
                            "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
             (root / "app/package.json").write_text(json.dumps(description))
@@ -1023,6 +1042,7 @@ class LinuxPackageTests(unittest.TestCase):
                      "app/.build/helpers-build/release/Retired_Helper.bundle/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf",
                      "app/data/de.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/zoneinfo/zones.res"):
             self.put(name)
+        (self.root / "app/data/en.lproj/Localizable.strings").write_text('"a" = "b";', encoding="utf-16")
         package.load(HOST / "build.py").copy_plane(self.root / "app/.build/debug")
         self.link("app/.build/debug/en.lproj", "app/data/en.lproj")
         self.link("app/.build/debug/duck.tgs", "app/data/duck.tgs")

@@ -45,15 +45,6 @@ class Requirements(unittest.TestCase):
         for system in ("Linux", "Windows", "Darwin"):
             self.assertEqual(self.check(system), "")
 
-    def test_plutil_is_required_even_when_native_libraries_are_ready(self):
-        for system in ("Linux", "Windows", "Darwin"):
-            for rebuild in (False, True):
-                with self.subTest(system=system, rebuild=rebuild):
-                    self.assertEqual(self.check(system, rebuild=rebuild), "")
-                    message = self.check(system, programs=lambda name: None if name == "plutil" else name, rebuild=rebuild)
-                    self.assertIn("plutil is not on PATH", message)
-                    self.assertIn("binary property list", message)
-
     def test_everything_that_is_missing_is_named_at_once(self):
         message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False)
         for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "rustup is not on PATH", "cc, ", "clang-18", "gperf", "pkg-config", "libxkbcommon-x11-dev", "libxtst-dev", "the engine is not staged"):

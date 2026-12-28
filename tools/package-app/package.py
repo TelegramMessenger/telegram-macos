@@ -359,6 +359,19 @@ def licence_text(tree, source):
     return data[start:end + 2] + b"\n"
 
 
+def write_binary_strings(source, target):
+    tools = str(Path(__file__).resolve().parents[1])
+    if tools not in sys.path:
+        sys.path.append(tools)
+    from l10n_catalog import CatalogError, read_catalog
+    try:
+        entries = read_catalog(source, bare_keys=True)
+    except CatalogError as error:
+        sys.exit(str(error))
+    target.unlink(missing_ok=True)
+    target.write_bytes(plistlib.dumps({key: entry.value for key, entry in entries.items()}, fmt=plistlib.FMT_BINARY))
+
+
 def copy_data(tree, pattern, output):
     for source in named_files(tree, pattern):
         folder = output / source.parent.name if source.parent.suffix == ".lproj" else output
@@ -366,7 +379,7 @@ def copy_data(tree, pattern, output):
             folder.unlink()
         folder.mkdir(exist_ok=True)
         if source.parent.name == "en.lproj" and source.name == "Localizable.strings":
-            run("plutil", "-convert", "binary1", "-o", folder / source.name, source)
+            write_binary_strings(source, folder / source.name)
         elif source.is_dir():
             shutil.copytree(source, folder / source.name)
         else:
