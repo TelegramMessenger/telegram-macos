@@ -1,11 +1,10 @@
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 
 public extension PeerChannelMemberCategoriesContextsManager {
-    func members(_ id: PeerId, _ list: LoomAppDataAccountHooks.MemberList, _ limit: Int) -> Signal<LoomAppDataAccountHooks.MemberPage, NoError> {
+    func members(_ id: EnginePeer.Id, _ list: LoomAppDataAccountHooks.MemberList, _ limit: Int) -> Signal<LoomAppDataAccountHooks.MemberPage, NoError> {
         Signal { subscriber in
             var control: PeerChannelMemberCategoryControl?
             var requested: Int?

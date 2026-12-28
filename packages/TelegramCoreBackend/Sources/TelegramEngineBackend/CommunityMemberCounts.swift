@@ -1,9 +1,8 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 extension CachedCommunityData {
-    public func peerIdsShowingMemberCount(_ peers: [PeerId: EnginePeer]) -> [PeerId] {
+    public func peerIdsShowingMemberCount(_ peers: [EnginePeer.Id: EnginePeer]) -> [EnginePeer.Id] {
         linkedPeers.compactMap { link in
             guard !link.canViewHistory, let peer = peers[link.peerId], peer.addressName == nil else { return nil }
             switch peer {
@@ -16,13 +15,13 @@ extension CachedCommunityData {
 }
 
 public final class CommunityMemberCountRequests {
-    private let requested = Atomic<Set<PeerId>>(value: [])
+    private let requested = Atomic<Set<EnginePeer.Id>>(value: [])
 
     public init() {}
 
-    public func next(_ community: CachedCommunityData?, peers: [PeerId: EnginePeer]) -> [PeerId] {
+    public func next(_ community: CachedCommunityData?, peers: [EnginePeer.Id: EnginePeer]) -> [EnginePeer.Id] {
         guard let shown = community?.peerIdsShowingMemberCount(peers), !shown.isEmpty else { return [] }
-        var added: [PeerId] = []
+        var added: [EnginePeer.Id] = []
         _ = requested.modify { requested in
             added = shown.filter { !requested.contains($0) }
             return requested.union(added)

@@ -5,16 +5,15 @@ import LoomUI; import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
 
 final class LoomAppDataAppBackendTests: XCTestCase {
-    private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
+    private let records = LoomAppDataRecords(accountPeerId: EnginePeer.Id(1))
     private func user(_ id: Int64, status: PeerEmojiStatus? = nil, icon: Int64? = nil) -> EnginePeer {
-        .user(TelegramUser(id: PeerId(id), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon))
+        .user(TelegramUser(id: EnginePeer.Id(id), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon))
     }
 
     func testPeerRecordCarriesTheStatusMarkFlags() {
@@ -48,7 +47,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testInstalledPackRowsCarryThePackFields() {
-        let id = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: 19)
+        let id = EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: 19)
         let info = StickerPackCollectionInfo(id: id, flags: [], accessHash: 42, title: "Ava", shortName: "ava", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 5)
         var files: [TelegramMediaFile] = []
         let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, files: &files)
@@ -81,10 +80,10 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     ]
 
     func testChatPageCursorKeepsFolderAndPinOrder() {
-        let peer = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(-22))
-        let id = MessageId(peerId: peer, namespace: Namespaces.Message.Local, id: 13)
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(-22))
+        let id = EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Local, id: 13)
         for pin: UInt16? in [nil, 0, 42] {
-            let index = ChatListIndex(pinningIndex: pin, messageIndex: MessageIndex(id: id, timestamp: 101))
+            let index = EngineChatListIndex(pinningIndex: pin, messageIndex: EngineMessage.Index(id: id, timestamp: 101))
             let cursor = LoomChatPosition.token(index, folder: 1)
             XCTAssertEqual(LoomChatPosition.index(cursor, folder: 1), index)
             XCTAssertNil(LoomChatPosition.index(cursor, folder: 0))
