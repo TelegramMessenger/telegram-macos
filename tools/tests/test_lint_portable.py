@@ -331,6 +331,24 @@ class LintPortableTests(unittest.TestCase):
         with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["files"], {FEATURE: ["AppKit", "Cocoa", "QuartzCore"]})
 
+    def test_unreadable_matched_source_reports_error(self):
+        with mock.patch.object(os, "stat", side_effect=PermissionError("denied")):
+            with self.assertRaises(RuntimeError) as raised:
+                list(lint.sources(self.root, ["AppKit"]))
+        self.assertIn(FEATURE, str(raised.exception))
+
+    def test_invalid_drawing_entry_reports_baseline_error(self):
+        self.write(lint.BASELINE, json.dumps({
+            "files": {},
+            "total": 0,
+            "packages": {},
+            "drawing": {"a.swift": 1},
+            "drawing_total": 1,
+        }))
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn('"drawing"', output)
+
 
 if __name__ == "__main__":
     unittest.main()
