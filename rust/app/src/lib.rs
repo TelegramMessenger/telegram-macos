@@ -340,6 +340,7 @@ loom_bridge::border! {
 
     fill telegram_text_runs = text_runs::runs;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
+    fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
     fill telegram_message_preview_conceal = message_preview::conceal;
