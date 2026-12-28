@@ -5,7 +5,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import NeuralActivityViews
-import Postbox
+import TelegramCore
 import SwiftSignalKit
 
 enum ChatLoomDrawnActivityMedia {
@@ -19,7 +19,7 @@ enum ChatLoomDrawnActivityMedia {
         return ChatLoomDrawnActivityBlackHole(item: item, size: size)
     }
 
-    fileprivate static func mount(_ part: ChatLoomDrawnActivityMotion.Part, id: MessageId) -> Bool {
+    fileprivate static func mount(_ part: ChatLoomDrawnActivityMotion.Part, id: EngineMessage.Id) -> Bool {
         ChatLoomDrawnActivityMotion.add(part, id)
         return ChatLoomDrawnActivityMotion.consumeFade(part, id)
     }
@@ -29,7 +29,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomSlotArtwork {
     private let item: () -> HostedRowItem?
     private var spinner: ChatNeuralActivitySurface?
     private var morphing: ChatNeuralActivitySurface?
-    private var id: MessageId?
+    private var id: EngineMessage.Id?
 
     init(item: @escaping () -> HostedRowItem?) {
         self.item = item
@@ -65,7 +65,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomSlotArtwork {
         }
     }
 
-    private func make(_ id: MessageId) -> ChatNeuralActivitySurface {
+    private func make(_ id: EngineMessage.Id) -> ChatNeuralActivitySurface {
         let side = ChatActivityMetrics.iconSize + ChatActivityMetrics.spinnerOverflow * 2
         let surface = ChatNeuralActivitySurface(cloudSide: side)
         layer.addSublayer(surface.layer)
@@ -82,7 +82,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomSlotArtwork {
         morphing?.setPlaying(isPlayable, in: host?.window)
     }
 
-    private func finish(_ surface: ChatNeuralActivitySurface, item: ChatCompactActivityItem, id: MessageId) {
+    private func finish(_ surface: ChatNeuralActivitySurface, item: ChatCompactActivityItem, id: EngineMessage.Id) {
         let symbol = ChatLoomDrawnCard.activityBadgeSymbol(item.activity.state)
         guard host?.window != nil, !ChatCompactActivityItem.reducesMotion,
               let mark = Hosts.current.symbol(symbol, color: item.presentation.colors.background, size: 9, weight: .bold) else {
@@ -109,7 +109,7 @@ private final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
     private let clock = MetaDisposable()
     private var parts = Set<ChatLoomDrawnActivityMotion.Part>()
     private weak var item: ChatCompactActivityItem?
-    private var id: MessageId?
+    private var id: EngineMessage.Id?
     private var shown: ObjectIdentifier?
     private var shownSize = CGSize.zero
 
