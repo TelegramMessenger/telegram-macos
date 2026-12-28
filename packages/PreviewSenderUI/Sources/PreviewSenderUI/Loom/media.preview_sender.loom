@@ -565,7 +565,7 @@ component AttachmentRow(row, source) {
         let actions = attachmentActions(facts, 0, 1)
         PreviewAttachment(source: source, kind: facts.kind, width: width, height: attachmentHeight(facts, width, natural),
             interactive: interactive, toolbarWidth: editBarWidth(editable, facts.video), preview: facts.preview) {
-            if hoveredAttachment == row.key {
+            if hoveredAttachment == row.key && (editable || facts.deletable) {
                 PreviewEditBar(key: row.key, canEdit: editable, isVideo: facts.video, canDelete: facts.deletable, isInteractiveMedia: interactive)
             }
         }.accessibility(attachmentLabel(facts), role: "image")
