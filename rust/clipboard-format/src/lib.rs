@@ -168,6 +168,9 @@ fn decoded(text: &str) -> Option<String> {
 
 pub fn pasteboard_type(format: &str) -> Option<String> {
     if has_prefix(&canonical(format), PRIVATE_PREFIX) {
+        if let Some(suffix) = format.strip_prefix(PRIVATE_PREFIX) {
+            return decoded(suffix);
+        }
         return decoded(&clusters(format).skip(PRIVATE_PREFIX.len()).collect::<String>());
     }
     let key = normalized(format);
