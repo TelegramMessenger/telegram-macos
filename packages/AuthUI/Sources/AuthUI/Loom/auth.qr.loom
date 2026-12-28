@@ -8,6 +8,7 @@ import time
 
 state data = ["ready": false, "token": nil, "updatedAt": 0, "passkeyAvailable": false] from auth.step("qr")
 state qrLoad = ["ready": false, "token": nil, "loadingCycle": 0, "loadingStartedAt": nil, "loadingElapsed": nil]
+state shell = ["proxyConnection": "online", "proxyHasActiveServer": false] from auth.state()
 state revealed = false
 state matrixVisible = true
 state revealTick = 0 from time.tick(revealDelay() * 1000, 1, qrLoad.loadingCycle, !loading() && !revealed)
@@ -15,6 +16,7 @@ state matrixTick = 0 from time.tick(1200, 1, qrLoad.loadingCycle, revealed && ma
 
 func loading() = data.token == nil
 func revealDelay() = max(1, 3 - (qrLoad.loadingElapsed ?? 2))
+func waiting() = !loading() ? "" : shell.proxyConnection == "waitingForNetwork" ? l10n("ConnectionStatus.WaitingForNetwork") : shell.proxyConnection != "connecting" ? "" : shell.proxyHasActiveServer ? l10n("ConnectionStatus.ConnectingToProxy") : l10n("ConnectionStatus.Connecting")
 func imageName() = loading() ? "" : "authQr:tg://login?token=\(replace(replace(data.token, "+", "-"), "/", "_"))"
 func nextQrLoad(prev, token, updatedAt) {
     let startsNew = token == nil && (!prev.ready || prev.token != nil)
@@ -48,6 +50,9 @@ ScrollView {
     if data.ready {
         VStack(spacing: 0) {
             QrLoginCard(image: imageName(), cycle: qrLoad.loadingCycle, revealed: revealed, matrix: matrixVisible, loading: loading(), title: l10n("Login.QR.Title"), steps: [l10n("Login.QR1.Help1"), l10n("Login.QR2.Help2"), l10n("Login.QR1.Help3")])
+            if waiting() != "" {
+                Text(waiting()).font(size: 13).color(.secondary).textAlign(.center).margin(top: 16).id("connection")
+            }
             TextButtonFrame(title: l10n("Login.QR.Cancel")) {
                 Label(text: l10n("Login.QR.Cancel"), role: "authAction").lineLimit(1).textAlign(.center)
             }.spacing(0).pressScale(1.03).pressOpacity(1).margin(top: 20).id("cancel")
