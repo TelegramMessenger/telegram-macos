@@ -317,15 +317,22 @@ def analyze(folder, trace):
     total = 0
     detector = Detector()
     for name, samples in trace["groups"]:
+        pending_blank = None
         if detector.frames:
             previous = detector.frames[-1]
             if previous.gesture != "turn-up" or name != "turn-down":
+                if not previous.rows:
+                    pending_blank = detector
                 detector = Detector()
                 if not samples[0][8]["rows"]:
                     detector.add(previous)
         for frame in decode(samples, folder / "frames", trace["plan"]):
             total += 1
             frame.gesture = name
+            if pending_blank is not None:
+                pending_blank.add(frame)
+                findings.extend(pending_blank.findings)
+                pending_blank = None
             detector.add(frame)
         findings.extend(detector.findings)
         detector.findings.clear()
