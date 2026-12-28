@@ -65,3 +65,20 @@ fn overlapping_spans_keep_swift_insertion_order() {
     let second = [(4, 3, 1), (5, 1, 1)];
     assert_eq!(split(4, &[&first, &second], (1, 0)), [vec![1, 2, 3], vec![4, 103, 101, 5]]);
 }
+
+#[test]
+fn remove_rows_keeps_headers_and_moves_spanning_cells() {
+    let rows = (0..5).map(|id| Row {
+        id,
+        height: None,
+        cells: vec![Cell { id, blocks: vec![id].into(), style: (), is_header: id == 2, colspan: 2, rowspan: 1 }],
+    }).collect();
+    let mut table = Table { columns: vec![40.0; 2], rows };
+    table.remove_rows(1, 3);
+    assert_eq!(table.rows.iter().map(|r| r.id).collect::<Vec<_>>(), [0, 2, 4]);
+    table.rows[0].cells[0].rowspan = 2;
+    table.rows[1].cells.clear();
+    table.remove_rows(0, 0);
+    assert_eq!(table.rows[0].cells[0].id, 0);
+    assert_eq!(table.rows[0].cells[0].rowspan, 1);
+}
