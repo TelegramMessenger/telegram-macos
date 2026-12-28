@@ -50,6 +50,49 @@ fn read_u8<'a>(input: &mut &'a [u8]) -> Option<u8> {
     Some(byte)
 }
 
+pub fn rtf(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
+    use telegram_document_text::rtf;
+    bytes(|| {
+        let safe = |address: &[u8]| std::str::from_utf8(address).is_ok_and(telegram_document_records::is_safe_link);
+        let mut work = 0;
+        let result = match flags {
+            0 | 1 => rtf::read_with_work(input, flags == 1, safe, &mut work),
+            2 => rtf::read_rtfd(input, safe),
+            _ => return None,
+        };
+        let mut out = Vec::new();
+        put_u64(&mut out, work as u64);
+        let Some(value) = result else { return Some(out) };
+        out.reserve(value.text.len() + value.runs.len() * 30 + 16);
+        put_slice(&mut out, value.text.as_bytes())?;
+        for strings in [&value.font_names, &value.links] {
+            put_u32(&mut out, strings.len())?;
+            for string in strings {
+                put_slice(&mut out, string.as_bytes())?;
+            }
+        }
+        put_u32(&mut out, value.runs.len())?;
+        for run in value.runs {
+            out.extend_from_slice(&run.location.to_le_bytes());
+            out.extend_from_slice(&run.length.to_le_bytes());
+            put_u32(&mut out, run.font.map_or(0, |i| i + 1))?;
+            put_u32(&mut out, run.link.map_or(0, |i| i + 1))?;
+            put_u64(&mut out, run.size.unwrap_or_default().to_bits());
+            out.extend_from_slice(&run.underline.unwrap_or_default().to_le_bytes());
+            out.extend_from_slice(&run.strikethrough.unwrap_or_default().to_le_bytes());
+            out.push(run.alignment.unwrap_or(u8::MAX));
+            out.push(u8::from(run.bold) | u8::from(run.italic) << 1 | u8::from(run.monospaced) << 2
+                | u8::from(run.foreground.is_some()) << 3 | u8::from(run.background.is_some()) << 4);
+            for color in [run.foreground, run.background].into_iter().flatten() {
+                for component in color {
+                    put_u64(&mut out, component.to_bits());
+                }
+            }
+        }
+        Some(out)
+    })
+}
+
 pub fn html(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if flags > 3 {
