@@ -58,10 +58,24 @@ pub struct Waveform {
 
 pub fn waveform(peaks: &[i16], buckets: usize) -> Option<Waveform> {
     let count = buckets.min(peaks.len());
-    let edge = |index: usize| (index as u128 * peaks.len() as u128 / count as u128) as usize;
-    let mut samples: Vec<i16> = (0..count)
-        .map(|index| peaks[edge(index)..edge(index + 1)].iter().fold(0, |loudest, peak| loudest.max(*peak)))
-        .collect();
+    if count == 0 {
+        return None;
+    }
+    let width = peaks.len() / count;
+    let extra = peaks.len() % count;
+    let mut remainder = 0;
+    let mut start = 0;
+    let mut samples = Vec::with_capacity(count);
+    for _ in 0..count {
+        remainder += extra;
+        let mut end = start + width;
+        if remainder >= count {
+            remainder -= count;
+            end += 1;
+        }
+        samples.push(peaks[start..end].iter().copied().fold(0, i16::max));
+        start = end;
+    }
     let sum: i64 = samples.iter().map(|sample| i64::from(*sample)).sum();
     if sum == 0 {
         return None;
