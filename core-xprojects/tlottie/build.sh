@@ -36,15 +36,17 @@ if [ -n "$LIBRARY" ]; then
         exit 1
     fi
     rustup toolchain install "$LINUX_TOOLCHAIN" --profile minimal --no-self-update
+    RUST_TARGET="$(rustup run "$LINUX_TOOLCHAIN" rustc --print host-tuple)"
     RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" CARGO_TARGET_DIR="$BUILD_DIR/lib" "${CARGO:-cargo}" rustc \
         --manifest-path "$SOURCE_DIR/Cargo.toml" \
         --lib \
         --release \
         --locked \
+        --target "$RUST_TARGET" \
         --features c-api \
         --crate-type staticlib \
         --config 'profile.release.lto=false'
-    cp "$BUILD_DIR/lib/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+    cp "$BUILD_DIR/lib/$RUST_TARGET/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
     exit 0
 fi
 

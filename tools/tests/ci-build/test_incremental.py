@@ -586,10 +586,17 @@ cat "$2" "$3" > "$5"
         write(self.root / "submodules/tlottie/Cargo.toml", "fixture")
         uname = write(self.root / "bin/uname", "#!/bin/sh\necho Linux\n")
         cargo = write(self.root / "home/.cargo/bin/cargo", '''#!/bin/sh
-mkdir -p "$CARGO_TARGET_DIR/release"
-printf library > "$CARGO_TARGET_DIR/release/libtlottie.a"
+target=x86_64-unknown-linux-gnu
+case " $* " in
+    *" --target $target "*) ;;
+    *) exit 1 ;;
+esac
+mkdir -p "$CARGO_TARGET_DIR/$target/release"
+printf library > "$CARGO_TARGET_DIR/$target/release/libtlottie.a"
 ''')
-        rustup = write(self.root / "home/.cargo/bin/rustup", "#!/bin/sh\n")
+        rustup = write(self.root / "home/.cargo/bin/rustup", '''#!/bin/sh
+if [ "$1" = run ]; then echo x86_64-unknown-linux-gnu; fi
+''')
         for executable in [uname, cargo, rustup]:
             executable.chmod(0o755)
         for name in ["dirname", "mkdir", "cp"]:
