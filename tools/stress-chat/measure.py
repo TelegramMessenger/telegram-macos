@@ -172,7 +172,7 @@ def measure(args):
     old = json.loads(Path(args.compare).read_text()) if args.compare else {}
     report = {"system": platform.platform(), "count": args.count, "only": args.only, "without": args.without,
               "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(launcher.application(args.app)), "runs": {}}
-    if old and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
+    if args.compare and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
     output = args.output or launcher.CACHE / "measure.json"
     if args.compare and output.resolve() == args.compare.resolve():
@@ -181,20 +181,27 @@ def measure(args):
         output = output.with_name("comparison.json")
     output.parent.mkdir(parents=True, exist_ok=True)
     rates = [100] if args.hard else [args.rate] if args.rate is not None else [0, 10, 100]
-    if old and not all(str(rate) in old.get("runs", {}) for rate in rates):
-        raise ValueError("The old report has no matching rate. Use --rate for a matching run")
+    actions = ("rest", "up", "down")
+    if args.compare:
+        for rate in rates:
+            run = old.get("runs", {}).get(str(rate))
+            if run is None:
+                raise ValueError("The old report has no matching rate. Use --rate for a matching run")
+            for action in actions:
+                if "p95_ms" not in run.get(action, {}):
+                    raise ValueError(f"The old report is incomplete at rate {rate}: missing {action} measurement")
     for rate in rates:
         try:
             pid = launcher.launch(args, rate)
             time.sleep(2)
             runs = report["runs"][str(rate)] = {}
-            for action in ("rest", "up", "down"):
+            for action in actions:
                 numbers = runs[action] = run_phase(pid, action, args.count)
                 if action != "rest":
                     numbers["full_history"] = numbers["endpoint_seen"] and runs["up"]["endpoint_seen"]
                 print(f"{rate} {action}  {json.dumps(numbers)}", flush=True)
-                previous = old.get("runs", {}).get(str(rate), {}).get(action)
-                if previous:
+                if args.compare:
+                    previous = old["runs"][str(rate)][action]
                     direction = numbers["comparison"] = compare_phase(previous, numbers, action)
                     if direction == "incomplete":
                         print("Incomplete traversal. Speed comparison skipped.")
