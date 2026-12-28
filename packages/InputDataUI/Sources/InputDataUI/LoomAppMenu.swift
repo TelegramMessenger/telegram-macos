@@ -78,7 +78,7 @@ public final class LoomAppMenu {
 
     deinit { waitTimer?.invalidate() }
 
-    public static var activeWindow: PlatformWindow? { shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first }
+    public static var activeWindow: PlatformWindow? { shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first as? PlatformWindow }
 
     public func show(event: PlatformInputEvent, view: PlatformHost) {
         if !menu.items.isEmpty { return present(event: event, view: view) }
