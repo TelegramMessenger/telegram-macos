@@ -779,6 +779,8 @@ private final class StoryCreationSession {
 
     private var source: Source?
     private var mediaFramingGesture: MediaFramingGesture?
+    private let previewDrawing = StoryPreviewDrawing()
+    private var smallPhoto: StorySmallPhoto?
     private var adjustments = StoryCreationDrafts.Adjustments()
     private var clips: [Clip] = []
     private var clipIndex = 0
@@ -1578,7 +1580,7 @@ private final class StoryCreationSession {
             self.recalculateCaptionHeight()
             self.setupPlayback(source: source)
             self.stageLayer.isPlayerHidden = true
-            self.updatePreview(animated: !cameraCapture)
+            self.updatePreview(revealsStage: true, animated: !cameraCapture)
             self.setBusy(false)
             let playAfterHandoff = { [weak self, file = source.file] in
                 guard let self, !self.closing, self.source?.file === file, source.videoDuration != nil, resumeAt == nil else { return }
@@ -1663,40 +1665,66 @@ private final class StoryCreationSession {
         loadTimelineThumbs(source: mediaSource, duration: composition?.duration ?? duration, size: CGSize(width: 70, height: 44), into: timeline, disposable: thumbnails)
     }
 
-    private func updatePreview(animated: Bool = false, frame: PlatformImage? = nil) {
+    private func updatePreview(revealsStage: Bool = false, animated: Bool = false, frame: PlatformImage? = nil) {
         guard let source else { return }
         player?.pause()
-        stageLayer.isPlayerHidden = true
-        let time = timeline.position
-        let base: PlatformImage?
-        let image: PlatformImage?
+        let time = timeline.position, adjustments = adjustments, canvas = canvasEdits, needsHistograms = showAdjustment
+        let draw: (Bool) -> StoryPreviewDrawing.Picture?
+        func finished(_ base: PlatformImage?, _ image: PlatformImage?, isWhole: Bool = true) -> StoryPreviewDrawing.Picture? {
+            image.map { .init(base: base, image: $0, histograms: needsHistograms ? StoryImageHistograms.bins(of: $0) : nil, isWhole: isWhole) }
+        }
         if let note, note.timing.dualVideo != nil {
-            base = nil
             let raw = frame ?? source.videoFrame(at: min(time, videoRange.upperBound - 0.01)) ?? source.frame
-            image = StoryCreationRendering.dualVideoPreview(main: raw, note: note, at: time, baseStart: source.videoStart,
-                                                            adjustments: adjustments, canvas: canvasEdits)?(note.timing.placement ?? .init())
+            let render = StoryCreationRendering.dualVideoPreview(main: raw, note: note, at: time, baseStart: source.videoStart, adjustments: adjustments, canvas: canvas)
+            draw = { _ in finished(nil, render?(note.timing.placement ?? .init())) }
         } else {
-            base = StoryCreationRendering.photo(frame ?? source.frame, adjustments: adjustments, note: note?.frame(at: time))
-            image = base.flatMap { base in
-                canvasEdits.flatMap { canvas in pixelImage(base).flatMap { Platform.current.image(canvas.renderPhoto($0)) } } ?? base
+            let photo = frame ?? source.frame, fitsLandscape = adjustments.framing?.fitsLandscape == true, inset = note?.frame(at: time)
+            let shownWidth = stageLayer.bounds.width * (window?.backingScaleFactor ?? 2)
+            if smallPhoto?.original != photo || smallPhoto?.fitsLandscape != fitsLandscape || smallPhoto?.width != StorySmallPhoto.width(shownWidth: shownWidth) {
+                smallPhoto = StorySmallPhoto(original: photo, shownWidth: shownWidth, fitsLandscape: fitsLandscape)
+            }
+            draw = { [smallPhoto] whole in
+                let small = whole ? nil : smallPhoto?.image
+                let base = StoryCreationRendering.photo(small ?? photo, adjustments: adjustments, note: inset, grainStrength: small.map { Double($0.width) / Double(photo.width) } ?? 1)
+                let image = base.flatMap { base in
+                    canvas.flatMap { canvas in pixelImage(base).flatMap { Platform.current.image(canvas.renderPhoto($0)) } } ?? base
+                }
+                return finished(base, image, isWhole: small == nil)
             }
         }
-        stageLayer.animatedPhoto.show(source.videoDuration == nil && canvasEdits?.hasAnimation == true ? base : nil, canvas: canvasEdits)
-        stageLayer.setPreview(image)
-        if animated { revealPreview() }
-        updateAnimatedPhotoPlayback()
-        if showAdjustment, let image {
-            let raw = frame ?? source.frame
-            let size = framingSize(for: raw)
-            let transform = StoryCreationRendering.sourceToStoryTransform(size: size, zoom: adjustments.zoom,
-                                                                          offset: adjustments.offset, framing: adjustments.framing)
+        if showAdjustment {
             blurGuideBlur = adjustments.colors?.blur ?? .init()
-            blurGuideSize = size
-            blurGuideTransform = transform
-            if let bins = StoryImageHistograms.bins(of: image) { histograms = bins }
+            blurGuideSize = framingSize(for: frame ?? source.frame)
+            blurGuideTransform = StoryCreationRendering.sourceToStoryTransform(size: blurGuideSize, zoom: adjustments.zoom,
+                                                                               offset: adjustments.offset, framing: adjustments.framing)
         }
         playbackNeedsComposition = true
         setPlayingState(false)
+        if source.videoDuration != nil || note?.timing.dualVideo != nil || (revealsStage && !animated) {
+            previewDrawing.cancel()
+            show(draw(true))
+            if animated { revealPreview() }
+        } else {
+            var reveals = animated
+            previewDrawing.update(draw: draw) { [weak self] in
+                self?.show($0)
+                if reveals { self?.revealPreview() }
+                reveals = false
+            }
+            if revealsStage { previewDrawing.finish() }
+        }
+    }
+
+    private func show(_ picture: StoryPreviewDrawing.Picture?) {
+        guard let source else { return }
+        stageLayer.isPlayerHidden = true
+        let animates = source.videoDuration == nil && canvasEdits?.hasAnimation == true && picture?.isWhole == true
+        stageLayer.animatedPhoto.show(animates ? picture?.base : nil, canvas: canvasEdits)
+        stageLayer.setPreview(picture?.image)
+        updateAnimatedPhotoPlayback()
+        guard showAdjustment, let bins = picture?.histograms else { return }
+        histograms = bins
+        publishState()
     }
 
     private func updateAnimatedPhotoPlayback() { stageLayer.animatedPhoto.isShown = editorFacts.playsAnimatedPhoto }
@@ -1784,6 +1812,7 @@ private final class StoryCreationSession {
             preparePlayback()
         }
         player.pause()
+        previewDrawing.cancel()
         stageLayer.isPlayerHidden = false
         let range = videoRange
         let position = range.nearest(time)
@@ -1930,6 +1959,7 @@ private final class StoryCreationSession {
                 updatePreview()
             }
         }
+        previewDrawing.finish()
         if gesture.showedVideo && !gesture.playback.playingVideo {
             scrubVideo(to: gesture.playback.position)
         } else {
@@ -2046,6 +2076,7 @@ private final class StoryCreationSession {
         gestures?.handle("beginRotation", [.double(Double(placement.rotation ?? 0)), .bool(true)])
         insetGesture = InsetPlacementGesture(original: placement, current: placement,
                                              constrained: constrained, playback: playback, apply: apply)
+        previewDrawing.cancel()
         stageLayer.setPreview(preview)
         stageLayer.isPlayerHidden = true
         stageLayer.showInsetSelection(placement, constrained: constrained)
@@ -2410,6 +2441,7 @@ private final class StoryCreationSession {
             resumePlayback(at: timeline.position)
         }
         resumeAfterEnhance = false
+        previewDrawing.finish()
         publishState()
     }
 
@@ -2497,7 +2529,7 @@ private final class StoryCreationSession {
                 self.source?.frame = frame
             }
             self.closeCanvas()
-            if applied == true { self.updatePreview() } else { self.publishState() }
+            if applied == true { self.updatePreview(revealsStage: true) } else { self.publishState() }
             self.restoreVideoPreview(playback)
         }) else {
             resumePreview(playback)
@@ -3528,6 +3560,7 @@ private final class StoryCreationSession {
         player?.clear()
         stageLayer.isPlayerHidden = true
         revealPreview()
+        previewDrawing.cancel()
         stageLayer.setPreview(nil)
         timeline.applyThumbnails([])
         thumbnails.set(nil)
@@ -3540,6 +3573,7 @@ private final class StoryCreationSession {
         editingSoundtrack = false
         updateSoundtrackTimeline()
         stageLayer.animatedPhoto.show(nil, canvas: nil)
+        smallPhoto = nil
         updateAnimatedPhotoPlayback()
         playbackComposition = nil
         updateNoteTimeline()

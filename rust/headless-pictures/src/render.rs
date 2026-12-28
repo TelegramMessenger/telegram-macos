@@ -68,6 +68,15 @@ impl Renderer {
         Some((width, height))
     }
 
+    pub fn opaque_frame_row(&self, picture: &Picture<'_>, area: Rect) -> Option<usize> {
+        let (area, width, _) = bounds(picture, area)?;
+        let (image, part) = picture.untouched(area)?;
+        if !image.pixels.is_empty() || image.space != self.output || image.width != width {
+            return None;
+        }
+        image.height.checked_sub(part.max_y() as usize)
+    }
+
     pub fn image(&self, picture: &Picture<'_>, area: Rect) -> Option<Image<'static>> {
         let (width, height) = self.size(picture, area)?;
         let mut pixels = vec![0; width * height * 4];
@@ -84,14 +93,9 @@ impl Renderer {
         if pixels.len() != width * height * 4 {
             return false;
         }
-        if !self.linear
-            && area == picture.extent()
-            && let Some(original) = picture.original_pixels(self.output)
-            && original.len() == pixels.len()
+        if picture.copy_untouched(area, self.output, pixels)
+            || (!self.linear && picture.draw_whole(area, self.output, pixels))
         {
-            for (dst, &[r, g, b, a]) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(original.as_chunks::<4>().0) {
-                *dst = [r.min(a), g.min(a), b.min(a), a];
-            }
             return true;
         }
         let target = Target { area, width, height };

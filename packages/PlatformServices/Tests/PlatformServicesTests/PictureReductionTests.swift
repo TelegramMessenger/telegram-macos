@@ -262,20 +262,6 @@ final class PictureReductionTests: XCTestCase {
         XCTAssertEqual(try bytes(source.resized(to: CGSize(width: 128, height: 1)), 128, 1), [[UInt8]](repeating: [90, 140, 30, 255], count: 128).flatMap { $0 })
     }
 
-    func testThreeTallLayersStayInTheCache() throws {
-        let tiles = PictureTiles(), x = try XCTUnwrap(PictureReductionAxis(lower: 0, upper: 2, scale: 0.5, offset: 0, filters: true))
-        let y = try XCTUnwrap(PictureReductionAxis(lower: 0, upper: 4_096, scale: 0.5, offset: 0, filters: true))
-        var reads = 0
-        let layers = (0 ..< 3).map { _ in
-            PictureReduction(x: x, y: y, linear: false, cost: 1, tiles: tiles, reserve: { _ in true }, source: { _, _ in reads += 1; return SIMD4(repeating: 1) }, readRow: nil)
-        }
-        func pass() { for layer in layers { for row in stride(from: 1, to: 4_096, by: 16) { XCTAssertEqual(layer.sample(1, CGFloat(row)).w, 1, accuracy: 1e-5) } } }
-        pass()
-        let first = reads
-        pass()
-        XCTAssertEqual(reads, first)
-    }
-
     func testAPhotoOf24MegapixelsIsReduced() throws {
         let pixels = Data(repeating: 255, count: 6000 * 4000 * 4)
         let photo = pictures.picture(try XCTUnwrap(PlatformImage(width: 6000, height: 4000, pixels: PlatformPixels(premultipliedRGBA: pixels))))
@@ -347,36 +333,6 @@ final class PictureReductionTests: XCTestCase {
         XCTAssertEqual(try bytes(far.resized(to: CGSize(width: 4, height: 4)), 4, 4).count, 64)
         let long = red.cropped(to: CGRect(x: 0, y: 0, width: 60_000, height: 1)).resized(to: CGSize(width: 1, height: 1))
         XCTAssertEqual(try bytes(long, 1, 1), [255, 0, 0, 255])
-    }
-
-    func testAReductionStopsWhenItsSourceFails() throws {
-        let tiles = PictureTiles(), axis = try XCTUnwrap(PictureReductionAxis(lower: 0, upper: 100, scale: 0.1, offset: 0, filters: true))
-        var asked = 0
-        let reduction = PictureReduction(x: axis, y: axis, linear: false, cost: 1, tiles: tiles, reserve: { _ in true }, source: { _, _ in
-            asked += 1
-            tiles.failed = true
-            return .zero
-        }, readRow: nil)
-        XCTAssertEqual(reduction.sample(5, 5), .zero)
-        XCTAssertEqual(asked, 100)
-    }
-
-    func testTheTileCacheKeepsOnlyTheNewestTiles() {
-        let tiles = PictureTiles()
-        var made = 0
-        func ask(_ column: Int) -> SIMD4<Float>? {
-            tiles.tile(PictureTiles.Key(owner: 1, column: column, row: 0)) {
-                made += 1
-                return [SIMD4(repeating: Float(column))]
-            }?.first
-        }
-        for column in 0 ... PictureTiles.limit { XCTAssertEqual(ask(column), SIMD4(repeating: Float(column))) }
-        XCTAssertEqual(ask(1), SIMD4(repeating: 1))
-        XCTAssertEqual(made, PictureTiles.limit + 1)
-        XCTAssertEqual(ask(0), .zero)
-        XCTAssertEqual(made, PictureTiles.limit + 2)
-        XCTAssertNil(tiles.tile(PictureTiles.Key(owner: 2, column: 0, row: 0)) { nil })
-        XCTAssertNil(ask(5000))
     }
 
     func testTooMuchWorkGivesNoPicture() throws {

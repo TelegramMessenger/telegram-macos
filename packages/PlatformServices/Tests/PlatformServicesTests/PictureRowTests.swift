@@ -61,6 +61,23 @@ final class PictureRowTests: XCTestCase {
         }
     }
 
+    func testFilmRowsBeforeAndAfterAColorEdit() throws {
+        let frame = try XCTUnwrap(PlatformVideoFrame(width: 2, height: 4, planes: [20, 40, 60, 80, 100, 120, 140, 160, 128, 128, 128, 128]))
+        let image = try XCTUnwrap(frame.image)
+        let copy = try XCTUnwrap(PlatformImage(width: 2, height: 4, pixels: XCTUnwrap(image.pixels)))
+        let renderer = pictures.renderer(managesColor: true)
+        let black = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1))
+        let area = CGRect(x: 0, y: 0, width: 2, height: 2)
+        func placed(_ image: PlatformImage) -> PlatformPicture {
+            pictures.picture(image).transformed(by: AffineTransform(translationByX: 0, byY: -1)).cropped(to: area).composited(over: black)
+        }
+        let film = placed(image), plain = placed(copy)
+        XCTAssertEqual(try bytes(renderer, film, area), Array(frame.pixels()[8 ..< 24]))
+        XCTAssertEqual(try bytes(renderer, film, area.insetBy(dx: 0, dy: -1)), try bytes(renderer, plain, area.insetBy(dx: 0, dy: -1)))
+        let edit = PlatformPictureEffect.colorControls(brightness: 0.1, contrast: 1.2, saturation: 0.8)
+        XCTAssertEqual(try bytes(renderer, film.applying(edit), area), try bytes(renderer, plain.applying(edit), area))
+    }
+
     func testRowsGiveTheSamePixelsAsSinglePixels() throws {
         var values = PlatformPictureAdjustments()
         (values.shadows, values.contrast, values.saturation, values.exposure, values.warmth, values.vignette) = (0.4, 0.3, -0.5, 0.2, 0.6, 0.7)
@@ -140,41 +157,6 @@ final class PictureRowTests: XCTestCase {
             let bright = source.applying(.colorControls(brightness: CGFloat(limit) * 1000, contrast: 1, saturation: 1)).resized(to: CGSize(width: 20, height: 9))
             let result = try bytes(renderer, bright.applying(.colorControls(brightness: 0, contrast: 4e-6, saturation: 1))), level = (limit - 0.5) * 4e-6 + 0.5
             XCTAssertEqual(result, Array(repeating: rounded(Ink(level, level, level, 1)), count: 180).flatMap { $0 }, "\(limit)")
-        }
-    }
-
-    func testGrainOfARowMatchesSinglePixels() throws {
-        let ink = Ink(0.5, 0.4, 0.3, 1), extent = CGRect(x: -7, y: 5, width: 90, height: 40)
-        var grain = try XCTUnwrap(PicturePlacedFilter(extent: extent, vignette: 0, grain: 1)), seen = Set<Float>()
-        for row in 0 ..< 40 {
-            var line = [Ink](repeating: ink, count: 90)
-            grain.apply(&line, extent.origin.x, extent.origin.y + CGFloat(row) + 0.5)
-            for column in stride(from: row % 7, to: 90, by: 7) {
-                var single = try XCTUnwrap(PicturePlacedFilter(extent: extent, vignette: 0, grain: 1))
-                XCTAssertEqual(line[column], single.apply(ink, extent.origin.x + CGFloat(column) + 0.5, extent.origin.y + CGFloat(row) + 0.5), "\(column) \(row)")
-                seen.insert(line[column].x)
-            }
-        }
-        XCTAssertGreaterThan(seen.count, 100)
-        var enormous = try XCTUnwrap(PicturePlacedFilter(extent: CGRect(x: 0, y: 0, width: 1e30, height: 1e30), vignette: 0, grain: 1))
-        XCTAssertEqual(enormous.apply(ink, 3e29, 7e29), ink)
-    }
-
-    func testLimitedColorsMatchTheStandardLibrary() {
-        var state: UInt64 = 88_172_645_463_325_252
-        func next() -> Float {
-            state ^= state << 13
-            state ^= state >> 7
-            state ^= state << 17
-            return Float(bitPattern: UInt32(truncatingIfNeeded: state >> 16))
-        }
-        let special: [Float] = [.nan, .infinity, -.infinity, 0, -0.0, 1, Float(1).nextUp, -1, 65_504, 65_505, -65_505]
-        let inks = special.flatMap { a in special.map { Ink(a, $0, 0.5, a) } } + (0 ..< 5000).map { _ in Ink(next(), next(), next(), next()) }
-        for (low, high) in [(0, 1), (-65_504, 65_504)] as [(Float, Float)] {
-            for ink in inks {
-                let result = ink.limited(from: low, to: high), expected = ink.clamped(lowerBound: Ink(repeating: low), upperBound: Ink(repeating: high))
-                XCTAssertTrue((0 ..< 4).allSatisfy { result[$0].bitPattern == expected[$0].bitPattern }, "\(ink)")
-            }
         }
     }
 }

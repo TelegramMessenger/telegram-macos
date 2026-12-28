@@ -122,13 +122,15 @@ public struct EditedImageData : Equatable {
 
     private static let exportQueue = Queue(name: "EditedPhotos", qos: .utility)
 
+    private static let overlayLock = NSLock()
+
     private static func onDeepStack(_ render: @escaping () -> LoomPixelImage?) -> LoomPixelImage? {
         guard !Thread.isMainThread else { return render() }
         #if os(macOS)
         var image: LoomPixelImage?
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
-            autoreleasepool { image = render() }
+            autoreleasepool { image = overlayLock.withLock(render) }
             done.signal()
         }
         thread.stackSize = 8 << 20

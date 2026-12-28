@@ -56,6 +56,31 @@ final class EditImageExportTests: XCTestCase {
         }
     }
 
+    func testAPhotoWithATextIsTheSameOnTwoQueuesAtOnce() throws {
+        try skipWithoutCanvasPainter()
+        let photo = try canvasBitmap(180, 320, opaque: true, [([0.2, 0.5, 0.8], CGRect(x: 0, y: 0, width: 180, height: 320))])
+        func draw(_ step: Int) -> Data? {
+            let text = EditImageCanvasEntity.Text(string: "Text \(step)", style: .filled, font: .sanFrancisco, alignment: .center, color: .white, fontSize: 0.1, width: 0.5)
+            let entity = EditImageCanvasEntity(id: 7, content: .text(text), position: CGPoint(x: 90, y: 160), referenceSize: CGSize(width: 180, height: 320))
+            let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: step < 0 ? [] : [entity])
+            return edit.composed(photo).flatMap { PlatformImage($0).pixels?.premultipliedRGBA }
+        }
+        let lock = NSLock(), done = expectation(description: "both queues are done")
+        var drawn: [(step: Int, picture: Data?)] = []
+        done.expectedFulfillmentCount = 2
+        for name in ["moving", "resting"] {
+            DispatchQueue(label: name).async {
+                for step in 0 ..< 20 { let picture = draw(step); lock.withLock { drawn.append((step, picture)) } }
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 60)
+        let expected = (0 ..< 20).map(draw), plain = draw(-1)
+        XCTAssertFalse(expected.contains(nil) || expected.contains(plain))
+        XCTAssertEqual(drawn.count, 40)
+        for (step, picture) in drawn { XCTAssertEqual(picture, expected[step], "\(step)") }
+    }
+
     #if !os(macOS)
     private final class Media: PlatformVideoMedia {
         var open: (URL, Int, Int) -> PlatformVideoFrameFile? = { _, _, _ in nil }

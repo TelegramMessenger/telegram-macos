@@ -1,7 +1,8 @@
 use std::borrow::Cow;
 
 use telegram_headless_pictures::{
-    Color, ColorSpace, Effect, Image, Picture, Rect, Renderer, Transform, average_color, convert, missing, unbounded,
+    Color, ColorSpace, Effect, Image, Picture, PictureAdjustments, Rect, Renderer, Transform, average_color, convert,
+    missing, unbounded,
 };
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -39,6 +40,47 @@ fn assert_pixels(renderer: Renderer, picture: &Picture<'_>, area: Rect, expected
 
 fn is_drawn(picture: &Picture<'_>) -> bool {
     LINEAR.image(picture, Rect::new(0.0, 0.0, 2.0, 2.0)).is_some()
+}
+
+#[test]
+fn an_opaque_crop_covers_an_unavailable_background_in_both_renderers() {
+    let background = picture(1, 1, &[]);
+    let crop = Rect::new(1.0, 0.0, 1.0, 2.0);
+    let front = asymmetric().cropped(crop).transformed(moved(1.0, 1.0, -3.0, 4.0));
+    let area = front.extent();
+    let layers = front.composited(&background);
+    for renderer in [LINEAR, PLAIN] {
+        assert_pixels(renderer, &layers, area, &[YELLOW, CYAN]);
+        assert_pixels(renderer, &layers.cropped(area), Rect::new(-2.0, 4.0, 1.0, 1.0), &[CYAN]);
+        assert!(renderer.image(&layers, Rect::new(-3.0, 4.0, 2.0, 2.0)).is_none());
+    }
+}
+
+#[test]
+fn copying_requires_an_opaque_source_in_the_output_space() {
+    let background = picture(1, 1, &[]);
+    let area = Rect::new(0.0, 0.0, 1.0, 1.0);
+    for source in [picture(2, 1, &[RED, [0; 4]]), picture(2, 1, &[RED]), picture(1, 1, &[RED, BLUE])] {
+        assert!(LINEAR.image(&source.composited(&background), area).is_none());
+    }
+    let p3 = Renderer { output: ColorSpace::DisplayP3, linear: true };
+    assert!(p3.image(&asymmetric().composited(&background), area).is_none());
+}
+
+#[test]
+fn scaling_fractional_translation_and_color_edits_require_drawing() {
+    let source = asymmetric();
+    let background = picture(1, 1, &[]);
+    for front in [
+        source.resized(4.0, 6.0),
+        source.transformed(moved(2.0, 2.0, 0.0, 0.0)),
+        source.transformed(moved(1.0, 1.0, 0.5, 0.0)),
+        source.transformed(moved(1.0, 1.0, 1e9, 0.0)),
+        source.applying(Effect::ColorControls { brightness: 0.1, contrast: 1.0, saturation: 1.0 }),
+    ] {
+        let area = Rect::new(front.extent().x.ceil(), 0.0, 1.0, 1.0);
+        assert!(LINEAR.image(&front.composited(&background), area).is_none());
+    }
 }
 
 #[test]
@@ -113,6 +155,38 @@ fn rows_start_at_the_top_and_coordinates_at_the_bottom() {
     let turned = picture.transformed(Transform { m11: 0.0, m12: 1.0, m21: -1.0, m22: 0.0, x: 0.0, y: 0.0 });
     assert_eq!(turned.extent(), Rect::new(-3.0, 0.0, 3.0, 2.0));
     assert_pixels(PLAIN, &turned, turned.extent(), &[GREEN, YELLOW, CYAN, RED, BLUE, MAGENTA]);
+}
+
+#[test]
+fn an_adjusted_picture_is_the_same_as_a_whole_and_in_parts() {
+    let pixels: Vec<[u8; 4]> = (0..90 * 50_u32)
+        .map(|i| {
+            let alpha = match i % 90 {
+                40 => 120,
+                80 => 0,
+                _ => 255,
+            };
+            [(i * 7) as u8, (i / 5) as u8, (i * i / 90) as u8, 255].map(|part| part.min(alpha))
+        })
+        .collect();
+    let values = PictureAdjustments { contrast: 0.3, warmth: -0.4, vignette: 0.6, ..Default::default() };
+    for (space, width) in
+        [ColorSpace::Srgb, ColorSpace::DisplayP3].into_iter().flat_map(|space| [(space, 35), (space, 80), (space, 90)])
+    {
+        let source: Vec<_> = pixels.chunks_exact(90).flat_map(|row| &row[..width]).copied().collect();
+        let source = Image { width, height: 50, space, pixels: Cow::Borrowed(source.as_flattened()) };
+        let black = Picture::color(Color { space, components: [0.0, 0.0, 0.0, 1.0] });
+        let renderer = Renderer { output: space, linear: false };
+        let frame = Rect::new(0.0, 0.0, width as f64, 50.0);
+        let adjusted = Picture::image(source).applying(Effect::Adjustments(values)).cropped(frame);
+        let shifted = adjusted.transformed(moved(1.0, 1.0, 4.0, -2.0));
+        for (picture, x, y) in [(&adjusted, 0.0, 0.0), (&shifted, 4.0, -2.0), (&shifted.composited(&black), 4.0, -2.0)]
+        {
+            let part =
+                |y, height| renderer.image(picture, Rect::new(x, y, width as f64, height)).unwrap().pixels.into_owned();
+            assert_eq!(part(y, 50.0), [part(y + 20.0, 30.0), part(y, 20.0)].concat(), "{space:?} {width}");
+        }
+    }
 }
 
 #[test]
@@ -193,7 +267,7 @@ fn depth_work_and_memory_have_a_limit() {
     assert!(!is_drawn(&cubes(17)));
 
     let side = 4096;
-    let bytes = vec![255; side * side * 4];
+    let bytes = vec![254; side * side * 4];
     let large = |bytes| Picture::image(Image { width: side, height: side, space: ColorSpace::Srgb, pixels: bytes });
     let [a, b, c] = [(); 3].map(|()| large(Cow::Borrowed(&bytes[..])));
     let three = a.composited(&b).composited(&c);
