@@ -318,8 +318,12 @@ pub fn contents(links: &Links) -> Vec<(&'static str, Vec<u8>)> {
         result.push(("x-special/gnome-copied-files", files.into_bytes()));
     }
     if let Some(url) = links.web.first() {
-        let line = format!("{url}\n");
-        result.push((MOZILLA, line.encode_utf16().flat_map(u16::to_le_bytes).collect()));
+        let mut line = Vec::with_capacity((url.len() + 1) * 2);
+        for unit in url.encode_utf16() {
+            line.extend_from_slice(&unit.to_le_bytes());
+        }
+        line.extend_from_slice(b"\n\0");
+        result.push((MOZILLA, line));
     }
     result
 }
