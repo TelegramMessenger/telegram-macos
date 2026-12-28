@@ -56,6 +56,7 @@ final class ChatInputActionsModel {
     var onPlaceholderUpdate: (() -> Void)?
     private var document: ChatInputDocumentHost? { screen.documentHost }
     private var entertainmentPopover: LoomPopoverHandle?
+    private var pressedPopover: LoomPopoverHandle?
     private let hover = MetaDisposable()
     private var scrollGestureUntil: TimeInterval = 0
     private var inputMonitor: PlatformObservation?
@@ -109,7 +110,10 @@ final class ChatInputActionsModel {
         case "toggleSidebar":
             self.closeEntertainment()
             self.chatInteraction.toggleSidebar()
-        case "openEntertainment": self.showEntertainment()
+        case "openEntertainment":
+            if let open = pressedPopover, open.isActive { return open.close() }
+            self.showEntertainment()
+            pressedPopover = entertainmentPopover
         case "setKeyboardClosed": ChatInputActionsShared.setKeyboardClosed(payload["closed"] == .bool(true), self.chatInteraction)
         case "toggleMute":
             ChatInputActionsShared.toggleMute(self.chatInteraction)

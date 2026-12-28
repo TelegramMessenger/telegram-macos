@@ -1,7 +1,9 @@
+import InputDataUI
 import InputView
 import LoomNavigation
 import LoomUI
 import Postbox
+import TelegramContext
 import TelegramCore
 import XCTest
 @testable import ChatInputPanel
@@ -36,5 +38,26 @@ extension ChatHistoryMediaModeTests {
             chat.close()
         }
         XCTAssertEqual(placed[1], placed[0])
+    }
+
+    func testTheEmojiButtonClosesAPanelThatAPressHasUsed() throws {
+        let friend = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), firstName: "Anna")
+        let chat = try makeChat(), panel = LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 350, height: 300))
+        panel.readyOnce()
+        chat.context.bindings = AccountContextBindings(rootNavigation: { [unowned navigation = chat.navigation] in navigation }, entertainment: { panel })
+        chat.seed([friend], [])
+        chat.open(friend)
+        let button = chat.chat.genericView.inputView.container.actions.screen
+        let press = { button.onEvent?("partFieldButton", ["", ["button": "entertainments", "operation": "openEntertainment"]]) }
+        press()
+        XCTAssertEqual(panel.popover?.isShown, true)
+        press()
+        XCTAssertNil(panel.popover)
+        button.onEvent?("partFieldHover", ["", "entertainments", true])
+        XCTAssertTrue(chat.reach { panel.popover?.isShown == true })
+        press()
+        XCTAssertEqual(panel.popover?.isShown, true)
+        press()
+        XCTAssertNil(panel.popover)
     }
 }

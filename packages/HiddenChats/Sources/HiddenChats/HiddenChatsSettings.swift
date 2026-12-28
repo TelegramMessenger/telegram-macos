@@ -192,10 +192,6 @@ extension HiddenChatsSettings {
 struct HiddenSpaceOccupancy: Codable, Equatable {
     var slots: [Int32]
 
-    init(slots: [Int32]) {
-        self.slots = slots
-    }
-
     private enum CodingKeys: String, CodingKey {
         case slots = "s"
     }
