@@ -835,6 +835,39 @@ test "a skin that puts selection in the header swaps the bar for the selected-me
     expect(element("bar.pill").exists && !element("selection.forward").exists)
 }
 
+test "a skin that puts the search in the header swaps the bar and covers the message field" {
+    expect(panelFacts(["w": 500, "panels": [["key": "s", "kind": "search", "tags": ""], ["key": "p1", "kind": "pinned", "beside": true]]]).barSearch == nil && count(panelFacts(["w": 500, "panels": [["key": "s", "kind": "search", "tags": ""], ["key": "p1", "kind": "pinned", "beside": true]]]).slots) == 1)
+    set(stripMetrics: ["headerBand": 54, "panelInset": 0, "composer": "bar", "tokens": ["searchInHeader": 1, "composerHeight": 46]])
+    expect(panelFacts(["w": 500, "panels": [["key": "s", "kind": "search", "tags": ""]]]).barSearch.key == "s" && panelFacts(["w": 500, "panels": [["key": "s", "kind": "search", "tags": ""]]]).headerHeight == 0)
+    expect(panelFacts(["w": 500, "panels": [["key": "s", "kind": "search", "tags": ""], ["key": "p1", "kind": "pinned", "beside": true]]]).slots[0].key == "p1")
+    expect(panelFacts(["w": 500, "panels": [["key": "s", "kind": "search", "tags": "g"]]]).headerHeight == 40)
+    expect(screenPlacement(["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 500, "inputHeight": 120, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true, "stripMetrics": stripMetrics]).scrollInset == 126 && screenPlacement(["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 500, "inputHeight": 120, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true, "stripMetrics": stripMetrics]).input == [0, 580, 500, 120])
+    expect(screenPlacement(["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 500, "inputHeight": 120, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true, "stripMetrics": stripMetrics, "barSearch": ["key": "s", "kind": "search", "tags": ""]]).scrollInset == 52 && screenPlacement(["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 500, "inputHeight": 120, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true, "stripMetrics": stripMetrics, "barSearch": ["key": "s", "kind": "search", "tags": ""]]).input == [0, 580, 500, 120])
+    expect(screenPlacement(["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 500, "inputHeight": 120, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true, "stripMetrics": stripMetrics, "barSearch": ["key": "s", "kind": "search", "tags": ""], "recording": true]).scrollInset == 126)
+    expect(searchRowPlan(["width": 500, "buttons": [20, 20], "current": 0, "total": 0, "bar": true]).field == 438)
+    expect(!searchRowPlan(["width": 500, "buttons": [20, 20], "current": 0, "total": 0, "bar": true]).plate && searchRowPlan(["width": 500, "buttons": [20, 20], "current": 0, "total": 0]).plate)
+    set(width: 500, s: ["w": 500, "h": 700], barSearch: ["key": "s", "kind": "search", "tags": ""], doc: ["on": true, "bar": true, "band": 54, "height": 62, "background": [1, 1, 1, 1], "chatTheme": false, "dark": false,
+        "pill": ["shown": true, "x": 0, "y": 7, "w": 416, "h": 40, "ax": 4, "ay": 2, "aw": 0, "ah": 0], "cluster": ["shown": true, "x": 416, "y": 7, "w": 80, "h": 40]],
+        parts: ["s": ["searchWidth": 438, "scale": 1, "count": ["text": "2 of 7", "shown": true, "width": 40], "tokens": [],
+            "leading": [["id": "prev", "icon": "a", "w": 20, "h": 20, "enabled": true]],
+            "trailing": [["id": "next", "icon": "b", "w": 20, "h": 20, "enabled": false], ["id": "from", "icon": "c", "w": 20, "h": 20, "enabled": true], ["id": "calendar", "icon": "d", "w": 20, "h": 20, "enabled": true], ["id": "cancel", "icon": "e", "w": 20, "h": 20, "enabled": true]]]])
+    expect(!element("bar.pill").exists && !element("bar.cluster").exists && element("s|count").exists)
+    expect(element("glass.panels").frame == ["x": 0.0, "y": 0.0, "width": 500.0, "height": 54.0])
+    expect(element("screen.search").frame == ["x": 0.0, "y": 654.0, "width": 500.0, "height": 46.0])
+    expect(composerAreas() == [[0, 654, 500, 46]] && headerSelectionRegion().shown)
+    tap("s|cancel")
+    expectEvent("cancelSearch", args: ["s|"])
+    tap("s|prev")
+    expectEvent("previousSearchResult", args: ["s|"])
+    tap("s|calendar")
+    expectEvent("searchCalendar", args: ["s|"])
+    expect(accessoryQuote([["kind": "accessory", "st": ["acc": ["content": "", "menu": nil]]]]) == "" && accessoryQuote([]) == "")
+    expect(accessoryQuote([["kind": "accessory", "st": ["acc": ["content": ["title": "Reply to Bob", "text": "Hi"], "menu": ["kind": "reply"]]]]]) == "Reply to Bob\nHi")
+    expect(accessoryQuote([["kind": "accessory", "st": ["acc": ["content": ["title": "Site", "text": "Hi"], "menu": ["kind": "link"]]]]]) == "")
+    set(barSearch: nil)
+    expect(element("bar.pill").exists && !element("screen.search").exists && !element("s|cancel").exists)
+}
+
 test "connection, modes and topics name the title and status" {
     expect(headerTitlePlan(["mode": "history", "connection": ""]) == ["title": nil, "status": nil, "plain": false, "ink": "secondary"])
     expect(headerTitlePlan(["mode": "history", "connection": "waitingNetwork"]).status == "waiting for network")
