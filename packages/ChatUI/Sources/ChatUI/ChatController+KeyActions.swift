@@ -4,6 +4,8 @@ import LoomCore
 import InputDataUI
 
 extension ChatController {
+    var isComposerEmpty: Bool { chatInteraction.richTextDraft == nil && chatInteraction.presentation.effectiveInput.inputText.isEmpty }
+
     func startRecordingShortcut() -> KeyHandlerResult {
         if let transcription = chatInteraction.voiceTranscription, transcription.isActive {
             transcription.perform(.edit)
@@ -40,11 +42,10 @@ extension ChatController {
         if chatInteraction.filePicks.cancel() { return .invoked }
 
         let state = chatInteraction.presentation
-        let requestEmpty: Value
-        if case let .contextRequest(_, request) = state.inputContext {
-            requestEmpty = .bool(request.isEmpty)
+        let requestEmpty: Value = if case let .contextRequest(_, request) = state.inputContext {
+            .bool(request.isEmpty)
         } else {
-            requestEmpty = .null
+            .null
         }
         switch ChatModePolicy.output([
             "kind": .string("escape"), "sidebar": .bool(context.bindings.panes?.showsEmoji == true),
@@ -109,7 +110,7 @@ extension ChatController {
         let state = chatInteraction.presentation
         switch ChatModePolicy.output([
             "kind": .string("arrow"), "forward": .bool(forward),
-            "search": .bool(state.searchMode.inSearch), "empty": .bool(state.effectiveInput.inputText.isEmpty)
+            "search": .bool(state.searchMode.inSearch), "empty": .bool(isComposerEmpty)
         ])?.asString {
         case "profile":
             chatInteraction.openInfo(chatInteraction.peerId, false, nil, nil)
