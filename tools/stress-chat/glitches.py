@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 import launcher
 import measure
@@ -37,12 +38,29 @@ class Frame:
     pixels: bytes = b""
     bounds: tuple = ()
     gesture: str = ""
+    offset: Optional[float] = None
 
 
 def difference(a, b):
     if not a or not b or len(a) != len(b):
         return 0
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def visible_gap(a, b, c, n):
+    before, after = a.rows[n], c.rows[n]
+    if None in (a.offset, b.offset, c.offset):
+        return min(before.y, after.y) > 0 and max(before.y, after.y) + before.height < b.height and abs(before.y - after.y) < 4
+    if not (0 < before.y < a.height - before.height and 0 < after.y < c.height - after.height):
+        return False
+    top_from_bottom = a.height + a.offset - before.y
+    if abs(c.height + c.offset - after.y - top_from_bottom) >= 4 or abs(after.height - before.height) >= 1:
+        return False
+    top = b.height + b.offset - top_from_bottom
+    bottom = top + before.height
+    if not 0 < top < bottom < b.height:
+        return False
+    return all(min(bottom, row.y + row.height) - max(top, row.y) < 1 for row in b.rows.values())
 
 
 def bubble_follows(a, b, n, pin_motion, anchor_motion):
@@ -103,9 +121,8 @@ class Detector:
         if b.paced and b.time - a.time > 0.025:
             flag("late frame")
         for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
-            previous, later = a.rows[n], c.rows[n]
-            if min(previous.y, later.y) > 0 and max(previous.y, later.y) + previous.height < b.height and abs(previous.y - later.y) < 4:
-                flag("blank row", previous)
+            if visible_gap(a, b, c, n):
+                flag("blank row", a.rows[n])
         common = sorted(a.rows.keys() & b.rows.keys())
         shifts = {}
         growth = 0
@@ -227,7 +244,8 @@ def decode(samples, folder, plan):
                         key = (message, sum(n == message for n, _ in tiles))
                         tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
                                          patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
-                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta, pixels, tuple(meta["bounds"]))
+                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta,
+                                pixels, tuple(meta["bounds"]), offset=meta.get("offset"))
                 writer.result()
             except BaseException:
                 # The writer can block on a pipe that nobody drains, and the pool would wait for it.

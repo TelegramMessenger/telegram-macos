@@ -110,6 +110,35 @@ class DetectorTests(unittest.TestCase):
         hit, = self.findings(frames)
         self.assertEqual((hit["id"], hit["fault"]), (2, "blank row"))
 
+    def test_missing_row_tracks_the_history_in_both_directions(self):
+        for step in (4, -4):
+            with self.subTest(step=step):
+                frames = [sample(i) for i in range(3)]
+                for i, frame in enumerate(frames):
+                    frame.offset = 200 + step * i
+                    for row in frame.rows.values():
+                        row.y += step * i
+                del frames[1].rows[2]
+                hit, = self.findings(frames)
+                self.assertEqual((hit["fault"], hit["id"]), ("blank row", 2))
+                self.assertEqual(hit["images"], ["0.jpg", "1.jpg", "2.jpg"])
+
+    def test_scrolling_gap_needs_a_visible_unoccupied_row(self):
+        for case in ("offscreen", "replacement", "reflow", "no offset"):
+            with self.subTest(case=case):
+                frames = [sample(i, moving=True) for i in range(3)]
+                for i, frame in enumerate(frames):
+                    if case != "no offset":
+                        frame.offset = 200 + 4 * i
+                missing = frames[1].rows.pop(2)
+                if case == "offscreen":
+                    frames[1].offset = 50
+                elif case == "replacement":
+                    frames[1].rows[4] = Row(4, "text", missing.y, missing.height, missing.patch)
+                elif case == "reflow":
+                    frames[2].rows[2].y += 16
+                self.assertNotIn("blank row", [hit["fault"] for hit in self.findings(frames)])
+
     def test_unpaced_captures_are_not_display_timing(self):
         frames = [sample(i * 120) for i in range(4)]
         for frame in frames:
