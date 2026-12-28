@@ -169,6 +169,34 @@ class LinuxLibraryTests(unittest.TestCase):
                                      cwd=Path(package.__file__).parent, env=environment, capture_output=True, text=True)
             self.assertEqual(checked.returncode, 0, checked.stderr)
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_library_collection_ignores_preload_but_keeps_required_dependencies(self):
+        with tempfile.TemporaryDirectory(prefix="telegram-collect-") as scratch:
+            root = Path(scratch)
+            library = root / "libpackaging-dependency.so"
+            subprocess.run(["cc", "-shared", "-fPIC", f"-Wl,-soname,{library.name}", "-x", "c", "-", "-o", library],
+                           input="int packaging_dependency(void) { return 0; }\n", text=True, check=True)
+            environment = os.environ | {"LD_PRELOAD": library.name, "LD_LIBRARY_PATH": str(root)}
+            command = (
+                "import sys; from pathlib import Path; import package; "
+                "package.collect_libraries(Path(sys.argv[1]), ['program'], [])"
+            )
+            for required in (False, True):
+                with self.subTest(required=required):
+                    output = root / ("required" if required else "preload-only")
+                    output.mkdir()
+                    program = output / "program"
+                    source = ("int packaging_dependency(void);\nint main(void) { return packaging_dependency(); }\n"
+                              if required else "int main(void) { return 0; }\n")
+                    libraries = ["-x", "none", library] if required else []
+                    subprocess.run(["cc", "-x", "c", "-", *libraries, "-o", program],
+                                   input=source, text=True, check=True)
+                    dependencies = subprocess.check_output(["ldd", program], env=environment, text=True)
+                    self.assertIn(f"{library.name} => {library}", dependencies)
+                    subprocess.run([sys.executable, "-B", "-c", command, output],
+                                   cwd=Path(package.__file__).parent, env=environment, check=True)
+                    self.assertEqual((output / "lib" / library.name).is_file(), required)
+
     def test_launcher_uses_only_the_main_programs_multiarch_directories(self):
         for interpreter, folders in (
             ("/lib64/ld-linux-x86-64.so.2", ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu"]),
