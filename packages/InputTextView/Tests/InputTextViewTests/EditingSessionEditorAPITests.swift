@@ -8,12 +8,7 @@ import InputView
 import XCTest
 @testable import InputTextView
 
-final class EditingSessionEditorAPITests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class EditingSessionEditorAPITests: InputEditorTestCase {
     func testFocusAndResponderFollowTheMountedEditor() throws {
         let session = InputEditingSession(size: NSSize(width: 300, height: 80))
         XCTAssertFalse(session.focus())

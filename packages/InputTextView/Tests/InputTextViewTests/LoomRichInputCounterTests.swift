@@ -14,12 +14,7 @@ import PlatformServices
 import XCTest
 @testable import InputTextView
 
-final class LoomRichInputCounterTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class LoomRichInputCounterTests: InputEditorTestCase {
     private func field(_ text: String, limit: Int = 13, emoji: Bool = false) -> Element {
         let document = Document(nodes: [Node(kind: .textField, props: [
             Prop(.id, .constant(.string("rich-input"))),

@@ -6,12 +6,7 @@ import LoomUI
 import XCTest
 @testable import InputTextView
 
-final class EditingSessionTextEffectTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class EditingSessionTextEffectTests: InputEditorTestCase {
     private func mounted(_ text: String, width: CGFloat = 300) throws -> (InputEditingSession, NSWindow) {
         let session = InputEditingSession(size: NSSize(width: width, height: 200))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width + 20, height: 240), styleMask: [.titled], backing: .buffered, defer: false)

@@ -4,12 +4,14 @@ import LoomCore
 import XCTest
 @testable import InputTextView
 
-final class UnicodeDraftTests: XCTestCase {
+class InputEditorTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
     }
+}
 
+final class UnicodeDraftTests: InputEditorTestCase {
     func testReplacingEquivalentTextMovesTheCaretToTheCorrectUTF16Offset() {
         let editor = InputEditingSession(size: CGSize(width: 300, height: 80))
         for text in ["éZ", "e\u{301}Z", "éZ"] {

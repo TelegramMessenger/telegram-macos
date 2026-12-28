@@ -32,6 +32,7 @@ extension ChatHistoryMediaModeTests {
         let highlighted: () -> [NSRange]
         let replaceRow: () throws -> Void
         let deleteRow: () -> Void
+        let arrive: () throws -> Void
         func click(_ point: CGPoint) throws { for kind in [PlatformEventKind.mouseDown, .mouseUp] { try send(kind, point) } }
         func drag(from start: CGPoint) throws {
             for (kind, x) in [(PlatformEventKind.mouseDown, 0.0), (.mouseDragged, 20), (.mouseDragged, 40), (.mouseUp, 40)] { try send(kind, CGPoint(x: start.x + x, y: start.y)) }
@@ -44,30 +45,25 @@ extension ChatHistoryMediaModeTests {
             installChatHistoryTestHooks(forwardObject: { NoForward() })
             interaction.update { $0.updatingHeader { $0.peer = peer } }
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
-            let window = UITestBootstrap.pointerWindow(size: frame.size)
-            context.playbackWindow = window
-            let presenter = LoomAppMenuHooks.customPresenter
-            LoomAppMenuHooks.customPresenter = { _, _ in true }
-            defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
-            let model = ChatLoomHistoryModel(frame: frame)
-            let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-            window.mount(model.container)
             func entity(_ part: String, _ type: MessageTextEntityType) -> MessageTextEntity {
                 let range = (text as NSString).range(of: part)
                 return MessageTextEntity(range: range.location ..< NSMaxRange(range), type: type)
             }
             let entities = links.map { entity($0.0, .TextUrl(url: $0.1)) } + (quote.map { [entity($0, .BlockQuote(isCollapsed: false))] } ?? [])
             let message = plainTextMessage(chat: peer, text: text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
-            func makeItem() throws -> ChatCompactTextItem { try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false)) }
-            var item: ChatCompactTextItem! = try makeItem()
-            _ = item.makeSize(frame.width)
-            model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))
-            let view = try XCTUnwrap(host.list.loomView)
-            view.updateNow()
-            let selection = ChatSelectText(source: host)
-            selection.initializeHandlers(for: window, chatInteraction: interaction)
-            defer { selection.removeHandlers(for: window) }
-            for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
+            func makeItem(_ shown: Message) throws -> ChatCompactTextItem {
+                let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(shown, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false))
+                _ = item.makeSize(frame.width)
+                return item
+            }
+            var item: ChatCompactTextItem! = try makeItem(message)
+            try withSelectableHistory(context, interaction, frame, [item]) { window, model, host, view in
+                LoomAppMenuHooks.customPresenter = { _, _ in true }
+                func merge(_ transition: ChatHistoryTransition) {
+                    model.merge(with: transition)
+                    view.updateNow()
+                    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+                }
             let target = try XCTUnwrap(host.list.drawnTarget(for: item))
             let rect = target.rootRect(try XCTUnwrap(target.selectables.first).frame)
             let mouse = Mouse(model: model, window: window, send: { type, point in
@@ -78,18 +74,37 @@ extension ChatHistoryMediaModeTests {
             }, beside: view.convert(CGPoint(x: frame.width - 6, y: rect.midY), to: nil), highlighted: {
                 host.list.drawnTarget(for: item)?.selectables.filter { $0.layout.hasSelectText }.map { $0.layout.selectedRange.range } ?? []
             }, replaceRow: {
-                item = try makeItem()
-                _ = item.makeSize(frame.width)
-                model.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, item)], state: .down(false)))
-                view.updateNow()
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+                item = try makeItem(message)
+                merge(ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, item)], state: .down(false)))
             }, deleteRow: {
                 item = nil
                 model.merge(with: ChatHistoryTransition(deleted: [0], inserted: [], updated: [], state: .down(false)))
                 for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
+            }, arrive: {
+                merge(ChatHistoryTransition(deleted: [], inserted: [(0, try makeItem(self.plainTextMessage(chat: peer, id: 2, text: "new words")))], updated: [], state: .down(false)))
             })
             try body(mouse)
+            }
         }
+    }
+
+    private func withSelectableHistory(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ frame: CGRect, _ items: [HostedRowItem],
+                                       _ body: (TestWindow, ChatLoomHistoryModel, ChatLoomHistoryListHost, LoomView) throws -> Void) throws {
+        let window = UITestBootstrap.pointerWindow(size: frame.size)
+        context.playbackWindow = window
+        let presenter = LoomAppMenuHooks.customPresenter
+        defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
+        let model = ChatLoomHistoryModel(frame: frame)
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
+        window.mount(model.container)
+        model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+        let view = try XCTUnwrap(host.list.loomView)
+        view.updateNow()
+        let selection = ChatSelectText(source: host)
+        selection.initializeHandlers(for: window, chatInteraction: interaction)
+        defer { selection.removeHandlers(for: window) }
+        for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
+        try body(window, model, host, view)
     }
 
     func testMenuLinkHighlightFollowsTheNextClick() throws {
@@ -147,6 +162,37 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testAHeldSelectionStartsWhereItBeganAfterAMessageArrives() throws {
+        try withHistory("firstlink\nplain words\nlast words", links: []) { mouse in
+            let start = mouse.point(1), end = CGPoint(x: start.x + 40, y: start.y)
+            try mouse.send(.mouseDown, start)
+            try mouse.send(.mouseDragged, end)
+            let letter = try XCTUnwrap(mouse.highlighted().first).location
+            try mouse.arrive()
+            try mouse.send(.mouseDragged, end)
+            XCTAssertEqual(mouse.highlighted().first?.location, letter)
+            try mouse.send(.mouseUp, end)
+        }
+    }
+
+    func testAHeldWholeMessageSelectionStartsWhereItBeganAfterAMessageArrives() throws {
+        let previous = theme
+        defer { telegramUpdateTheme(previous, animated: false) }
+        telegramUpdateTheme(generateTheme(palette: previous.colors, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false)
+        try withRows(5141, (1 ... 6).map { Line(text: "message \($0)") }, held: 1) { rows in
+            let start = try rows.point(1, 300), end = try rows.point(4, 300)
+            func selected() -> Set<MessageId>? { rows.interaction.presentation.selectionState?.selectedIds }
+            rows.interaction.withToggledSelectedMessage = { rows.interaction.update($0) }
+            rows.send(.mouseDown, start)
+            rows.send(.mouseDragged, end)
+            XCTAssertEqual(selected(), Set((2 ... 5).map(rows.id)))
+            rows.arrive()
+            rows.send(.mouseDragged, CGPoint(x: end.x + 5, y: end.y))
+            XCTAssertEqual(selected(), Set((2 ... 6).map(rows.id)))
+            rows.send(.mouseUp, end)
+        }
+    }
+
     func testClickDropsTheHighlightOfAReplacedQuotePost() throws {
         try withHistory("firstlink\nsecondlink\nquoted words", links: [("firstlink", "https://example.org/1"), ("secondlink", "https://example.org/2")], quote: "quoted words") { mouse in
             for replacements in 0 ... 2 {
@@ -176,6 +222,8 @@ extension ChatHistoryMediaModeTests {
         let menu: (CGPoint) throws -> [ContextMenuItem]
         let closeMenu: () -> Void
         let openWindow: (ChatInteraction) -> Void
+        let send: (PlatformEventKind, CGPoint) -> Void
+        let arrive: () -> Void
 
         func point(_ row: Int, _ x: CGFloat, part: Int? = nil) throws -> CGPoint { try place(row, part, x) }
         func id(_ value: Int32) -> MessageId { MessageId(peerId: interaction.peerId, namespace: Namespaces.Message.Cloud, id: value) }
@@ -190,7 +238,7 @@ extension ChatHistoryMediaModeTests {
         var replyTo: Int?
     }
 
-    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, _ body: (Rows) throws -> Void) throws {
+    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, held: Int = 0, _ body: (Rows) throws -> Void) throws {
         applyMacEnglishStrings()
         installChatHistoryTestHooks(forwardObject: { NoForward() })
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
@@ -218,28 +266,15 @@ extension ChatHistoryMediaModeTests {
         wait(for: [stored], timeout: 5)
 
         let frame = CGRect(x: 0, y: 0, width: 460, height: 600)
-        let window = UITestBootstrap.pointerWindow(size: frame.size)
-        context.playbackWindow = window
-        let presenter = LoomAppMenuHooks.customPresenter
-        defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.mount(model.container)
         let entries = messages.map { ChatHistoryEntry.MessageEntry($0, $0.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()) }
         let items: [HostedRowItem] = prepareRows(group.map { [.groupedPhotos(entries, groupInfo: $0)] } ?? entries, interaction: interaction, width: frame.width).reversed()
         for item in items { _ = item.makeSize(frame.width) }
-        model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.reversed().enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        let view = try XCTUnwrap(host.list.loomView)
-        view.updateNow()
-        let selection = ChatSelectText(source: host)
-        selection.initializeHandlers(for: window, chatInteraction: interaction)
-        defer { selection.removeHandlers(for: window) }
-        for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
-        let secondWindow = UITestBootstrap.pointerWindow(size: frame.size), secondSelection = ChatSelectText(source: host)
-        defer { secondSelection.removeHandlers(for: secondWindow); secondWindow.close() }
-        func textRect(_ row: Int, _ part: Int? = nil) throws -> CGRect {
-            let target = try XCTUnwrap(host.list.drawnTarget(for: items[row])), texts = target.selectables
-            return target.rootRect(try XCTUnwrap(part.map { texts.filter(\.layout.mayItems)[$0] } ?? texts.last).frame)
+        try withSelectableHistory(context, interaction, frame, Array(items.reversed().dropFirst(held))) { window, model, host, view in
+            let secondWindow = UITestBootstrap.pointerWindow(size: frame.size), secondSelection = ChatSelectText(source: host)
+            defer { secondSelection.removeHandlers(for: secondWindow); secondWindow.close() }
+            func textRect(_ row: Int, _ part: Int? = nil) throws -> CGRect {
+                let target = try XCTUnwrap(host.list.drawnTarget(for: items[row])), texts = target.selectables
+                return target.rootRect(try XCTUnwrap(part.map { texts.filter(\.layout.mayItems)[$0] } ?? texts.last).frame)
         }
         func send(_ type: PlatformEventKind, _ point: CGPoint) {
             window.mouse(type, at: point)
@@ -266,7 +301,12 @@ extension ChatHistoryMediaModeTests {
             let deadline = Date(timeIntervalSinceNow: 5)
             while opened == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
             return try XCTUnwrap(opened, "the menu opens")
-        }, closeMenu: { shown?.options.onClose?() }, openWindow: { secondSelection.initializeHandlers(for: secondWindow, chatInteraction: $0) }))
+        }, closeMenu: { shown?.options.onClose?() }, openWindow: { secondSelection.initializeHandlers(for: secondWindow, chatInteraction: $0) }, send: send, arrive: {
+            model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.reversed().prefix(held).enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+            view.updateNow()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }))
+        }
     }
 
     private func copied(_ action: () -> Void) -> MemoryPasteboard {

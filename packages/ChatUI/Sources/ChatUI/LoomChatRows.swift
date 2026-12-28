@@ -175,6 +175,12 @@ extension LoomChatRows: ChatSelectTextSource {
         return drawnItems.firstIndex(where: { $0 === item }) ?? -1
     }
 
+    func selectionRowFrame(stableId: AnyHashable) -> NSRect? {
+        guard let view, let drawnList, let item = drawnItems.first(where: { $0.stableId == stableId }),
+              let rect = drawnList.drawnKey(for: item).flatMap(drawnList.drawnRowRect) else { return nil }
+        return view.convert(rect, from: drawnList.root)
+    }
+
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
         guard let drawnList, drawnItems.indices.contains(row) else { return false }
         return drawnList.drawnCanMultiselect(drawnItems[row], location: location) == true
