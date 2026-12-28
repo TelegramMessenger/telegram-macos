@@ -1321,7 +1321,7 @@ class CallPreflightTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def check(self, root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
+    def check(self, root, system, engine, unbuilt_calls, unbuilt_ffmpeg, *, needs_patch=False):
         self.checked.append((unbuilt_calls, unbuilt_ffmpeg))
         if unbuilt_calls or unbuilt_ffmpeg:
             sys.exit("the preflight stops the build")
@@ -1742,7 +1742,7 @@ class ChannelTests(unittest.TestCase):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
         scripts = []
 
-        def library(script, *args):
+        def library(script, *args, **kwargs):
             scripts.append(script)
             return True
 

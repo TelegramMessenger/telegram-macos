@@ -1,5 +1,6 @@
 import io
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -139,6 +140,8 @@ class Build(unittest.TestCase):
         self.assertNotIn("Traceback", done.stderr)
         for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "the engine is not staged"):
             self.assertIn(part, done.stderr)
+        if platform.system() == "Linux":
+            self.assertRegex(done.stderr, r"missing programs: [^\n]*\bpatch\b")
 
 
 if __name__ == "__main__":

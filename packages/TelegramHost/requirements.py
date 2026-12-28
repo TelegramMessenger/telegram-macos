@@ -34,6 +34,7 @@ TOOL_PACKAGES = {
     "meson": ("meson", "meson"),
     "nasm": ("nasm", "nasm"),
     "ninja": ("ninja-build", "ninja-build"),
+    "patch": ("patch", "patch"),
     "perl": ("perl", "perl"),
     "pkg-config": ("pkg-config", "pkgconf-pkg-config"),
 }
@@ -248,7 +249,7 @@ def windows_sdk_problems():
     return []
 
 
-def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
+def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg, *, needs_patch=False):
     problems, hints = [], []
     unfinished = bool(engine) and (engine / "cache/unfinished").exists()
     engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
@@ -274,6 +275,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
     if system == "Linux":
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
+        if needs_patch:
+            tools["patch"] = None
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
         problems += linux_problems(tools, libraries)
     if system == "Windows" and (unbuilt_calls or unbuilt_ffmpeg):
