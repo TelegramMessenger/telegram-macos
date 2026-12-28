@@ -53,6 +53,7 @@ test "Badge taps route to the NFT link, Premium, the tooltip or nothing" {
     expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true]) == "badgeTooltip")
     expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true, "peer": true, "premiumBlocked": true]) == "")
     expect(identityBadgeRoute([...["accent": "#3390ecff", "profileLayout": true], "state": true]) == nil)
+    expect(identityRightArt(["peer": true, "state": true, "premium": true, "premiumBlocked": true, "control": ["w": 20, "h": 20]]).route == nil)
 }
 
 test "Accessibility labels match the status presentation" {

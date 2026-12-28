@@ -67,9 +67,10 @@ func identityBadgeRoute(f) = f == nil || f.peer != true || f.state != true || f.
 
 func identityRightArt(f) {
     let art = identityArt(f)
+    let route = identityBadgeRoute(f)
     if art == nil || f.control == nil { return nil }
     return ["image": art, "premium": art == "icon.statusPremiumLarge", "tint": f.accent,
-            "label": identityLabel(f, false), "route": identityBadgeRoute(f), "tooltip": f.stateText]
+            "label": identityLabel(f, false), "route": route == "" ? nil : route, "tooltip": f.stateText]
 }
 
 func identityRight(f) = f == nil || identityArt(f) != nil || f.emojiLayer == nil ? nil
