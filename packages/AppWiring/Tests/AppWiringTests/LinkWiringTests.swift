@@ -49,12 +49,13 @@ final class LinkWiringTests: WiringTestCase {
             waitUntil("The settings are saved") { kept.count > count }
         }
         change { _ in ProxySettings(enabled: true, servers: [server], activeServer: server, useForCalls: false) }
-        for link in ["tg://socks", "tg://socks?server=proxy.example&port=none"] {
+        let links = ["tg://socks", "tg://socks?server=proxy.example&port=none", "tg://proxy?server=proxy.example&port=443", "tg://socks?server=proxy.example&port=99999"]
+        for link in links {
             XCTAssertTrue(AppLinks.openSignedOut(link, accountManager: manager))
             change { $0 }
             XCTAssertEqual(kept.last?.activeServer, server, link)
         }
-        XCTAssertEqual(notices, 0)
+        XCTAssertEqual(notices, links.count)
     }
 
     func testAPageAsksBeforeALinkOpensAnotherSiteThanItNames() throws {
