@@ -201,7 +201,7 @@ on dismiss() {
 on link(url) {
     try { await ui.request(["openLink", url]) } catch _ {}
     if data.richInfo == nil {
-        ui.closeModals()
+        ui.closeModals(true)
     }
 }
 

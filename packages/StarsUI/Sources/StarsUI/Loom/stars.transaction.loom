@@ -117,7 +117,7 @@ on descLink(url) {
     } else if url == "stars" {
         ui.modal("stars.promo", [:], "")
     } else if url == "changeFee" {
-        ui.closeModals()
+        ui.closeModals(true)
         navigate.messageFee()
     }
 }

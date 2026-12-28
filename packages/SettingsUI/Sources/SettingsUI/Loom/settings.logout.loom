@@ -66,18 +66,18 @@ FormPage(sections: [["id": "options", "header": l10n("LogoutOptions.AlternativeO
                 }
             }
             SeparatedLogoutOption {
-                LogoutOption(id: "setPasscode", icon: "icon.logoutOptionSetPasscode", title: l10n("LogoutOptions.SetPasscodeTitle"), description: l10n("LogoutOptions.SetPasscodeText")).onTap { ui.closeModals(); navigate.passcode() }
+                LogoutOption(id: "setPasscode", icon: "icon.logoutOptionSetPasscode", title: l10n("LogoutOptions.SetPasscodeTitle"), description: l10n("LogoutOptions.SetPasscodeText")).onTap { ui.closeModals(true); navigate.passcode() }
             }
             SeparatedLogoutOption {
-                LogoutOption(id: "clearCache", icon: "icon.logoutOptionClearCache", title: l10n("LogoutOptions.ClearCacheTitle"), description: l10n("LogoutOptions.ClearCacheText")).onTap { ui.closeModals(); navigate.storage() }
+                LogoutOption(id: "clearCache", icon: "icon.logoutOptionClearCache", title: l10n("LogoutOptions.ClearCacheTitle"), description: l10n("LogoutOptions.ClearCacheText")).onTap { ui.closeModals(true); navigate.storage() }
             }
             SeparatedLogoutOption {
-                LogoutOption(id: "changePhoneNumber", icon: "icon.logoutOptionChangePhoneNumber", title: l10n("LogoutOptions.ChangePhoneNumberTitle"), description: l10n("LogoutOptions.ChangePhoneNumberText")).onTap { ui.closeModals(); navigate.changePhone() }
+                LogoutOption(id: "changePhoneNumber", icon: "icon.logoutOptionChangePhoneNumber", title: l10n("LogoutOptions.ChangePhoneNumberTitle"), description: l10n("LogoutOptions.ChangePhoneNumberText")).onTap { ui.closeModals(true); navigate.changePhone() }
             }
             LogoutOption(id: "contactSupport", icon: "icon.logoutOptionContactSupport", title: l10n("LogoutOptions.ContactSupportTitle"), description: l10n("LogoutOptions.ContactSupportText")).onTap(exclusive: true) {
                 let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
                 if choice != nil {
-                    ui.closeModals()
+                    ui.closeModals(true)
                     if choice == 1 { navigate.faq() } else { navigate.support() }
                 }
             }
