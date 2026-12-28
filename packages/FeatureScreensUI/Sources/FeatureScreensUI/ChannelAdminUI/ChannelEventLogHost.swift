@@ -83,9 +83,9 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         guard case .recentActionsOpenFilters(let selection) = request.fields else { return }
         let admins = context.peerChannelMemberCategoriesContextsManager.members(peer.id, .admins, 5000) |> filter { !$0.loading || !$0.participants.isEmpty } |> take(1) |> deliverOnMainQueue
         call.onCancel(admins.start(next: { [context, peer] page in
+            call.reply(.null)
             LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, page.participants).loomValue, "selection": selection.map(Value.record) ?? .null],
                                 native: ["avatarPeers": page.participants.map { $0.peer._asPeer() }], onResult: { call.send("filtersApplied", [$0]) })
-            call.reply(.null)
         }).dispose)
     }
 
