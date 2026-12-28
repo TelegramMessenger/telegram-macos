@@ -30,7 +30,7 @@ final class WiredShared: AppShared, CallHost {
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
 }
 
-final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBackendContext, LoomUIContextProviding {
+final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomUIContextProviding {
     let loomUI: LoomUIEnvironment, debug = false
     var loomImages: LoomImageSource?
     var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
