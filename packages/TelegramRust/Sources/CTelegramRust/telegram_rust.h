@@ -351,6 +351,8 @@ TELEGRAM_RUST_ANSWER(telegram_compile_checkout);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_unified);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_edits);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_hunks);
+TELEGRAM_RUST_FILL(telegram_plugin_update_source);
+TELEGRAM_RUST_FILL(telegram_plugin_release_asset);
 
 TELEGRAM_RUST_FILL(telegram_file_check);
 TELEGRAM_RUST_FILL(telegram_host_name_to_ascii);
