@@ -913,11 +913,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
         view.onUpdate = { [weak self] metrics in
             guard let self else { return }
-            self.notifyObservers()
             self.syncDoneEnabled()
             self.syncStateTitle()
             self.syncChrome(animated: true)
             self.applyDoneState()
+            self.notifyObservers()
             self.onStateUpdate?()
             self.syncScrollElasticity()
             self.syncInsetsState()
@@ -1123,11 +1123,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override var navigationBarActions: [Value]? { barButtonActions ?? doneAction ?? super.navigationBarActions }
     open override func performNavigationBarAction(_ id: String) {
         if performBarButton(id) { return }
-        if id == "done", doneTitleKey != nil {
-            if doneEnabled, !doneLoading { done() }
-            return
-        }
-        super.performNavigationBarAction(id)
+        if id == "done", doneTitleKey != nil { pressDone() }
+        else { super.performNavigationBarAction(id) }
     }
     open override var showsNavigationBack: Bool {
         guard let navigation = navigationController, navigation.empty !== self else { return false }
@@ -1227,11 +1224,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var doneTitleKey: String?
     public var doneModalHeader: ModalHeaderData? {
         guard let key = doneTitleKey, !doneHidden else { return nil }
-        return ModalHeaderData(title: localize(doneStateTitle ?? key), handler: { [weak self] in
-            guard let self, self.doneEnabled, !self.doneLoading else { return }
-            self.done()
-        }, isCloseButton: false)
+        var button = ModalHeaderData(title: localize(doneStateTitle ?? key), handler: { [weak self] in self?.pressDone() }, isCloseButton: false)
+        button.actionState = ["enabled": .bool(doneEnabled), "loading": .bool(doneLoading)]
+        return button
     }
+    private func pressDone() { if doneEnabled, !doneLoading { done() } }
     public var doneEnabled = true { didSet { if doneEnabled != oldValue { navigationBarContentDidChange() } } }
     private var doneHidden = false, doneLoading = false, doneStateTitle: String?
     private var doneAction: [Value]? {

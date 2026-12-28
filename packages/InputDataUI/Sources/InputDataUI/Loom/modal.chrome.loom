@@ -163,7 +163,11 @@ func letterSpot(b) {
 func placedButton(b) = b != nil && b.kind == "letter" ? mergeRecord(b, ["spot": letterSpot(b)]) : b
 func hasClose() = header.left.close == true || header.right.close == true
 func liftsDone() = doneInFooter && placement.kind == "modal" && footer == nil && header.right.kind == "text"
-func actionBar() = liftsDone() ? ["height": modalFooterHeight, "accept": header.right.title, "label": header.right.label, "cancel": cancelTitle, "subtitle": "", "extra": "", "enabled": true] : footer
+func actionBar() {
+    let button = header.right
+    return liftsDone() ? ["height": modalFooterHeight, "accept": button.title, "label": button.label, "cancel": cancelTitle, "subtitle": "", "extra": "",
+        "enabled": button.enabled ?? true, "loading": button.loading == true, "busyLabel": l10n("VoiceOver.Common.Loading")] : footer
+}
 
 on accept() {
     if liftsDone() { emit("headerButton", "right") } else { emit("footerAccept") }
