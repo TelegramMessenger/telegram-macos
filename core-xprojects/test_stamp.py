@@ -311,6 +311,9 @@ class StampTests(unittest.TestCase):
             recipes.append(name)
             for path in calls.ARCHIVES[name]:
                 (folder / "lib" / Path(path).name).write_text("ok")
+            licence = folder / "build" / calls.FFMPEG_LICENCES[name]
+            licence.parent.mkdir(parents=True, exist_ok=True)
+            licence.write_text(name)
             if name == "ffmpeg":
                 header = folder / "build/ffmpeg/libavutil/avutil.h"
                 header.parent.mkdir(parents=True, exist_ok=True)
@@ -335,6 +338,20 @@ class StampTests(unittest.TestCase):
         header.unlink()
         self.assertEqual(run(), list(calls.FFMPEG))
         self.assertTrue(header.is_file())
+        self.assertEqual(run(), [])
+        cache = output / "x64"
+        licences = {name: name.encode() for name in calls.FFMPEG}
+        self.assertEqual(calls.ffmpeg_licences(cache, calls.FFMPEG), licences)
+        missing_licence = cache / "licenses" / calls.FFMPEG_LICENCES["ffmpeg"]
+        missing_licence.unlink()
+        with self.assertRaisesRegex(SystemExit, "Cannot read the licences"):
+            calls.ffmpeg_licences(cache, calls.FFMPEG)
+        self.assertEqual(run(), list(calls.FFMPEG))
+        self.assertEqual(calls.ffmpeg_licences(cache, calls.FFMPEG), licences)
+        self.assertEqual(run(), [])
+        stamp.finish(cache / "licenses", "wrong")
+        self.assertEqual(run(), list(calls.FFMPEG))
+        self.assertEqual(calls.ffmpeg_licences(cache, calls.FFMPEG), licences)
         self.assertEqual(run(), [])
 
     def test_a_failed_calls_relink_is_marked_unfinished_and_retries_only_the_link(self):
