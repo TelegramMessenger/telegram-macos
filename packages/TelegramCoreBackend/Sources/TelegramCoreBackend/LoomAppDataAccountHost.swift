@@ -13,7 +13,7 @@ extension LoomAppDataAccountHooks {
     public typealias AIUI = (openAgentCreator: (LoomCall, String) -> Void, createGroup: (LoomCall, String, String, [Int]) -> Void, pickChat: (LoomCall, @escaping (PeerId) -> Void) -> Void, pickEmoji: (LoomCall, String, @escaping (String, Int64?) -> Void) -> Void, openDictatorRelease: (String) -> Void, clearHistory: () -> Void, openHarness: (Bool) -> Void, animatedEmojies: (Set<String>) -> Signal<[String: StickerPackItem], NoError>, saveAgentEditor: (LoomCall, String, String, Bool, @escaping (LocalAgentError?) -> Void) -> Void)
     private var additions: LoomWalletAndAssistant? { features as? LoomWalletAndAssistant }
     public var aiUI: AIUI? { get { additions?.aiUI } nonmutating set { additions?.aiUI = newValue } }
-    public init(wallet: (any LoomBackendFeatures)?, context: any AccountContextProtocol & LoomBackendContext, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
+    public init(wallet: (any LoomBackendFeatures)?, context: any AccountContextProtocol, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         self.init(context: context, visibility: visibility)
         features = LoomWalletAndAssistant(wallet: wallet)
     }

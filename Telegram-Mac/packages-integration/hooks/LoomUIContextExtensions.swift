@@ -46,7 +46,7 @@ extension AccountContext {
     }
 }
 
-extension AccountContext: LoomUIContextProviding, LoomBackendContext {
+extension AccountContext: LoomUIContextProviding {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
     var loomImages: LoomImageSource? { pageImages { $0.register("map:", loader: loomMapSnapshot) } }
 }
