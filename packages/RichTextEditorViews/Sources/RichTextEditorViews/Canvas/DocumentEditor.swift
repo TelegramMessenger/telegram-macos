@@ -92,6 +92,7 @@ public class DocumentEditor {
 
     public var hostPasteFragmentProvider: (() -> [Block]?)?
     public var withPasteContext: ((() -> Void) -> Void)?
+    public var hostPasteFallback: (() -> Void)?
 
     var pendingFormatToggles: Set<PendingFormatToggle> = []
     var isCollapsedTextCaret: Bool { tableSelection == nil && selFrom == selTo }
