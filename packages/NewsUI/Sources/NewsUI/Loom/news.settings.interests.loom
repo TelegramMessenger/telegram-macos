@@ -39,7 +39,12 @@ on refreshInterests(attempt) {
 
 on interest(id) {
     picked = newsSettingsToggle(newsSettingsSelectedInterests(topics(), picked), id)
-    newsSettings.setInterests(picked)
+    try { await newsSettings.setInterests(picked) } catch err {
+        if err != "cancelled" {
+            picked = nil
+            ui.info(l10n("UnknownError"))
+        }
+    }
 }
 
 Screen {
