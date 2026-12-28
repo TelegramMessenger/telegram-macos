@@ -38,10 +38,10 @@ func taskLimit() = max(0, data.taskLimit)
 func canAddTask() = count(tasks) < taskLimit()
 func taskRowId(index) = "task." + str(index + 1)
 func emptyTask(id) = ["id": id, "text": "", "entities": [], "enabled": true, "taskId": nil]
-func startsWithEmptyTask() = data.mode != "edit" && count(data.tasks) < taskLimit()
+func startsWithEmptyTask() = data.mode != "edit" && count(data.tasks) < taskLimit() && !(appending() && any(data.tasks, task => task.taskId == nil))
 func initialTasks() {
     let editable = !appending()
-    let existing = map(data.tasks, (task, i) => ["id": taskRowId(i), "text": task.text, "entities": task.entities, "enabled": editable, "taskId": task.taskId])
+    let existing = map(data.tasks, (task, i) => ["id": taskRowId(i), "text": task.text, "entities": task.entities, "enabled": editable || task.taskId == nil, "taskId": task.taskId])
     return startsWithEmptyTask() ? existing + [emptyTask(taskRowId(count(existing)))] : existing
 }
 func initialFocus() {

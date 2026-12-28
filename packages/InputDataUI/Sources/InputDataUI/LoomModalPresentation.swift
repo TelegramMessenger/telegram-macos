@@ -51,6 +51,15 @@ public extension AccountContextProtocol {
     func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
+    func editChecklist(_ message: Message, to todo: TelegramMediaTodo, answered: @escaping (Bool) -> Void = { _ in }) {
+        account.pendingUpdateMessageManager.add(messageId: message.id, text: "", media: .update(.message(message: MessageReference(message), media: todo)), entities: nil, richText: nil, inlineStickers: [:], disableUrlPreview: false) { result in
+            DispatchQueue.main.async {
+                guard case .failed = result else { return answered(true) }
+                LoomAppUI.info(translate(key: "UnknownError", []), for: self.window)
+                answered(false)
+            }
+        }
+    }
     func setCopyProtection(_ enabled: Bool, in peerId: PeerId) -> Signal<CopyProtectionResult, Void> {
         engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> map(Optional.some) |> then(.single(nil)) |> take(1)
         |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }

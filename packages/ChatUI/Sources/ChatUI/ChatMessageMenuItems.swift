@@ -669,14 +669,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
                 let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
                 LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
                     guard answer.ok else { return }
-                    context.account.pendingUpdateMessageManager.add(
-                        messageId: message.id,
-                        text: "",
-                        media: .update(.message(message: MessageReference(message), media: mediaUpdated)),
-                        entities: nil,
-                        richText: nil,
-                        inlineStickers: [:]
-                    )
+                    context.editChecklist(message, to: mediaUpdated)
                 }
             }
         }
