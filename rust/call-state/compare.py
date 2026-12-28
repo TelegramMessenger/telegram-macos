@@ -93,15 +93,14 @@ def main(folder):
     swift = folder / "swift"
     (folder / "main.swift").write_text(source)
     subprocess.run(["swiftc", "-package-name", "Calls", "-O", folder / "main.swift", "-o", swift], check=True)
-    subprocess.run(["cargo", "build", "--release", "-p", "telegram-call-state", "--example", "calls"], cwd=HERE, check=True)
-    rust = HERE.parent / "target/release/examples/calls"
+    rust = ["cargo", "run", "--quiet", "--release", "--example", "calls", "--"]
     if "--bench" in sys.argv:
-        for program in [swift, rust]:
-            subprocess.run([program, "bench"], check=True)
+        for program in ([swift], rust):
+            subprocess.run([*program, "bench"], cwd=HERE, check=True)
         return
     def answers(program):
-        return subprocess.check_output([program], text=True).splitlines()
-    expected, actual = answers(swift), answers(rust)
+        return subprocess.check_output(program, cwd=HERE, text=True).splitlines()
+    expected, actual = answers([swift]), answers(rust)
     assert len(expected) == 276480
     differences = sum(x != y for x, y in zip(expected, actual, strict=True))
     print(len(expected), "cases,", differences, "differences")
