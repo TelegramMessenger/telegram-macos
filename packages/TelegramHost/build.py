@@ -133,14 +133,43 @@ def speech_library(*, build=True):
     return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build)
 
 
-def window_library(jobs):
+def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str) -> Path:
+    messages = run(*command, "--message-format=json-render-diagnostics", cwd=folder, output=subprocess.PIPE)
+    libraries = set()
+    for line in messages.splitlines():
+        if not line.startswith("{"):
+            continue
+        message = json.loads(line)
+        if message.get("reason") == "compiler-artifact" and message.get("manifest_path") == str(manifest):
+            libraries.update(Path(file) for file in message["filenames"] if Path(file).name == filename)
+    if len(libraries) != 1:
+        sys.exit(f"Cargo did not report exactly one {filename} for {manifest}")
+    library = libraries.pop()
+    if not library.is_file():
+        sys.exit(f"Cargo reported {filename} at {library}, but the file is missing")
+    return library.parent
+
+
+def engine_library(engine: Path, jobs: int) -> Path | None:
+    native = engine / "native"
+    command = ["cargo", "build", "--release", "--jobs", jobs, "--target-dir", native / "target"]
+    if SYSTEM == "Linux":
+        return cargo_library(command, native, native / "Cargo.toml", "libclient_native.a")
+    run(*command, cwd=native)
+
+
+def window_library(jobs: int) -> Path:
     """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
     shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
     requested = os.environ.get("CARGO_BUILD_TARGET")
     filter_platform = SYSTEM == "Linux" or (SYSTEM == "Darwin" and not requested)
     target = ["--filter-platform", requested or "host-tuple"] if filter_platform else []
     run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
-    run("cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+    command = ["cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent]
+    if SYSTEM != "Linux":
+        run(*command, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+        return LIBRARY
+    return cargo_library(command, WINDOW, WINDOW_WITH_APP, "libloom_gpui.so")
 
 
 def forget_older(program):
@@ -415,8 +444,10 @@ def place_helpers(output, ready):
         copy_swift_runtime(output)
 
 
-def variables(engine):
-    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": LIBRARY.as_posix()}
+def variables(engine: Path | str, library: Path | None = None, native_library: Path | None = None) -> dict[str, str]:
+    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": (library or LIBRARY).as_posix()}
+    if native_library is not None and "CLIENT_NATIVE_LIBRARY" not in os.environ:
+        folders["CLIENT_NATIVE_LIBRARY"] = native_library.as_posix()
     if SYSTEM == "Darwin":
         return folders
     calls = call_engine()
@@ -472,10 +503,21 @@ def resources():
     return found
 
 
-def build_webkit(output, jobs):
+def cargo_host(folder: Path) -> str:
+    version = run("cargo", "-vV", cwd=folder, output=subprocess.PIPE)
+    host = re.search(r"^host: (\S+)$", version, re.M)
+    if not host:
+        sys.exit(f"Cannot determine the native {SYSTEM} target from cargo -vV")
+    return host[1]
+
+
+def build_webkit(output: Path, jobs: int) -> None:
     folder = WINDOW.with_name("webkit")
-    run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target-dir", folder / "target", cwd=folder)
-    place(folder / "target/release/loom-webkit", output)
+    target = cargo_host(folder)
+    run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target", target, "--target-dir", folder / "target", cwd=folder)
+    program = folder / "target" / target / "release" / "loom-webkit"
+    check_executable(program)
+    place(program, output)
 
 
 def files(engine):
@@ -561,12 +603,9 @@ def main():
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     target = os.environ.pop("CARGO_BUILD_TARGET", "")
     if target and target != "host-tuple":
-        version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
-        host = re.search(r"^host: (\S+)$", version, re.M)
-        if not host:
-            sys.exit(f"Cannot determine the native {SYSTEM} target from cargo -vV")
-        if target != host[1]:
-            sys.exit(f"TelegramHost builds natively on {SYSTEM}: CARGO_BUILD_TARGET={target} does not match {host[1]}")
+        host = cargo_host(WINDOW)
+        if target != host:
+            sys.exit(f"TelegramHost builds natively on {SYSTEM}: CARGO_BUILD_TARGET={target} does not match {host}")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
@@ -583,12 +622,12 @@ def main():
         check_helpers(helpers)
         calls = CALL_ENGINE / architecture()
         checked = stamp.saved(calls)
-    run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
-    window_library(options.jobs)
+    native_library = engine_library(engine, options.jobs)
+    library = window_library(options.jobs)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
         speech_library()
-    folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
+    folders, information = variables(engine, library, native_library), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()
         if current != checked or unfinished:
