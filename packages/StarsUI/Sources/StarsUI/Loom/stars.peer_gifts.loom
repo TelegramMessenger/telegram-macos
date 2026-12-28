@@ -68,7 +68,8 @@ func directoryGiftTile(g) {
     let card = g.asset == nil ? g : giftCard([...g, "liquid": false], false, false, 54)
     let caption = g.number != nil ? "#" + groupedGiftNumber(g.number) : g.total != nil && g.total < 10000 ? l10n("Star.Transaction.Availability.Of", 1, groupedGiftNumber(g.total)) : nil
     let ribbon = caption == nil || card.ribbon == nil || g.resellStars != nil ? card.ribbon : [...card.ribbon, "text": caption]
-    return [...card, "directory": true, "ribbon": ribbon, "avatar": g.senderAvatar ?? card.avatar]
+    let backdrop = card.backdrop == nil || card.backdrop == "" ? card.backdrop : g.backdropKey + ",,i,54,0," + (card.patternOnly ? "1" : "0")
+    return [...card, "directory": true, "backdrop": backdrop, "ribbon": ribbon, "avatar": g.senderAvatar ?? card.avatar]
 }
 func perRow(w) = w == 0 ? 3 : giftDirectory() ? clamp(floor((w - 12) / 117), 1, 8) : max(380, w) >= 411 ? 3 : 2
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
