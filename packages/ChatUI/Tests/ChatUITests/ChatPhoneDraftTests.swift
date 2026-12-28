@@ -277,6 +277,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.state.interfaceState.editState)
         XCTAssertNil(openSecond(chat).state.interfaceState.editState)
         chat.click(showing: "from the phone")
+        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "new words")) }
+        chat.phone(draft("later from the phone", at: now + 5))
+        chat.delete(anna, [60])
+        XCTAssertTrue(chat.reach { chat.text == "later from the phone\nnew words\nfrom the phone" }, chat.text)
     }
 
     func testUntouchedDraftSentFromThePhoneDoesNotComeBack() throws {

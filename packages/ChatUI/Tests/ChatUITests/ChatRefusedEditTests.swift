@@ -82,14 +82,8 @@ extension ChatHistoryMediaModeTests {
             if String(describing: request.metadata).contains("editMessage") { _ = requests.held.modify { $0 + [request] } }
         }
         let environment = AlertsLoomScreens.environment, toast = LoomToast.presentProvider
-        AlertsLoomScreens.environment = { _ in
-            requests.alerts += 1
-            return nil
-        }
-        LoomToast.presentProvider = { _, _ in
-            requests.toasts += 1
-            return nil
-        }
+        AlertsLoomScreens.environment = { _ in requests.alerts += 1; return nil }
+        LoomToast.presentProvider = { _, _ in requests.toasts += 1; return nil }
         addTeardownBlock {
             chat.settle()
             OfflineRequests.received = nil
@@ -106,9 +100,14 @@ extension ChatHistoryMediaModeTests {
         return (chat, requests)
     }
 
-    func testRefusedEditComesBackWithItsTextAndTheReason() throws {
+    private func submitAnEdit() throws -> (OpenChat, EditRequests) {
         let (chat, requests) = try openEditing()
         chat.submit(60, "typed for ten minutes", to: requests)
+        return (chat, requests)
+    }
+
+    func testRefusedEditComesBackWithItsTextAndTheReason() throws {
+        let (chat, requests) = try submitAnEdit()
         chat.refuse(requests)
         XCTAssertEqual(chat.edited, "typed for ten minutes")
         XCTAssertEqual(requests.alerts, 1)
@@ -142,14 +141,37 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRefusedEditOfADeletedMessageSaysSoAndClosesLikeAnyEditOfIt() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         chat.write { $0.deleteMessages([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)], forEachMedia: nil) }
         chat.refuse(requests, nil, "MESSAGE_ID_INVALID")
         XCTAssertTrue(chat.reach { chat.edited == nil })
         chat.settle()
         XCTAssertNil(chat.edited)
+        XCTAssertEqual(chat.text, "typed for ten minutes")
         XCTAssertEqual(requests.notices, 1)
+    }
+
+    func testTheTextOfAnEditStaysWhenItsMessageGoes() throws {
+        for (typed, draft, left) in [("a new text", "", "a new text"), ("a new text", "a draft", "a new text\na draft"), ("message 60", "a draft", "a draft"), ("", "a draft", "a draft")] {
+            let (chat, requests) = try openEditing()
+            chat.write(draft)
+            chat.begin(60)
+            chat.write(typed)
+            chat.delete(anna, [59])
+            chat.settle()
+            XCTAssertEqual(chat.edited, typed)
+            chat.delete(anna, [60])
+            XCTAssertTrue(chat.reach { chat.edited == nil })
+            XCTAssertEqual(chat.text, left)
+            XCTAssertEqual(requests.toasts, left == draft ? 0 : 1)
+            guard left != draft else { continue }
+            chat.chat.chatInteraction.sendMessage(false, nil, nil)
+            chat.settle()
+            XCTAssertEqual(chat.text, left)
+            XCTAssertFalse(chat.reach(within: 1) { false })
+            chat.chat.chatInteraction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.contains { $0.text == left } })
+        }
     }
 
     func testTwoEditsRefusedInTheOtherOrderBothComeBack() throws {
@@ -166,8 +188,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRefusedEditDoesNotOpenUnderTheTypingHand() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         chat.write("a new message")
         chat.refuse(requests)
         XCTAssertEqual(requests.toasts, 1)
@@ -224,8 +245,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRefusedEditWaitsForAnotherEdit() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         chat.begin(59)
         chat.write("another edit")
         chat.refuse(requests)
@@ -235,8 +255,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testEditingTheMessageAgainShowsTheRefusedText() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         chat.write("a new message")
         chat.refuse(requests)
         chat.begin(60)
@@ -245,8 +264,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRefusedEditOfAClosedChatComesBackWhenItOpens() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         chat.close()
         chat.open(boris)
         chat.refuse(requests)
@@ -258,8 +276,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRefusedEditWaitsUnderACoveringWindow() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         let environment = AlertsLoomScreens.environment
         AlertsLoomScreens.environment = { _ in chat.context.chatEnvironment }
         let cover = presentModalAlert(for: chat.window, data: ModalAlertData(info: "cover"), completion: { _ in }, cancel: {}, onDeinit: nil, presentation: theme, takeNewData: nil)
@@ -273,8 +290,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRefusedEditStaysOutOfAHiddenChat() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
+        let (chat, requests) = try submitAnEdit()
         chat.chat.chatInteraction.hiddenChatsFloor = 1
         chat.refuse(requests)
         XCTAssertEqual(requests.toasts, 1)
