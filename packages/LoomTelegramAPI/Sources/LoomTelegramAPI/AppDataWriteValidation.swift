@@ -92,8 +92,10 @@ extension LoomAppDataWrite: AppDataOperation {
             if rawRights != .null {
                 let fields = ["changeInfo", "manageLinkedPeers", "banUsers", "addAdmins"]
                 guard case let .record(rights) = rawRights, rights.count == fields.count, fields.allSatisfy({ key in
-                    if case .bool? = rights[key] { return true }
-                    return false
+                    switch rights[key] {
+                    case .bool?, .null?: return true
+                    default: return false
+                    }
                 }) else { return nil }
             }
             return [.string(id), .string(member), rawRights]
