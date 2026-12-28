@@ -1708,7 +1708,7 @@ final class LoomAppDataTests: XCTestCase {
              ["42", ["allowed": [["builtin": "👍"], ["custom": 99]], "maxReactionCount": 5, "starsAllowed": true]]),
             (.createForumTopic, ["100", "General", ""], ["100", "General", .null]), (.createForumTopic, ["100", "Design", "77", 0x6FB9F0], ["100", "Design", "77", 0x6FB9F0]),
             (.editForumTopic, ["100", "5", "Design", "77", .null], ["100", "5", "Design", "77", .null]),
-            (.editForumTopic, ["100", "1", .null, "", true], ["100", "1", .null, .null, true]),
+            (.editForumTopic, ["100", "1", .null, "", true], ["100", "1", .null, "", true]), (.editForumTopic, ["100", "5", "Design", .null, .null], ["100", "5", "Design", .null, .null]),
             (.setVisibility, ["100", ["address": "fresh", "forwarding": true, "joinToSend": "members", "approve": false]],
              ["100", ["address": "fresh", "forwarding": true, "joinToSend": "members", "approve": false]]),
             (.setVisibility, ["100", ["address": .null, "forwarding": .null]], ["100", [:]]),

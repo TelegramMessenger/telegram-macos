@@ -15,10 +15,10 @@ public extension AccountContextProtocol {
         LoomScreens.open("forum.topic", context: self, state: ["peer": .string(String(peerId.toInt64()))])
     }
 
-    func openEditForumTopic(_ peerId: PeerId, data: MessageHistoryThreadData, threadId: Int64) {
+    func openEditForumTopic(_ peerId: PeerId, data: MessageHistoryThreadData, threadId: Int64, navigation: LoomNavigationHost? = nil) {
         LoomScreens.open("forum.topic", context: self, state: ["peer": .string(String(peerId.toInt64())), "threadId": .string(String(threadId)),
             "name": .string(data.info.title), "originalIcon": .string(data.info.icon.map(String.init) ?? ""),
-            "originalColor": .int(Int(data.info.iconColor)), "hidden": .bool(data.isHidden)])
+            "originalColor": .int(Int(data.info.iconColor)), "hidden": .bool(data.isHidden)], presentation: navigation == nil ? .automatic : .push, navigation: navigation)
     }
 }
 
