@@ -137,3 +137,7 @@ test "a chosen step of the cache size slider is saved in gigabytes" {
     handle("select", args: ["limit", 1])
     expectCall("storageUsageScreen.limit", args: [16])
 }
+
+test "the kept forever choice reads the same in the menu and in its row" {
+    expect(where(keepMenu("groups", 0), "id", 2147483647)[0].title == keepText(2147483647))
+}

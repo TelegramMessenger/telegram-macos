@@ -74,7 +74,7 @@ func exceptionTitle(kind, enable) {
 }
 
 func exceptionPickerTitle(kind, enable) {
-    let allow = kind == "groupInvitations" || kind == "voiceCalls" || kind == "forwards" || kind == "voiceMessages"
+    let allow = kind == "groupInvitations" || kind == "voiceCalls" || kind == "forwards" || kind == "voiceMessages" || kind == "gifts"
     return allow ? l10n(enable ? "PrivacySettingsController.AlwaysAllow" : "PrivacySettingsController.NeverAllow")
         : l10n(!enable ? "PrivacySettingsController.NeverShareWith" : kind == "phoneNumber" ? "PrivacySettingsController.AlwaysShareWith" : "PrivacySettingsController.AlwaysShare")
 }

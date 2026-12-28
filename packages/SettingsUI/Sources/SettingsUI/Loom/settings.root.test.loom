@@ -676,6 +676,11 @@ test "row icons are theme images, gray in a monochrome theme, and only bot pictu
     expect(icon("dictator") == "icon.dictator:installed" && icon("bot:7:file") == "settingsRoot:3:bot:7:file")
 }
 
+test "a bot added to the menu keeps its row in every look" {
+    set(data: ["ready": true, "g": 1, "bots": [["id": "bot:8", "title": "Eight", "inSettings": true]]])
+    expect(element("bot:8").exists)
+}
+
 test "a bot waits for its own picture, and one without a picture shows the cap at once" {
     set(data: ["ready": true, "g": 1, "bots": [["id": "bot:7", "title": "Seven", "icon": "bot:7:file", "iconReady": false, "inSettings": true], ["id": "bot:8", "title": "Eight", "icon": "bot:8:file", "iconReady": true, "inSettings": true], ["id": "bot:9", "title": "Nine", "iconReady": false, "inSettings": true]]])
     expect(count(shownBots()) == 2 && shownBots()[0].id == "bot:8" && shownBots()[1].id == "bot:9")

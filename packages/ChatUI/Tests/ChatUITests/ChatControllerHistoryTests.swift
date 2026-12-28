@@ -1,4 +1,4 @@
-import ChatHistoryModel
+@testable import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
 import HostedRows
@@ -846,6 +846,13 @@ extension ChatHistoryMediaModeTests {
     func testPinnedAndScheduledModesShowTheirOwnMessages() throws {
         let chat = try openAnna((1 ... 300).map { message($0, in: anna, tags: $0 % 15 == 0 ? .pinned : []) } + (1 ... 5).map { message($0, in: anna, namespace: Namespaces.Message.ScheduledCloud, flags: []) })
         XCTAssertTrue(chat.reach { chat.state.pinnedMessageId?.totalCount == 20 })
+        chat.type("typed", in: anna)
+        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 300)) })
+        chat.open(anna, mode: .pinned)
+        XCTAssertEqual(chat.text, "")
+        chat.close()
+        XCTAssertEqual(chat.savedText(in: anna), "typed")
+        XCTAssertNotNil(ChatUnfinishedEdits.state(chat.context, peerId: anna.id, threadId: nil))
         for (mode, ids) in [(ChatMode.pinned, (1 ... 20).map { Int32($0) * 15 }), (.scheduled, Array(1 ... 5))] {
             chat.close()
             chat.open(anna, mode: mode)
@@ -1385,9 +1392,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.sent.count, 0)
         XCTAssertEqual(chat.text, "abc")
         XCTAssertEqual(chat.forwards, [forwarded])
-        interaction.sendAppFile(sticker, true, nil, false, nil, nil, nil)
+        interaction.sendAppFileObserved(sticker, true, nil, false, nil, nil, nil, effect: effect, analyticsContext: interaction.captureAnalyticsContext())
         XCTAssertTrue(chat.reach { chat.sent.count == 3 && chat.forwards.isEmpty })
         XCTAssertEqual(chat.sent.filter(\.muted).map(\.text).sorted(), ["", message(5, in: anna).text, "abc"])
+        XCTAssertEqual(chat.sent.filter { $0.attributes.contains { $0 is EffectMessageAttribute } }.map(\.text), [""])
         XCTAssertEqual(chat.text, "")
     }
 }

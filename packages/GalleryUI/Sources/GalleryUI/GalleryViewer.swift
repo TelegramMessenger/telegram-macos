@@ -259,6 +259,7 @@ public class GalleryViewer {
         let screen = Platform.current.screens.main
         let bounds = NSRect(origin: .zero, size: screen?.frame.size ?? context.hostWindow.contentHost?.bounds.size ?? .zero)
         self.window = Hosts.current.galleryWindow(bounds, title: L.voiceOver.galleryTitle, on: screen)
+        LoomModals.darkStages.add(window)
         chrome = GalleryChrome(size: bounds.size, scale: screen?.backingScaleFactor ?? 1)
         var topInset: CGFloat = 0
         if #available(macOS 12.0, *) { topInset = screen?.safeAreaInsets.top ?? 0 }
@@ -285,17 +286,11 @@ public class GalleryViewer {
         }
         window.setGalleryKeyHandler({ [weak self] event in
             guard let self else { return .rejected }
-            if self.pager.selectedItem is MGalleryVideoItem {
-                self.pager.selectedItem?.togglePlayerOrPause()
-                return .invoked
-            }
+            if let video = self.pager.selectedItem as? MGalleryVideoItem { video.togglePlayerOrPause(); return .invoked }
             return self.interactions.dismiss(event)
         }, with: self, for: .Space)
         window.setGalleryKeyHandler(interactions.dismiss, with: self, for: .Escape)
-        window.closeInterceptor = { [weak self] in
-            self?.interactions.close()
-            return true
-        }
+        window.closeInterceptor = { [weak self] in self?.interactions.close(); return true }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
             (.RightArrow, nil, GalleryPageController.next),
             (.LeftArrow, nil, GalleryPageController.prev),
@@ -307,15 +302,9 @@ public class GalleryViewer {
             (.R, .command, GalleryPageController.rotateLeft),
         ]
         for (key, modifiers, action) in pagerKeys {
-            window.setGalleryKeyHandler({ [weak self] _ in
-                if let self { action(self.pager)() }
-                return .invoked
-            }, with: self, for: key, modifierFlags: modifiers)
+            window.setGalleryKeyHandler({ [weak self] _ in if let self { action(self.pager)() }; return .invoked }, with: self, for: key, modifierFlags: modifiers)
         }
-        window.setGalleryKeyHandler({ [weak self] _ in
-            self?.saveAs()
-            return .invoked
-        }, with: self, for: .S, priority: .high, modifierFlags: [.command])
+        window.setGalleryKeyHandler({ [weak self] _ in self?.saveAs(); return .invoked }, with: self, for: .S, priority: .high, modifierFlags: [.command])
         window.copyhandler = { [weak self] in self?.copy(nil) }
 
         self.controls = GalleryControls(viewer: self, context: context, chrome: chrome)

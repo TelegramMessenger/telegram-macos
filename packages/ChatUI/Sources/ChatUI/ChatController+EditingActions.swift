@@ -63,10 +63,7 @@ extension ChatController {
                 return message.withUpdatedText(queued.caption)
             }
             guard self?.mode != .preview else { return }
-            if message != nil {
-                self?.textSendFlight?.finishAll()
-            }
-
+            if message != nil { self?.textSendFlight?.finishAll() }
             if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
                 showRichTextEditor(chatInteraction: self.chatInteraction, editing: message)
                 return
@@ -97,9 +94,7 @@ extension ChatController {
                 self?.chatInteraction.focusInputField()
                 if let message, !message.text.isEmpty, self?.mode.customChatContents?.kind.isAIAssistant == true {
                     DispatchQueue.main.async { [weak self] in
-                        guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState, editState.message.id == message.id, editState.inputState.inputText.isEmpty else {
-                            return
-                        }
+                        guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState, editState.message.id == message.id, editState.inputState.inputText.isEmpty else { return }
                         self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withEditMessage(message) }) })
                     }
                 }
@@ -118,9 +113,7 @@ extension ChatController {
         }
 
         chatInteraction.appendTask = { [weak self] message in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
             if !context.isPremium {
                 LoomAppUI.toast(L.chat.serviceTodoCompletePremium, for: context.window, callback: { _ in
                     context.showPremium(.todo, features: true)

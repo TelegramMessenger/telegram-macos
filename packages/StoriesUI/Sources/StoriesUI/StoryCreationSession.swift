@@ -2312,7 +2312,7 @@ private final class StoryCreationSession {
 
     private func savePreparedMedia(_ file: StoryDraftFile, in window: HandlerWindow, playback: PreviewPlayback) {
         let request = PlatformSavePanelRequest(nameFieldStringValue: "Story." + file.url.pathExtension)
-        Platform.current.filePanels.save(request, host: .sheet(window: window)) { [weak self, weak window] response in
+        FeatureFilePanelsHooks.askWhereToSave(request, host: .sheet(window: window), for: window) { [weak self, weak window] response in
             guard let self, let window, !self.closing else { return }
             guard let url = response.value else {
                 self.setBusy(false)

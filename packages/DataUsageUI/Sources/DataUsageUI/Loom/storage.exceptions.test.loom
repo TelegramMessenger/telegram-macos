@@ -43,3 +43,7 @@ test "the timer menu and remove write only listed exceptions of the category" {
     tap("add")
     expectCall("ui.pickStorageExceptions", args: ["privateChats", ["7", "20"]])
 }
+
+test "the kept forever choice reads the same in the menu and in the chat row" {
+    expect(where(keepMenu(), "id", 2147483647)[0].title == keep(2147483647))
+}

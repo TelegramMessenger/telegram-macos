@@ -61,7 +61,8 @@ on link(url) {
 on resetConfirmed() { account.twoStepReset("resetDone") }
 
 on resetDone(r) {
-    if r.result == "done" || r.result == "waiting" { emit("reset") }
+    if r.result == "done" { emit("reset") }
+    if r.result == "waiting" { ui.publish(["settings.twostep", ["mode": "access"], true, true]) }
     if r.result == "limit" { ui.toast(refusals.refusal("limitExceeded") + (r.at > 0 ? " (" + dates.fullDate(r.at) + ")" : "")) }
     if r.result == "error" { ui.toast(refusals.refusal("generic")) }
 }

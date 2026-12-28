@@ -54,7 +54,7 @@ public struct ChatAlbumGrid {
         var cells = done ? sizes.map { Cell(size: $0, preview: preview) } : []
         for index in cells.indices {
             let at = 2 + index * 5
-            cells[index].layoutFrame = CGRect(x: output[at], y: output[at + 1], width: output[at + 2], height: output[at + 3])
+            cells[index].layoutFrame = CGRect(origin: CGPoint(x: output[at], y: output[at + 1]), size: CGSize(width: output[at + 2], height: output[at + 3]))
             cells[index].corners = Corners(rawValue: UInt(output[at + 4]))
         }
         self.cells = cells

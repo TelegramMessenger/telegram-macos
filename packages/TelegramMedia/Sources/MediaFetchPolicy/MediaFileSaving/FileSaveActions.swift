@@ -73,7 +73,7 @@ public struct MediaExport {
             let isVideo = file?.mimeType.hasPrefix("video/") == true
             let ext = pathExtension
             let request = PlatformSavePanelRequest(nameFieldStringValue: name ?? "\(savedFileDate()).\(ext)", fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
-            FeatureFilePanelsHooks.askWhereToSave(request, host: .above(window: window)) { result in
+            FeatureFilePanelsHooks.askWhereToSave(request, host: .above(window: window), for: noticeWindow) { result in
                 guard let url = result.value else { return }
                 guard !isBlocked else { return explainLockdownFileBlock(for: noticeWindow) }
                 guard let destination = try? SaveMediaDestination(url: url) else { return fail() }

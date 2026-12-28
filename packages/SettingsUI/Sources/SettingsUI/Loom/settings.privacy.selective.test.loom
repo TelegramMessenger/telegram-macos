@@ -28,11 +28,13 @@ test "phoneNumber exception picker uses its existing localized controller title"
     expectCall("account.privacyExceptions", args: ["enable", "Always Share With…"])
 }
 
-test "gifts exception picker uses its existing localized controller title" {
+test "gifts exception picker is titled like the Always Allow and Never Allow rows" {
     set(data: ["kind": "gifts", "premium": true, "initial": ["setting": "contacts"]])
     handle("change", args: ["data"])
     handle("open", args: ["enable"])
-    expectCall("account.privacyExceptions", args: ["enable", "Always Share With"])
+    expectCall("account.privacyExceptions", args: ["enable", "Always Allow"])
+    handle("open", args: ["disable"])
+    expectCall("account.privacyExceptions", args: ["disable", "Never Allow"])
 }
 
 test "voiceCalls exception picker uses its existing localized controller title" {
