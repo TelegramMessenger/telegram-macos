@@ -144,15 +144,17 @@ final class DataWiringTests: WiringTestCase {
         let context = try account(), id = String(friend.toInt64())
         _ = try store([], in: context)
         let page = try XCTUnwrap(NotificationPage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }
-        var shown: Value?
-        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.notificationCategory, ["privateChats"])), call: call) { if case let .record(values) = $0 { shown = values["exceptions"] } }
-        func titles() -> [Value?]? { shown?.asList?.map { if case let .record(row) = $0 { row["title"] } else { nil } } }
+        var shown = LoomRecord([:]), chat = LoomRecord([:])
+        let stops = [page.observe(try XCTUnwrap(LoomReadRequest(.notificationCategory, ["privateChats"])), call: call) { if case let .record(values) = $0 { shown = values } },
+                     page.observe(try XCTUnwrap(LoomReadRequest(.notificationException, [.string(id), "privateChats"])), call: call) { if case let .record(values) = $0 { chat = values } }]
+        func titles() -> [Value?]? { shown["exceptions"]?.asList?.map { if case let .record(row) = $0 { row["title"] } else { nil } } }
         waitUntil("No chat has a rule of its own") { titles() == [] }
         page.perform(try XCTUnwrap(LoomActionRequest(.saveException, [.string(id), "privateChats", "off", "", ""])), call: call)
-        waitUntil("The chosen chat is listed") { titles() == ["Anna Lee"] }
+        page.perform(try XCTUnwrap(LoomActionRequest(.toggleNotificationCategory, ["privateChats"])), call: call)
+        waitUntil("The chosen chat is listed, and private chats are off") { titles() == ["Anna Lee"] && chat["mute"] == "muted" && shown["enabled"] == false }
         page.perform(try XCTUnwrap(LoomActionRequest(.resetNotifications, [])), call: call)
-        waitUntil("Nothing is left after the reset") { titles() == [] }
-        stop()
+        waitUntil("Nothing is left after the reset") { titles() == [] && chat["mute"] == "default" && shown["enabled"] == true }
+        stops.forEach { $0() }
     }
 
     func testTheProxyPagesAddChangeAndRemoveAServer() throws {
