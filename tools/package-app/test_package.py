@@ -683,10 +683,11 @@ class TelegramPackageTests(unittest.TestCase):
             products, output = root / ".build/debug", root / "output"
             products.mkdir(parents=True)
             output.mkdir()
-            helper = root / "webkit/target/release/loom-webkit"
+            target = "x86_64-unknown-linux-gnu"
+            helper = root / "webkit/target" / target / "release/loom-webkit"
             helper.parent.mkdir(parents=True)
             helper.touch(mode=0o755)
-            with patch.object(script, "WINDOW", root / "gpui"), patch.object(script, "run"):
+            with patch.object(script, "WINDOW", root / "gpui"), patch.object(script, "run", return_value=f"host: {target}\n"):
                 script.build_webkit(products, 1)
             package.copy_links(products, root / ".build", output)
             self.assertFalse((output / helper.name).is_symlink())
@@ -838,20 +839,36 @@ class TelegramPackageTests(unittest.TestCase):
             grammars = engine / "grammars.dat"
             grammars.touch()
             for system, host in (("Linux", "x86_64-unknown-linux-gnu"), ("Windows", "x86_64-pc-windows-msvc"), ("Darwin", "aarch64-apple-darwin")):
-                cases = [{}, {"CARGO_TARGET_DIR": str(engine / "external target")}, {"CARGO_TARGET_DIR": "relative target"},
-                         {"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"}]
-                for environment in cases:
-                    with self.subTest(system=system, environment=environment):
+                host_library = engine / "gpui/target/release"
+                cases = [(environment, "") for environment in ({}, {"CARGO_TARGET_DIR": str(engine / "external target")},
+                         {"CARGO_TARGET_DIR": "relative target"}, {"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"})]
+                if system == "Linux":
+                    cases += [({}, host), ({"CLIENT_NATIVE_LIBRARY": str(engine / "custom")}, host)]
+                native = engine / "native"
+                for environment, configured_target in cases:
+                    with self.subTest(system=system, environment=environment, configured_target=configured_target):
                         outputs, variables = {}, {}
+                        selected = host_library.parent / configured_target / "release"
+                        selected_native = native / "target" / configured_target / "release"
 
                         def run(*command, **options):
                             if command == ("cargo", "-vV"):
                                 return f"host: {host}\n"
+                            if command[:2] == ("cargo", "metadata"):
+                                return ""
                             if command[0] == "cargo":
                                 cargo = command[:command.index("--")] if "--" in command else command
-                                destination = cargo[cargo.index("--target-dir") + 1] if "--target-dir" in cargo else os.environ.get("CARGO_TARGET_DIR", "target")
+                                destination = cargo[cargo.index("--target-dir") + 1]
                                 cwd = Path(options["cwd"])
-                                outputs[cwd] = (cwd / destination / os.environ.get("CARGO_BUILD_TARGET", "") / "release").resolve()
+                                target = os.environ.get("CARGO_BUILD_TARGET", configured_target)
+                                output = (cwd / destination / target / "release").resolve()
+                                outputs[cwd] = output
+                                if "--message-format=json-render-diagnostics" in cargo:
+                                    manifest, filename = (native / "Cargo.toml", "libclient_native.a") if cwd == native else (build.WINDOW_WITH_APP, "libloom_gpui.so")
+                                    artifact = output / filename
+                                    artifact.parent.mkdir(parents=True, exist_ok=True)
+                                    artifact.touch()
+                                    return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(artifact)]})
                             elif command[:2] == ("swift", "build"):
                                 variables.update(options)
                                 raise ReachedSwift()
@@ -860,6 +877,7 @@ class TelegramPackageTests(unittest.TestCase):
 
                         with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
+                                patch.object(build, "LIBRARY", host_library), \
                                 patch.object(build, "inputs", return_value=None), patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
                                 patch.object(build, "bash") as bash, \
                                 patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={"SOURCE": "DEBUG"}), \
@@ -867,13 +885,17 @@ class TelegramPackageTests(unittest.TestCase):
                                 patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
                                 self.assertRaises(ReachedSwift):
                             build.main()
-                        self.assertEqual(outputs, {engine / "native": engine / "native/target/release", build.WINDOW: build.LIBRARY})
+                        self.assertEqual(outputs, {native: selected_native, build.WINDOW: selected})
+                        if system == "Linux" and "CLIENT_NATIVE_LIBRARY" not in environment:
+                            self.assertEqual(Path(variables["CLIENT_NATIVE_LIBRARY"]), selected_native)
+                        else:
+                            self.assertNotIn("CLIENT_NATIVE_LIBRARY", variables)
                         self.assertEqual(Path(variables["TELEGRAM_ENGINE"]), engine)
-                        self.assertEqual(Path(variables["LOOM_HOST_LIBRARY"]), build.LIBRARY)
+                        self.assertEqual(Path(variables["LOOM_HOST_LIBRARY"]), selected)
                         self.assertEqual(bash.call_args_list, [call("../rust/app/build.sh")] if system == "Darwin" else [])
                         expected = [call(build.WINDOW / "Cargo.lock", build.WINDOW_WITH_APP.with_name("Cargo.lock"))]
                         if system == "Windows":
-                            expected.append(call(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib"))
+                            expected.append(call(host_library / "loom_gpui.dll.lib", host_library / "loom_gpui.lib"))
                         self.assertEqual(copy.call_args_list, expected)
 
 
