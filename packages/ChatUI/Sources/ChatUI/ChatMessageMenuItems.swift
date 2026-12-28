@@ -662,12 +662,11 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
         actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(message, taskId: taskId)) }
         actions["todoDelete"] = {
-            var items = todo.items
-            items.removeAll(where: { $0.id == taskId })
-            let mediaUpdated = todo.withUpdated(items: items)
+            let items = todo.items.filter { $0.id != taskId }
             if items.isEmpty {
                 data.chatInteraction.deleteMessages([data.message.id], nil)
             } else {
+                let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
                 LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
                     guard answer.ok else { return }
                     context.account.pendingUpdateMessageManager.add(
