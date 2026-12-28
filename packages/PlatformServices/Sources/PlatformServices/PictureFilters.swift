@@ -11,6 +11,7 @@ extension SIMD4 where Scalar == Float {
 protocol PictureFilter {
     mutating func apply(_ pixel: SIMD4<Float>, _ x: CGFloat, _ y: CGFloat) -> SIMD4<Float>
     mutating func apply(_ line: inout [SIMD4<Float>], _ first: CGFloat, _ y: CGFloat)
+    func applyRGBA(_ pixels: [UInt8]) -> [UInt8]?
 }
 
 extension PictureFilter {
