@@ -186,7 +186,12 @@ def forget_older(program):
 
 
 def executable(program):
-    return SYSTEM != "Linux" or os.access(program, os.X_OK)
+    if SYSTEM != "Linux":
+        return True
+    try:
+        return os.stat(program).st_size > 0 and os.access(program, os.X_OK)
+    except OSError:
+        return False
 
 
 def check_executable(program):
