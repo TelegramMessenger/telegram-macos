@@ -361,9 +361,12 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         let pollOption = NewPollOption(identifier: id, textState: inputState.textInputState(), selected: false, media: mediaBySlot[id])
         let state = NewPollState(options: [pollOption], mode: .normal(anonymous: true), textState: .init())
         guard let result = state.addedOption(existingOptionCount: existingOptions.count, accountPeerId: context.peerId, timestamp: context.timestamp, isPremium: context.isPremium) else {
+            _ = screen?.handle("optionRefused")
             return
         }
-        chatInteraction.appendPollOption(messageId, result)
+        chatInteraction.appendPollOption(messageId, result) { [weak screen] added in
+            if added { screen?.finish(.null) } else { _ = screen?.handle("optionRefused") }
+        }
     }
 
     private func buildState(from draft: Value) -> NewPollState {

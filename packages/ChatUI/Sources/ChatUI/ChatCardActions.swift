@@ -46,7 +46,7 @@ enum ChatTodoActions {
             PlayConfetti(for: chatInteraction.interactionContext.window)
         }
         
-        _ = context.engine.messages.requestUpdateTodoMessageItems(messageId: message.id, completedIds: !isCompleted ? [option.id] : [], incompletedIds: isCompleted ? [option.id] : []).start()
+        context.sayIfRefused(context.engine.messages.requestUpdateTodoMessageItems(messageId: message.id, completedIds: !isCompleted ? [option.id] : [], incompletedIds: isCompleted ? [option.id] : []))
 
     }
 }

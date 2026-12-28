@@ -739,7 +739,7 @@ public final class ChatInteraction {
     public var searchPeerMessages: (Peer) -> Void = { _ in }
     public var vote:(MessageId, [Data], Bool) -> Void = { _, _, _ in }
     public var closePoll:(MessageId) -> Void = { _ in }
-    public var addPollOption:(MessageId, TelegramMediaPollOption) -> Void = { _, _ in }
+    public var addPollOption: (MessageId, TelegramMediaPollOption, @escaping (Bool) -> Void) -> Void = { _, _, _ in }
     public var deletePollOption:(MessageId, Data) -> Void = { _, _ in }
     public var addContact:()->Void = {}
     public var blockContact: ()->Void = {}

@@ -560,3 +560,20 @@ test "a quiz without a right answer scrolls back to its answers" {
     expectCall("ui.reveal", args: ["opt_1", false, false], count: 1)
     expectCall("messages.rewritePoll", count: 0)
 }
+
+test "a new answer is sent once, the window waits, and a refusal gives the answer back" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Sunday", []])
+    handle("primary")
+    handle("returnPressed")
+    expectCall("messages.addPollOption", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("button").loading)
+    expect(!state("button").enabled)
+    handle("optionRefused")
+    expect(!state("button").loading)
+    expect(state("button").enabled)
+    expect(options[0].text == "Sunday")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 2)
+}
