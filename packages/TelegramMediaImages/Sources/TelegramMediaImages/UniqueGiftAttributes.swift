@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import TelegramTheme; import Colors
 
 public extension StarGift.UniqueGift {
