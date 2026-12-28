@@ -131,7 +131,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         let plain = try LoomCompiler.compile(source + "Text(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         let morphing = try LoomCompiler.compile("meta pageTransition = \"morph\"\n" + source + "on close() { ui.done() }\nText(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         func answer(_ button: String) { if replies.isEmpty { XCTFail("no question to answer") } else { replies.removeFirst()(.record(["button": .string(button)])) } }
-        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window"] {
+        var asked = 0, opened: [Int] = []
+        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window", "outside"] {
             func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
                 let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
                 let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
@@ -139,7 +140,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 let navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window, isPrimary: way == "chat" ? { $0 === next } : way == "section" ? { _ in false } : nil)
                 LoomScreenController.replacesPages = { $0 === next && way == "chat" }
                 if isPage || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if isPage { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
-                else { host = LoomScreenModal(["modal", "window"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
+                else { host = LoomScreenModal(["modal", "window", "outside"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
                 if !isPage { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
                 let card = host as? LoomScreenModal
                 if way != "modal" { card?.push(way == "window" ? next : page, animated: false) }
@@ -158,6 +159,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 case "back", "chat", "section": return (type, { way == "back" ? navigation.back(animated: false) : way == "chat" ? navigation.push(next, false) : navigation.replacing { navigation.push(next, false, clearStack: true) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
                 case "window": return (type, { navigation.replacing(under: [card!]) { card?.closeDirectly() } }, { modal!.isClosing }, { page.finish(.null) })
+                case "outside": return (type, { asked += 1; let link = asked; LoomModals.closeAll(in: window) { opened.append(link) } }, { modal!.isClosing }, { page.finish(.null) })
                 default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
                 }
             }
@@ -168,6 +170,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             answer("cancel"); XCTAssertFalse(edited.isGone(), way)
             edited.leave(); XCTAssertEqual(replies.count, 1, way); answer("ok"); XCTAssertTrue(edited.isGone(), way)
             let saved = try open(); saved.type("a"); saved.finish(); XCTAssertTrue(replies.isEmpty && saved.isGone(), way)
+            if way == "outside" { let twice = try open(); twice.type("a"); twice.leave(); twice.leave(); XCTAssertEqual(replies.count, 1); answer("ok"); XCTAssertEqual(opened, [1, 4, 6], "one question, and what was asked for last opens") }
         }
     }
     func testAPageOnTopAsksOnlyBeforeARecordingIsLost() throws {

@@ -28,8 +28,7 @@ final class StartNotifications {
                 LoomModals.dismissAll(in: window)
                 NotificationNavigation.perform(action, in: context)
             } else {
-                LoomModals.closeAll(in: window)
-                shared.switchToAccount(id: id, action: action)
+                LoomModals.closeAll(in: window) { shared.switchToAccount(id: id, action: action) }
             }
         })
         host.isLocked = { [lock = shared.lock] in lock.refusesChanges }
