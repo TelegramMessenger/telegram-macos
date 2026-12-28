@@ -66,7 +66,7 @@ component Session(s, separated, busy = false) {
             RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).lineLimit(1).padding(top: 8)
         }.justify(.start).padding(leading: rowInset, top: 12, trailing: rowInset).frame(height: 80).fillWidth()
         if separated {
-            RowSeparator().margin(trailing: -rowInset)
+            RowSeparator()
         }
         HStack(spacing: 8) {
             Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
@@ -93,14 +93,14 @@ Surface(role: .page) {
                 }
                 if count(sessions) > 0 {
                     VStack(spacing: 0) {
-                        Card(trailing: 0) {
+                        Card {
                             List(spacing: 0) {
                                 for s, i in sessions key s.id {
                                     Session(s: s, separated: i < count(sessions) - 1, busy: contains(pending, s.id))
                                 }
                             }
                         }
-                    }.padding(h: pageInset / 2).frame(maxWidth: 660).alignSelf(.center)
+                    }.frame(maxWidth: 640).alignSelf(.center)
                 }
             }
             Spacer().frame(height: 20)
