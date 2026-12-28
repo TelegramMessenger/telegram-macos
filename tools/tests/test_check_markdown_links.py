@@ -418,5 +418,58 @@ class MarkdownCodeSpanTests(unittest.TestCase):
                         self.assertNotIn("ignored.md", result.stdout)
 
 
+    def test_unquoted_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "page.md"
+            page.write_text('<a id=foo></a>\n\n[Go](#foo)\n', encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", str(CHECKER), str(page)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_bold_setext(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "page.md"
+            page.write_text("**Title**\n===\n\n[Go](#title)\n", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", str(CHECKER), str(page)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_list_indented_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "page.md"
+            page.write_text("-     [x](bad.md)\n", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", str(CHECKER), str(page)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("0 relative links: 0 broken", result.stdout)
+
+    def test_quoted_fence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "page.md"
+            page.write_text("> ~~~\n> [x](bad.md)\n> ~~~\n\n[broken](missing.md)\n", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", str(CHECKER), str(page)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("1 relative links: 1 broken", result.stdout)
+            self.assertIn("missing.md (missing target)", result.stdout)
+            self.assertNotIn("bad.md", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

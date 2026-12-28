@@ -34,7 +34,7 @@ SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
 HTML_OPEN_TAG_RE = re.compile(r"<[a-zA-Z][a-zA-Z0-9-]*(?=[ \t/>])")
 HTML_ATTRIBUTE_RE = re.compile(
-    r"""[ \t]+([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|[^ \t"'=<>`]+))?"""
+    r"""[ \t]+([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|([^ \t"'=<>`]+)))?"""
 )
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
@@ -128,7 +128,7 @@ def inline_spans(line: str, *, anchors: set[str] | None = None) -> tuple[list[tu
             if anchors is not None and skip_until > token.start():
                 if tag := HTML_OPEN_TAG_RE.match(line, token.start(), skip_until):
                     for attr in HTML_ATTRIBUTE_RE.finditer(line, tag.end(), skip_until):
-                        anchor = attr[2] or attr[3]
+                        anchor = attr[2] or attr[3] or attr[4]
                         if anchor and attr[1].lower() in ("id", "name"):
                             anchors.update((anchor, anchor.lower()))
         elif token[0] in ("[", "!["):
@@ -181,25 +181,47 @@ def leading_indent(line: str, column: int = 0) -> int:
     return width - column
 
 
+def _strip_blockquotes(line: str) -> tuple[int, str]:
+    depth = 0
+    rest = line
+    while True:
+        indent = leading_indent(rest)
+        if indent >= 4:
+            break
+        stripped = rest.lstrip(" \t")
+        if not stripped.startswith(">"):
+            break
+        depth += 1
+        rest = stripped[1:]
+        if rest.startswith((" ", "\t")):
+            rest = rest[1:]
+    return depth, rest
+
+
 def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
     fence_char = ""
     fence_len = 0
     fence_floor = 0
+    fence_quote = 0
     code_floor = 0
     items: list[int] = []
     previous_blank = True
     for lineno, line in enumerate(lines, start=1):
-        blank = line.strip() == ""
-        indent = leading_indent(line)
-        if fence_char and not blank and indent < fence_floor:
+        quote_depth, content = _strip_blockquotes(line)
+        blank = content.strip() == ""
+        indent = leading_indent(content)
+        if fence_char and (quote_depth < fence_quote or (not blank and quote_depth == fence_quote and indent < fence_floor)):
             fence_char = ""
+            fence_len = 0
+            fence_quote = 0
         if fence_char:
-            match = FENCE_RE.match(line.lstrip()) if indent < fence_floor + 4 else None
+            match = FENCE_RE.match(content.lstrip()) if quote_depth == fence_quote and indent < fence_floor + 4 else None
             if match:
                 marker = match.group(1)
-                if marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
+                if marker[0] == fence_char and len(marker) >= fence_len and content.strip() == marker:
                     fence_char = ""
                     fence_len = 0
+                    fence_quote = 0
             previous_blank = False
             continue
 
@@ -217,7 +239,8 @@ def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
             previous_blank = False
             continue
 
-        text = line.strip() if indent < floor + 4 else ""
+        text = content.strip() if indent < floor + 4 else ""
+        started_indented_code = False
         while (item := LIST_RE.match(text)) and not BREAK_RE.match(text):
             column = indent + item.end()
             gap = leading_indent(text[item.end():], column)
@@ -225,14 +248,21 @@ def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
             floor = column + (gap if text and gap <= 4 else 1)
             items.append(floor)
             if gap > 4:
+                code_floor = floor + 4
+                started_indented_code = True
                 text = ""
+                break
             indent = floor
+        if started_indented_code:
+            previous_blank = False
+            continue
         match = FENCE_RE.match(text)
         if match:
             marker = match.group(1)
             fence_char = marker[0]
             fence_len = len(marker)
             fence_floor = floor
+            fence_quote = quote_depth
             previous_blank = False
             continue
 
@@ -281,7 +311,13 @@ def extract_anchors(path: Path) -> set[str]:
         hm = HEADING_RE.match(line)
         if hm:
             heading_text = hm.group(2)
-        elif prev_line.strip() and not prev_line.lstrip().startswith(("#", ">", "-", "*", "+")) and SETEXT_RE.match(line):
+        elif (
+            prev_line.strip()
+            and not prev_line.lstrip().startswith(("#", ">"))
+            and not LIST_RE.match(prev_line.lstrip())
+            and not BREAK_RE.match(prev_line.lstrip())
+            and SETEXT_RE.match(line)
+        ):
             heading_text = prev_line.strip()
 
         if heading_text is not None:
