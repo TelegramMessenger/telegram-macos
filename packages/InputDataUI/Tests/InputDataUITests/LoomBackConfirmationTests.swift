@@ -178,17 +178,19 @@ final class LoomBackConfirmationTests: XCTestCase {
         defer { LoomAsk.presentProvider = present; window.close() }
         var answer: ((Value) -> Void)?
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in answer = reply }
-        let page = try LoomScreenController(source, environment: environment)
-        let pages = LoomNavigationHost(try LoomScreenController(source, environment: environment), window) { _ in false }
-        window.contentView?.addSubview(pages.view)
-        pages.push(page, false)
-        page.hasUnsavedInput = true
-        var left = false
-        XCTAssertTrue(page.asksBeforeLeaving { left = true })
-        page.finish(.null)
-        try XCTUnwrap(answer)(.record(["button": .string("ok")]))
-        XCTAssertFalse(left)
-        XCTAssertFalse(page.asksWhenReplaced)
+        for save: (LoomScreenController) -> Void in [{ $0.finish(.null) }, { $0.hasUnsavedInput = false }] {
+            let page = try LoomScreenController(source, environment: environment)
+            let pages = LoomNavigationHost(try LoomScreenController(source, environment: environment), window) { _ in false }
+            window.contentView?.addSubview(pages.view)
+            pages.push(page, false)
+            page.hasUnsavedInput = true
+            var left = false
+            XCTAssertTrue(page.asksBeforeLeaving { left = true })
+            save(page)
+            try XCTUnwrap(answer)(.record(["button": .string("ok")]))
+            XCTAssertFalse(left)
+            XCTAssertFalse(page.asksWhenReplaced)
+        }
     }
     func testAPageOnTopAsksOnlyBeforeARecordingIsLost() throws {
         let window = UITestBootstrap.window(800, 600), present = LoomAsk.presentProvider

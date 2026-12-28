@@ -30,7 +30,7 @@ test "an imported contact opens the chat and keeps the spinner" {
     expectCall("ui.done", count: 1)
 }
 
-test "a new contact counts as unsaved until it is saved" {
+test "a new contact counts as unsaved, also while it is being saved" {
     set(firstName: "", lastName: "", phone: "", note: "")
     expect(!hasDraft())
     set(note: "Met at the fair")
@@ -38,7 +38,7 @@ test "a new contact counts as unsaved until it is saved" {
     set(note: "", phone: "+1555")
     expect(hasDraft())
     set(saving: true)
-    expect(!hasDraft())
+    expect(hasDraft())
 }
 
 test "a number typed with another keyboard's digits is kept" {
