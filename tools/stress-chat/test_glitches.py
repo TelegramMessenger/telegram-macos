@@ -167,6 +167,32 @@ class ReplayTests(unittest.TestCase):
                         glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
             self.assertFalse((folder / "report.json").exists())
 
+    def test_late_decode_failure_preserves_previous_evidence(self):
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            samples = []
+            for i in range(7):
+                image = f"{i}.jpg"
+                (folder / "frames" / image).write_bytes(bytes([i]))
+                samples.append([i / 120] + [0] * 7 + [dict(image=image, rows=[[1]])])
+            trace = dict(groups=[("drag", samples[:4]), ("idle", samples[4:])], plan=[], source="injected")
+
+            def drag(jump):
+                return [sample(i, "row jump" if i == jump else "") for i in range(4)]
+
+            def evidence():
+                return {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+            with patch.object(glitches, "decode", side_effect=[drag(1), [sample(i) for i in range(4, 7)]]):
+                glitches.analyze(folder, trace)
+            saved = evidence()
+            self.assertEqual(saved[folder / "0001-drag-2" / "during.jpg"], bytes([1]))
+            with patch.object(glitches, "decode", side_effect=[drag(2), ValueError("bad frame")]):
+                with self.assertRaisesRegex(ValueError, "bad frame"):
+                    glitches.analyze(folder, trace)
+            self.assertEqual(evidence(), saved)
+
     def test_turn_boundary(self):
         import json
 
