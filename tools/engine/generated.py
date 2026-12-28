@@ -104,9 +104,10 @@ def tool(name, cache, *, jobs=None):
 
 
 def flat_serialization(models, cache, output, *, jobs=None):
-    run = subprocess.run([str(tool("flatc", cache, jobs=jobs)), "--require-explicit-ids", "--swift", "-o", str(output), *map(str, sorted(models.glob("*.fbs")))])
+    schemas = sorted(models.glob("*.fbs"))
+    run = subprocess.run([str(tool("flatc", cache, jobs=jobs)), "--require-explicit-ids", "--swift", "-o", str(output), *map(str, schemas)])
     made = {path.name for path in output.glob("*.swift")}
-    if run.returncode or not made or made != {f"{model.stem}_generated.swift" for model in models.glob("*.fbs")}:
+    if run.returncode or not made or made != {f"{model.stem}_generated.swift" for model in schemas}:
         sys.exit("flatc did not generate the FlatSerialization sources")
 
 

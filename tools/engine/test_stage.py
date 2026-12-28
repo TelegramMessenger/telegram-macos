@@ -841,6 +841,31 @@ class GeneratedTests(FolderTests):
             generated.generated_sources(self.root, cache, jobs=2)
             self.assertEqual(core.call_args.kwargs, {"jobs": 2})
 
+    def test_flat_serialization_lists_models_once(self):
+        models, output = self.root / "models", self.root / "output"
+        output.mkdir()
+        first = self.put("models/First.fbs", b"table First {}")
+        second = self.put("models/Second.fbs", b"table Second {}")
+        glob = Path.glob
+        calls = []
+
+        def record(path, pattern, *args, **kwargs):
+            if path == models and pattern == "*.fbs":
+                calls.append(pattern)
+            return glob(path, pattern, *args, **kwargs)
+
+        def fake_flatc(command, **kwargs):
+            for name in ("First_generated.swift", "Second_generated.swift"):
+                (output / name).write_bytes(b"swift")
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch.object(generated, "tool", return_value=self.root / "flatc"), \
+                patch.object(Path, "glob", record), \
+                patch.object(subprocess, "run", side_effect=fake_flatc) as run:
+            generated.flat_serialization(models, self.root / "cache", output)
+        self.assertEqual(calls, ["*.fbs"])
+        self.assertEqual(run.call_args.args[0][-2:], [str(first), str(second)])
+
     def test_lean_standard_library_uses_the_explicit_job_pool(self):
         core = object.__new__(generated.SyncCore)
         core.jobs = 2
