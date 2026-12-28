@@ -454,7 +454,7 @@ public extension PlatformHost {
 private weak var returningMenu: PlatformAuxiliaryWindow?
 private extension LoomMenuPresenter {
     func presentSurface(in chrome: LoomDocumentModalView, view: LoomView, entries: [LoomMenuEntry]) {
-        guard let anchorRect, let menuFrame, let slot = windows.first?.contentHost?.subhosts.first, let panel = slot as? LoomKeyframeTarget else { return }
+        guard let anchorRect, let menuFrame, let slot = (windows.first as? PlatformWindow)?.contentHost?.subhosts.first, let panel = slot as? LoomKeyframeTarget else { return }
         (slot.subhosts.first as? LoomPlatformView)?.layer?.sublayers?.first { $0 is LoomMenuShadowLayer }?.isHidden = true
         let frame = menuFrame.insetBy(dx: LoomMenuSurface.inset, dy: LoomMenuSurface.inset)
         let button = CGRect(x: anchorRect.minX - frame.minX, y: frame.maxY - anchorRect.maxY, width: anchorRect.width, height: anchorRect.height)
