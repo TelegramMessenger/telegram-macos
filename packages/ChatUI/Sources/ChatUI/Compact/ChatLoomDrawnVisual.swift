@@ -908,7 +908,18 @@ struct ChatLoomVisualBubble {
     }
 }
 
-final class ChatLoomVisualStore: LoomLayeredImageSource {
+protocol ChatLoomFallbackImages: LoomLayeredImageSource {
+    var fallback: LoomImageSource? { get set }
+}
+
+extension ChatLoomFallbackImages {
+    func attach(fallback: LoomImageSource?) -> LoomImageSource {
+        if fallback !== self { self.fallback = fallback }
+        return self
+    }
+}
+
+final class ChatLoomVisualStore: ChatLoomFallbackImages {
     static let prefix = "chatvisual:"
     static let volatileMark = "~"
     static let pruneThreshold = 64
@@ -975,7 +986,7 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
     let scope = UUID().uuidString
     weak var displayView: LoomView?
     private weak var owner: ChatLoomDrawnRows?
-    private(set) var fallback: LoomImageSource?
+    var fallback: LoomImageSource?
     private var refresh: ((Set<Int>) -> Void)?
     private var specs: [String: ChatLoomVisualBubble.Image] = [:]
     private var namesByKey: [Int: Set<String>] = [:]
@@ -999,11 +1010,6 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
 
     init(owner: ChatLoomDrawnRows?) {
         self.owner = owner
-    }
-
-    func attach(fallback: LoomImageSource?) -> LoomImageSource {
-        if fallback !== self { self.fallback = fallback }
-        return self
     }
 
     func attach(refresh: @escaping (Set<Int>) -> Void) {

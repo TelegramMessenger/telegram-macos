@@ -3,6 +3,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import HiddenChats
 import HostedRows
+import InAppSettings
 import InputDataUI
 import InputTextView
 import InputView
@@ -347,7 +348,8 @@ extension ChatHistoryMediaModeTests {
     func testMenuCopiesASelectionInsideOneMessageAsBefore() throws {
         let text = "plain docs words"
         let link = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 10, type: .TextUrl(url: "https://example.org/docs"))])
-        try withRows(5121, [Line(text: text, attributes: [link]), Line(text: "second")]) { rows in
+        let first = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 4, type: .TextUrl(url: "https://example.org/docs"))])
+        try withRows(5121, [Line(text: text, attributes: [link]), Line(text: "second"), Line(text: "docs and more", attributes: [first]), Line(text: "docs", attributes: [first])]) { rows in
             try rows.drag(rows.point(0, 1), rows.point(0, -1))
             let whole = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
             let board = copied { whole.handler?() }
@@ -362,6 +364,15 @@ extension ChatHistoryMediaModeTests {
             let part = try XCTUnwrap(copySelected(rows.menu(rows.point(0, -8))))
             let copy = try XCTUnwrap(copied { part.handler?() }.string(forType: .string))
             XCTAssertTrue(text.hasSuffix(copy) && copy != text && copy.hasSuffix(range) && !copy.contains("["), copy)
+
+            let formatting = FastSettings.enableRTF
+            FastSettings.enableRTF = false
+            defer { FastSettings.enableRTF = formatting }
+            for (row, expected) in [(2, "docs and more"), (3, "https://example.org/docs")] {
+                try rows.drag(rows.point(row, 1), rows.point(row, -1))
+                let plain = try XCTUnwrap(copySelected(rows.menu(rows.beside(row))))
+                XCTAssertEqual(copied { plain.handler?() }.string(forType: .string), expected)
+            }
         }
     }
 
