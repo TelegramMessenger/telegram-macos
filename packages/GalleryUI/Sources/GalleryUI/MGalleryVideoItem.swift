@@ -72,6 +72,7 @@ class MGalleryVideoItem: MGalleryItem {
     var isFullscreen: Bool { playback.isFullscreen }
     override func toggleFullScreen() { playback.toggleFullScreen() }
     override func togglePlayerOrPause() { playback.playOrPause() }
+    var isPlaying: Bool { playback.isPlaying() }
     func pause() { playback.pause() }
 
     private func releasePlayerIfDistant() {

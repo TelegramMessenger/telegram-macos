@@ -176,10 +176,11 @@ func exitPictureInPicture() {
     window?.openGallery()
 }
 
-func pausepip() {
-    guard let window, window.control.isPlaying() else { return }
+@discardableResult func pausepip() -> Bool {
+    guard let window, window.control.isPlaying() else { return false }
     window.control.pause()
     window.forcePaused = true
+    return true
 }
 
 func playPipIfNeeded() {
