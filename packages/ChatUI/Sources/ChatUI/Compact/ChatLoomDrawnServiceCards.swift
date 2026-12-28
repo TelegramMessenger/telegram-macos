@@ -80,7 +80,6 @@ struct ChatLoomDrawnCard {
     var families: ChatLoomBubbleFamilies
     var textRoles: [ObjectIdentifier: (role: ChatLoomDrawnText.Role, selectable: Bool)] = [:]
     var chrome: ChatLoomDrawnRowChrome?
-    var chromeRegions: [(region: ChatLoomTextBubble.Region, frame: CGRect)] = []
     var hostEmoji: Set<ObjectIdentifier> = []
     private var hitFrames: [ObjectIdentifier: CGRect] = [:]
 
@@ -347,7 +346,6 @@ extension ChatLoomDrawnCard {
                                                                              images: owner.images, body: admitted, links: &links) else { return .unsupported }
             let value = Value.record(LoomRecord(shape: Self.rowShape, values: [.bool(true), attachedChrome.value, .list(groupValues), .string(kind.rawValue)]))
             var registeredRegions: [(region: ChatLoomTextBubble.Region, frame: CGRect)] = regions.filter { $0.name == "reactions" }.map { (region: .reactions, frame: $0.frame) }
-            registeredRegions += chromeRegions
             let spoilers = spoilerRuns
             registeredRegions += spoilers.map { (region: $0.region, frame: $0.frame) }
             var registered = admitted.registered(value, chrome: attachedChrome, links: links, regions: registeredRegions, families: families)

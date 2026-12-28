@@ -1162,6 +1162,30 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual([welcome.enqueued.count, chat.everyMessage(in: anna, Namespaces.Message.Local).count], [1, 0])
     }
 
+    func testTextForASavedMessageGoesOnlyAfterAQuestion() throws {
+        let chat = try openAnna(1), message = try chat.shownMessage(1), typed = ChatTextInputState(inputText: "abc"), present = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = present }
+        var answers: [(Value) -> Void] = []
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, answer in answers.append(answer) }
+        let steps: [(ChatInterfaceState) -> ChatInterfaceState] = [{ $0 }, { $0.updatedEditState { _ in .init(message: message) } }, { $0.withUpdatedInputState(typed) }, { $0.updatedEditState { _ in .init(message: message, state: typed) } }]
+        for kind in [.welcomeMessages, .greetingMessageInput, .awayMessageInput, .quickReplyMessageInput(shortcut: "a")] as [ChatCustomContentsKind] {
+            for (index, step) in steps.enumerated() {
+                chat.push(anna, mode: .customChatContents(contents: AssistantContents(kind)))
+                let editor = chat.chat, isShown = { ChatController<LoomMediaTestContext>.binding(chat.navigation.controller) === editor }
+                XCTAssertTrue(chat.reach(isShown))
+                editor.chatInteraction.update { $0.updatedInterfaceState(step) }
+                for button in index < 2 ? [] : ["cancel", "ok"] {
+                    chat.navigation.back(animated: false)
+                    XCTAssertTrue(isShown() && answers.count == 1 && editor.chatInteraction.presentation.effectiveInput == typed, "\(kind) \(index)")
+                    answers.popLast()?(["button": .string(button)])
+                    XCTAssertEqual(isShown(), button == "cancel", "\(kind) \(index)")
+                }
+                if index < 2 { chat.navigation.back(animated: false) }
+                XCTAssertTrue(!isShown() && answers.isEmpty, "\(kind) \(index)")
+            }
+        }
+    }
+
     func testAReplyWrittenAfterSomethingScheduledKeepsItsMessage() throws {
         let ids = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }, file = localTestFile(9, mime: "audio/ogg", attributes: []), schedule = ChatInteraction.Schedule(date: Date(timeIntervalSinceNow: 3600))
         for send in try [{ $0.sendMedias([file], ChatTextInputState(), false, nil, false, schedule, false, nil, false) }, contactAndFileSends(schedule)[1].send] {

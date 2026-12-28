@@ -36,7 +36,6 @@ private extension TelegramEngine {
 extension ChatController {
     func buildChatActionsMenu() -> LoomMenuHost? {
         let context = self.context
-        let chatLocation = self.chatLocation
 
         guard !context.isFrozen else {
             return nil

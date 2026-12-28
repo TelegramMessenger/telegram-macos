@@ -78,7 +78,6 @@ extension ChatController {
         let exts: [String]? = picker == .photos ? FeatureFilePanelsHooks.photoExts : picker == .videos ? MediaFileKinds.filmExtensions : picker == .folders ? [] : nil
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         guard let window else { return }
-        let context = self.context
         let journey = chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: asMedia && picker != .media ? .attachPhotoVideo : .attachFile, mode: asMedia ? .media : .file, source: analyticsScreen)
         let selectionAction = chatInteraction.captureDeferredSendAction()
         if let slowMode = chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {

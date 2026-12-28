@@ -820,7 +820,6 @@ public final class ChatInteraction {
     public var boostToUnrestrict:(BoostChannelSource)->Void = { _ in }
     public var messageProgress: (MessageId) -> LoomSpinnerBinding? = { _ in nil }
     
-    public var executeReplymarkup:(MessageId)->Void = { _ in }
     public var toggleUnderMouseMessage:()->Void = { }
     
     public var showStory: (MessageId, StoryId, AnalyticsContext?) -> Void = { _, _, _ in }
@@ -1480,9 +1479,7 @@ public final class ChatInteraction {
             
         }
 
-        return ReplyMarkupInteractions(proccess: { [weak self] _,_ in
-            self?.executeReplymarkup(keyboardMessage.id)
-        })
+        return ReplyMarkupInteractions(proccess: { _, _ in })
     }
     
     private var savedInterfaceState: ChatInterfaceState {
@@ -1493,6 +1490,12 @@ public final class ChatInteraction {
     private var storesDraft: Bool { hiddenChatsFloor == nil && mode != .pinned && mode.customChatContents == nil && mode.customChatLink == nil }
 
     public var hasUnsavedDraft: Bool { storesDraft && drafts.isUnsaved(SavedDraft(savedInterfaceState)) }
+
+    public var losesInput: Bool {
+        guard let contents = mode.customChatContents, !(contents is ChatCustomComposer) else { return false }
+        let state = presentation.interfaceState
+        return !state.inputState.inputText.isEmpty || state.editState.map { $0.loadingState == .none && $0.hasUnsavedChanges } == true
+    }
 
     public func setSending(_ isSending: Bool) { drafts.isSending = isSending }
 
