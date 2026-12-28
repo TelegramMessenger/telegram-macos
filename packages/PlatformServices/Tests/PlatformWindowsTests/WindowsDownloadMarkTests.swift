@@ -28,6 +28,22 @@ final class WindowsDownloadMarkTests: XCTestCase {
         XCTAssertTrue(base.downloaded.isEmpty)
     }
 
+    func testADocumentOpensOnlyWithTheInternetMark() throws {
+        let shell = FakeShellBus()
+        var saved: [UInt8]?
+        let workspace = WindowsWorkspace(shell: shell, base: base, downloadMark: WindowsDownloadMark(isAllowed: { true }, write: { _, _, _ in }, read: { stream, limit in
+            XCTAssertEqual(stream, "\\\\?\\C:\\a.pdf:Zone.Identifier")
+            return saved.map { Array($0.prefix(limit)) }
+        }))
+        let file = try XCTUnwrap(URL(string: "file:///C:/a.pdf"))
+        let mark = "[ZoneTransfer]\r\nZoneId=3\r\n"
+        for content in [nil, "", "[ZoneTransfer]\r\nZoneId=4\r\n", mark + "x", mark] {
+            saved = content.map { Array($0.utf8) }
+            XCTAssertEqual(workspace.openDocument(file), content == mark, content ?? "no mark")
+        }
+        XCTAssertEqual(shell.files, ["C:\\a.pdf"])
+    }
+
     func testThePolicyAndOtherAddressesLeaveNoMark() throws {
         for address in ["https://example.org/C:/a.exe", "file:///tmp/a.exe", "file:///C:/a%2Fb.exe", "file:///C:/a.exe?b", "file:///C:/a%00.exe"] {
             mark.apply(to: try XCTUnwrap(URL(string: address)))

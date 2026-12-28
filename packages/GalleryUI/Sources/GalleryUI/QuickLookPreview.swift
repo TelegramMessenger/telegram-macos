@@ -1,5 +1,6 @@
 import DocumentXPC
 import FilePreviewRules
+import HiddenChats
 import InstantPageRendering
 import InputDataUI
 import LockdownDialogs
@@ -147,13 +148,20 @@ public final class QuickLookPreview {
                 guard let self, self.documentGeneration == generation, let message = self.message else { return }
                 showProtectedCopyAlert(message, for: self.context.window)
                 self.close()
-            })
+            }, opens: self.opensOutside(original ?? url))
         }
         if let previews = Platform.current.filePreviews {
             previews.show(preview)
         } else {
             preview()?.showInFolder(Platform.current.workspace)
         }
+    }
+
+    private func opensOutside(_ path: URL) -> Bool {
+        guard let message, message.id.peerId.namespace != Namespaces.Peer.SecretChat,
+              !HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.contains(message.id.peerId) else { return false }
+        return !needsPreviewWarning(file) && PlatformDownloadName.isDocument(file.fileName ?? "")
+            && fileContentMismatch(path: path.path, fileName: file.fileName, allowsExtension: { _ in false }) == nil
     }
 
     private static func explainUnsaved(_ file: TelegramMediaFile, for window: PlatformWindow) {
