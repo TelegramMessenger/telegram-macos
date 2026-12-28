@@ -122,7 +122,11 @@ extension NewsFeedModel {
 
     func saveInterests() {
         guard let selection = stateValue.with(\.pendingInterests) else { return }
-        saveInterestsDisposable.set((context.engine.feed.setInterestCategories(ids: selection) |> `catch` { _ -> Signal<Never, NoError> in .complete() } |> deliverOnMainQueue).startStrict(completed: { [weak self] in
+        saveInterestsDisposable.set((context.engine.feed.setInterestCategories(ids: selection) |> deliverOnMainQueue).startStrict(error: { [weak self] _ in
+            guard let self else { return }
+            LoomAppUI.toast(L.unscoped.unknownError, for: self.context.window)
+            if self.stateValue.with(\.pendingInterests) == selection { self.updateState { $0.pendingInterests = nil } }
+        }, completed: { [weak self] in
             guard let self, self.stateValue.with(\.pendingInterests) == selection else { return }
             self.updateState { $0.pendingInterests = nil }
             if self.stateValue.with({ $0.forYou?.hasPosts }) != true { self.forYouFeed?.refresh() }

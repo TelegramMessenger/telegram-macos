@@ -76,6 +76,9 @@ def download(name, folder, *, jobs=None):
                 while block := source.read(1 << 20):
                     digest.update(block)
                     target.write(block)
+                # HTTPResponse.read(size) can reach EOF before Content-Length.
+                if remaining := getattr(source, "length", None):
+                    raise OSError(f"the response ended with {remaining} bytes still expected")
         except (OSError, http.client.HTTPException) as error:
             sys.exit(f"{address} could not be downloaded: {error}\nRun the command again, or put {name} {VERSIONS[name]} on PATH")
         if digest.hexdigest() != checksum:

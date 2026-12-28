@@ -32,14 +32,8 @@ fn decode_timeline(words: &[u64]) -> Option<Timeline> {
         1 => Some(Drag::Left(f64::from_bits(words[9]))),
         2 => Some(Drag::Right(f64::from_bits(words[9]))),
         3 => Some(Drag::Seek(f64::from_bits(words[9]))),
-        4 => Some(Drag::PendingRange(
-            f64::from_bits(words[9]),
-            f64::from_bits(words[10]),
-        )),
-        5 => Some(Drag::Range(
-            f64::from_bits(words[9]),
-            f64::from_bits(words[10]),
-        )),
+        4 => Some(Drag::PendingRange(f64::from_bits(words[9]), f64::from_bits(words[10]))),
+        5 => Some(Drag::Range(f64::from_bits(words[9]), f64::from_bits(words[10]))),
         6 => Some(Drag::PendingTrack),
         7 => Some(Drag::Track(f64::from_bits(words[9]))),
         _ => return None,
@@ -50,11 +44,7 @@ fn decode_timeline(words: &[u64]) -> Option<Timeline> {
     timeline.collapsed = flags & 1 != 0;
     timeline.story = flags & 2 != 0;
     timeline.minimum = f64::from_bits(words[6]);
-    timeline.maximum = if flags & 32 != 0 {
-        Some(f64::from_bits(words[7]))
-    } else {
-        None
-    };
+    timeline.maximum = if flags & 32 != 0 { Some(f64::from_bits(words[7])) } else { None };
     timeline.trimming = flags & 4 != 0;
     timeline.movable = flags & 8 != 0;
     timeline.duration = f64::from_bits(words[2]);
@@ -82,16 +72,8 @@ fn encode_drag(drag: Option<Drag>) -> (u64, u64, u64) {
 fn encode_effect(effect: Effect) -> (u64, u64, u64) {
     match effect {
         Effect::BeginTrim => (0, 0, 0),
-        Effect::Trim {
-            start,
-            end,
-            right: false,
-        } => (1, start.to_bits(), end.to_bits()),
-        Effect::Trim {
-            start,
-            end,
-            right: true,
-        } => (2, start.to_bits(), end.to_bits()),
+        Effect::Trim { start, end, right: false } => (1, start.to_bits(), end.to_bits()),
+        Effect::Trim { start, end, right: true } => (2, start.to_bits(), end.to_bits()),
         Effect::EndTrim => (3, 0, 0),
         Effect::BeginSeek => (4, 0, 0),
         Effect::Seek(time) => (5, time.to_bits(), 0),
@@ -156,10 +138,7 @@ fn query(kind: u64, input: &[u8], output: &mut [u8]) -> bool {
             let Some(timeline) = decode_timeline(&words[..11]) else {
                 return false;
             };
-            write_words(
-                output,
-                &[timeline.value(f64::from_bits(words[11])).to_bits()],
-            )
+            write_words(output, &[timeline.value(f64::from_bits(words[11])).to_bits()])
         }
         2 => {
             let Some(words) = read_words::<14>(input) else {

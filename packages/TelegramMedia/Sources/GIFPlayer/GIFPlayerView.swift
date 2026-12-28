@@ -27,7 +27,7 @@ public struct AVGifData : ValueEquatable {
     
 }
 
-public final class GIFPlayerMirror: LoomLayerProvider {
+public final class GIFPlayerMirror: LoomFixedLayer {
     private let videoLayer: LoomVideoLayer
     fileprivate let display: any GIFDisplayTarget
     public var nativeContent: LoomHostLayer { videoLayer }
@@ -36,7 +36,6 @@ public final class GIFPlayerMirror: LoomLayerProvider {
         display = makeGIFDisplay(videoLayer)
         if protected { display.protect() }
     }
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 public final class GIFPlayerSurface {
@@ -140,7 +139,7 @@ public final class GIFPlayerSurface {
     }
 }
 
-public final class GIFPlayer: LoomLayerProvider {
+public final class GIFPlayer: LoomSlotLayer {
     
     public let surface: GIFPlayerSurface
     public let thumbnailLayer = LoomImageLoad()
@@ -174,7 +173,7 @@ public final class GIFPlayer: LoomLayerProvider {
         layer.addSublayer(surface.layer)
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         if surface.layer.frame.size != size { resize(size) }
     }
 

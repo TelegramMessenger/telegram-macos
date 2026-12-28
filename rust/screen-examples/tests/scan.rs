@@ -219,3 +219,24 @@ fn budget_refuses_inputs_before_scanning() {
     );
     assert!(scan(&[], &vocabulary).unwrap().screens.is_empty());
 }
+
+#[test]
+fn scan_all_handles_unicode_crlf_and_combining_slashes() {
+    use telegram_screen_examples::scan_all;
+    let vocabulary = Vocabulary::new(["Screen", "Text", "Button"], ["nav", "chats"]);
+    let found = scan_all(
+        &[
+            "  Text(\"π\")  \nButton()\n \u{0085}.padding()\n// café",
+            "Button()\r\nScreen()",
+            "//\u{301}Button()\n// \u{301}Button()",
+        ],
+        &vocabulary,
+    );
+    assert_eq!(found.keys, ["Text", "Button", ".padding", "Screen"]);
+    assert_eq!(found.screens[0].uses, 0..3);
+    assert_eq!(found.screens[1].uses, 3..5);
+    assert_eq!(found.screens[2].uses, 5..6);
+    assert_eq!(found.uses[3].first.number, 1);
+    assert_eq!(found.uses[4].first.number, 1);
+    assert_eq!(found.uses[5].first.number, 1);
+}

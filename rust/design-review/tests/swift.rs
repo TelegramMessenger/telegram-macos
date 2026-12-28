@@ -55,3 +55,16 @@ fn leaves_the_entire_review_to_swift_on_refusal() {
     assert!(findings("", 257).is_none());
     assert!(findings(&"x".repeat(2 * 1024 * 1024 + 1), 60).is_none());
 }
+
+#[test]
+fn review_handles_all_refused_sources() {
+    use telegram_design_review::review;
+    assert_eq!(review("a\r\nText(\"hello world\")", 60)[0].line, 1);
+    assert_eq!(review("Text(\"你好 世界\")", 60)[0].rule, "literal-text");
+    assert_eq!(review("keyframes(scale: [1,0x1.2p2,1])", 60)[0].rule, "bounce");
+    assert_eq!(review("spacing: ２", 60).len(), 0);
+    assert_eq!(review("Text(\"e\u{301} ok\")", 60)[0].rule, "literal-text");
+    assert_eq!(review("\"#ＡＢＣ\"", 60)[0].problem, "#ＡＢＣ is a fixed colour: it won't follow the day and night themes or the accent.");
+    assert_eq!(review("Text(\"a b c\")", 0).len(), 0);
+    assert_eq!(review("Text(\"a b c\")", 300).len(), 1);
+}

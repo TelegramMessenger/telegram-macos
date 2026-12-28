@@ -171,8 +171,6 @@ on postMenu(id) {
                 if notice != nil { ui.toast(notice) }
             } catch err {
                 joiningPost = nil
-                let notice = newsJoinError(err)
-                if notice != nil { if notice[1] != nil { ui.toast(notice[0], notice[1]) } else { ui.toast(notice[0]) } }
             }
         }
     } else {

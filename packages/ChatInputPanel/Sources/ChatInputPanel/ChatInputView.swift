@@ -126,7 +126,6 @@ public final class ChatInputView {
     private var selectionProvider: ChatInputSelectionProvider?
     public weak var dictationEnhance: ChatDictationEnhanceLoom?
 
-    private let rtfAttachmentsDisposable = MetaDisposable()
     private var pasteCoordinator: ChatDocumentPasteCoordinator?
     private let accessoryDisposable = MetaDisposable()
     private var pluginAccessory: ChatPluginHooks.InputAccessory? { container.pluginAccessory }
@@ -1082,7 +1081,7 @@ public final class ChatInputView {
         sendActivityDisposable.dispose()
         pluginAccessory?.close()
         if hasPendingInlineRichDraftStore { storeInlineRichDraft(threadId: chatInteraction.chatLocation.threadId) }
-        [inlineRichDraftStoreDisposable, accessoryDisposable, rtfAttachmentsDisposable].forEach { $0.dispose() }
+        [inlineRichDraftStoreDisposable, accessoryDisposable].forEach { $0.dispose() }
         pasteCoordinator?.dispose()
         [richDraftDisposable, incomingTypingDraftDisposable, newsFeedAccessDisposable].forEach { $0.dispose() }
         removeRichDraftKeyHandlers()
@@ -1146,21 +1145,7 @@ public final class ChatInputView {
         }
         if let imported = InputPasteboardParser.richText(pasteboard) {
             if pasteCoordinator == nil { pasteCoordinator = ChatDocumentPasteCoordinator() }
-            pasteCoordinator?.paste(imported, interaction: interaction) { [weak self, weak interaction] paste, insert in
-                guard let self, let interaction else { return }
-                let attachments = paste.attachments
-                let attachmentAction = interaction.captureDeferredSendAction()
-                guard !attachments.isEmpty else { insert(paste.state); return }
-                let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
-                journey?.preparing()
-                self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak self] urls in
-                    if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
-                        interaction.showPreviewSender(urls, true, paste.state, analyticsContext: analyticsContext, journey: journey)
-                    } else if urls.isEmpty {
-                        journey?.fail(.preparation)
-                    }
-                }))
-            }
+            pasteCoordinator?.paste(imported, into: interaction, analyticsContext: analyticsContext)
             return true
         }
         return false

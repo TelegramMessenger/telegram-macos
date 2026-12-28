@@ -33,13 +33,13 @@ final class BusinessPage: LoomAppDataHost, LoomBoundLibrary {
         let context = self.context, engine = context.engine, account = engine.accountData, me = context.peerId, disposables = DisposableSet()
         let values: Signal<Value, NoError>
         switch request.fields {
-        case .businessHours: values = engine.data.subscribe(Item.BusinessHours(id: me)) |> map(Self.hours)
-        case .businessLocation: values = engine.data.subscribe(Item.BusinessLocation(id: me)) |> map(Self.location)
+        case .businessHours: values = opening(engine.data.subscribe(Item.BusinessHours(id: me))) |> map(Self.hours)
+        case .businessLocation: values = opening(engine.data.subscribe(Item.BusinessLocation(id: me))) |> map(Self.location)
         case .timezones:
             disposables.add(account.keepCachedTimeZoneListUpdated().start())
             values = account.cachedTimeZoneList() |> filter { $0 != nil } |> map { .list(($0?.items ?? []).map { ["id": .string($0.id), "title": .string($0.title), "offset": .int(Int($0.utcOffset))] }) }
         case .businessIntro:
-            values = engine.data.subscribe(Item.BusinessIntro(id: me)) |> deliverOnMainQueue |> map { [weak self] cached in
+            values = opening(engine.data.subscribe(Item.BusinessIntro(id: me))) |> map { [weak self] cached in
                 let intro: TelegramBusinessIntro? = if case let .known(value) = cached { value } else { nil }
                 return ["enabled": .bool(intro != nil), "title": .string(intro?.title ?? ""), "text": .string(intro?.text ?? ""), "sticker": .string(self?.sticker(intro?.stickerFile) ?? "")]
             }
@@ -76,7 +76,7 @@ final class BusinessPage: LoomAppDataHost, LoomBoundLibrary {
 }
 
 extension BusinessPage {
-    private func opening<Setting>(_ saved: Signal<Setting, NoError>) -> Signal<Setting, NoError> { saved |> deliverOnMainQueue |> beforeNext { [weak self] in self?.opened = self?.opened ?? $0 } }
+    private func opening<Setting>(_ saved: Signal<Setting, NoError>) -> Signal<Setting, NoError> { saved |> deliverOnMainQueue |> beforeNext { [weak self] in self?.opened = self?.opened ?? ($0 as Any) } }
 
     private func sticker(_ file: TelegramMediaFile?) -> String? { file.flatMap { screen?.stickerFiles.register($0) } }
 
@@ -132,16 +132,16 @@ extension BusinessPage {
         let data = context.engine.data, account = context.engine.accountData, me = context.peerId
         switch request.fields {
         case let .setBusinessHours(schedule):
-            save(schedule.flatMap(Self.hours), over: data.get(Item.BusinessHours(id: me)), call) { account.updateAccountBusinessHours(businessHours: $0) }
+            save(schedule.flatMap(Self.hours), Self.merged, over: data.get(Item.BusinessHours(id: me)), call) { account.updateAccountBusinessHours(businessHours: $0) }
         case let .setBusinessLocation(address, lat, lon):
             let point = lat.flatMap { lat in lon.map { TelegramBusinessLocation.Coordinates(latitude: lat, longitude: $0) } }
             let location = address.isEmpty ? nil : TelegramBusinessLocation(address: address, coordinates: point)
-            save(location, over: data.get(Item.BusinessLocation(id: me)), call) { account.updateAccountBusinessLocation(businessLocation: $0) }
+            save(location, Self.merged, over: data.get(Item.BusinessLocation(id: me)), call) { account.updateAccountBusinessLocation(businessLocation: $0) }
         case let .setBusinessIntro(title, text, sticker):
             let file = screen?.stickerFiles.file(sticker)
             guard sticker.isEmpty || file != nil else { return call.fail("failed") }
             let intro = title.isEmpty && text.isEmpty && file == nil ? nil : TelegramBusinessIntro(title: title, text: text, stickerFile: file)
-            save(.known(intro), over: data.get(Item.BusinessIntro(id: me)), call) { if case let .known(intro) = $0 { account.updateBusinessIntro(intro: intro) } else { .complete() } }
+            save(.known(intro), Self.merged, over: data.get(Item.BusinessIntro(id: me)), call) { if case let .known(intro) = $0 { account.updateBusinessIntro(intro: intro) } else { .complete() } }
         case let .setChatbot(config):
             save(config, Self.connectedBot, Self.merged, over: data.get(Item.BusinessConnectedBot(id: me)), call) { account.setAccountConnectedBot(bot: $0) }
         case let .setBusinessMessage("away", draft):
@@ -156,8 +156,9 @@ extension BusinessPage {
     }
 
     private var refresh: Signal<Never, NoError> { context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues }
-    private func save<Setting: Equatable>(_ value: Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
-        Self.save({ _ in value }, over: saved, refresh: refresh, call, by: send)
+    private func save<Setting: Equatable>(_ mine: Setting, _ merge: @escaping (Versions<Setting>) -> Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
+        let seen = opened as? Setting
+        Self.save({ now in seen.map { merge(Versions(mine: mine, seen: $0, now: now)) } ?? mine }, over: refresh |> map { _ -> Setting in } |> then(saved), refresh: refresh, call, by: send)
     }
     private func save<Setting: Equatable>(_ draft: Value, _ read: (LoomRecord) -> Setting?, _ merge: @escaping (Versions<Setting>) -> Setting?, over saved: Signal<Setting?, NoError>, _ call: LoomCall, by send: @escaping (Setting?) -> Signal<Never, NoError>) {
         let mine = Self.record(draft).flatMap(read), seen = opened as? Setting
@@ -202,6 +203,56 @@ extension BusinessPage {
             return chats.exclude ? .init(categories: chats.categories, additionalPeers: chats.additionalPeers, excludePeers: chats.additionalPeers, exclude: true) : chats
         }
         return picked || all.now.id == all.seen.id ? .init(id: all.mine.id, recipients: chats, rights: picked ? all.mine.rights : all.joined(\.rights)) : nil
+    }
+
+    static func merged(_ all: Versions<TelegramBusinessHours?>) -> TelegramBusinessHours? {
+        guard let mine = all.mine, let seen = all.seen, let now = all.now else { return all.kept(\.self) }
+        let edited = days(mine), opened = days(seen), current = days(now)
+        let week = edited.indices.flatMap { edited[$0] == opened[$0] ? current[$0] : edited[$0] }
+        return .init(timezoneId: mine.timezoneId == seen.timezoneId ? now.timezoneId : mine.timezoneId, weeklyTimeIntervals: joined(week).map { .init(startMinute: $0.lowerBound, endMinute: $0.upperBound) })
+    }
+    private static func joined(_ times: [Range<Int>]) -> [Range<Int>] {
+        times.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { result, next in
+            if let last = result.last, last.upperBound >= next.lowerBound {
+                result[result.count - 1] = last.lowerBound ..< max(last.upperBound, next.upperBound)
+            } else {
+                result.append(next)
+            }
+        }
+    }
+    private static func days(_ hours: TelegramBusinessHours) -> [[Range<Int>]] {
+        var rest = joined(hours.weeklyTimeIntervals.filter { $0.startMinute < $0.endMinute }.map { $0.startMinute ..< $0.endMinute })
+        return (0 ..< 7).map { day in
+            let start = day * 1440, end = start + 1440
+            var times: [Range<Int>] = []
+            while let time = rest.first, time.lowerBound < end {
+                rest.removeFirst()
+                let cut = time.lowerBound == start ? end : end + 720
+                if time.upperBound > cut, day < 6 || time.lowerBound == start {
+                    rest.insert(cut ..< time.upperBound, at: 0)
+                    times.append(time.lowerBound ..< cut)
+                } else if time == start ..< end - 1 {
+                    times.append(start ..< end)
+                } else {
+                    times.append(time)
+                }
+            }
+            return times
+        }
+    }
+    static func merged(_ all: Versions<TelegramBusinessLocation?>) -> TelegramBusinessLocation? {
+        guard let mine = all.mine, let seen = all.seen, let now = all.now else { return all.kept(\.self) }
+        let fields = Versions<TelegramBusinessLocation>(mine: mine, seen: seen, now: now)
+        return .init(address: fields.kept(\.address), coordinates: fields.kept(\.coordinates))
+    }
+    static func merged(_ all: Versions<CachedTelegramBusinessIntro>) -> CachedTelegramBusinessIntro {
+        func intro(_ cached: CachedTelegramBusinessIntro) -> TelegramBusinessIntro {
+            if case let .known(intro?) = cached { intro } else { .init(title: "", text: "", stickerFile: nil) }
+        }
+        let fields = Versions<TelegramBusinessIntro>(mine: intro(all.mine), seen: intro(all.seen), now: intro(all.now))
+        let title = fields.kept(\.title), text = fields.kept(\.text)
+        let sticker = fields.mine.stickerFile?.fileId == fields.seen.stickerFile?.fileId ? fields.now.stickerFile : fields.mine.stickerFile
+        return .known(title.isEmpty && text.isEmpty && sticker == nil ? nil : .init(title: title, text: text, stickerFile: sticker))
     }
 
     static let categories: [(name: String, flag: Recipients.Categories)] = [("existingChats", .existingChats), ("newChats", .newChats), ("contacts", .contacts), ("nonContacts", .nonContacts)]

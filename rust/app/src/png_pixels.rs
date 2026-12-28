@@ -2,13 +2,9 @@ use loom_bridge::{LoomBridgeAnswer, bytes};
 use telegram_png_pixels::{decode, dimensions};
 
 fn size(limit: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(limit) = usize::try_from(limit) else {
-        return false;
-    };
+    let Ok(limit) = usize::try_from(limit) else { return false };
     let [a, b, c, d] = output else { return false };
-    let Some((width, height)) = dimensions(input, limit) else {
-        return false;
-    };
+    let Some((width, height)) = dimensions(input, limit) else { return false };
     [*a, *b] = (width as u16).to_le_bytes();
     [*c, *d] = (height as u16).to_le_bytes();
     true
@@ -19,13 +15,7 @@ fn pixels(frame: u64, input: &[u8]) -> LoomBridgeAnswer {
         let width = (frame & 0xffff) as usize;
         let height = usize::try_from(frame >> 16).ok()?;
         let limit = width.checked_mul(height)?;
-        let picture = decode(
-            input,
-            limit,
-            Some((width, height)),
-            |_| true,
-            loom_wire_bytes::inflate_zlib,
-        )?;
+        let picture = decode(input, limit, Some((width, height)), |_| true, loom_wire_bytes::inflate_zlib)?;
         Some(picture.rgba)
     })
 }

@@ -64,7 +64,7 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])], dependencies: [.package(path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")], targets: albumTargets + [
+package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])], dependencies: [.package(path: "../PlatformServices"), .package(path: "../TelegramRust")], targets: albumTargets + [
     .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
 ])
 }

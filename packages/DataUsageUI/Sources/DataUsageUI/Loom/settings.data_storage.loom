@@ -167,11 +167,15 @@ func verifyAgainText(outcome) = l10n("DataAndStorage.VerifyAgain.Error", dates.m
 
 func setSensitive(on) {
     let outcome = await dataStorage.setSensitive(on, false)
-    if outcome.kind == "verifyAgain" { ui.toast(verifyAgainText(outcome)) }
+    if outcome.kind == "refused" { ui.info(l10n("UnknownError")) }
+    else if outcome.kind == "verifyAgain" { ui.toast(verifyAgainText(outcome)) }
     else if outcome.kind == "verify" { ui.open("account.verifyage", ["country": outcome.country ?? ""], "modal") }
     else if outcome.kind == "confirm" {
         let confirmed = await ui.confirm(l10n("DataAndStorage.SensitiveContent.Confirm.Header"), l10n("DataAndStorage.SensitiveContent.Confirm.Text"), l10n("DataAndStorage.SensitiveContent.Confirm.Ok"))
-        if confirmed { await dataStorage.setSensitive(true, true) }
+        if confirmed {
+            let sent = await dataStorage.setSensitive(true, true)
+            if sent.kind == "refused" { ui.info(l10n("UnknownError")) }
+        }
     }
 }
 

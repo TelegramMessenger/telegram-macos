@@ -94,7 +94,15 @@ extension PlatformFiles {
         platform_windows_store([UInt8](data), data.count, nativePath(url.path + unfinishedMark + UUID().uuidString), nativePath(url.path))
     }
 
-    @discardableResult public static func usePrivateTemporaryDirectory() throws -> URL? { nil }
+    @discardableResult public static func usePrivateTemporaryDirectory() throws -> URL? {
+        let temporary = FileManager.default.temporaryDirectory, dayAgo = Date(timeIntervalSinceNow: -86_400)
+        for name in entries(temporary) ?? [] where isTemporaryName(name) {
+            let url = temporary.appendingPathComponent(name)
+            guard kind(url) == .file, let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed < dayAgo else { continue }
+            remove(url)
+        }
+        return nil
+    }
 
     static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
         for attempt in 1 ... attempts {

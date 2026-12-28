@@ -30,11 +30,7 @@ pub(crate) fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             let width = usize::try_from(v[1]).ok()?;
             let height = usize::try_from(v[2]).ok()?;
             Frame::byte_count(format, width, height)?;
-            let color = Color {
-                matrix: v[3],
-                primaries: v[4],
-                transfer: v[5],
-            };
+            let color = Color { matrix: v[3], primaries: v[4], transfer: v[5] };
             let premultiplied = match v[6] {
                 0 => false,
                 1 => true,
@@ -42,15 +38,7 @@ pub(crate) fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             };
             let processors = usize::try_from(v[7]).ok()?.max(1);
             let turn = Turn::from_quarters(v[8]);
-            Some(Job {
-                format,
-                width,
-                height,
-                color,
-                premultiplied,
-                processors,
-                turn,
-            })
+            Some(Job { format, width, height, color, premultiplied, processors, turn })
         },
     )
 }
@@ -93,14 +81,7 @@ mod tests {
 
     #[test]
     fn turns_a_frame_by_any_number_of_quarters() {
-        for (turns, expected) in [
-            (0, [1, 2]),
-            (1, [1, 2]),
-            (2, [2, 1]),
-            (3, [2, 1]),
-            (-1, [2, 1]),
-            (4, [1, 2]),
-        ] {
+        for (turns, expected) in [(0, [1, 2]), (1, [1, 2]), (2, [2, 1]), (3, [2, 1]), (-1, [2, 1]), (4, [1, 2])] {
             let job = id(open(0, &words(&[0x42475241, 2, 1, 0, 0, 0, 1, 1, turns]))).unwrap();
             let mut out = [0u8; 8];
             assert!(bgra(job, &[1, 1, 1, 1, 2, 2, 2, 2], &mut out));
@@ -111,22 +92,9 @@ mod tests {
     #[test]
     fn accepts_every_frame_that_the_player_lets_through() {
         for format in [0x42475241, 0x34323076, 0x34323066, 0x76306138] {
-            for (width, height) in [
-                (1, 1),
-                (8192, 1),
-                (1, 8192),
-                (8192, 2048),
-                (2048, 8192),
-                (4096, 4096),
-            ] {
+            for (width, height) in [(1, 1), (8192, 1), (1, 8192), (8192, 2048), (2048, 8192), (4096, 4096)] {
                 for turns in [i64::MIN, -1, 0, 1, 2, 3, i64::MAX] {
-                    assert!(
-                        id(open(
-                            0,
-                            &words(&[format, width, height, 9, 9, 16, 1, 64, turns])
-                        ))
-                        .is_some()
-                    );
+                    assert!(id(open(0, &words(&[format, width, height, 9, 9, 16, 1, 64, turns]))).is_some());
                 }
             }
         }

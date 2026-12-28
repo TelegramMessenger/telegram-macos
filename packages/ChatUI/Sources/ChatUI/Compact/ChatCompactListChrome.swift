@@ -246,7 +246,7 @@ extension ChatCompactChrome {
             if showsAvatar {
                 let frame = ChatRowGeometry.avatarFrame(leftInset: row.leftInset, rowHeight: row.height, isBubbled: false)
                 ChatCompactChrome.addAvatar(peer, message: row.message, frame: frame,
-                                            hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: storyAvatar), to: &chrome)
+                                            hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: storyAvatar), row: row, to: &chrome)
             }
             marks.append(to: &chrome, row: row, at: stamp)
             ChatCompactChrome.shareButton(bubble: .zero, stamp: stamp, presentation: row.presentation, scale: row.presentation.scaleFactor,

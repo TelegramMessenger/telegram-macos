@@ -1,5 +1,6 @@
 import contextlib
 import hashlib
+import http.server
 import io
 import os
 import re
@@ -9,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import zipfile
@@ -520,7 +522,14 @@ class EngineTests(FolderTests):
         run(first)
         shutil.copytree(first, second, copy_function=os.link)
         value[0] = b"let version = 2\n"
-        run(second)
+        first_manifest = first / "Package.swift"
+        second_manifest = second / "Package.swift"
+        original = first_manifest.read_bytes()
+        with patch.object(stage, "SERVICES", self.root / "other-checkout/PlatformServices"):
+            run(second)
+            self.assertEqual(files.read(second_manifest), stage.manifest())
+        self.assertEqual(first_manifest.read_bytes(), original)
+        self.assertFalse(os.path.samefile(first_manifest, second_manifest))
         for folder in (Path("."), Path("cache/base")):
             old, new = first / folder / name, second / folder / name
             self.assertEqual(old.read_bytes(), b"let version = 1\n")
@@ -1027,6 +1036,31 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
                     self.assertIn(f"{address} could not be downloaded", str(refused.exception))
                     self.assertIn("on PATH", str(refused.exception))
                     self.assertEqual(files.listed(self.root / "cache"), set())
+
+    def test_short_download_reports_interruption_before_checksum_check(self):
+        class ShortResponse(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "14")
+                self.end_headers()
+                self.wfile.write(b"partial")
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), ShortResponse) as server:
+            server.timeout = 2
+            worker = threading.Thread(target=server.handle_request)
+            worker.start()
+            try:
+                address = f"http://127.0.0.1:{server.server_port}/flatc.zip"
+                with patch.dict(generated.DOWNLOADS["flatc"], {"Windows": (address, "0" * 64)}), patch("platform.system", return_value="Windows"):
+                    with contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "7 bytes still expected") as refused:
+                        generated.download("flatc", self.root / "cache")
+                self.assertIn("Run the command again", str(refused.exception))
+                self.assertEqual(files.listed(self.root / "cache"), set())
+            finally:
+                worker.join()
 
     def test_missing_download_names_the_tool(self):
         with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:

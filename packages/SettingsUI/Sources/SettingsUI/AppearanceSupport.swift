@@ -263,10 +263,10 @@ extension AppearanceThemeDraft {
     private func bindEditor(_ screen: inout LoomScreenConfiguration) {
         guard let environment else { return }
         var shown: Int?
-        func rows(_ element: Element) -> (any ChatPagePreview)? {
-            guard element.style.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
+        func rows(_ element: any LoomMediaSlot) -> (any ChatPagePreview)? {
+            guard element.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
             if shown != revision {
-                preview.update(messages: settingsPreviewMessages(element.style.embedState), bubbled: prepared.bubbled, presentation: prepared)
+                preview.update(messages: settingsPreviewMessages(element.embedState), bubbled: prepared.bubbled, presentation: prepared)
                 shown = revision
             }
             return preview
@@ -388,8 +388,7 @@ final class AppearancePreviewRows {
         refresh()
     }
 
-    private func adopt(_ element: Element) {
-        let next = element.style.embedState
+    private func adopt(_ next: Value) {
         guard next != sample else { return }
         sample = next
         refresh()
@@ -403,7 +402,7 @@ final class AppearancePreviewRows {
     var media: LoomNativeControlFactory {
         { [weak self] element, _ in
             guard let self, element.style.image.hasPrefix("appearance.preview:") else { return nil }
-            self.adopt(element)
+            self.adopt(element.style.embedState)
             return self.preview?.makeControl()
         }
     }
@@ -411,7 +410,7 @@ final class AppearancePreviewRows {
     var measure: LoomNativeControlMeasure {
         { [weak self] element, width in
             guard let self, element.style.image.hasPrefix("appearance.preview:"), let preview = self.preview else { return nil }
-            self.adopt(element)
+            self.adopt(element.style.embedState)
             return CGSize(width: width, height: preview.height(width: width))
         }
     }

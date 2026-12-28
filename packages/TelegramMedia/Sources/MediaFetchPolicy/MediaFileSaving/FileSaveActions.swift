@@ -51,11 +51,7 @@ public struct MediaExport {
     }
 
     public init(_ resource: MediaResourceReference, file: TelegramMediaFile? = nil, location: MediaResourceUserLocation, from postbox: Postbox, for window: PlatformWindow) {
-        self.resource = resource
-        self.file = file
-        self.location = location
-        self.postbox = postbox
-        self.window = window
+        (self.resource, self.file, self.location, self.postbox, self.window) = (resource, file, location, postbox, window)
     }
 
     private var noticeWindow: PlatformWindow {
@@ -82,8 +78,7 @@ public struct MediaExport {
                         guard !isBlocked else { return }
                         let success = (try? destination.copy(from: data.storagePath)) != nil
                         Queue.mainQueue().async {
-                            guard success else { return fail() }
-                            delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path) })
+                            success ? delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path) }) : fail()
                         }
                     }
                 }
@@ -93,8 +88,7 @@ public struct MediaExport {
 
     @discardableResult
     public func copy() -> Disposable {
-        let pasteboard = Platform.current.pasteboard
-        let change = pasteboard.changeCount
+        let pasteboard = Platform.current.pasteboard, change = pasteboard.changeCount
         let copying = MetaDisposable()
         Self.copying.set(copying)
         return authorize(copying) {
@@ -130,7 +124,6 @@ public struct MediaExport {
         return disposable
     }
 
-    /// The chat may have forbidden saving since the file was opened, so the database is asked, not the message on the screen.
     public func unlessForbidden<Value, Failure>(_ value: Value) -> Signal<Value, Failure> {
         guard case let .media(.message(message, _), _) = resource, let id = message.id else { return .single(value) |> deliverOnMainQueue }
         let forbidding = postbox.transaction { transaction -> Peer? in

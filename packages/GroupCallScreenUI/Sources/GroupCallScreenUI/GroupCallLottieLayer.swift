@@ -5,7 +5,7 @@ import LottiePlayer
 import SwiftSignalKit
 import TelegramMediaResources
 
-final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
+final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomSlotLayer {
     static let prefix = "gcLottie:"
     private static let stickers = Atomic<[String: Data]>(value: [:])
 
@@ -14,12 +14,12 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
     var nativeContent: LoomHostLayer { player.layer }
     var onPlaybackEvent: ((Value) -> Void)?
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         player.resize(size)
-        guard source != element.style.image else { return player.updateBackingScale(scale.animationScale) }
-        guard let parsed = GroupCallLottieRequest.parse(element.style.image, prefix: Self.prefix),
+        guard source != slot.image else { return player.updateBackingScale(scale.animationScale) }
+        guard let parsed = GroupCallLottieRequest.parse(slot.image, prefix: Self.prefix),
               let tintRef = ColorRef(string: parsed.tintName) else { return }
-        source = element.style.image
+        source = slot.image
         play(parsed, tint: theme.color(tintRef, default: "text"), scale: scale.animationScale)
     }
 

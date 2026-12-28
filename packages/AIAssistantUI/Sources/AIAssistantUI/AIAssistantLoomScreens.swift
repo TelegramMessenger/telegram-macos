@@ -91,8 +91,8 @@ final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
         screen.images = AIAgentAvatarLoomImages()
         if agent != nil { screen.layers = { [weak self] in self?.layer(for: $0) } }
     }
-    func layer(for element: Element) -> LoomHostedLayer? {
-        guard element.style.image.hasPrefix("agentAvatarAnim:"), let file = playback.file, let agent else { return nil }
+    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+        guard element.image.hasPrefix("agentAvatarAnim:"), let file = playback.file, let agent else { return nil }
         return AIAgentAvatarStickerLayer(account: context.account, file: file, avatar: agent.avatar, fadesOut: true, playback: playback, finished: { [weak self] in self?.onAnimFinished?() })
     }
 }

@@ -124,7 +124,7 @@ public final class PeerListPane: LoomScreenLibrary {
     var listOverlay: LoomHostedControl? {
         didSet {
             if let oldValue, let root = page?.loomView, oldValue.view.superview !== root,
-               let key = root.runtime.value(of: "list")?.asString {
+               let key = root.value(of: "list")?.asString {
                 root.releaseNativeControl(id: "list." + key)
                 oldValue.view.layer?.opacity = 1
             }
@@ -206,12 +206,12 @@ public final class PeerListPane: LoomScreenLibrary {
         screen.view.pausesWhenInactive = true
         screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
             guard let pane = self?.page?.loomView, let view = screen?.view,
-                  let region = pane.element(id: "drag-region") else { return false }
-            return view.handlerWindow?.claimsDrag(view, at: point, within: view.convert(pane.rect(of: region), from: pane)) == true
+                  let region = pane.frame(ofElement: "drag-region") else { return false }
+            return view.handlerWindow?.claimsDrag(view, at: point, within: view.convert(region, from: pane)) == true
         }
         title.statusPlacement = { [weak screen] in
-            guard let view = screen?.view, let window = view.hostWindow, let element = view.element(id: "header-status") else { return nil }
-            return (window, view.convert(view.rect(of: element), to: nil))
+            guard let view = screen?.view, let window = view.hostWindow, let frame = view.frame(ofElement: "header-status") else { return nil }
+            return (window, view.convert(frame, to: nil))
         }
         screen.externalScroll = { [forwardListScroll] event in
             forwardListScroll(event)
@@ -269,7 +269,7 @@ public final class PeerListPane: LoomScreenLibrary {
         case ("profile", _):
             if let forum { openCurrentProfile?(forum.peerId) }
         case ("status", _):
-            if let view = header?.view, view.element(id: "header-status") != nil { openStatus?(view, "header-status") }
+            if let view = header?.view, view.frame(ofElement: "header-status") != nil { openStatus?(view, "header-status") }
         case ("composeMenuSelection", _):
             if let id = values.first { menus.pick(id) }
         default:
@@ -374,7 +374,7 @@ public final class PeerListPane: LoomScreenLibrary {
         guard !changed.isEmpty else { return }
         for (key, value) in changed {
             presented[key] = value
-            header.view.runtime.set(key, value)
+            header.view.set(key, value)
         }
         header.view.updateNow()
     }
@@ -504,8 +504,7 @@ public final class PeerListPane: LoomScreenLibrary {
             page?.set("dock", .bool(true))
         }
         guard let screen = dockScreen else { return }
-        let runtime = screen.view.runtime
-        guard downloadsChanged || undoChanged || runtime.value(of: "dock") != dock.value || screen.view.frame.size != size else { return }
+        guard downloadsChanged || undoChanged || screen.view.value(of: "dock") != dock.value || screen.view.frame.size != size else { return }
         if dock["showDownloads"], let pending = pendingDownloads {
             if downloads == nil || downloadsChanged {
                 let source = downloads ?? DownloadsControl()
@@ -520,7 +519,7 @@ public final class PeerListPane: LoomScreenLibrary {
             visibleRemovalUndo = toast
             if let toast {
                 let accent = darkAppearance.colors.accent.loomSRGBHex(uppercase: false)
-                runtime.handle("toast", [
+                screen.view.dispatch("toast", [
                     .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(PlatformClock.now)
                 ])
             }

@@ -25,7 +25,7 @@ enum ChatLoomDrawnActivityMedia {
     }
 }
 
-private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
+private final class ChatLoomDrawnActivitySpinner: LoomSlotArtwork {
     private let item: () -> HostedRowItem?
     private var spinner: ChatNeuralActivitySurface?
     private var morphing: ChatNeuralActivitySurface?
@@ -43,7 +43,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
     override func hostChanged() { updatePlayback() }
     override func playbackChanged() { updatePlayback() }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let item = item() as? ChatCompactActivityItem else { return }
         let id = item.message.id
         if let previous = self.id, previous != id {
@@ -101,7 +101,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomHostedArtwork {
     }
 }
 
-private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
+private final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
     private static let document = try? LoomScreenSource.bundled(id: "chat.activity.black-hole", bundle: .module).bundledDocument()
 
     private let currentItem: () -> HostedRowItem?
@@ -133,9 +133,9 @@ private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
         if let id { parts.forEach { ChatLoomDrawnActivityMotion.remove($0, id) } }
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard let item = currentItem() as? ChatCompactActivityItem else { return }
-        let size = element.frame.size
+        let size = slot.frame.size
         guard shown != ObjectIdentifier(item) || shownSize != size else { return }
         (shown, shownSize) = (ObjectIdentifier(item), size)
         if id != item.message.id { hole.handle("remove") }

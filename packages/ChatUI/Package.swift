@@ -63,7 +63,6 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputTextView", "../InputTextView"),
-    ("TelegramRust", "../TelegramRust"),
     ("InstantPageRendering", "../InstantPageRendering"),
     ("LocalAnimations", "../LocalAnimations"),
     ("MediaRecorder", "../MediaRecorder"),
@@ -95,11 +94,12 @@ let package = Package(
         richTextEditor,
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "ChatPeerRules", dependencies: ["SharedCore"]),
         .testTarget(name: "ChatPeerRulesTests", dependencies: ["ChatPeerRules", "SharedCore"]),
-        .target(name: "ChatPollRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+        .target(name: "ChatPollRules", dependencies: [.product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "ChatPollRulesTests", dependencies: ["ChatPollRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "ChatUI",

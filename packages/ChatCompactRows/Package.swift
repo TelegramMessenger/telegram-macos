@@ -6,7 +6,7 @@ let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
 let textLayout: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), platformServices]
 let rules: [Target] = [
-    .target(name: "RichMessageLayout", dependencies: textLayout),
+    .target(name: "RichMessageLayout", dependencies: textLayout + [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "RichMessageLayoutTests", dependencies: ["RichMessageLayout"] + textLayout),
     .target(name: "BubbleText", dependencies: textLayout),
     .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
@@ -28,6 +28,6 @@ let package = Package(
     name: "ChatCompactRows",
     platforms: [.macOS(.v10_13)],
     products: ["BubbleText", "ChatCompactRules", "ChatDrawnRules", "LinkProgressHit", "ReactionsLayout", "RichMessageLayout"].map { .library(name: $0, targets: [$0]) },
-    dependencies: [loom, .package(path: "../PlatformServices")],
+    dependencies: [loom, .package(path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: rules
 )

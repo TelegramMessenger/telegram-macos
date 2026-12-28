@@ -18,11 +18,9 @@ final class DatabaseUpgradeFlowTests: XCTestCase {
     }
 
     private func makeRuntime(reduceMotion: Bool = false) throws -> (LoomRuntime, Sink) {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/passcode.database-upgrade.loom"), encoding: .utf8)
+        let file = featureLoomFile("InputDataUI/Sources/InputDataUI/Loom/passcode.database-upgrade.loom")
         let libraries = LoomTelegramLibraries.registry()
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         let environment = DefaultEnvironment(strings: [
             "Telegram.UpgradeDatabase.Title": "Optimizing Database",
             "Telegram.UpgradeDatabase.Text": "Telegram needs to optimize its database.",

@@ -9,7 +9,7 @@ import TelegramCore
 import TelegramMedia
 import PlatformServices; import FoundationUtils
 
-final class ChatLoomDrawnFileStickerLayer: LoomHostedArtwork {
+final class ChatLoomDrawnFileStickerLayer: LoomSlotArtwork {
     typealias Source = (file: TelegramMediaFile, context: any AccountContextProtocol)
 
     private let resolve: () -> Source?
@@ -28,7 +28,7 @@ final class ChatLoomDrawnFileStickerLayer: LoomHostedArtwork {
                       width: fitted.width, height: fitted.height)
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let source = resolve() else { return }
         let frame = Self.fittedFrame(source.file, in: size)
         if let sticker, shown?.id == source.file.fileId, shown?.size == size {
@@ -56,7 +56,7 @@ final class ChatLoomDrawnFileStickerLayer: LoomHostedArtwork {
     }
 }
 
-final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
+final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
     let player: LottieLayerPlayer
     private let sticker: LocalAnimatedSticker
     private let data: () -> Data?
@@ -86,7 +86,7 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
         states.dispose()
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         resize(size)
     }
 

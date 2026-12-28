@@ -231,3 +231,12 @@ test "the page waits for the server and keeps a refused change" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a day switched off and on in the list is saved with its opening hours" {
+    set(changed: true)
+    set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
+    handle("daySwitch", args: [0])
+    handle("daySwitch", args: [0])
+    handle("done")
+    expectCall("business.setHours", args: [["intervals": [[540, 1080]], "timezone": "UTC"]], count: 1)
+}

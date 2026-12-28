@@ -114,7 +114,7 @@ public final class LottieLayerPlayer: LottieFramePlayback {
     }
 }
 
-public final class LottieLoomLayer: LoomLayerProvider {
+public final class LottieLoomLayer: LoomSlotLayer {
     public let playsMedia = true
     private let player = LottieLayerPlayer(frame: .zero)
     private let name: String
@@ -134,7 +134,7 @@ public final class LottieLoomLayer: LoomLayerProvider {
         (self.name, self.data, self.policy, self.colors) = (name, data, playPolicy, colors)
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let next = (size: size, scale: scale, colors: colors())
         guard next != shown else { return }
         shown = next

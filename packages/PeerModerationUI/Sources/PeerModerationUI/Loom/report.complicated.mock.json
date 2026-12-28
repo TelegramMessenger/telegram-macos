@@ -13,6 +13,8 @@
         {"value": {"received": false}, "delayMs": 50},
         {"value": {"received": true, "page": null}, "delayMs": 50}
       ]}}},
+    "sent": {"state": {"comment": ""},
+      "libraries": {"ui.request": {"sequence": [{"value": {"received": false}, "delayMs": 50}, {"value": {"received": true, "page": null}, "delayMs": 50}]}}},
     "listNoInfo": {"state": {"page": {"kind": "list", "id": "l2", "optional": true, "options": [{"text": "Violence"}, {"text": "Child abuse"}]}, "heading": "Choose a reason"}},
     "listEmpty": {"state": {"page": {"kind": "list", "id": "l3", "optional": true, "options": []}, "heading": "Nothing to choose", "info": "Tell us more instead."}}
   }

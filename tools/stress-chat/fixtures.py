@@ -1,0 +1,113 @@
+import gzip
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+RECIPES = json.loads(Path(__file__).with_name("history.json").read_text(encoding="utf-8"))
+KINDS = sorted({row["kind"] for row in RECIPES})
+
+
+def history(count, only=(), without=(), hard=False):
+    unknown = (set(only) | set(without)) - set(KINDS)
+    if unknown:
+        raise ValueError("Unknown kinds " + ", ".join(sorted(unknown)))
+    chosen = [row for row in RECIPES if (row["kind"] in only if only else not row.get("protected"))
+              and row["kind"] not in without]
+    if hard:
+        if count < 2:
+            raise ValueError("Hard mode needs at least two messages for an album")
+        chosen = [row for row in chosen if row["kind"] == "albums"]
+    if not chosen:
+        raise ValueError("No message kinds left")
+    rows = []
+    index = album = 0
+    while len(rows) < count:
+        row = chosen[index % len(chosen)]
+        if row["kind"] == "albums" and count - len(rows) == 1:
+            row = next((item for item in chosen if item["kind"] != "albums"), row)
+        width = 1
+        if row["kind"] == "albums":
+            remaining = count - len(rows)
+            width = min(remaining, 10 if hard else 2 + album % 9)
+            if remaining == width + 1:
+                width += 1 if width < 10 else -1
+            album += 1
+        for tile in range(width):
+            entry = dict(row, author=index // (2 if hard else 4) % 12, reactions=20 if hard else 1 + index * 13 % 20)
+            if row["kind"] == "albums":
+                entry.update(video=hard or tile % 2 == 1, hard=hard)
+                if width > 1:
+                    entry.update(album=album)
+                if hard:
+                    entry.update(spoiler=tile == 1, text="🪐 Orbit • T² ∝ a³")
+                if tile:
+                    entry.pop("text", None)
+            rows.append(entry)
+        index += 1
+    return rows
+
+
+def animation():
+    def point(value):
+        return {"a": 0, "k": value}
+    spin = {"a": 1, "k": [{"t": 0, "s": [0], "e": [360], "o": {"x": [0.33], "y": [0.33]}, "i": {"x": [0.67], "y": [0.67]}}, {"t": 60, "s": [360]}]}
+    layers = []
+    for i, (position, radius, color) in enumerate([([0, -184], 56, [1, 0.49, 0.21]), ([0, 0], 125, [0.12, 0.71, 0.94]), ([-40, -35], 36, [1, 1, 1])]):
+        layers.insert(0, {"ty": 4, "ind": i + 1, "ip": 0, "op": 60, "st": 0, "sr": 1,
+                          "ks": {"o": point(100), "r": spin, "p": point([256, 256, 0]), "a": point([0, 0, 0]), "s": point([100, 100, 100])},
+                          "shapes": [{"ty": "el", "p": point(position), "s": point([radius * 2] * 2)},
+                                     {"ty": "fl", "c": point(color + [1]), "o": point(100)}]})
+    return gzip.compress(json.dumps(dict(v="5.5.2", fr=30, ip=0, op=60, w=512, h=512, layers=layers)).encode(), mtime=0)
+
+
+def media(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    manifest = folder / "stress-v2"
+    if manifest.is_file() and manifest.stat().st_size:
+        expected = json.loads(manifest.read_text())
+        if expected and all((folder / item).is_file() and (folder / item).stat().st_size == size for item, size in expected.items()):
+            return
+    if not shutil.which("ffmpeg"):
+        raise ValueError("Install ffmpeg with H.264, VP9, WebP and Opus encoders and add it to PATH")
+
+    def render(name, source, *args):
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-filter_threads", "1",
+               "-f", "lavfi", "-i", source, *args, "-threads", "2", str(folder / name)]
+        try:
+            subprocess.run(cmd, check=True)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(f"ffmpeg could not make {name}. Install ffmpeg with libx264, libvpx-vp9, libopus and either libwebp or cwebp") from error
+
+    source = "testsrc2=size=1920x1080:rate=24,noise=alls=55:all_seed=142"
+    for i, name in enumerate(["photo.jpg", "photo.png"] + [f"face{n}.jpg" for n in range(12)]):
+        base = source if i < 2 else "testsrc2=size=160x160"
+        render(name, f"{base},hue=h={i * 29}", "-frames:v", "1", *(["-q:v", "1"] if i == 0 else []))
+    for name, size in [("video.mp4", "640x360"), ("animation.mp4", "400x400"), ("round.mp4", "384x384")]:
+        bitrate = {"video.mp4": "12M", "animation.mp4": "4M", "round.mp4": "3M"}[name]
+        render(name, f"testsrc2=size={size}:rate=24", "-f", "lavfi", "-i", "sine=frequency=360:sample_rate=44100",
+               "-t", "6", "-af", "volume=0.05", "-c:a", "aac", "-c:v", "libx264", "-preset", "veryfast",
+               "-b:v", bitrate, "-minrate", bitrate, "-maxrate", bitrate, "-bufsize", bitrate, "-x264-params", "nal-hrd=cbr", "-movflags", "+faststart")
+    render("sticker.webm", "testsrc2=size=512x512:rate=24", "-t", "3", "-c:v", "libvpx-vp9", "-deadline", "realtime")
+    if shutil.which("cwebp"):
+        subprocess.run(["cwebp", "-quiet", "-resize", "512", "512", str(folder / "photo.png"), "-o", str(folder / "sticker.webp")], check=True)
+    else:
+        render("sticker.webp", "testsrc2=size=512x512", "-frames:v", "1", "-c:v", "libwebp")
+    for name, codec in [("voice.ogg", "libopus"), ("audio.m4a", "aac")]:
+        render(name, "sine=frequency=440:duration=12,volume=0.09,tremolo=f=3", "-c:a", codec)
+    (folder / "sticker.tgs").write_bytes(animation())
+    with (folder / "readings.csv").open("w", newline="") as readings:
+        readings.write("sample,reading\n")
+        readings.writelines(f"{n},{n * 41 % 997}\n" for n in range(230000))
+    manifest.write_text(json.dumps({p.name: p.stat().st_size for p in folder.iterdir() if p.is_file() and p.suffix not in ("", ".json")}))
+
+
+def prepare(folder, rows):
+    media(folder)
+    sizes = {item.name: item.stat().st_size for item in folder.iterdir() if item.is_file()}
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as file:
+        json.dump({"rows": rows, "sizes": sizes}, file)
+    os.replace(file.name, folder / "stress.json")

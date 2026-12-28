@@ -79,7 +79,7 @@ final class AuthSignupPhotos {
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.generation == generation,
                               let host = call.origin as? any LoomDocumentHost,
-                              host.runtime.value(of: "photo") == .string(path) else { return }
+                              host.value(of: "photo") == .string(path) else { return }
                         call.send(event, [.string(path), .string(self.images.add(preview))])
                     }
                 }

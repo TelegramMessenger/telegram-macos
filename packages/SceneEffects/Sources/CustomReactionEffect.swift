@@ -208,8 +208,8 @@ public final class CustomReactionEffect {
         if playback.set(animation) { player.set(animation) }
     }
 
-    private func hostedLayer(_ element: Element) -> LoomHostedLayer? {
-        switch element.style.image {
+    private func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        switch element.image {
         case "reaction.lottie":
             return lottie
         case "reaction.strike":

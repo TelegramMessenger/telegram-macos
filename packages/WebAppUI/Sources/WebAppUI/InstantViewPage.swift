@@ -29,7 +29,7 @@ final class InstantViewPage: BrowserPage {
     }
 
     func menuItems() -> Value {
-        let serif = screen.loomView?.runtime.value(of: "serif")?.isTruthy == true
+        let serif = screen.loomView?.value(of: "serif")?.isTruthy == true
         return .list([("San Francisco", false), ("Georgia", true)].map { title, isSerif in
             var record: [String: Value] = ["title": .string(title), "id": .string(isSerif ? "serif" : "sans")]
             if serif == isSerif { record["icon"] = .string("menu_check_selected") }

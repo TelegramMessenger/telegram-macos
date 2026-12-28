@@ -94,10 +94,10 @@ final class DesktopCaptureSession {
         return lists.flatMap { ($0.screens + $0.windows).first { Self.id($0) == id } }.map(DesktopCaptureSelection.desktop)
     }
 
-    private func capture(_ element: Element) -> (id: String, tile: Bool)? {
-        let name = element.style.image, preview = "desktopCapturer:preview:", tile = "desktopCapture:"
+    private func capture(_ element: any LoomMediaSlot) -> (id: String, tile: Bool)? {
+        let name = element.image, preview = "desktopCapturer:preview:", tile = "desktopCapture:"
         if name.hasPrefix(preview) { return (String(name.dropFirst(preview.count)), false) }
-        guard element.kind == .media, name.hasPrefix(tile) else { return nil }
+        guard element.isMedia, name.hasPrefix(tile) else { return nil }
         return (String(name.dropFirst(tile.count)), true)
     }
 

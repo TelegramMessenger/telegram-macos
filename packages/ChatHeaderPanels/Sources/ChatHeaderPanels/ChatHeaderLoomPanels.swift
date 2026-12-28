@@ -2,6 +2,7 @@ import ChatCore
 import Foundation
 import InAppSettings
 import InputDataUI
+import InlineStickerLayer
 import Localization
 import LoomCore
 import PlatformServices; import Colors
@@ -15,9 +16,9 @@ import TelegramTheme
 import TelegramUtils
 
 final class HeaderMediaSlot: LoomHostedArtwork {
-    private(set) var content: LoomHostedLayer?
+    private(set) var content: PremiumStatusLayer?
 
-    func replace(_ next: LoomHostedLayer?) {
+    func replace(_ next: PremiumStatusLayer?) {
         guard next !== content else { return }
         if let content {
             content.setPlayable(false)
@@ -31,10 +32,6 @@ final class HeaderMediaSlot: LoomHostedArtwork {
     }
 
     override func playbackChanged() { content?.setPlayable(isPlayable) }
-
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        content?.update(element, size: size, scale: scale, space: colorSpace, theme: theme)
-    }
 }
 
 class ChatHeaderLoomPanelView {
@@ -74,11 +71,11 @@ class ChatHeaderLoomPanelView {
 
     func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {}
 
-    func media(_ element: Element) -> LoomNativeControl? {
+    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         nil
     }
 
-    func hostedLayer(_ element: Element) -> LoomHostedLayer? {
+    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
         nil
     }
 
@@ -263,7 +260,7 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
             "pulseSeed": .int(pulseSeed),
         ]
         self.facts = facts
-        _ = document?.view.runtime.handle("groupCallModel", [.string(documentKey), .record(facts), .bool(animated)])
+        document?.view.dispatch("groupCallModel", [.string(documentKey), .record(facts), .bool(animated)])
     }
 
     override func stateRecord() -> Value {
@@ -356,7 +353,7 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     }
 
     override func update(with state: ChatHeaderState, animated: Bool) {
-        _ = document?.view.runtime.handle("translateUpdate", [.string(documentKey), .bool(state.translate?.translate == true), .bool(animated)])
+        document?.view.dispatch("translateUpdate", [.string(documentKey), .bool(state.translate?.translate == true), .bool(animated)])
         super.update(with: state, animated: animated)
     }
 
@@ -499,12 +496,12 @@ final class HeaderInputSlot: ChatHeaderLoomPanelView {
     var action: ((LoomChatHeaderAction, [Value]) -> Void)?
     var layer: ((String) -> LoomHostedLayer?)?
 
-    override func media(_ element: Element) -> LoomNativeControl? {
-        guard element.style.image == source, let input else { return nil }
+    override func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+        guard element.image == source, let input else { return nil }
         return LoomDocumentModalView.HostedControl(view: input)
     }
 
-    override func hostedLayer(_ element: Element) -> LoomHostedLayer? { layer?(element.style.image) }
+    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { layer?(element.image) }
     override func perform(_ event: LoomChatHeaderAction, arguments: [Value]) { action?(event, arguments) }
 }
 

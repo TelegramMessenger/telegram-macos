@@ -231,7 +231,7 @@ final class ChatLoomReplySurface {
                                            registry: registry, images: images, remainingEntries: 4, remainingCost: 128 * 1024, textPreview: textPreview)
         }
         let nextNames = images.endScope()
-        view.runtime.set("reply", presentation?.value ?? .null)
+        view.set("reply", presentation?.value ?? .null)
         view.updateNow()
         images.release(names)
         registrations.forEach { registry.unregister($0.id) }

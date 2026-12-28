@@ -51,7 +51,7 @@ public enum HTMLBubbleView {
     }
 }
 
-final class HTMLSnapshotLayer: LoomLayerProvider {
+final class HTMLSnapshotLayer: LoomFixedLayer {
     let nativeContent: LoomHostLayer = SimpleLayer()
     var image: HTMLTwidgetSnapshot? {
         didSet {
@@ -59,6 +59,4 @@ final class HTMLSnapshotLayer: LoomLayerProvider {
             HTMLWidgetSystem.show(image, in: self)
         }
     }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }

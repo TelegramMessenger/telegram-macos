@@ -63,25 +63,12 @@ struct ChatLoomHistoryRows {
 }
 
 extension ChatLoomHistoryList {
-    static func listTop(of rows: Element, in scroll: Element) -> CGFloat? {
-        guard let list = rows.layoutParent, list.kind != .hlist else { return nil }
-        var y = list.style.padding.top
-        var node = list
-        while true {
-            y += node.frame.minY
-            guard let parent = node.layoutParent else { return nil }
-            if parent === scroll { return y }
-            if parent.kind == .scroll || parent.kind == .hscroll { return nil }
-            node = parent
-        }
-    }
-
     var historyRows: ChatLoomHistoryRows? {
-        guard let loomView, let scroll = scrollElement, let rows = loomView.runtime.lazyForEaches.first, rows.offsetsLaidOut else { return nil }
+        guard let loomView, let scroll = scrollElement, let rows = loomView.pageLists.first, rows.offsetsLaidOut else { return nil }
         let offsets = rows.rowOffsets
         let heights = rows.rowHeightList
         guard offsets.count == order.count, heights.count == order.count,
-              let top = ChatLoomHistoryList.listTop(of: rows, in: scroll) else { return nil }
+              let (owner, top) = rows.verticalListPlace, owner === scroll else { return nil }
         return ChatLoomHistoryRows(offsets: offsets, heights: heights, listTop: top, scrollOffset: scroll.scrollOffset.y,
                                    viewportHeight: scroll.frame.height, maxScrollOffset: scroll.maxScrollOffset)
     }

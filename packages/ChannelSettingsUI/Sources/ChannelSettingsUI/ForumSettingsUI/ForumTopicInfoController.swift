@@ -152,7 +152,7 @@ private enum ForumTopicIconSpec: Equatable {
     }
 }
 
-private final class ForumTopicSticker: LoomLayerProvider {
+private final class ForumTopicSticker: LoomSlotLayer {
     let nativeContent = LoomLayerHostSlot(plane: .content, name: "forumTopic").nativeContent
     private let session: ForumTopicSession
     private let spec: ForumTopicIconSpec
@@ -173,8 +173,8 @@ private final class ForumTopicSticker: LoomLayerProvider {
         sticker?.isPlayable = playable
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        let tint = slot.foreground.flatMap { theme.colorOrNil($0) }
         guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
         let context = session.context
         let emoji: (id: Int64, file: TelegramMediaFile?)

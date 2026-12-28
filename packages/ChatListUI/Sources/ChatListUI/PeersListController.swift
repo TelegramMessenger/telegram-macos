@@ -421,10 +421,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         }
         pane.openStatus = { [weak self] view, anchor in
             guard let peer = stateValue.with({ $0.peer?.peer }) as? TelegramUser, self?.statusPopover?.isActive != true else { return }
-            let callback: (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void = { file, starGift, timeout, fromRect in
-                (context as? ReactionsContextProviding)?.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
-            }
-            if let controller = LoomScreens.controller("premium.status", context: context, state: ["mode": .string("status")], native: ["peer": peer, "callback": callback]) as? LoomScreenHost {
+            if let controller = LoomScreens.controller("premium.status", context: context, state: ["mode": .string("status")], native: ["peer": peer]) as? LoomScreenHost {
                 controller.barHeight = 0
                 controller._frameRect = NSMakeRect(0, 0, 350, 300)
                 self?.statusPopover = LoomPopovers.show(controller, in: view, element: anchor, edge: .maxY, inset: NSMakePoint(-80, -35), isStatic: true, animation: .reveal)
@@ -617,6 +614,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             previousAIChat = aiChat
             listChangeSelection(location.map { selection($0, aiChat: aiChat) })
         }
+        if location == nil { installKeyboardSelectionHandlers() }
         updateHighlight(globalForumId ?? (location?.threadId != nil ? location?.peerId : nil))
     }
 
@@ -879,23 +877,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     func leaveChat(_ animated: Bool) { if animated, context.layout == .single { context.globalPeerHandler.set(.single(nil)) } }
 
-    public func viewDidAppear(_ animated: Bool) {
-        leaveChat(animated)
-        context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
-            guard let self, let window = self.window else { return .rejected }
-            let navigation = self.context.bindings.rootNavigation()
-            guard FeatureNavigationHooks.isEmptyChatController(navigation.controller), self.searchSection == nil,
-                  !self.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]),
-                  !LoomModals.has(in: window), !LoomMenuPresenter.isShown else { return .rejected }
-            let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
-            if printable, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) { return .invokeNext }
-            if case .plain = self.mode, let first = event.charactersIgnoringModifiers?.unicodeScalars.first, CharacterSet.alphanumerics.contains(first) {
-                self.pane.searchView.change(state: .Focus, true)
-                return .invokeNext
-            }
-            return .rejected
-        }
-
+    private func installKeyboardSelectionHandlers() {
+        guard let page else { return }
         context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }
         context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
@@ -913,6 +896,26 @@ public class PeerListSession<Context: AccountContextProtocol> {
             })
         }
         if searchesPeople { context.window.set(.Escape, nil, with: self, priority: .supreme, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in self?.pane.searchView.state == .Focus && self?.pane.searchView.query.isEmpty == true && self?.page?.navigationController?.modal?.close() != nil ? .invoked : .rejected }) }
+    }
+
+    public func viewDidAppear(_ animated: Bool) {
+        leaveChat(animated)
+        context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
+            guard let self, let window = self.window else { return .rejected }
+            let navigation = self.context.bindings.rootNavigation()
+            guard FeatureNavigationHooks.isEmptyChatController(navigation.controller), self.searchSection == nil,
+                  !self.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]),
+                  !LoomModals.has(in: window), !LoomMenuPresenter.isShown else { return .rejected }
+            let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
+            if printable, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) { return .invokeNext }
+            if case .plain = self.mode, let first = event.charactersIgnoringModifiers?.unicodeScalars.first, CharacterSet.alphanumerics.contains(first) {
+                self.pane.searchView.change(state: .Focus, true)
+                return .invokeNext
+            }
+            return .rejected
+        }
+
+        installKeyboardSelectionHandlers()
         contactsList?.viewDidAppear(animated)
     }
 

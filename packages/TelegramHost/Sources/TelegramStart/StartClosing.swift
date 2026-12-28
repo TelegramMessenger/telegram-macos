@@ -11,7 +11,7 @@ public final class StartClosing {
 
     public init(_ window: PortableWindow, staysInTray: @escaping (Bool) -> Void, hide: @escaping () -> Void = { Platform.current.application.hide() }) {
         (self.window, self.staysInTray, self.hide) = (window, staysInTray, hide)
-        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in self?.apply() }
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.apply() }
         apply()
     }
 
@@ -20,7 +20,6 @@ public final class StartClosing {
     func apply() {
         let action = PlatformCloseAction.current
         staysInTray(action == .tray)
-        // Other screens put their own interceptor on this window: only the one set here is taken off.
         if action != .minimize {
             if intercepts { (window.closeInterceptor, intercepts) = (nil, false) }
         } else if window.closeInterceptor == nil {

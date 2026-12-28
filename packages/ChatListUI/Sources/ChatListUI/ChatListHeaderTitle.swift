@@ -25,10 +25,10 @@ final class ChatListHeaderTitle {
                  "statusWidth": .double(Double(badge?.size.width ?? 0)), "statusHeight": .double(Double(badge?.size.height ?? 0))])
     }
 
-    private var statusKey: String { "chatlist.header.status:\(badgeGeneration)" }
+    private var statusKey: String { "layer:chatlist.header.status:\(badgeGeneration)" }
 
-    func hostedLayer(for element: Element) -> LoomHostedLayer? {
-        element.style.image == statusKey ? badge : nil
+    func hostedLayer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+        element.image == statusKey ? badge : nil
     }
 
     func updateStatus(_ peer: Peer?, context: any AccountContextProtocol, animated: Bool) {

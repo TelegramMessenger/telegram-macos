@@ -1,0 +1,6 @@
+state wide = false
+state extra = false
+ZStack {
+    ZStack {}.frame(width: wide ? 90 : 80, height: 40).glass(radius: 16, appearance: "chrome").pressScale(1.1).pressOpacity(0.7).animation(0.4).onTap { }.id("field")
+    if extra { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("extra") }
+}.glassGroup(spacing: 5).id("group")

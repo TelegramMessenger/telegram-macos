@@ -1,9 +1,7 @@
 import Foundation
 
 public enum PlatformSampleDisplay {
-    case normal
-    case hidden
-    case immediate
+    case normal, hidden, immediate
 }
 
 public enum PlatformSampleGravity {
@@ -18,5 +16,7 @@ public protocol PlatformSampleVideoLayer: PlatformSampleQueue {
     var gravity: PlatformSampleGravity { get set }
     var preventsCapture: Bool { get set }
     var hasFailed: Bool { get }
+    var isReadyForDisplay: Bool { get }
+    func observeDisplayReadiness(_ changed: @escaping () -> Void) -> PlatformObservation
     func mark(_ sample: AnyObject, display: PlatformSampleDisplay, resetsDecoder: Bool)
 }

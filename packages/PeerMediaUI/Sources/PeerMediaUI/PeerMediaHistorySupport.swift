@@ -67,7 +67,7 @@ final class PeerMediaSearch: PeerMediaSearchable {
             let rect = view.rect(of: element)
             items.append(Frame(id: key, x: rect.minX - bounds.minX, y: rect.minY - bounds.minY, height: rect.height))
         }
-        view.runtime.set("viewport", Viewport(y: scroll.scrollOffset.y, top: scroll.contentInsetTop, height: bounds.height - scroll.contentInsetBottom, items: items).loomValue)
+        view.set("viewport", Viewport(y: scroll.scrollOffset.y, top: scroll.contentInsetTop, height: bounds.height - scroll.contentInsetBottom, items: items).loomValue)
     }
 
     func publish(_ state: MediaSearchState) {

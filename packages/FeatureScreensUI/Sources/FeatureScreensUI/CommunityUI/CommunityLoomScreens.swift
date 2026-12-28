@@ -155,10 +155,18 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         case let .setCommunityAdmin(_, peer, value):
             guard let member = backend.peerId(peer) else { call.fail("invalid"); return true }
             step = { [context] in backend.whenVisible(member, otherwise: { call.fail("hidden") }) {
-                let rights: TelegramChatAdminRights? = if case let .record(fields) = value { TelegramChatAdminRights(rights: TelegramChatAdminRightsFlags(Self.rights.filter { fields[$0.key] == true }.map(\.value))) } else { nil }
                 let request = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { found -> Signal<PeerId, UpdateChannelAdminRightsError> in
                     guard case .community? = found else { return .fail(.generic) }
-                    return context.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: member, adminRights: rights, rank: nil, guardBotId: nil)
+                    func save(_ rights: TelegramChatAdminRights?) -> Signal<PeerId, UpdateChannelAdminRightsError> {
+                        context.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: member, adminRights: rights, rank: nil, guardBotId: nil)
+                    }
+                    guard case let .record(fields) = value else { return save(nil) }
+                    return context.engine.peers.channelMembers(peerId: id, category: .admins, limit: 200) |> castError(UpdateChannelAdminRightsError.self) |> mapToSignal { admins in
+                        guard let admins else { return .fail(.generic) }
+                        let current: ChannelParticipantAdminInfo? = if case let .member(_, _, info, _, _, _)? = admins.first(where: { $0.peer.id == member })?.participant { info } else { nil }
+                        func flags(_ included: (Value?) -> Bool) -> TelegramChatAdminRightsFlags { TelegramChatAdminRightsFlags(Self.rights.filter { included(fields[$0.key]) }.map(\.value)) }
+                        return save(mergedAdminRights(current, edited: flags { $0 == true || $0 == false }, chosen: flags { $0 == true }))
+                    }
                 }
                 backend.complete(call, request, error: LoomAppDataAccountBackend.adminError)
             } }

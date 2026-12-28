@@ -20,71 +20,101 @@ package struct ExportThemeColors {
     }
 }
 
+enum ExportWire {
+    static func appendU8(_ value: UInt8, to out: inout [UInt8]) { out.append(value) }
+    static func appendBool(_ value: Bool, to out: inout [UInt8]) { out.append(value ? 1 : 0) }
+    static func appendU32(_ value: Int, to out: inout [UInt8]) {
+        var v = UInt32(value).littleEndian
+        out.append(UInt8(truncatingIfNeeded: v)); v >>= 8
+        out.append(UInt8(truncatingIfNeeded: v)); v >>= 8
+        out.append(UInt8(truncatingIfNeeded: v)); v >>= 8
+        out.append(UInt8(truncatingIfNeeded: v))
+    }
+    static func appendI32(_ value: Int32, to out: inout [UInt8]) {
+        var v = UInt32(bitPattern: value).littleEndian
+        out.append(UInt8(truncatingIfNeeded: v)); v >>= 8
+        out.append(UInt8(truncatingIfNeeded: v)); v >>= 8
+        out.append(UInt8(truncatingIfNeeded: v)); v >>= 8
+        out.append(UInt8(truncatingIfNeeded: v))
+    }
+    static func appendI64(_ value: Int64, to out: inout [UInt8]) {
+        var v = UInt64(bitPattern: value).littleEndian
+        for _ in 0 ..< 8 { out.append(UInt8(truncatingIfNeeded: v)); v >>= 8 }
+    }
+    static func appendF64(_ value: Double, to out: inout [UInt8]) {
+        var v = value.bitPattern.littleEndian
+        for _ in 0 ..< 8 { out.append(UInt8(truncatingIfNeeded: v)); v >>= 8 }
+    }
+    static func appendString(_ string: String, to out: inout [UInt8]) {
+        let utf8 = string.utf8
+        appendU32(utf8.count, to: &out)
+        out.append(contentsOf: utf8)
+    }
+    static func appendOptionalString(_ string: String?, to out: inout [UInt8]) {
+        if let string { appendBool(true, to: &out); appendString(string, to: &out) } else { appendBool(false, to: &out) }
+    }
+    static func appendOptionalInt64(_ value: Int?, to out: inout [UInt8]) {
+        if let value { appendBool(true, to: &out); appendI64(Int64(value), to: &out) } else { appendBool(false, to: &out) }
+    }
+    static func readU32(_ bytes: [UInt8], _ cursor: inout Int) -> Int? {
+        guard cursor + 4 <= bytes.count else { return nil }
+        let value = UInt32(bytes[cursor]) | (UInt32(bytes[cursor + 1]) << 8) | (UInt32(bytes[cursor + 2]) << 16) | (UInt32(bytes[cursor + 3]) << 24)
+        cursor += 4
+        return Int(value)
+    }
+    static func readI64(_ bytes: [UInt8], _ cursor: inout Int) -> Int64? {
+        guard cursor + 8 <= bytes.count else { return nil }
+        var v: UInt64 = 0
+        for i in (0 ..< 8).reversed() { v = (v << 8) | UInt64(bytes[cursor + i]) }
+        cursor += 8
+        return Int64(bitPattern: v)
+    }
+    static func readString(_ bytes: [UInt8], _ cursor: inout Int) -> String? {
+        guard let length = readU32(bytes, &cursor), cursor + length <= bytes.count else { return nil }
+        let value = String(decoding: bytes[cursor ..< cursor + length], as: UTF8.self)
+        cursor += length
+        return value
+    }
+}
+
 enum ExportHTMLAssets {
     static func escape(_ string: String, _ replacements: [Unicode.Scalar: String]) -> String {
-        var source = string
-        source.makeContiguousUTF8()
-        var firstBytes: SIMD4<UInt64> = .zero
-        for scalar in replacements.keys {
-            guard let byte = UTF8.encode(scalar)?.first else { continue }
-            firstBytes[Int(byte >> 6)] |= 1 << UInt64(byte & 63)
-        }
-        let bytes = source.utf8
         var result = ""
-        var copied = bytes.startIndex
-        var index = copied
-        while index != bytes.endIndex {
-            let byte = bytes[index]
-            guard firstBytes[Int(byte >> 6)] & 1 << UInt64(byte & 63) != 0, let replacement = replacements[source.unicodeScalars[index]] else {
-                index = bytes.index(after: index)
-                continue
-            }
-            result += source[copied ..< index]
-            result += replacement
-            index = source.unicodeScalars.index(after: index)
-            copied = index
-        }
-        guard copied != bytes.startIndex else { return source }
-        result += source[copied...]
+        for scalar in string.unicodeScalars { result += replacements[scalar] ?? String(scalar) }
         return result
     }
 
-    private static let plainReplacements: [Unicode.Scalar: String] = ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"]
-    private static let lineReplacements = plainReplacements.merging(["\n": "<br>"]) { $1 }
-
-    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        guard convertNewlines else { return escape(string, plainReplacements) }
-        let lines = string.utf8.contains(0x0D) ? string.replacingOccurrences(of: "\r\n", with: "\n", options: .literal) : string
-        return escape(lines, lineReplacements)
+    static func escapeRust(_ string: String, marks: UInt64) -> String {
+        let utf8 = Array(string.utf8)
+        guard let out = telegram_export_text_escape(marks, utf8, utf8.count).bytes else { return string }
+        return String(decoding: out, as: UTF8.self)
     }
 
-    static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {
-        if let photoSrc, !photoSrc.isEmpty {
-            return "<img class=\"userpic\" style=\"width: \(size)px; height: \(size)px\" src=\"\(escapePlain(localHref(photoSrc), convertNewlines: false))\"/>\n"
-        }
-        let bucket = (colorIndex % 8) + 1
-        return "<div class=\"userpic userpic\(bucket)\" style=\"width: \(size)px; height: \(size)px\">\n<div class=\"initials\" style=\"line-height: \(size)px\">\(escapePlain(initials, convertNewlines: false))</div>\n</div>\n"
+    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
+        escapeRust(string, marks: convertNewlines ? 1 : 0)
     }
 
     static func localHref(_ path: String) -> String {
-        return path.replacingOccurrences(of: "%", with: "%25", options: .literal).replacingOccurrences(of: "#", with: "%23", options: .literal)
+        path.replacingOccurrences(of: "%", with: "%25", options: .literal).replacingOccurrences(of: "#", with: "%23", options: .literal)
     }
 
     static func write(to directory: URL, colors: ExportThemeColors?) throws {
-        try ExportHTMLTemplate.validate()
-        let style = try ExportText {
-            guard let colors else { return }
-            for color in [colors.background, colors.text, colors.secondaryText, colors.accent, colors.link, colors.surface, colors.border] {
-                $0.put(color)
+        var input: [UInt8] = []
+        if let colors {
+            for s in [colors.background, colors.text, colors.secondaryText, colors.accent, colors.link, colors.surface, colors.border] {
+                ExportWire.appendString(s, to: &input)
             }
-        }.answer(telegram_export_style)
-        let script = try ExportText().answer(telegram_export_script)
-        try write(style, to: directory.appendingPathComponent("css/style.css"))
+        }
+        guard let css = telegram_export_text_style(colors == nil ? 0 : 1, input, input.count).bytes,
+              let script = telegram_export_text_script(0, input, 0).bytes else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try write(css, to: directory.appendingPathComponent("css/style.css"))
         try write(script, to: directory.appendingPathComponent("js/script.js"))
     }
 
-    private static func write(_ text: [UInt8], to url: URL) throws {
+    private static func write(_ bytes: [UInt8], to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text).write(to: url)
+        try Data(bytes).write(to: url)
     }
 }

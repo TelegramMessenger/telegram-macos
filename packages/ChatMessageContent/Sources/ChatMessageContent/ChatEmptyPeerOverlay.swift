@@ -50,7 +50,7 @@ final class ChatEmptyPeerOverlay {
 
     deinit { generations.keys.forEach { registry.unregister(imageScope + $0) } }
 
-    func layer(_ element: Element) -> LoomHostedLayer? { stickers[element.style.image]?() }
+    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { stickers[element.image]?() }
 
     func facts(width viewWidth: CGFloat, view: LoomView) -> Value {
         let theme = item.presentation
@@ -293,29 +293,23 @@ final class ChatEmptyPeerOverlay {
     }
 }
 
-private final class EmptyPeerStickerLayer: LoomLayerProvider {
+private final class EmptyPeerStickerLayer: LoomHostedArtwork {
     private let sticker: InlineStickerItemLayer
     private weak var context: (any AccountContextProtocol)?
 
     init(_ sticker: InlineStickerItemLayer, context: any AccountContextProtocol) {
         self.sticker = sticker
         self.context = context
+        super.init(sticker)
         sticker.isPlayable = false
     }
 
     deinit { sticker.isPlayable = false }
 
-    var nativeContent: LoomHostLayer { sticker }
-    var playsMedia: Bool { true }
+    override func hostChanged() { sticker.superview = host as? PlatformHost }
 
-    func attached(to view: LoomHost?) {
-        sticker.superview = view as? PlatformHost
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-
-    func setPlayable(_ value: Bool) {
-        let playable = value && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
+    override func playbackChanged() {
+        let playable = isPlayable && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
         sticker.isPlayable = playable
         if playable { sticker.resumeIfNeeded() }
     }

@@ -4,7 +4,7 @@ import ChatCore
 import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
-import ChatUI
+@testable import ChatUI
 import Foundation
 import GroupCallScreenUI
 import HiddenChats
@@ -71,6 +71,11 @@ final class ChatWindowsTests: WiringTestCase {
 
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
+    private func addSheet(_ id: String) {
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+        addTeardownBlock { LoomScreenIndex.added[id] = nil }
+    }
+
     func testAChatHasOneWindowThatOwnsItUntilItCloses() throws {
         try open(accounts: 1)
         XCTAssertNil(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
@@ -112,6 +117,19 @@ final class ChatWindowsTests: WiringTestCase {
             context.bindings.rootNavigation().push(try XCTUnwrap(LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.toInt64()))]) as? LoomScreenController), false)
         }
         waitUntil("Each shows the other chat") { contexts.prefix(2).map { $0.bindings.rootNavigation().stack.last.flatMap(ChatController<WiredAccount>.binding)?.chatLocation.peerId } == [other, friend] }
+        var asked: [PeerId] = []
+        AppActions.register(.chatOpen) { asked.append($1.location.peerId) }
+        defer { AppActions.unregister(.chatOpen) }
+        request(friend)
+        XCTAssertEqual(asked, [friend])
+        addSheet("shown.box")
+        LoomScreens.open("shown.box", context: contexts[0])
+        request(friend)
+        XCTAssertEqual(asked, [friend], "An open sheet keeps the chat under it")
+        LoomModals.closeAll(in: made[0])
+        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
+        contexts[0].globalPeerHandler.set(.single(.peer(other)))
+        waitUntil("The title names the chat shown") { made[0].title.hasPrefix("Bob") }
         let present = LoomAsk.presentProvider, removals = PendingChatRemovals.get(parents[0])
         defer { (LoomAsk.presentProvider, _) = (present, removals.undo()) }
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(.record(LoomRecord(["button": .string("ok")]))) }
@@ -143,6 +161,13 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("The title names the friend") { made[0].title == "Ada Lovelace" + account }
         waitUntil("The title names the saved messages") { made[1].title == _NSLocalizedString("Peer.SavedMessages") + account }
         XCTAssertEqual(chatWindowTitle(chat: EnginePeer(people[1]), account: EnginePeer(people[0]), isSavedMessages: false, isLocked: true), appName + account)
+        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
+        defer {
+            hidden.leavePrivate()
+            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
+        }
+        hidden.enterPrivate(slot: slot)
+        waitUntil("A private space keeps the name out of the title") { made[0].title == appName + account }
     }
 
     func testTheMainWindowNamesTheOpenChatUnlessItIsHidden() throws {
@@ -189,6 +214,21 @@ final class ChatWindowsTests: WiringTestCase {
         made.removeLast().close()
         DispatchQueue.global().async { account.release() }
         wait(for: [ended], timeout: 5)
+    }
+
+    func testAChosenChatDoesNotReplaceTheOneUnderASheetInItsWindow() throws {
+        try open(accounts: 1)
+        AppActions.register(.chatOpen) { ChatController<WiredAccount>.open($1, in: $0 as! WiredAccount) }
+        defer { AppActions.unregister(.chatOpen) }
+        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
+        request(friend)
+        let sheet = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
+        XCTAssertTrue(LoomScreens.present(sheet, for: made[0], style: .overlay.animated(false)))
+        defer { LoomModals.closeAll(in: made[0]) }
+        var opened: [PeerId] = []
+        for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
+        waitUntil("The main window opens the next choice") { opened.contains(self.other) }
+        XCTAssertEqual(opened, [other])
     }
 
     func testHashtagReturnsToTheMatchingAccount() throws {
@@ -281,8 +321,7 @@ final class ChatWindowsTests: WiringTestCase {
         contexts[0].bindings.rootNavigation().push(try XCTUnwrap(LoomScreens.controller("chat.screen", context: contexts[0], state: ["peerId": .int(Int(hidden.toInt64()))]) as? LoomScreenController), false)
         waitUntil("The first window shows the hidden chat") { contexts[0].bindings.rootNavigation().controller !== chats[0] }
         let id = "hidden.box"
-        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
-        defer { LoomScreenIndex.added[id] = nil }
+        addSheet(id)
         contexts.forEach { LoomScreens.open(id, context: $0) }
         XCTAssertEqual(made.map { LoomModals.has(in: $0) }, [true, true])
         windows.close(peerIds: [hidden], accountId: account)

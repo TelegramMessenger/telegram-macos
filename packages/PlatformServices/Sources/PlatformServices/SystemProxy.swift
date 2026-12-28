@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct SystemProxyEndpoint: Hashable, Sendable {
     public let host: String
@@ -10,50 +11,31 @@ public struct SystemProxyEndpoint: Hashable, Sendable {
     }
 
     package init?(socks text: String, needsScheme: Bool = false) {
-        self.init(text, schemes: ["socks", "socks5", "socks5h"], port: 1080, needsScheme: needsScheme)
+        self.init(op: 0, text: text, needsScheme: needsScheme)
     }
 
     package init?(http text: String, needsScheme: Bool = false) {
-        guard Self.strippingUserInfo(text) == text else { return nil }
-        self.init(text, schemes: ["http"], port: 80, needsScheme: needsScheme)
+        self.init(op: 1, text: text, needsScheme: needsScheme)
     }
 
-    private init?(_ text: String, schemes: [String], port usual: UInt16, needsScheme: Bool) {
-        let mark = text.range(of: "://")
-        if let mark {
-            guard schemes.contains(text[..<mark.lowerBound].lowercased()) else { return nil }
-        } else if needsScheme {
+    private init?(op: UInt64, text: String, needsScheme: Bool) {
+        guard !text.isEmpty else { return nil }
+        var req: [UInt8] = [needsScheme ? 1 : 0]
+        req.append(contentsOf: text.utf8)
+        guard let raw = telegram_proxy_rules_endpoint(op, req, req.count).bytes, raw.count >= 3, raw[0] == 1 else {
             return nil
         }
-        let rest = text[(mark?.upperBound ?? text.startIndex)...]
-        guard rest.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-              rest.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
-        var address = rest.prefix { !"/?#".contains($0) }
-        if let at = address.lastIndex(of: "@") { address = address[at...].dropFirst() }
-        let host: Substring
-        let tail: Substring
-        if address.hasPrefix("[") {
-            guard let close = address.firstIndex(of: "]") else { return nil }
-            host = address[..<close].dropFirst()
-            tail = address[close...].dropFirst()
-            guard IPAddressText.version6(String(host)) != nil else { return nil }
-        } else {
-            host = address.prefix { $0 != ":" }
-            tail = address[host.endIndex...]
-            guard !host.isEmpty, !host.contains("["), !host.contains("]") else { return nil }
-        }
-        if tail.isEmpty {
-            self.init(host: String(host), port: usual)
-        } else {
-            guard tail.hasPrefix(":"), let port = UInt16(portText: tail.dropFirst()) else { return nil }
-            self.init(host: String(host), port: port)
-        }
+        let port = UInt16(raw[1]) | (UInt16(raw[2]) << 8)
+        self.init(host: String(decoding: raw[3...], as: UTF8.self), port: port)
     }
+
     package static func strippingUserInfo(_ value: String) -> String {
-        let start = value.range(of: "://")?.upperBound ?? value.startIndex
-        let authority = value[start...].prefix { !"/?#".contains($0) }
-        guard let at = authority.lastIndex(of: "@") else { return value }
-        return String(value[..<start] + value[at...].dropFirst())
+        guard !value.isEmpty else { return value }
+        let utf8 = Array(value.utf8)
+        guard let raw = telegram_proxy_rules_endpoint(2, utf8, utf8.count).bytes, !raw.isEmpty, raw[0] == 1 else {
+            return value
+        }
+        return String(decoding: raw[1...], as: UTF8.self)
     }
 }
 
@@ -88,62 +70,36 @@ package enum IPAddressText {
         host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
     }
 
-    package static func bytes(_ text: String) -> [UInt8]? { version4(text) ?? version6(text) }
+    package static func bytes(_ text: String) -> [UInt8]? {
+        guard !text.isEmpty else { return nil }
+        let utf8 = Array(text.utf8)
+        var out = [UInt8](repeating: 0, count: 17)
+        guard telegram_proxy_rules_check(0, utf8, utf8.count, &out, 17) == TELEGRAM_RUST_DONE, out[0] > 0 else { return nil }
+        return Array(out[1 ..< 1 + Int(out[0])])
+    }
 
     package static func cidr(_ text: String) -> ([UInt8], Int)? {
-        let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count == 2, let address = bytes(String(parts[0])),
-              parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
-              let prefix = Int(parts[1]), prefix >= 0, prefix <= address.count * 8 else { return nil }
-        return (address, prefix)
+        guard !text.isEmpty else { return nil }
+        let utf8 = Array(text.utf8)
+        var out = [UInt8](repeating: 0, count: 18)
+        guard telegram_proxy_rules_check(1, utf8, utf8.count, &out, 18) == TELEGRAM_RUST_DONE, out[0] > 0 else { return nil }
+        return (Array(out[2 ..< 2 + Int(out[0])]), Int(out[1]))
     }
 
     package static func matches(_ address: [UInt8], network: [UInt8], prefix: Int) -> Bool {
-        guard address.count == network.count, prefix >= 0, prefix <= address.count * 8 else { return false }
-        let full = prefix / 8, rest = prefix % 8
-        if address.prefix(full) != network.prefix(full) { return false }
-        if rest == 0 { return true }
-        let mask = UInt8((0xFF << (8 - rest)) & 0xFF)
-        return (address[full] & mask) == (network[full] & mask)
+        guard address.count <= 255, network.count <= 255 else { return false }
+        var req: [UInt8] = [UInt8(address.count)]
+        req.append(contentsOf: address)
+        req.append(UInt8(network.count))
+        req.append(contentsOf: network)
+        let bits = UInt64(bitPattern: Int64(prefix))
+        for shift in stride(from: 0, to: 64, by: 8) { req.append(UInt8(truncatingIfNeeded: bits >> shift)) }
+        var out: [UInt8] = [0]
+        return telegram_proxy_rules_check(2, req, req.count, &out, 1) == TELEGRAM_RUST_DONE && out[0] == 1
     }
 
     package static func version6(_ text: String) -> [UInt8]? {
-        let sides = text.components(separatedBy: "::")
-        guard text.contains(":"), sides.count <= 2,
-              let left = groups(sides[0], mayEndInVersion4: sides.count == 1),
-              let right = groups(sides.count == 2 ? sides[1] : "", mayEndInVersion4: true) else { return nil }
-        let missing = 16 - left.count - right.count
-        guard sides.count == 2 ? missing > 0 : missing == 0 else { return nil }
-        return left + Array(repeating: 0, count: missing) + right
-    }
-
-    private static func version4(_ text: String) -> [UInt8]? {
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        let bytes = parts.compactMap { part in UInt8(part).flatMap { String($0) == part ? $0 : nil } }
-        return parts.count == 4 && bytes.count == 4 ? bytes : nil
-    }
-
-    private static func groups(_ side: String, mayEndInVersion4: Bool) -> [UInt8]? {
-        guard !side.isEmpty else { return [] }
-        let parts = side.split(separator: ":", omittingEmptySubsequences: false)
-        var bytes: [UInt8] = []
-        for (index, part) in parts.enumerated() {
-            if mayEndInVersion4, index == parts.count - 1, let end = version4(String(part)) {
-                bytes += end
-            } else if part.count <= 4, part.allSatisfy(\.isHexDigit), let group = UInt16(part, radix: 16) {
-                bytes += [UInt8(group >> 8), UInt8(group & 0xFF)]
-            } else {
-                return nil
-            }
-        }
-        return bytes
-    }
-}
-
-package extension UInt16 {
-    init?(portText: some StringProtocol) {
-        guard portText.allSatisfy({ $0.isASCII && $0.isNumber }), let port = UInt16(portText), port > 0 else { return nil }
-        self = port
+        bytes(text).flatMap { $0.count == 16 ? $0 : nil }
     }
 }
 

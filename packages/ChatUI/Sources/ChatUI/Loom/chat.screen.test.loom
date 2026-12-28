@@ -4116,20 +4116,28 @@ test "A click opens the sender, or selects the message while selecting" {
     expectEvent("photoMenu", args: [7], count: 1)
 }
 
-test "Stories and a playing video use the live photo, and saving power stops the video" {
+test "Stories keep their ring and action when power saving stops the video" {
     scenario("pins-photos")
-    set(senderPhotos: [])
-    expect(livePhoto(["stories": true, "video": false, "premium": false], state("photoPage")) && livePhoto(["stories": false, "video": true, "premium": true], state("photoPage")))
-    expect(!livePhoto(["stories": false, "video": true, "premium": false], state("photoPage")) && !livePhoto(["stories": false, "video": false, "premium": true], state("photoPage")))
+    expect(!playsPhoto(["video": true, "premium": false], false) && !playsPhoto(["video": false, "premium": true], false))
+    set(senderPhotos: [mergeRecord(state("senderPhotos")[0], ["row": mergeRecord(state("senderPhotos")[0].row, ["storyStats": true, "storyCount": 2, "storyUnseen": 1, "groupMessage": true, "hasMessage": true, "video": true, "premium": true])])])
+    expect(element("ring:7-1").exists && element("live:7-1").frame.width == 30)
+    expect(element("sender-image:7").frame == element("live:7-1").frame)
+    tap("photo:7-1")
+    expectEvent("senderStories", args: [7], count: 1)
     set(photoPage: mergeRecord(state("photoPage"), ["lite": true]))
-    expect(!livePhoto(["stories": false, "video": true, "premium": true], state("photoPage")) && livePhoto(["stories": true, "video": true, "premium": true], state("photoPage")))
+    expect(!element("live:7-1").exists && element("ring:7-1").exists && element("sender-image:7").exists)
+    tap("photo:7-1")
+    expectEvent("senderStories", args: [7], count: 2)
 }
 
-test "A moving photo replaces the still one, and the still one comes back with its click" {
+test "A moving photo keeps its picture and its actions when playback changes" {
     scenario("pins-photos")
     expect(!element("live:7-1").exists && element("photo:7-1").exists)
     set(senderPhotos: [mergeRecord(state("senderPhotos")[0], ["row": mergeRecord(state("senderPhotos")[0].row, ["video": true, "premium": true])])])
-    expect(!element("photo:7-1").exists && element("live:7-1").exists)
+    expect(element("photo:7-1").exists && element("live:7-1").exists)
+    expect(element("sender-image:7").frame == element("live:7-1").frame)
+    menu("photo:7-1")
+    expectEvent("photoMenu", args: [7], count: 1)
     set(photoPage: mergeRecord(state("photoPage"), ["lite": true]))
     expect(!element("live:7-1").exists && element("photo:7-1").exists)
     tap("photo:7-1")
@@ -4358,4 +4366,18 @@ test "preview navigation and loading use the whole area without a composer" {
     expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "scrollerHidden": false, "badges": ["mentions": 1]]).nav[1].y == 380)
     expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "loading": true]).progress.y == 235)
     expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": true, "scrollerHidden": false]).nav[0].y == 378)
+}
+
+test "A floating topic goes away together with the date" {
+    scenario("pins-headers")
+    handle("rowPinRows", args: [22, 30])
+    handle("rowPinHeld", args: ["3", true, true])
+    expect(!element("topic-press").exists)
+    handle("rowPinScroll", args: [true])
+    expect(element("topic-press").exists)
+    handle("rowPinScroll", args: [false])
+    advance(1000)
+    expect(element("topic-press").exists)
+    advance(2000)
+    expect(!element("topic-press").exists)
 }

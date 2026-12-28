@@ -56,6 +56,13 @@ func activate() {
     emit("activate")
     if boxed { emit("focus") }
 }
+func dropOutgoing() {
+    if outgoing != "" {
+        hideRun += 1
+        emit("release", outgoing)
+        outgoing = ""
+    }
+}
 on appear() { emit("attach") }
 on willAppear() {
     visible = true
@@ -68,7 +75,10 @@ on willDisappear() {
     visible = false
     emit("hide")
 }
-on disappear() { emit("suspend") }
+on disappear() {
+    dropOutgoing()
+    emit("suspend")
+}
 on change(slot) { if slot == "byName" { sortButton = sortButtonSpec(byName) } }
 on rightButton() { settings.set("contacts.by_name", !byName) }
 on primary() { if contacts { ui.done() } }
@@ -96,11 +106,7 @@ func revealTrack(from, to) = map(range(25), i => revealValue(from, to, i / 24))
 on skinChanged(tokens, inBox) {
     boxed = contacts && inBox == true
     sortButton = sortButtonSpec(byName)
-    if outgoing != "" {
-        hideRun += 1
-        emit("release", outgoing)
-        outgoing = ""
-    }
+    dropOutgoing()
     overlayStarted = nil
     overlayTrack = []
     overlaySearch = tokens?.searchOverlay == 1
@@ -116,11 +122,7 @@ on showSearch(key, animated, tokens) {
         overlayStarted = animated ? now : nil
         overlayTrack = animated ? revealTrack(overlayFrom, 1) : []
     }
-    if overlaySearch && outgoing != "" {
-        hideRun += 1
-        emit("release", outgoing)
-        outgoing = ""
-    }
+    if overlaySearch { dropOutgoing() }
     search = key
     duration = animated && !overlaySearch ? 0.2 : 0
     opacity = overlaySearch ? 1 : 0

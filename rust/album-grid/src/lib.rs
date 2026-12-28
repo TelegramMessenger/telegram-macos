@@ -182,30 +182,26 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    fn set_row(&mut self, row: usize, count: usize, ratio_sum: f64) -> bool {
-        self.counts[row] = count;
-        self.heights[row] = (self.max_width - (count - 1) as f64 * self.spacing) / ratio_sum;
-        row > 0 && self.counts[row - 1] > count
-    }
-
-    fn rows<const N: usize>(&mut self, limits: &[usize; N], row: usize, start: usize, decreases: bool) {
-        let remaining = self.ratios.len() - start;
-        if row == N - 1 {
-            let shrank = self.set_row(row, remaining, self.ratios[start..].iter().sum());
-            let heights = &self.heights[..N];
-            let total = heights.iter().fold(self.spacing * (N - 1) as f64, |sum, height| sum + height);
+    fn rows(&mut self, limits: &[usize], row: usize, start: usize, decreases: bool) {
+        if row == limits.len() {
+            let heights = &self.heights[..row];
+            let total = heights.iter().fold(self.spacing * (row as f64 - 1.0), |sum, height| sum + height);
             let difference = (total - self.target).abs()
-                * if decreases || shrank { 1.5 } else { 1.0 }
+                * if decreases { 1.5 } else { 1.0 }
                 * if heights.iter().any(|&height| height < self.min_height) { 1.5 } else { 1.0 };
             if difference < self.difference {
-                self.best = (self.counts, self.heights, N);
+                self.best = (self.counts, self.heights, row);
                 self.difference = difference;
             }
             return;
         }
-        let after = &limits[row + 1..];
-        let minimum = remaining.saturating_sub(after.iter().sum()).max(1);
-        let maximum = limits[row].min(remaining.saturating_sub(after.len()));
+        let remaining = self.ratios.len() - start;
+        let rows_after = limits.len() - row - 1;
+        let minimum = if rows_after == 0 { remaining } else { 1 };
+        let Some(spare) = remaining.checked_sub(rows_after) else {
+            return;
+        };
+        let maximum = limits[row].min(spare);
         if minimum > maximum {
             return;
         }
@@ -215,24 +211,26 @@ impl Search<'_> {
             if count < minimum {
                 continue;
             }
-            let shrank = self.set_row(row, count, sum);
-            self.rows(limits, row + 1, start + count, decreases || shrank);
+            let decreases = decreases || row > 0 && self.counts[row - 1] > count;
+            self.counts[row] = count;
+            self.heights[row] = (self.max_width - (count - 1) as f64 * self.spacing) / sum;
+            self.rows(limits, row + 1, start + count, decreases);
         }
     }
 }
 
 fn rows(cells: &mut [Cell], average: f64, max_size: Size, spacing: f64, min_height: f64) {
-    let mut buffer = [0.0; 12];
-    let mut overflow;
-    let ratios = if let Some(slice) = buffer.get_mut(..cells.len()) {
-        slice
+    let mut stack = [0.0; 16];
+    let mut heap = Vec::new();
+    let ratios: &mut [f64] = if cells.len() <= stack.len() {
+        &mut stack[..cells.len()]
     } else {
-        overflow = vec![0.0; cells.len()];
-        &mut overflow[..]
+        heap.resize(cells.len(), 0.0);
+        &mut heap
     };
-    for (entry, cell) in ratios.iter_mut().zip(cells.iter()) {
+    for (slot, cell) in ratios.iter_mut().zip(cells.iter()) {
         let ratio = if average > 1.1 { max(1.0, cell.aspect_ratio) } else { min(1.0, cell.aspect_ratio) };
-        *entry = max(0.66667, min(1.7, ratio));
+        *slot = max(0.66667, min(1.7, ratio));
     }
     let target = max_size.height / 3.0 * 4.0;
     let first_height =
@@ -278,36 +276,33 @@ fn rows(cells: &mut [Cell], average: f64, max_size: Size, spacing: f64, min_heig
     }
 }
 
-pub fn grid(sizes: &[Size], options: Options) -> Grid {
+pub fn grid_into(sizes: &[Size], options: Options, cells: &mut [Cell]) -> Size {
     let Options { max_size, spacing, min_width: minimum_width, preview, scale } = options;
-    if sizes.is_empty() {
-        return Grid::default();
+    if sizes.is_empty() || cells.len() != sizes.len() {
+        return Size::default();
     }
-    let mut cells: Vec<Cell> = sizes
-        .iter()
-        .map(|size| {
-            let ratio = size.width / size.height;
-            let aspect_ratio = if preview || !ratio.is_finite() || ratio <= 0.0 { 1.0 } else { ratio };
-            Cell { aspect_ratio, frame: Frame::default(), corners: 0 }
-        })
-        .collect();
+    for (cell, size) in cells.iter_mut().zip(sizes) {
+        let ratio = size.width / size.height;
+        let aspect_ratio = if preview || !ratio.is_finite() || ratio <= 0.0 { 1.0 } else { ratio };
+        *cell = Cell { aspect_ratio, frame: Frame::default(), corners: 0 };
+    }
 
     if let [size] = sizes {
         place(&mut cells[0], 0.0, 0.0, size.width, size.height, 0);
     } else {
         let mut average = 1.0;
         let mut force = false;
-        for cell in &cells {
+        for cell in cells.iter() {
             average += cell.aspect_ratio;
             force = force || cell.aspect_ratio > 2.0;
         }
         average /= cells.len() as f64;
         let min_side = 70.0;
         match cells.len() {
-            2 if !force => pair(&mut cells, average, max_size, spacing),
-            3 if !force => triple(&mut cells, max_size, spacing, min_side),
-            4 if !force => four(&mut cells, max_size, spacing, min_side),
-            count if force || count >= 5 => rows(&mut cells, average, max_size, spacing, min_side),
+            2 if !force => pair(cells, average, max_size, spacing),
+            3 if !force => triple(cells, max_size, spacing, min_side),
+            4 if !force => four(cells, max_size, spacing, min_side),
+            count if force || count >= 5 => rows(cells, average, max_size, spacing, min_side),
             _ => {}
         }
     }
@@ -316,7 +311,7 @@ pub fn grid(sizes: &[Size], options: Options) -> Grid {
     let width = if cells.len() > 1 { max(natural_width, minimum_width) } else { natural_width };
     if width > natural_width {
         let stretch = (width + spacing) / (natural_width + spacing);
-        for cell in &mut cells {
+        for cell in cells.iter_mut() {
             cell.frame.x *= stretch;
             cell.frame.width = (cell.frame.width + spacing) * stretch - spacing;
         }
@@ -324,9 +319,15 @@ pub fn grid(sizes: &[Size], options: Options) -> Grid {
     let height = largest(cells.iter().map(|cell| cell.frame.y + cell.frame.height));
     let density = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
     let pixel = |value: f64| (value * density).floor() / density;
-    for cell in &mut cells {
+    for cell in cells.iter_mut() {
         let Frame { x, y, width, height } = cell.frame;
         cell.frame = Frame { x: pixel(x), y: pixel(y), width: pixel(width), height: pixel(height) };
     }
-    Grid { cells, size: Size { width: pixel(width), height: pixel(height) } }
+    Size { width: pixel(width), height: pixel(height) }
+}
+
+pub fn grid(sizes: &[Size], options: Options) -> Grid {
+    let mut cells = vec![Cell { aspect_ratio: 1.0, frame: Frame::default(), corners: 0 }; sizes.len()];
+    let size = grid_into(sizes, options, &mut cells);
+    Grid { cells, size }
 }

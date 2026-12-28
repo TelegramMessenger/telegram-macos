@@ -29,8 +29,8 @@ final class PeerListOverlayTests: XCTestCase {
         for (x, y) in [(15, 60), (250, 20), (290, 20), (290, 60), (250, 268), (278, 294)] {
             XCTAssertTrue(view.takesClick(at: CGPoint(x: x, y: y)), "missing hit at \(x), \(y)")
         }
-        let top = try XCTUnwrap(view.deepestElement(at: CGPoint(x: 278, y: 294)) { _ in true })
-        XCTAssertTrue(LoomWheelGuard.guards(top) { $0.style.id == "scroll-up" } && !LoomWheelGuard.guards(top) { $0.style.swallowsScroll })
+        let top = try XCTUnwrap(view.hitID(at: CGPoint(x: 278, y: 294)) { _ in true })
+        XCTAssertTrue(top == "scroll-up" && view.visualStyle(ofElement: top)?.swallowsScroll == false)
         view.userInterfaceLayoutDirection = .rightToLeft
         view.updateNow()
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 20, y: 25)))
@@ -39,8 +39,8 @@ final class PeerListOverlayTests: XCTestCase {
         XCTAssertFalse(view.takesClick(at: CGPoint(x: 278, y: 294)))
         view.runtime.handle("configure", [.record(["mode": "plain", "search": true])])
         view.updateNow()
-        let searchingTop = try XCTUnwrap(view.deepestElement(at: CGPoint(x: 35, y: 298)) { _ in true })
-        XCTAssertTrue(LoomWheelGuard.guards(searchingTop) { $0.style.id == "scroll-up" } && LoomWheelGuard.guards(searchingTop) { $0.style.swallowsScroll })
+        let searchingTop = try XCTUnwrap(view.hitID(at: CGPoint(x: 35, y: 298)) { _ in true })
+        XCTAssertTrue(searchingTop == "scroll-up" && view.visualStyle(ofElement: searchingTop)?.swallowsScroll == true)
     }
 
     func testForumSeparatorDoesNotInterceptRows() throws {

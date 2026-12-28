@@ -151,7 +151,7 @@ on layout(inset, headerHeight, excess, reserved, navigationHeight, underTitle) {
 ZStack(alignment: .topLeading) {
     if sidePanel || management != nil { ProfileSectionSurface(part: "section", height: height) }
     if backdrop { HostedPane(source: "profile:backdrop").id("backdrop") }
-    let titleInset = pushedManagement || boxed || management == nil || sidePanel ? boxInset() : barHeight + overflow
+    let titleInset = sidePanel && management != nil ? modalHeaderHeight : pushedManagement || boxed || management == nil ? boxInset() : barHeight + overflow
     VStack(spacing: 0) { HostedPane(source: "profile:list").id("profile-list") }
         .frame(width: geometry.contentW ?? width, height: max(0, (geometry.contentH ?? height) - titleInset - (management == nil ? 0 : 59)))
         .margin(leading: card, top: (geometry.top ?? 0) + titleInset)
@@ -169,6 +169,12 @@ ZStack(alignment: .topLeading) {
     }
     if sidePanel {
         SplitPaneDivider().id("profile-edge")
+        if management != nil {
+            HStack(alignment: .center) {
+                Label(text: l10n(management == "channel" ? "PeerInfo.EditChannelTitle" : "PeerInfo.EditGroupTitle"), role: .title).lineLimit(1)
+                Spacer()
+            }.padding(leading: pageInset + rowInset, trailing: 60).frame(height: modalHeaderHeight).fillWidth()
+        }
         SheetIconButton(image: "icon.glassClose", tint: navigationTint, appearance: "profile")
             .aboveNatives().accessibility(l10n("VoiceOver.Common.Close"), role: "button")
             .onTap { emit("closeSidebar") }.id("profile-close")

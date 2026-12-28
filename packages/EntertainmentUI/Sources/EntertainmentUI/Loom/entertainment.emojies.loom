@@ -612,7 +612,7 @@ component TabsBar(footer, entries) {
         if footer && !usesPickerStyle() {
             ColorFill(color: tabBorderColor()) {}.frame(height: 1).fillWidth()
         }
-        ScrollView(.horizontal, reveal: activeTab, wheel: "horizontal") {
+        ScrollView(.horizontal, reveal: activeTab, wheel: "pass") {
             Spacer().frame(width: isPopup() ? 4 : 6, height: 36)
             if hasRecentTab() {
                 let selected = activeTab == "recent"
@@ -632,7 +632,7 @@ component TabsBar(footer, entries) {
                 if selected {
                     ZStack {
                         PickerFill(tone: segmentsSelectionTone()).fillWidth().frame(height: 36).matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
-                        PickerClip { ScrollView(.horizontal, reveal: "segTab." + str(activeSegment), wheel: "horizontal") {
+                        PickerClip { ScrollView(.horizontal, reveal: "segTab." + str(activeSegment), wheel: "pass") {
                             for seg in segments key seg.id {
                                 let segSelected = activeSegment == seg.id
                                 ZStack {
@@ -697,7 +697,7 @@ component SearchBar() {
             }
             if showCategories {
                 Spacer()
-                ScrollView(.horizontal, reveal: "cat." + selectedCategory, wheel: "horizontal") {
+                ScrollView(.horizontal, reveal: "cat." + selectedCategory, wheel: "pass") {
                     for cat in categories key cat.id {
                         let isSel = selectedCategory == cat.id
                         ZStack {

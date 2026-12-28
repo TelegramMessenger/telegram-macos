@@ -90,15 +90,13 @@ extension SelectorRowTests {
         view.onEmit = { name, _ in if name == "open" { opens += 1 } }
 
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
-        view.runtime.set("opensOnPress", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("opensOnPress", .bool(true))
         view.mouseUp(with: mouse(.leftMouseUp, at: row, in: view))
         XCTAssertEqual(opens, 0)
 
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
         XCTAssertEqual(opens, 1)
-        view.runtime.set("opensOnPress", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("opensOnPress", .bool(false))
         view.mouseUp(with: mouse(.leftMouseUp, at: row, in: view))
         XCTAssertEqual(opens, 2)
     }

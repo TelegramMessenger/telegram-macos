@@ -118,7 +118,7 @@ pub struct TiffPicture<'a> {
     predictor: usize,
     is_tiled: bool,
     cell: Size,
-    ycbcr: Option<Ycbcr>,
+    ycbcr: Option<Box<Ycbcr>>,
 }
 
 impl<'a> TiffPicture<'a> {

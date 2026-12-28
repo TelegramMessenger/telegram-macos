@@ -165,13 +165,11 @@ struct ChatLoomDrawnRowChrome {
         let links: [String: ChatLoomTextBubble.Link]
     }
 
-    static let sourcePrefix = "chatchrome:"
-
     var parts: [ChatLoomTextBubble.Part] = []
     var marks: [ChatLoomTextBubble.Check] = []
     var under: [ChatLoomTextBubble.Check] = []
     var boxes: [ChatLoomTextBubble.Box] = []
-    var hostedAvatars: [CGRect] = []
+    var sender: (avatar: Avatar, facts: LoomRecord)?
     var badges: [Badge] = []
     var avatars: [Avatar] = []
     var lines: [(frame: CGRect, color: PlatformColor, corners: (topLeading: CGFloat, topTrailing: CGFloat, bottomLeading: CGFloat, bottomTrailing: CGFloat))] = []
@@ -204,7 +202,7 @@ struct ChatLoomDrawnRowChrome {
     }
 
     var isEmpty: Bool {
-        visibility == nil && parts.isEmpty && marks.isEmpty && under.isEmpty && boxes.isEmpty && hostedAvatars.isEmpty && badges.isEmpty && avatars.isEmpty && lines.isEmpty
+        visibility == nil && parts.isEmpty && marks.isEmpty && under.isEmpty && boxes.isEmpty && sender == nil && badges.isEmpty && avatars.isEmpty && lines.isEmpty
             && clock == nil && share == nil && overlay == nil && overlaySpinner == nil && factCheck == nil && comments == nil
     }
 
@@ -275,7 +273,8 @@ struct ChatLoomDrawnRowChrome {
 
     private struct Facts: LoomEncodableRecord {
         let k: Int
-        let av, boxes, lines, marks, media, op, parts: [Value]
+        let av, boxes, lines, marks, op, parts: [Value]
+        let sender: Value?
         let clock, fc, ospin, overlay, share, visibility: Value?
         let um, badges: [Value]?
         let cmf: Value?
@@ -316,10 +315,6 @@ struct ChatLoomDrawnRowChrome {
     private struct BadgeFacts: Encodable {
         let id: String
         var color, emoji, image, tint, fallback: String?
-    }
-
-    static func source(_ kind: String, key: Int) -> String {
-        "\(sourcePrefix)\(kind):\(key)"
     }
 
     func value(key: Int, spans: [Value], names: ArraySlice<String>, badges: [Value] = []) -> Value {
@@ -375,7 +370,10 @@ struct ChatLoomDrawnRowChrome {
             ChatLoomDrawnRecord.placed(line.frame, LineFacts(c: ChatLoomTextBubble.color(line.color), tl: line.corners.topLeading, tr: line.corners.topTrailing,
                                                              bl: line.corners.bottomLeading, br: line.corners.bottomTrailing))
         }
-        let mediaValues = hostedAvatars.map { ChatLoomDrawnRecord.media(Self.source("avatar", key: key), frame: $0) }
+        let senderValue = sender.map { avatar, facts in
+            Value.record(facts.merging(["key": .int(key), "image": .string(avatar.name), "lite": .bool(isLite(.animations)),
+                                        "x": .double(avatar.frame.minX), "y": .double(avatar.frame.minY), "size": .double(avatar.frame.width)]))
+        }
         let commentsValue: Value? = comments.map { footer in
             let data = footer.data, iconSize = footer.icon.backingSize, arrowSize = footer.arrow.backingSize
             let icon = next(), arrow = next()
@@ -390,8 +388,8 @@ struct ChatLoomDrawnRowChrome {
         }
         var visibility = visibility
         visibility?["key"] = .int(key)
-        return Facts(k: key, av: avatarValues, boxes: boxValues, lines: lineValues, marks: markValues, media: mediaValues, op: overlayPartValues,
-                     parts: partValues, clock: clockValue, fc: fact.map(Value.record),
+        return Facts(k: key, av: avatarValues, boxes: boxValues, lines: lineValues, marks: markValues, op: overlayPartValues,
+                     parts: partValues, sender: senderValue, clock: clockValue, fc: fact.map(Value.record),
                      ospin: overlaySpinner.map { ChatLoomDrawnRecord.coloredRect($0.frame, color: $0.color) }, overlay: overlayValue, share: shareValue,
                      visibility: visibility.map(Value.record), um: underValues.isEmpty ? nil : underValues, badges: badges.isEmpty ? nil : badges,
                      cmf: commentsValue).loomValue
@@ -434,7 +432,7 @@ struct ChatLoomDrawnRowChrome {
         guard let spans = admitted.makeSpans(),
               let names = images.admit(pictures) else { return nil }
         if let account {
-            images.chrome.register(avatars, account: account)
+            images.chrome.register(sender.map { avatars + [$0.avatar] } ?? avatars, account: account)
             if let peers = comments?.data.peers, !peers.isEmpty { images.chrome.register(peers, account: account) }
         }
         let published = value(key: key, spans: spans, names: names[...], badges: badges.map { $0.value(key: key, account: account, images: images) })
@@ -462,20 +460,6 @@ struct ChatLoomDrawnRowChrome {
             let layout = TelegramTextLayout(LoomCoreTextBackend.Label(effect.emoticon, font: .normal(10)))
             let origin = frame.offsetBy(dx: -1, dy: 0).focus(layout.layoutSize).origin
             parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin), region: .effect))
-        }
-    }
-
-    static func control(source: String, owner: ChatLoomDrawnRows, size: NSSize) -> LoomNativeControl? {
-        guard source.hasPrefix(sourcePrefix) else { return nil }
-        let parts = source.dropFirst(sourcePrefix.count).split(separator: ":")
-        guard parts.count == 2, let key = Int(parts[1]), let item = owner.rowItem?(key) as? ChatHistoryMessageRow else { return nil }
-        let families = owner.registration(for: key)?.families ?? .chrome
-        switch parts[0] {
-        case "avatar":
-            guard families.contains(.avatars), let item = item as? any ChatFloatingAvatarRow else { return nil }
-            return ChatLoomInlineAvatarControl(item: item, owner: owner, key: key, size: size)
-        default:
-            return nil
         }
     }
 

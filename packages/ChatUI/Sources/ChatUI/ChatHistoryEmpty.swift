@@ -39,7 +39,7 @@ final class ChatHistoryEmpty {
 
     private func send(_ name: String, _ arguments: [Value]) {
         guard let view = pins.view else { return }
-        view.runtime.handle(name, arguments)
+        view.dispatch(name, arguments)
         if !view.isUpdating { view.updateNow() }
     }
 

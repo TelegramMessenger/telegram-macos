@@ -8,6 +8,7 @@ use telegram_characters::{cluster_end, joins_the_next};
 
 pub const MAXIMUM_DEPTH: u32 = 64;
 pub const MAXIMUM_CELLS: u32 = 100_000;
+pub const MAXIMUM_ATOMS: usize = 1 << 18;
 pub const MAXIMUM_BYTES: usize = 1 << 24;
 const LONGEST_SPACE: f64 = 1800.0;
 const UNITS: [(&str, f64); 9] = [
@@ -40,6 +41,7 @@ pub enum ErrorCode {
     InvalidTableState = 16,
     TableTooLarge = 17,
     TooLong = 18,
+    TooComplex = 19,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,6 +80,7 @@ fn read_checking_lines(latex: &str) -> Fallible<(Formula, bool)> {
     if is_inline && !list.first.is_empty() {
         reader.prepend(&mut list, Atom::new(Kind::Style, Content::Style(LineStyle::Text)));
     }
+    reader.check_capacity()?;
     reader.formula.root = list.first;
     Ok((reader.formula, reader.breaks_line))
 }
@@ -489,10 +492,21 @@ impl<'a> Reader<'a> {
         Ok(list)
     }
 
+    fn check_capacity(&self) -> Fallible<()> {
+        if self.formula.atoms.len() > MAXIMUM_ATOMS
+            || self.formula.cells.len() > MAXIMUM_ATOMS
+            || self.formula.text.len() > MAXIMUM_BYTES
+        {
+            return Err(error(ErrorCode::TooComplex, "Formula exceeds the storage limit."));
+        }
+        Ok(())
+    }
+
     fn read_atoms(&mut self, until: Until) -> Fallible<Draft> {
         let mut list = Draft::EMPTY;
         let mut previous = List::EMPTY;
         loop {
+            self.check_capacity()?;
             let start = self.at;
             let Some(sign) = self.take() else { break };
             match sign {

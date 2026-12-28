@@ -1,6 +1,9 @@
 {
   "state": {"peer": {"user": {"firstName": "Ann", "lastName": "Lee"}}, "animateShimmer": false},
   "scenarios": {
-    "readTime": {"width": 340, "state": {"readTime": true, "animateShimmer": true}}
+    "readTime": {"width": 340, "state": {"readTime": true, "animateShimmer": true}},
+    "unlisted": {"libraries": {"premiumPrivacy.update": {"value": true}}},
+    "listed": {"libraries": {"premiumPrivacy.update": {"value": false}}},
+    "refused": {"libraries": {"premiumPrivacy.update": {"value": null}}}
   }
 }

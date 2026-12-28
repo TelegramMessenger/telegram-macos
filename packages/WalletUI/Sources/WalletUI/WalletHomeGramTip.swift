@@ -22,11 +22,11 @@ final class WalletHomeGramTip {
     func attach(_ view: LoomView) {
         guard self.view !== view else { return }
         self.view = view
-        _ = view.runtime.handle("gramTipAccount", [.int(Int(context.peerId.id._internalGetInt64Value()))])
+        view.dispatch("gramTipAccount", [.int(Int(context.peerId.id._internalGetInt64Value()))])
     }
 
     func visibilityChanged(_ visible: Bool) {
-        _ = view?.runtime.handle("gramTipVisibility", [.bool(visible), .double(PlatformClock.now)])
+        view?.dispatch("gramTipVisibility", [.bool(visible), .double(PlatformClock.now)])
     }
 
     func invalidate() {

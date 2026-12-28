@@ -66,18 +66,13 @@ final class ChatListMessageCounters {
         let viewport = frame.intersection(view.visibleRect)
         guard !viewport.isEmpty else { return [] }
         var result = Set<PeerAndThreadId>()
-        for list in view.runtime.lazyForEaches {
-            guard let rows = list.lazyRows else { continue }
-            for index in list.renderedRange where rows.indices.contains(index) {
-                guard let row = rows[index], let content = row.layoutChildren.first,
-                      !view.absoluteFrame(content).intersection(viewport).isEmpty,
-                      let key = row.key.asString, let chat = item(key) else { continue }
-                let peerId = chat.renderedPeer.peerId
-                guard peerId.namespace != Namespaces.Peer.SecretChat else { continue }
-                result.insert(PeerAndThreadId(peerId: peerId, threadId: nil))
-                if case let .forum(threadId) = chat.id {
-                    result.insert(PeerAndThreadId(peerId: peerId, threadId: threadId))
-                }
+        for row in view.renderedRows() where !row.rect.intersection(viewport).isEmpty {
+            guard let key = row.key.asString, let chat = item(key) else { continue }
+            let peerId = chat.renderedPeer.peerId
+            guard peerId.namespace != Namespaces.Peer.SecretChat else { continue }
+            result.insert(PeerAndThreadId(peerId: peerId, threadId: nil))
+            if case let .forum(threadId) = chat.id {
+                result.insert(PeerAndThreadId(peerId: peerId, threadId: threadId))
             }
         }
         return result

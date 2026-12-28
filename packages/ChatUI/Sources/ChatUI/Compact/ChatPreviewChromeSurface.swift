@@ -18,7 +18,7 @@ final class ChatPreviewChromeSurface {
 
     private static let installsAuthorPointer: Void = {
         LoomPlugins.register { view, _ in
-            guard view.runtime.value(of: "previewRowRoot")?.isTruthy == true else { return nil }
+            guard view.value(of: "previewRowRoot")?.isTruthy == true else { return nil }
             let pointer = AuthorPointer()
             authorPointers.setObject(pointer, forKey: view)
             return Hosts.current.pointerPlugin(pointer)
@@ -72,9 +72,9 @@ final class ChatPreviewChromeSurface {
         let palette: LoomTheme = dark ? .dark : .light
         view.performPresentationUpdate {
             if !palette.samePalette(view.theme) { view.theme = palette }
-            let runtime = view.runtime, exposed = view.window != nil && !view.visibleRect.isEmpty
+            let exposed = view.window != nil && !view.visibleRect.isEmpty
             if authorPointer?.bind(author, in: view) != false {
-                _ = runtime.handle("updatePreviewAuthor", [authorText.value(author, frame: authorFrame, palette: palette.identity), .bool(animated), .bool(exposed)])
+                _ = view.dispatch("updatePreviewAuthor", [authorText.value(author, frame: authorFrame, palette: palette.identity), .bool(animated), .bool(exposed)])
             }
             var tag = badgeText.value(badge, frame: frame, palette: palette.identity)
             if case var .record(facts) = tag, let background {
@@ -82,7 +82,7 @@ final class ChatPreviewChromeSurface {
                 facts["boxFrame"] = Self.rect(backgroundFrame).loomValue
                 tag = .record(facts)
             }
-            _ = runtime.handle("previewBadge", [tag, .bool(animated), .bool(isMemberTagPreview)])
+            _ = view.dispatch("previewBadge", [tag, .bool(animated), .bool(isMemberTagPreview)])
             if view.frame != bounds { view.frame = bounds }
             view.updateNow()
         }
@@ -168,7 +168,7 @@ private final class AuthorPointer: PointerHandler {
     }
 
     func frame(in view: LoomView) -> CGRect? {
-        guard case let .record(part)? = view.runtime.value(of: "previewAuthor"),
+        guard case let .record(part)? = view.value(of: "previewAuthor"),
               let key = part["key"]?.asString, let ink = view.element(id: "preview-" + key) else { return nil }
         return view.rect(of: ink)
     }
@@ -246,8 +246,7 @@ private final class AuthorPointer: PointerHandler {
         let origin = frame(in: view)?.origin ?? .zero
         let pointer = ChatPreviewChromeSurface.Pointer(phase: phase, press: press, range: link.map { [$0.2.location, $0.2.length] }, control: control,
                                                        point: [point.x - origin.x, point.y - origin.y])
-        let runtime = view.runtime
-        guard runtime.handle("bind", [ChatPreviewChromeSurface.PointerFacts(labelPointer: pointer).loomValue]), case let .record(result)? = runtime.value(of: "output") else { return false }
+        guard view.dispatch("bind", [ChatPreviewChromeSurface.PointerFacts(labelPointer: pointer).loomValue]), case let .record(result)? = view.value(of: "output") else { return false }
         press = result["press"] ?? .null
         tracksMotion = result["trackMotion"]?.isTruthy == true
         if result["open"]?.isTruthy == true, let text, let link {
@@ -263,7 +262,7 @@ private final class AuthorPointer: PointerHandler {
     }
 
     func accessibility(in view: LoomView) -> AnyObject? {
-        guard let text, case let .record(part)? = view.runtime.value(of: "previewAuthor"),
+        guard let text, case let .record(part)? = view.value(of: "previewAuthor"),
               let speech = part["speech"]?.asString, !speech.isEmpty else { return nil }
         if let element { return element.exposed }
         let node = AuthorAccessibility(text: text, speech: speech, pointer: self, view: view)

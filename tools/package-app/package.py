@@ -99,11 +99,13 @@ started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
-    forget_links "$1" || return $?
+    for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
+        forget_links "$1" "$list" || return $?
+    done
     rm -f "$applications/$1"
 }
 forget_links() {
-    links=$(readlink -f "$config/mimeapps.list" || :)
+    links=$(readlink -f "$2" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
     sed -i -E '
@@ -130,7 +132,28 @@ case ${1-} in
             # Узнаём только такую же оболочку пакета и сохраняем чужие программы.
             runnable "$here/Telegram.bin" && cmp -s -- "$listed" "$here/Telegram" || exit 0
             if runnable "${listed%/*}/Telegram.bin"; then exit 0; fi
-        fi ;;
+        fi
+        [ -r "$here/@ENTRY@" ] || exit 1
+        cr=$(printf '\r')
+        updated=$(
+            section=
+            while IFS= read -r line || [ -n "$line" ]; do
+                key=${line%"$cr"}
+                ending=${line#"$key"}
+                case $key in '['*) section=$key ;; esac
+                if [ "$section" = '[Desktop Entry]' ]; then
+                    case $key in
+                        Exec=*) key=$(printf 'Exec=%s"%s/Telegram" %%u' "$prefix" "$argument") ;;
+                        TryExec=*) key=TryExec=$icon/Telegram ;;
+                        Icon=*) key=Icon=$icon/@ICON@ ;;
+                    esac
+                fi
+                printf '%s%s\n' "$key" "$ending"
+            done < "$entry"
+        )
+        printf '%s\n' "$updated" > "$entry"
+        echo "Added $entry"
+        exit 0 ;;
 esac
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"
@@ -458,8 +481,8 @@ def system_licences(paths):
 def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
     aliases = {"GPL2": "GPL-2.0-or-later", "LGPL3": "LGPL-3.0-or-later"}
     files = []
-    for option in identifier.split(" OR "):
-        match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", option)
+    for term in re.split(r" (?:AND|OR) ", identifier):
+        match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", term)
         if not match:
             return []
         licence, exception = match.groups()
@@ -1060,6 +1083,13 @@ class App:
             add_menu_entry(self.tree, self.desktop, output)
 
 
+def archive_package(folder, kind):
+    try:
+        return Path(shutil.make_archive(str(folder), kind, folder.parent, folder.name))
+    except OSError as error:
+        sys.exit(f"could not archive {folder.name}: {error}")
+
+
 def publish(unfinished):
     moved = []
     try:
@@ -1183,7 +1213,7 @@ def main():
             run(folder / launched(app.programs), "--compile", folder / app.resources)
         if app.desktop and SYSTEM == "Linux":
             list_files(folder)
-        package = Path(shutil.make_archive(str(folder), kind, unfinished, folder.name)) if kind else folder
+        package = archive_package(folder, kind) if kind else folder
         if options.smoke:
             smoke(package, launched(app.programs), app.smoke)
         if options.setup:
@@ -1191,8 +1221,6 @@ def main():
     except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
         raise
-    # After a move, another process may have added files to the published tree.
-    # Keep it for inspection if publication fails and we move it back.
     publish(unfinished)
     shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)

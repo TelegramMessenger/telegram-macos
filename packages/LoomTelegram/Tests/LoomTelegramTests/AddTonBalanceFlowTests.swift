@@ -5,9 +5,7 @@ import LoomTelegram
 
 final class AddTonBalanceFlowTests: XCTestCase {
     func testFundingModalDisplaysTheAmountAndOpensFragmentOnce() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom"), encoding: .utf8)
+        let file = featureLoomFile("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom")
         let libraries = LoomTelegramLibraries.registry()
         let amount: Value = .int(1_234_567_890_123)
         var actions: [String] = []
@@ -19,7 +17,7 @@ final class AddTonBalanceFlowTests: XCTestCase {
             XCTAssertEqual(args, [.string("https://fragment.com/ads/topup")])
             actions.append("link")
         }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.title, "Fragment.Ton.AddFunds.Title")
         XCTAssertEqual(doc.meta["presentation"], .string("modal"))
         XCTAssertEqual(doc.meta["button"], .string("Fragment.Ton.AddFunds.Action"))
@@ -59,16 +57,14 @@ final class AddTonBalanceFlowTests: XCTestCase {
     }
 
     func testLegacyRawL10nKeysAndMediaOrder() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom"), encoding: .utf8)
+        let file = featureLoomFile("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom")
         let libraries = LoomTelegramLibraries.registry()
         let amount: Value = .int(1_234_567_890_123)
         var actions: [String] = []
         libraries.implementAction("ui.done") { _, _ in actions.append("done") }
         libraries.implementAction("navigate.link") { args, _ in actions.append("link:\(args.first?.text ?? "")") }
 
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.title, "Fragment.Ton.AddFunds.Title")
         XCTAssertEqual(doc.meta["button"], .string("Fragment.Ton.AddFunds.Action"))
         XCTAssertEqual(doc.meta["closeButton"], .bool(true))

@@ -4,7 +4,7 @@ import InputDataUI
 import LoomCompiler
 import LoomCore
 import LoomTools
-import LoomUI
+@_spi(LoomDiagnostics) import LoomUI
 
 final class LoomScreenResizeTests: XCTestCase {
     private func screen(_ source: String) throws -> LoomScreenController {
@@ -18,13 +18,15 @@ final class LoomScreenResizeTests: XCTestCase {
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         let view = try XCTUnwrap(screen.loomView), slots = { ["viewportWidth", "viewportHeight"].map { view.runtime.value(of: $0) } }
         XCTAssertEqual(slots(), [.int(300), .int(400)])
-        let passes = view.runtime.stats.flushes, size = CGSize(width: 420.75, height: 520.75)
+        var completed: Int { view.hostedPageRevision ?? view.runtime.stats.flushes }
+        let passes = completed, size = CGSize(width: 420.75, height: 520.75)
         screen.viewDidResized(size)
         XCTAssertEqual(view.frame.size, size)
         XCTAssertEqual(slots(), [.int(420), .int(520)])
-        XCTAssertEqual(view.runtime.stats.flushes, passes + 1)
+        XCTAssertEqual(view.elements(where: { $0.kind == .text }).map(\.style.text), ["420"])
+        XCTAssertEqual(completed, passes + 1)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        XCTAssertEqual(view.runtime.stats.flushes, passes + 1)
+        XCTAssertEqual(completed, passes + 1)
     }
 
     func testAPageAndItsHeaderChangeTheWindowInOneResize() throws {

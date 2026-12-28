@@ -6,8 +6,14 @@ import XCTest
 @testable import ChatExport
 
 final class ChatExportHtmlWriterTests: XCTestCase {
+    func testInitialsKeepTheFirstTwoNamesOrFallbackCharacter() {
+        for (name, initials) in [("", ""), ("   ", " "), ("ада", "А"), ("  ana   ángel Clark", "AÁ"), ("👩‍💻 coder", "👩‍💻C")] {
+            XCTAssertEqual(initialsFor(name), initials, name)
+        }
+    }
+
     func testExportPreservesPaginationGroupingAndEscaping() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "A & <B>", initials: "<A>", subtitle: "2 \"people\"", messagesPerPage: 2)
         let timestamp: Int32 = 1_700_000_000
         let author = PeerId(1)
@@ -53,7 +59,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testReplyLinkOpensThePageOfTheTargetMessage() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
         var message = ExportMessageModel(id: 2, timestamp: 1_700_000_000, authorName: "A", initials: "A", replyToId: 1)
         try writer.begin()
@@ -71,7 +77,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     func testEveryPageShowsTheFirstDateInTheAppLanguage() throws {
         defer { SystemLanguage.refresh() }
         SystemLanguage.refresh(SystemLanguage(preferred: ["ru-RU"], hours: "h23"))
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
         var message = ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A")
         try writer.begin()
@@ -91,7 +97,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
 
     func testDatesUseTheGivenLocale() throws {
         for (identifier, month) in [("ru-RU", "ноября"), ("de-DE", "November"), ("fr-FR", "novembre"), ("ja-JP", "11月"), ("en-RU@hours=h12", "November")] {
-            let directory = try makeDirectory()
+            let directory = try makeExportDirectory()
             let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", locale: Locale(identifier: identifier))
             try writer.begin()
             try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A"))
@@ -105,7 +111,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testAnimatedStickersShowTheirPreviewImage() throws {
-        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+        let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Chat")
         try writer.begin()
         try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A", media: [
             .sticker(src: "stickers/a.tgs", thumb: "thumbs/a.jpg", width: 512, height: 512, emoji: nil),
@@ -195,28 +201,22 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testFailedWriteThrowsAndCannotFinishTheExport() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Чат")
         try writer.begin()
         let url = directory.appendingPathComponent("messages.html")
         let written = try Data(contentsOf: url)
-        let output = try OpenOutput(url, writer: writer)
-        try output.makeUnwritable()
-        for attempt in [{ try writer.appendService(id: 1, html: "Ж🌍", timestamp: 0) }, { _ = try writer.finish() }] {
-            XCTAssertThrowsError(try attempt()) { error in
-                #if os(Windows)
-                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission)
-                #else
-                XCTAssertEqual((error as NSError).domain, NSPOSIXErrorDomain)
-                XCTAssertEqual((error as NSError).code, Int(EBADF))
-                #endif
+        try writer.withReadOnlyOutput(at: url) {
+            for attempt in [{ try writer.appendService(id: 1, html: "Ж🌍", timestamp: 0) }, { _ = try writer.finish() }] {
+                XCTAssertThrowsError(try attempt()) { assertExportWriteDenied($0) }
             }
         }
+        XCTAssertNil(writer.handle)
         XCTAssertEqual(try Data(contentsOf: url), written)
     }
 
     func testMissingHandleThrows() throws {
-        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
+        let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Чат")
         XCTAssertThrowsError(try writer.finish()) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
         try writer.begin()
         _ = try writer.finish()
@@ -224,7 +224,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testLocalLinksEncodeHashAndPercentInNames() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat")
         try writer.begin()
         try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 0, authorName: "A", initials: "A", media: [
@@ -391,7 +391,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let other = PeerId(2)
         for target in [chat, other] {
             let replyTo = MessageId(peerId: target, namespace: Namespaces.Message.Cloud, id: 20)
-            let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+            let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Chat")
             try writer.begin()
             try writer.appendMessage(ExportMessageModel(id: 21, timestamp: 1_700_000_000, authorName: "A", initials: "A", textHtml: "Reply", replyToId: replyTo.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: chat)))
             let html = try String(contentsOf: writer.finish(), encoding: .utf8)
@@ -428,7 +428,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertEqual(viaBot, "gif")
         XCTAssertEqual(chatExportSignature(attributes), "Editor")
 
-        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
+        let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Chat")
         try writer.begin()
         for (index, via) in [nil, viaBot].enumerated() {
             try writer.appendMessage(ExportMessageModel(id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", initials: "A", textHtml: "Text", viaBot: via))
@@ -438,16 +438,9 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
-        let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
+        let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Чат")
         try writer.begin()
         try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A", textHtml: textHtml, media: media))
         return try Data(contentsOf: writer.finish())
-    }
-
-    private func makeDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
-        return directory
     }
 }

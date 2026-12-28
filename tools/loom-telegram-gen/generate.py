@@ -276,7 +276,7 @@ def model_projections():
 
 def example_for(item):
     sample_args = {
-        "peerId": '"peer:2:42"', "id": '"peer:2:42"', "botId": '"peer:0:500"',
+        "peerId": '"peer:2:42"', "botId": '"peer:0:500"',
         "fromPeerId": '"peer:2:42"', "toPeerId": '"peer:0:9"',
         "messageId": '"message:2:42:0:7"', "rootMessageId": '"message:2:42:0:7"',
         "anchorId": '"message:2:42:0:7"', "query": '"release"', "hashtag": '"#loom"',

@@ -34,7 +34,7 @@ public final class ChatPlainLabel {
         forName: Platform.accessibilityTreeChanged, object: nil, queue: .main
     ) { _ in
         for view in accessibleViews.allObjects {
-            view.runtime.set("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
+            view.set("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
             view.updateNow()
         }
     }
@@ -55,12 +55,11 @@ public final class ChatPlainLabel {
         }
         _ = Self.accessibilityObserver
         Self.accessibleViews.add(ink)
-        ink.runtime.set("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
+        ink.set("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
     }
 
     public func update(_ label: TelegramTextLayout) {
-        let filter = presentation.contentFilter
-        let textFilter = filter.isIdentity ? nil : LoomHostTextContentFilter(id: filter, applyBGRA: filter.applyBGRA)
+        let textFilter = presentation.hostTextContentFilter
         let filterChanged = ink.theme.hostTextContentFilter?.id != textFilter?.id
         let changed = self.label !== label || filterChanged
         let frame = CGRect(origin: view.frame.origin, size: label.layoutSize)
@@ -79,10 +78,10 @@ public final class ChatPlainLabel {
                     registry.unregister("text")
                     content = .list([])
                 }
-                ink.runtime.set("content", content)
-                ink.runtime.set("size", .list([.double(label.layoutSize.width), .double(label.layoutSize.height)]))
-                ink.runtime.set("visibleText", .string(label.value.string))
-                ink.runtime.set("spoken", .string(String.spokenLabel(label.value.spoken)))
+                ink.set("content", content)
+                ink.set("size", .list([.double(label.layoutSize.width), .double(label.layoutSize.height)]))
+                ink.set("visibleText", .string(label.value.string))
+                ink.set("spoken", .string(String.spokenLabel(label.value.spoken)))
             }
             view.frame = frame
             ink.updateNow()

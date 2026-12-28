@@ -89,7 +89,6 @@ def skipped(name, listed, prefix=()):
 
 def requires_bridge(name, prefix):
     try:
-        # describe includes executable products inferred by SwiftPM, but not test bundles.
         description = package_json(name, prefix, "describe", "--type", "json")
         if not any("executable" in p["type"] or p["type"].get("library") == ["dynamic"]
                    for p in description["products"]):
@@ -106,7 +105,6 @@ def requires_bridge(name, prefix):
                 telegram_rust = True
             remaining.extend(node["dependencies"])
         if telegram_rust:
-            # A staged engine can supply the symbols itself. Read the active Swift toolchain's manifest.
             manifest = package_json("TelegramRust", prefix, "dump-package")
             return any(setting["kind"].get("linkedLibrary", {}).get("_0") == "loom_bridge"
                        for target in manifest["targets"] if target["name"] == "TelegramRust"

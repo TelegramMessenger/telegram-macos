@@ -547,6 +547,18 @@ test "members search opens the member picker" {
     expectCall("ui.publish", args: [["searchMembers"]], count: 2)
 }
 
+test "Find again keeps the active media search until Escape" {
+    set(model: ["mode": 1, "hasSearchablePage": true, "searching": true,
+        "tabCandidates": [["exists": true, "id": 1, "loaded": true]]])
+    handle("change", args: ["model"])
+    handle("key", args: ["search"])
+    expectEvent("focusSearch", count: 1)
+    expectCall("ui.publish", args: [["toggleSearch"]], count: 0)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.publish", args: [["toggleSearch"]], count: 1)
+}
+
 test "paging pauses while selecting or searching" {
     set(model: ["tabCandidates": [["id": -1, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -1])
     handle("change", args: ["model"])

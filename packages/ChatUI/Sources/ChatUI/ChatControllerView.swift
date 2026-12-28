@@ -88,14 +88,14 @@ public final class ChatControllerView: ChatInputDelegate {
 
     let inputContextHelper:InputContextHelper
     public let bubblesView: ChatHeaderBubblesView
-    var historyLoading: Bool { view.runtime.value(of: "historyLoading")?.isTruthy == true }
+    var historyLoading: Bool { view.value(of: "historyLoading")?.isTruthy == true }
     var searchInteractions:ChatSearchInteractions!
     let header:ChatHeaderController
     let chatInteraction: ChatInteraction
 
     var topicTabs: ChatHeaderState.MonoforumData?
     var monoforumHorizontalData: ChatHeaderState.MonoforumData?
-    var forumSidebarOpen: Bool { view.runtime.value(of: "sidebarOpen")?.isTruthy == true }
+    var forumSidebarOpen: Bool { view.value(of: "sidebarOpen")?.isTruthy == true }
     var onForumSidebarToggle: ((Bool) -> Void)?
 
     var transcriptionLoom: ChatVoiceTranscriptionLoom?
@@ -120,7 +120,7 @@ public final class ChatControllerView: ChatInputDelegate {
         self.chatInteraction = chatInteraction
         header = ChatHeaderController(chatInteraction)
         inputContextHelper = InputContextHelper(chatInteraction: chatInteraction)
-        inputContextHelper.launchSendFlight = { [weak chatInteraction] in chatInteraction?.launchMediaSendFlight($0, $1, $2) }
+        inputContextHelper.launchSendFlight = { [weak chatInteraction] in chatInteraction?.launchMediaSendFlight($0, $1, $2, $3) }
 
         guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page) else {
             fatalError("chat screen did not open")

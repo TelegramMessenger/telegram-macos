@@ -165,9 +165,9 @@ private func pixelImage(_ image: PlatformImage) -> LoomPixelImage? {
     image.cgImage
 }
 
-private final class StoryCaptionControl: LoomHostedControl {
-    var onUpdate: ((Element, LoomTheme) -> Void)?
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) { onUpdate?(element, theme) }
+private final class StoryCaptionControl: LoomSlotView {
+    var onUpdate: ((any LoomMediaSlot, LoomTheme) -> Void)?
+    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { onUpdate?(element, theme) }
 }
 
 private final class StoryCollageLayerNode: SimpleLayer {
@@ -176,7 +176,7 @@ private final class StoryCollageLayerNode: SimpleLayer {
     var framing = StoryCollageFraming()
 }
 
-final class StoryDualInsetLayer: LoomHostedArtwork {
+final class StoryDualInsetLayer: LoomSlotArtwork {
     fileprivate var feed: LoomHostLayer? {
         didSet {
             if oldValue !== feed, oldValue?.appKitLayer?.superlayer === layer { oldValue?.removeFromSuperlayer() }
@@ -191,12 +191,12 @@ final class StoryDualInsetLayer: LoomHostedArtwork {
         super.init(playsMedia: false)
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         withoutLayerActions { feed?.frame = CGRect(origin: .zero, size: size) }
     }
 }
 
-private final class StoryCreationStageLayer: LoomHostedArtwork {
+private final class StoryCreationStageLayer: LoomSlotArtwork {
     let dualInset = StoryDualInsetLayer()
     let overlay = LoomHostedArtwork(playsMedia: false)
     private let previewLayer = SimpleLayer()
@@ -282,7 +282,7 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
 
     override func playbackChanged() { animatedPhoto.isPlayable = isPlayable }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if stageSize != size || stageScale != scale {
             (stageSize, stageScale) = (size, scale)
             layoutSublayers()
@@ -1152,7 +1152,7 @@ private final class StoryCreationSession {
     }
 
     func cameraMotion(_ event: String, _ arguments: [Value]) -> Value? {
-        guard let view = hostView, view.handle(event, arguments), let motion = view.runtime.value(of: "cameraMotion"), motion != .null else { return nil }
+        guard let view = hostView, view.handle(event, arguments), let motion = view.value(of: "cameraMotion"), motion != .null else { return nil }
         return motion
     }
 
@@ -3604,21 +3604,13 @@ extension StoryCreationSession: LoomRuntimeDelegate {
 
     private func isBlocked(at point: CGPoint) -> Bool {
         guard let hostView else { return false }
-        return Self.coversPoint(hostView.runtime.root, at: point, in: hostView)
-    }
-
-    private static func coversPoint(_ element: Element, at point: CGPoint, in view: LoomView) -> Bool {
-        if element.style.hidden || element.style.opacity <= 0 {
-            return false
-        }
-        for child in element.children.reversed() {
-            if coversPoint(child, at: point, in: view) {
-                return true
+        return !hostView.elements(where: { element in
+            switch element.style.id {
+            case "adjustmentsPanel", "captionGlass", "toolsGlass", "batchNavigation", "blurGuideHit":
+                return hostView.rect(of: element).contains(point) && sequence(first: element, next: \.parent).allSatisfy { $0.style.opacity > 0 }
+            default: return false
             }
-        }
-        let id = element.style.id
-        let blocks = id == "adjustmentsPanel" || id == "captionGlass" || id == "toolsGlass" || id == "batchNavigation" || id == "blurGuideHit"
-        return blocks && view.rect(of: element).contains(point)
+        }, limit: 1).isEmpty
     }
 
     var gesturesBlocked: Bool {

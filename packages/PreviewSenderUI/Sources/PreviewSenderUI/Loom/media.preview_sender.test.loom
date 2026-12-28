@@ -527,7 +527,7 @@ test "attachment rows scroll between the header and the composer" {
     expect(element("mediaScroll").frame.y == (sendDialogWidth == 364 ? 56 : 44))
     expect(element("mediaScroll").frame.y + element("mediaScroll").frame.height == element("dropzone").frame.height - (sendDialogWidth == 364 ? 147 : 80))
     expect(element("row.single_a").frame.y == (sendDialogWidth == 364 ? 56 : 44))
-    expect(element("row.single_b").frame.y == (sendDialogWidth == 364 ? 176 : 164))
+    expect(element("row.single_b").frame.y == (sendDialogWidth == 364 ? 186 : 164))
 }
 
 test "changing an effect starts one flight and ignores stale arrivals" {
@@ -702,7 +702,7 @@ test "each document or audio file keeps its own controls beside the preview" {
                            ["id": "d", "key": "d", "attachment": ["kind": "file", "width": 320, "fileName": "Notes.txt", "deletable": true]]]])
     expect(element("amore").exists == includeDialogChrome)
     expect(!includeDialogChrome || element("adelete").frame.x == element("bdelete").frame.x)
-    expect(!includeDialogChrome || element("bmore").frame.y + 44 == element("cmore").frame.y)
+    expect(!includeDialogChrome || element("bmore").frame.y + 54 == element("cmore").frame.y)
     expect(!includeDialogChrome || element("cdelete").frame.y == element("row.c").frame.y + 2)
     expect(sessionCanReorderRows())
     move("row.c", to: 1)

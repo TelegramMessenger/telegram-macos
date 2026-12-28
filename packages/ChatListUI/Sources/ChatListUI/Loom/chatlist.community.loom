@@ -371,7 +371,7 @@ VStack(spacing: 0) {
     CommunityHeader()
     if searching && !data.compact {
         Surface(role: .page) {
-            ScrollView(.horizontal, wheel: "horizontal") {
+            ScrollView(.horizontal, wheel: "pass") {
                 HStack(spacing: 6) {
                     let taggedFilters = (externalPeer != "" ? [["id": "thisChat", "key": "Chat.Hashtag.ThisChat"]] : []) + [
                         ["id": "myMessages", "key": "Chat.Hashtag.MyMessages"],

@@ -92,18 +92,18 @@ final class AudioPluginTests: XCTestCase {
         on key(code) { if code == "a" { running = !running } else { speed = 2 } }
         Rect().frame(width: 40, height: 40).sound("builtin:engine", loop: true, playing: running, pitch: speed).id("car")
         """)
-        XCTAssertTrue(p.session.isPlaying(p.emitters.values.first!.key))
+        XCTAssertTrue(p.session.isPlaying(try XCTUnwrap(p.emitters.values.first).key))
         let voice = try XCTUnwrap(p.session.voices.first { $0.active })
         XCTAssertTrue(voice.spatial)
         XCTAssertTrue(voice.loop)
-        _ = v.runtime.handle("key", [.string("b")])
+        v.dispatch("key", [.string("b")])
         v.updateNow()
         XCTAssertEqual(voice.pitch, 2)
         XCTAssertEqual(voice.player.rate, 2)
-        _ = v.runtime.handle("key", [.string("a")])
+        v.dispatch("key", [.string("a")])
         v.updateNow()
         pump(p, seconds: 0.2)
-        XCTAssertFalse(p.session.isPlaying(p.emitters.values.first!.key))
+        XCTAssertFalse(p.session.isPlaying(try XCTUnwrap(p.emitters.values.first).key))
     }
 
     func testRemovedEmitterStopsItsLoop() throws {

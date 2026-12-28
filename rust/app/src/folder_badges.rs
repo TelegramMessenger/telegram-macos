@@ -24,22 +24,12 @@ fn batch(count: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
     let count = usize::try_from(count).ok()?;
     let (words, tail) = input.as_chunks::<4>();
     let (out, extra) = output.as_chunks_mut::<16>();
-    if !tail.is_empty()
-        || !extra.is_empty()
-        || count > words.len() / 3
-        || out.len() > (words.len() - count * 3) / 4
-    {
+    if !tail.is_empty() || !extra.is_empty() || count > words.len() / 3 || out.len() > (words.len() - count * 3) / 4 {
         return None;
     }
-    let words: Vec<_> = words
-        .iter()
-        .map(|&word| u32::from_ne_bytes(word) as usize)
-        .collect();
+    let words: Vec<_> = words.iter().map(|&word| u32::from_ne_bytes(word) as usize).collect();
     let (states, words) = words.split_at(count);
-    let mut records = Records {
-        words,
-        peers: count,
-    };
+    let mut records = Records { words, peers: count };
     let mut peers = Vec::with_capacity(count);
     for &state in states {
         let owner = match records.word()? {
@@ -55,24 +45,13 @@ fn batch(count: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
                 return None;
             }
             Some(Unread {
-                tag: [
-                    Tag::Contact,
-                    Tag::NonContact,
-                    Tag::Group,
-                    Tag::Bot,
-                    Tag::Channel,
-                    Tag::Other,
-                ][code % 6],
+                tag: [Tag::Contact, Tag::NonContact, Tag::Group, Tag::Bot, Tag::Channel, Tag::Other][code % 6],
                 group: *[Group::Root, Group::Archive, Group::Other].get(code / 6)?,
                 muted: state & 32 != 0,
                 in_totals: state & 64 != 0,
             })
         };
-        peers.push(Peer {
-            unread,
-            owner,
-            secret_chats: records.list()?,
-        });
+        peers.push(Peer { unread, owner, secret_chats: records.list()? });
     }
     let mut folders = Vec::with_capacity(out.len());
     for _ in 0..out.len() {
@@ -113,10 +92,7 @@ mod tests {
         let input: Vec<u8> = words.into_iter().flat_map(u32::to_ne_bytes).collect();
         let mut output = [0; 32];
         assert!(batch(1, &input, &mut output).is_some());
-        assert_eq!(
-            output.as_slice(),
-            [-1_i64, -1, 1, 1].map(i64::to_ne_bytes).as_flattened()
-        );
+        assert_eq!(output.as_slice(), [-1_i64, -1, 1, 1].map(i64::to_ne_bytes).as_flattened());
         for end in 0..input.len() {
             assert!(batch(1, &input[..end], &mut output).is_none());
         }

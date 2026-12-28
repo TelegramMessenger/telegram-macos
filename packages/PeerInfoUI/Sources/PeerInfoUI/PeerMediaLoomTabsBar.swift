@@ -29,7 +29,8 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         }
     }
     var titles: [String] { facts.titles }
-    var directoryId: Int?
+    var directoryHeader: CGFloat?
+    var searching = false
     private let isProfileIntended: Bool
     var drawsOutsideBar: Bool { isProfileIntended }
     private weak var sectionsContainer: LoomView?
@@ -51,7 +52,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     func setAccountCounts(_ counts: Value) { facts.accountCounts = counts; publish() }
     var contentHeight: CGFloat? {
         guard facts.inContent else { return nil }
-        if directoryId != nil { return directoryId == -5 ? 62 : 64 }
+        if let directoryHeader { return directoryHeader + (searching ? Self.tabsHeight + 2 * Self.contentTabsInset : 0) }
         if facts.accountCounts != .null { return 100 }
         return showsTabs ? Self.contentTabsInset * 2 + Self.tabsHeight : 0
     }
@@ -86,7 +87,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     }
 
     func mount(in controller: LoomScreenController) -> LoomSectionsBar {
-        let visible = showsTabs && directoryId == nil
+        let visible = showsTabs && directoryHeader == nil
         let bar = controller.makeSectionsBar(source: visible ? Self.source : nil, libraries: library.libraries, images: library.images, content: self, height: facts.accountCounts == .null ? Self.contentTabsInset * 2 + Self.tabsHeight : 100)
         bar.view.isHidden = !visible
         host = bar
@@ -136,12 +137,12 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 
-    private func blockWidth(_ width: CGFloat) -> CGFloat { directoryId != nil ? width : isProfileIntended ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40)) }
+    private func blockWidth(_ width: CGFloat) -> CGFloat { directoryHeader != nil ? width : isProfileIntended ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40)) }
 
     func searchBandFrame(_ strip: NSRect) -> NSRect? {
         guard facts.inContent, showsTabs else { return nil }
         let block = contentFrame(strip)
-        return NSRect(x: block.minX, y: strip.minY + Self.contentTabsInset, width: block.width, height: Self.tabsHeight)
+        return NSRect(x: block.minX, y: strip.minY + (directoryHeader ?? 0) + Self.contentTabsInset, width: block.width, height: Self.tabsHeight)
     }
 
     func contentFrame(_ frame: NSRect) -> NSRect {
@@ -157,7 +158,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         container.backgroundToken = "clear"
         container.wantsLayer = true
         container.layer?.masksToBounds = true
-        container.layer?.cornerRadius = directoryId == nil && headerOverflow == nil ? Self.contentCornerRadius : 0
+        container.layer?.cornerRadius = directoryHeader == nil && headerOverflow == nil ? Self.contentCornerRadius : 0
         container.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         updateHeaderEdge()
     }

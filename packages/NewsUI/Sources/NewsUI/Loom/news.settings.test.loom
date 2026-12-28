@@ -94,3 +94,11 @@ test "Return presses Done" {
     key("return")
     expectCall("ui.done", args: [true], count: 1)
 }
+
+test "a refused choice is said" {
+    scenario("refused")
+    tap("archive")
+    handle("folders", args: [[2]])
+    handle("doNotTranslate", args: [["it"]])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 3)
+}

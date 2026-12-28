@@ -118,12 +118,7 @@ pub fn font_shape(id: u64, input: &[u8], out: &mut [u8]) -> bool {
     let Some(shaped) = font.shape(text) else {
         return false;
     };
-    let Some(needed) = shaped
-        .glyphs
-        .len()
-        .checked_mul(2)
-        .and_then(|n| n.checked_add(12))
-    else {
+    let Some(needed) = shaped.glyphs.len().checked_mul(2).and_then(|n| n.checked_add(12)) else {
         return false;
     };
     if out.len() < needed {

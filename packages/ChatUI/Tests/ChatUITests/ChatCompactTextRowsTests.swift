@@ -95,6 +95,8 @@ extension ChatHistoryMediaModeTests {
             .init(range: 0 ..< 7, type: .Spoiler), .init(range: 8 ..< 12, type: .Bold), .init(range: 13 ..< 32, type: .Url), .init(range: 33 ..< 39, type: .Italic)
         ])])
         XCTAssertFalse(ChatCompactRowHelpers.plain(entityItem.text))
+        XCTAssertEqual(entityItem.accessibilityCustomActions?.first.map { $0.perform() ? $0.name : "" }, "Spoiler")
+        XCTAssertEqual(interaction.presentation.interfaceState.revealedSpoilers, [try XCTUnwrap(entityItem.message).id])
         XCTAssertTrue(try XCTUnwrap(entityItem.textRowLayout(width: 680, textOffset: 0)).families.isSuperset(of: [.richText, .links, .entities]))
 
         let quoteText = "Quoted block\nwith trailing space "

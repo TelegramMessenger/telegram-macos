@@ -4,7 +4,7 @@ import XCTest
 
 final class ExportOverviewWriterTests: XCTestCase {
     func testOverviewPagesLoadThemedAssetsAndRespectEscaping() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let colors = ExportThemeColors(
             background: "#010101", text: "#020202", secondaryText: "#030303", accent: "#040404",
             link: "#050505", surface: "#060606", border: "#070707"
@@ -39,7 +39,7 @@ final class ExportOverviewWriterTests: XCTestCase {
     }
 
     func testMonospacedTextKeepsItsLineBreaksAndIndentation() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         try ExportHTMLAssets.write(to: directory, colors: nil)
         let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
         XCTAssertFalse(css.utf8.contains(0x0D))
@@ -50,7 +50,7 @@ final class ExportOverviewWriterTests: XCTestCase {
     }
 
     func testOverviewEncodesLocalFilenames() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let overview = ExportOverviewWriter(baseURL: directory)
         let folder = "chats/Чат #️⃣"
         let encodedFolder = "chats/Чат %23\u{fe0f}\u{20e3}"
@@ -70,7 +70,7 @@ final class ExportOverviewWriterTests: XCTestCase {
     }
 
     func testProfileAndStoryTextRespectEscaping() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ExportOverviewWriter(baseURL: directory)
         writer.writePersonalInfo(fileName: "profile.html", title: "Profile", colorIndex: 2, initials: "A&B", photoSrcs: [],
                                  rows: [.init(label: "About", value: "A < B\nC & D")])
@@ -86,7 +86,7 @@ final class ExportOverviewWriterTests: XCTestCase {
     }
 
     func testOverviewKeepsTheFirstPageWriteError() throws {
-        let directory = try makeDirectory()
+        let directory = try makeExportDirectory()
         let writer = ExportOverviewWriter(baseURL: directory)
         writer.writeListPage(fileName: "contacts.html", title: "Contacts", about: nil, entries: [])
         XCTAssertNil(writer.writeError)
@@ -100,9 +100,11 @@ final class ExportOverviewWriterTests: XCTestCase {
         XCTAssertEqual(retained.code, first.code)
         XCTAssertEqual(retained.filePath, path)
     }
+}
 
-    private func makeDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+extension XCTestCase {
+    func makeExportDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: directory) }
         return directory

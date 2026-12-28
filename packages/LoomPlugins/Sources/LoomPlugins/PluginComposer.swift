@@ -342,7 +342,7 @@ public final class LoomPluginComposer {
     }
 
     func currentText() -> String {
-        activeView.runtime.value(of: "text")?.asString ?? ""
+        activeView.value(of: "text")?.asString ?? ""
     }
 
     func focusForTyping() -> Bool {

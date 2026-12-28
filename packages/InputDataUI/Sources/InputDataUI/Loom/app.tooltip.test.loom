@@ -50,15 +50,38 @@ test "markdown and spans are read only when asked" {
 }
 
 test "the tooltip sits the gap above its anchor, centred and kept off the window sides" {
-    handle("place", args: [["midX": 300, "maxY": 100, "offset": 0, "pointer": 300, "windowWidth": 800, "scale": 2], 120])
+    set(viewport: ["width": 800, "height": 400])
+    handle("place", args: [["midX": 300, "maxY": 100, "offset": 0, "pointer": 300, "anchorHeight": 40, "scale": 2], 120])
     expect(state("placement").x == 240 && state("placement").y == 104)
     expect(state("anchorShift") == 0)
-    handle("place", args: [["midX": 20, "maxY": 100, "offset": 3, "pointer": 20, "windowWidth": 800, "scale": 2], 120])
+    handle("place", args: [["midX": 20, "maxY": 100, "offset": 3, "pointer": 20, "anchorHeight": 40, "scale": 2], 120])
     expect(state("placement").x == 10 && state("placement").y == 107)
     expect(state("anchorShift") == -50)
-    handle("place", args: [["midX": 790, "maxY": 100, "offset": 0, "pointer": 700, "windowWidth": 800, "scale": 2], 120])
+    handle("place", args: [["midX": 790, "maxY": 100, "offset": 0, "pointer": 700, "anchorHeight": 40, "scale": 2], 120])
     expect(state("placement").x == 670)
     expect(state("anchorShift") == 700 - 670 - 60)
-    handle("place", args: [["midX": 300.3, "maxY": 100, "offset": 0, "pointer": 300.3, "windowWidth": 800, "scale": 2], 121])
+    handle("place", args: [["midX": 300.3, "maxY": 100, "offset": 0, "pointer": 300.3, "anchorHeight": 40, "scale": 2], 121])
     expect(state("placement").x == 239.5)
+}
+
+test "a hint near the top points up and fits between either side and the anchor" {
+    set(viewport: ["width": 320, "height": 240])
+    handle("place", args: [["midX": 20, "maxY": 240, "anchorHeight": 40, "offset": 0, "pointer": 20, "scale": 2], 180])
+    expect(state("placement").below == true)
+    expect(state("placement").x == 10 && state("placement").y + ceil(state("box").height) == 196)
+    expect(startsWith(outline(180, state("box").height, 14, 60), "M14 " + n(state("box").height) + " L166"))
+    handle("place", args: [["midX": 300, "maxY": 240, "anchorHeight": 40, "offset": 0, "pointer": 300, "scale": 2], 180])
+    expect(state("placement").x == 130 && state("placement").y + ceil(state("box").height) == 196)
+    expect(state("anchorShift") == 80)
+}
+
+test "a reused hint returns above the bottom button and wraps only at the window margin" {
+    set(viewport: ["width": 320, "height": 240])
+    expect(textWidth() == 276)
+    handle("place", args: [["midX": 300, "maxY": 40, "anchorHeight": 40, "offset": 0, "pointer": 300, "scale": 2], 300])
+    expect(state("placement").below == false)
+    expect(state("placement").x == 10 && state("placement").y == 44)
+    expect(state("anchorShift") == 140)
+    set(viewport: ["width": 900, "height": 400])
+    expect(textWidth() == 350)
 }

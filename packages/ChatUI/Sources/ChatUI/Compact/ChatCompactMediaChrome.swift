@@ -70,10 +70,25 @@ extension ChatCompactChrome {
     }
 }
 
+extension ChatHistoryMessageRow {
+    var hiddenSpoiler: MessageId? {
+        guard let message = (self as? ChatCompactMediaItem)?.captionMessage ?? message, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id),
+              message.shownText.entities.contains(where: { $0.type == .Spoiler }) else { return nil }
+        return message.id
+    }
+
+    var spoilerActions: [PlatformAccessibilityAction] {
+        hiddenSpoiler.map { id in [PlatformAccessibilityAction(L.textView.transformSpoiler) { [weak chatInteraction] in
+            chatInteraction?.revealSpoiler(id)
+            return chatInteraction != nil
+        }] } ?? []
+    }
+}
+
 extension ChatCompactMediaChromeRow where Self: HostedRowItem {
     func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+        var actions = spoilerActions + [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
             guard let self else { return false }
             if let view { return view.accessibilityPerformShowMenu() }
             guard let list = (chatHistory?.surface as? ChatLoomHistoryListHost)?.list,
@@ -199,7 +214,7 @@ extension ChatCompactMediaChromeRow {
     func appendLogAvatar(to chrome: inout ChatLoomDrawnRowChrome) {
         guard ChatCompactChrome.fillsPhoto(chatInteraction), isBubbled, (mediaChrome?.avatarInset ?? 0) > 0, let peer else { return }
         let rect = ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: height - bubbleGapDelta, isBubbled: true)
-        _ = ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: firstMessage, frame: rect), to: &chrome)
+        _ = ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: firstMessage, frame: rect), row: self, to: &chrome)
     }
 
     var drawnMediaChrome: ChatLoomDrawnRowChrome {

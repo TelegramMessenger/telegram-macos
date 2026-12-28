@@ -12,10 +12,12 @@ component ModerationDirectoryScreen(query, canAdd, addTitle, addEnabled = true) 
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 ScrollView { VStack(spacing: 0) { content }.padding(top: modalHeaderHeight + 9, bottom: 10).fillWidth() }.fillWidth().fillHeight()
-                VStack(spacing: 0) {
-                    BorderedSearchInput(text: query).padding(h: 12).frame(height: 48).fillWidth().id("directorySearch")
-                    Separator()
-                }.background(.card).margin(top: modalHeaderHeight).fillWidth()
+                Surface(role: "card") {
+                    VStack(spacing: 0) {
+                        BorderedSearchInput(text: query).padding(h: 12).frame(height: 48).fillWidth().id("directorySearch")
+                        Separator()
+                    }.fillWidth()
+                }.margin(top: modalHeaderHeight).fillWidth()
             }.grow().fillWidth()
             HStack(spacing: 6) {
                 if canAdd { ActionButton(variant: .dialog, title: addTitle, enabled: addEnabled).onTap { emit("add") }.id("add") }

@@ -57,15 +57,19 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         #endif
     }
 
-    func testQuarantinePersistsContentAndRejectsAnOversizedLedger() throws {
+    private func modelFile() throws -> (FileHandle, URL, URL) {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let input = directory.appendingPathComponent("input")
         let ledger = directory.appendingPathComponent("quarantine")
         try Data("model".utf8).write(to: input)
         let handle = try FileHandle(forReadingFrom: input)
-        defer { handle.closeFile() }
+        return (handle, directory, ledger)
+    }
+
+    func testQuarantinePersistsContentAndRejectsAnOversizedLedger() throws {
+        let (handle, directory, ledger) = try modelFile()
         let policy = ModelPreviewFailurePolicy(file: ledger)
         handle.seek(toFileOffset: 2)
         XCTAssertFalse(policy.contains(handle, format: "obj"))
@@ -83,14 +87,7 @@ final class ModelPreviewAdmissionTests: XCTestCase {
     }
 
     func testQuarantineResetsWhenTheBuildChanges() throws {
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("input")
-        let ledger = directory.appendingPathComponent("quarantine")
-        try Data("model".utf8).write(to: input)
-        let handle = try FileHandle(forReadingFrom: input)
-        defer { handle.closeFile() }
+        let (handle, _, ledger) = try modelFile()
         let policy = ModelPreviewFailurePolicy(file: ledger, build: "283550")
         policy.record(handle, format: "obj")
         XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "283550").contains(handle, format: "obj"))

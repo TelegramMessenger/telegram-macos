@@ -6,8 +6,6 @@ import ChatModeTypes
 import TelegramCore
 import InputView
 import LoomAppKit; import Colors; import TelegramTheme
-import LoomTelegram
-import LoomCompiler
 import InputTextView
 import XCTest
 @testable import StoriesUI
@@ -25,14 +23,9 @@ final class StoryCaptionAccessibilityTests: XCTestCase {
         return elements + elements.flatMap { Self.elements($0.accessibilityChildren()) }
     }
 
-    private static func document(_ name: String) throws -> Document {
-        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try Document(data: try LoomScreenBuild.binary(at: package.appendingPathComponent("Sources/StoriesUI/Loom/\(name).loomb"), profile: .telegram))
-    }
-
     func testATooltipIsReadWhileItShowsAndLeavesTheAccessibilityTreeAtOnce() throws {
         let data: LoomRecord = ["story": .string("7.1"), "storyBottom": .int(600)], tooltip: LoomRecord = ["kind": .string("restricted"), "argument": .string("No stickers")]
-        let view = LoomView(document: try Self.document("stories.viewer"), context: LoomUIContext(theme: .dark, localize: { localizedString($0) }), initialState: ["data": .record(data)],
+        let view = LoomView(document: try storyDocument("stories.viewer"), context: LoomUIContext(theme: .dark, localize: { localizedString($0) }), initialState: ["data": .record(data)],
                             frame: NSRect(x: 0, y: 0, width: 900, height: 700), startsSources: false)
         show(view, style: .borderless)
         func reads(_ role: NSAccessibility.Role, _ text: String) -> Bool {
@@ -49,7 +42,7 @@ final class StoryCaptionAccessibilityTests: XCTestCase {
     }
 
     func testClosingStopsTheCaptionLinkPreviewAndALaterHoverStartsNone() throws {
-        let view = LoomView(document: try Self.document("stories.viewer.chrome"), context: LoomUIContext(theme: .dark, localize: { $0 }), frame: .zero)
+        let view = LoomView(document: try storyDocument("stories.viewer.chrome"), context: LoomUIContext(theme: .dark, localize: { $0 }), frame: .zero)
         var previews: [String] = []
         let interactions = TextViewInteractions(longHoverOnLink: { link, _ in previews.append(link as? String ?? ""); return nil })
         let hovers = ["open", "closed", "late"].map { ($0, StoryCaptionLinkHover()) }
@@ -61,7 +54,7 @@ final class StoryCaptionAccessibilityTests: XCTestCase {
     }
 
     func testTheChromeCaptionPublishesItsTextAndOpensTheCurrentLinks() throws {
-        let document = try Self.document("stories.viewer.chrome")
+        let document = try storyDocument("stories.viewer.chrome")
         let registry = LoomHostText(limit: 2)
         let libraries = LoomLibraries([])
         var context = LoomUIContext(theme: .dark, localize: { localizedString($0) })

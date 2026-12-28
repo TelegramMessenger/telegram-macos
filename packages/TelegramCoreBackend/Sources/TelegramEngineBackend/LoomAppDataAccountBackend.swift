@@ -98,8 +98,6 @@ public struct LoomAppDataAccountHooks {
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
     public var nightModeChanged: (Bool) -> Void = { _ in }
-    public typealias HiddenPhrase = (LoomCall, String, String, Bool?, @escaping (String) -> Void) -> Void
-    public var hiddenPhrase: HiddenPhrase = { _, _, _, _, reply in reply("unavailable") }, deleteHiddenSpace: (LoomCall) -> Void = { Self.unset("deleteHiddenSpace", $0) }
     package var accountManager: AccountManager<TelegramAccountManagerTypes>?
     package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName
@@ -128,7 +126,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let privacyChanges: LoomPrivacyChanges
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let archivedRefresh = ValuePromise(true)
-    private let sensitiveUpdate = MetaDisposable()
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
     public func emojiPackInfo(_ id: Int64) -> (info: StickerPackCollectionInfo, value: Value)? { stickerPackInfos.with { $0[id] }.flatMap { $0.info.kind == "emoji" ? $0 : nil } }
     private weak var currentAgentSettings: AgentSettingsContext?
@@ -144,7 +141,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var storyEditors: [String: StoryEditor] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
-    public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, LoomPrivacyChanges(engine: engine)) }
+    public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, .shared(engine)) }
     public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
     func register<T>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, [String: T]>, _ value: T) -> (key: String, close: () -> Void) {
         let key = UUID().uuidString
@@ -968,11 +965,19 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         LoomAppDataRecords(accountPeerId: engine.account.peerId, entityRecords: hooks.entityRecords).peer(peer, presence: nil)
     }
 
+    /// The request hides a refusal: the setting is read from the server again, false when it shows something else.
+    public func setSensitiveContent(_ on: Bool) -> Signal<Bool, NoError> {
+        let read = contentSettingsConfiguration(network: engine.account.network) |> map { $0.sensitiveContentEnabled == on }
+        return updateRemoteContentSettingsConfiguration(postbox: engine.account.postbox, network: engine.account.network, sensitiveContentEnabled: on)
+        |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
+    }
+
     private func setDataSensitive(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         guard case let .setDataSensitive(on, confirmed) = requestWrite.fields else { return }
         if !on || confirmed == true {
-            sensitiveUpdate.set(updateRemoteContentSettingsConfiguration(postbox: engine.account.postbox, network: engine.account.network, sensitiveContentEnabled: on).start())
-            return call.reply(["kind": "done"])
+            call.waiveTimeout()
+            _ = (setSensitiveContent(on) |> deliverOnMainQueue).startStandalone(next: { call.reply(["kind": $0 ? "done" : "refused"]) })
+            return
         }
         if let last = FastSettings.lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
             return call.reply(["kind": "verifyAgain", "until": .int(Int(last + 86400)), "now": .int(Int(Date().timeIntervalSince1970))])
@@ -1265,7 +1270,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
             _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
-        case .deleteHiddenSpace: hooks.deleteHiddenSpace(call)
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
@@ -1303,9 +1307,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setDefaultTimer(let inputSeconds):
             if let seconds = Int32(Value.int(inputSeconds).text) { privacyChanges.send(engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds), as: "globalTimer", for: ["globalTimer"]) }
         case .setArchiveField(let inputKey, let inputOn): if let field = LoomPrivacyChanges.archive[inputKey] { privacyChanges.edit(inputKey) { $0[keyPath: field] = inputOn } }
-        case .setNewsTranslation(let inputLanguage, let inputExceptions):
-            _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
-        case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
         case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
         default: break
@@ -1412,6 +1413,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 } |> take(1) |> mapToSignal { peer in visibility |> take(1) |> map { visibility in peer.flatMap { visibility.isVisible($0.id) ? $0 : nil } } }
                 |> castError(String.self) |> mapToSignal { peer -> Signal<String, String> in peer.map { .single(String($0.id.toInt64())) } ?? .fail("notFound") },
                 value: { .string($0) }, error: { $0 })
+        case .setNewsTranslation(let inputLanguage, let inputExceptions):
+            deliver(call, engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)))
+        case .setNewsInterests(let inputIds): deliver(call, engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))))
         case .setSavedTagTitle(let inputReaction, let inputTitle):
             guard let reaction = Self.reaction(Value.record(inputReaction)) else { return call.fail("invalid") }
             complete(call, engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: inputTitle.asString))
@@ -1429,15 +1433,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
             night.locate(call)
-        case .hiddenSpaceOpen: complete(call, hooks.visibility |> take(1), value: { .bool($0.isPrivate) })
-        case .checkHiddenPhrase, .saveHiddenPhrase:
-            let change: Bool? = if case .saveHiddenPhrase(let change) = requestWrite.fields { change } else { nil }
-            if change != nil { call.waiveTimeout() }
-            hooks.hiddenPhrase(call, hooks.secretText("hiddenchats.phrase", call), hooks.secretText("hiddenchats.repeat", call), change) { result in
-                if change == nil { call.reply(.string(result)) }
-                else if result == "ok" { call.reply() }
-                else { call.fail(.string(result)) }
-            }
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
         case .removeFallbackPhoto: complete(call, engine.accountData.removeFallbackPhoto(reference: nil))
         case let .clearPaymentInfo(includeShipping, payment):
@@ -1531,7 +1526,21 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard ids.count == values.count else { return call.fail("invalid") }
             complete(call, setPinnedTopics(id, ids))
         case .setDirectMessages(_, let inputEnabled, let stars):
-            complete(call, engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: Value.bool(inputEnabled) == true))
+            let enabled = Value.bool(inputEnabled) == true
+            let request = engine.confirmed(engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled), in: id) { peer, _ in
+                guard let channel = peer as? TelegramChannel, case let .broadcast(info) = channel.info else { return false }
+                return info.flags.contains(.hasMonoforum) == enabled
+            } |> mapToSignal { [engine] matches -> Signal<Bool, NoError> in
+                guard matches, enabled else { return .single(matches) }
+                return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Bool, NoError> in
+                    guard let linked = (peer?._asPeer() as? TelegramChannel)?.linkedMonoforumId else { return .single(true) }
+                    return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: linked)) |> map { chat in
+                        guard let chat = chat?._asPeer() as? TelegramChannel else { return true }
+                        return (chat.sendPaidMessageStars?.value ?? 0) == Int64(stars)
+                    }
+                }
+            }
+            complete(call, request |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
         case .clearHistory(_, let inputForEveryone):
             let forEveryone = (inputForEveryone.map(Value.bool) ?? .null) == true
             withChatRules(id) { [engine, hooks] rules in
@@ -1626,6 +1635,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
     }
+    private func deliver<T, E>(_ call: LoomCall, _ signal: Signal<T, E>) {
+        call.waiveTimeout()
+        _ = (signal |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { call.reply() })
+    }
     public static func reaction(_ value: Value) -> MessageReaction.Reaction? {
         guard case let .record(fields) = value else { return nil }
         if case let .string(emoji)? = fields["builtin"] { return .builtin(emoji) }
@@ -1676,32 +1689,71 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
 
 public final class LoomPrivacyChanges {
     public typealias Edit = (inout GlobalPrivacySettings) -> Void
+    public typealias Change = (inout AccountPrivacySettings) -> Void
+    public typealias Rule = (path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>, type: UpdateSelectiveAccountPrivacySettingsType)
     private let engine: TelegramEngine, item = EngineItem.Configuration.GlobalPrivacy()
     private let requests = DisposableDict<String>(), sending = ValuePromise<[String: Set<String>]>([:])
     private var waiting: [String: Set<String>] = [:] { didSet { sending.set(waiting) } }
-    private var edits: [Edit] = []
+    private var edits: [Edit] = [], changes: [String: [Change]] = [:]
     static let archive: [String: WritableKeyPath<GlobalPrivacySettings, Bool>] = [
         "keepArchivedUnmuted": \.keepArchivedUnmuted, "keepArchivedFolders": \.keepArchivedFolders,
         "automaticallyArchiveAndMuteNonContacts": \.automaticallyArchiveAndMuteNonContacts]
-    public var rows: Signal<Set<String>, NoError> { sending.get() |> map { Set($0.values.joined()) } |> distinctUntilChanged }
-    private var asked: Signal<AccountPrivacySettings, NoError> { engine.privacy.requestAccountPrivacySettings() |> then(.complete() |> delay(5, queue: .mainQueue())) |> restart |> take(1) }
-    init(engine: TelegramEngine) { self.engine = engine }
+    public var updates: Signal<Set<String>, NoError> { sending.get() |> map { Set($0.values.joined()) } }
+    public var rows: Signal<Set<String>, NoError> { updates |> distinctUntilChanged }
+    public var asked: Signal<AccountPrivacySettings, NoError> { engine.privacy.requestAccountPrivacySettings() |> then(.complete() |> delay(5, queue: .mainQueue())) |> restart |> take(1) }
+    private static var open: [AccountRecordId: Weak<LoomPrivacyChanges>] = [:]
+    static func shared(_ engine: TelegramEngine) -> LoomPrivacyChanges {
+        if let known = open[engine.account.id]?.value, known.engine.account === engine.account { return known }
+        let changes = LoomPrivacyChanges(engine: engine)
+        open[engine.account.id] = Weak(changes)
+        return changes
+    }
+    private init(engine: TelegramEngine) { self.engine = engine }
 
     public func send<T>(_ change: Signal<T, NoError>, as name: String, for rows: Set<String>) {
         waiting[name, default: []].formUnion(rows)
         requests.set((change |> deliverOnMainQueue).start(completed: { [weak self] in self?.waiting[name] = nil }), forKey: name)
     }
-    public func change(_ row: String, _ requests: @escaping (AccountPrivacySettings) -> [Signal<Void, NoError>]) {
-        let earlier = Set(waiting.filter { $0.value.contains(row) }.keys)
-        let turn = sending.get() |> filter { earlier.isDisjoint(with: $0.keys) } |> take(1) |> mapToSignal { [asked] _ in asked } |> deliverOnMainQueue
-        send(turn |> mapToSignal { combineLatest(requests($0)) }, as: UUID().uuidString, for: [row])
+    public func change(_ row: String, _ rules: [Rule], _ change: @escaping Change) {
+        let earlier = Set(waiting.filter { $0.value.contains(row) }.keys), changes = (earlier.isEmpty ? [] : self.changes[row] ?? []) + [change]
+        self.changes[row] = changes
+        let answered = sending.get() |> filter { earlier.isDisjoint(with: $0.keys) } |> map { _ in } |> take(1)
+        let turn = answered |> timeout(3, queue: .mainQueue(), alternate: .single(())) |> deliverOnMainQueue |> mapToSignal { [weak self, asked] _ in
+            for name in earlier.subtracting(["global"]) {
+                self?.requests.set(nil, forKey: name)
+                self?.waiting[name] = nil
+            }
+            return asked
+        }
+        send(turn |> deliverOnMainQueue |> mapToSignal { [weak self, privacy = engine.privacy] now in
+            let steps = changes.reduce(into: [now]) { steps, change in
+                var next = steps[steps.count - 1]
+                change(&next)
+                steps.append(next)
+            }
+            func changed<T: Equatable>(_ path: KeyPath<AccountPrivacySettings, T>) -> T? { steps.contains { $0[keyPath: path] != now[keyPath: path] } ? steps[steps.count - 1][keyPath: path] : nil }
+            if let self, changed(\.globalSettings) != nil || waiting["global"]?.contains(row) == true {
+                edit(row, over: now) { global in
+                    var settings = now
+                    settings.globalSettings = global
+                    global = changes.reduce(into: settings) { $1(&$0) }.globalSettings
+                }
+            }
+            return combineLatest(rules.compactMap { rule in changed(rule.path).map { privacy.updateSelectiveAccountPrivacySettings(type: rule.type, settings: $0) } }
+                + (changed(\.phoneDiscoveryEnabled).map { [privacy.updatePhoneNumberDiscovery(value: $0)] } ?? []))
+        }, as: UUID().uuidString, for: [row])
     }
     public func edit(_ row: String, over now: AccountPrivacySettings? = nil, _ change: @escaping Edit) {
         edits = (waiting["global"] == nil ? [] : edits) + [change]
-        send((now.map(Signal.single) ?? asked) |> deliverOnMainQueue |> mapToSignal { [engine, edits] now -> Signal<Never, NoError> in
+        send((now.map(Signal.single) ?? asked) |> deliverOnMainQueue |> mapToSignal { [engine, edits, decided = now != nil || edits.count > 1] now -> Signal<Never, NoError> in
             let merged = edits.reduce(into: now.globalSettings) { $1(&$0) }
-            return merged == now.globalSettings ? .complete() : engine.privacy.updateGlobalPrivacySettings(settings: merged)
+            return !decided && merged == now.globalSettings ? .complete() : engine.privacy.updateGlobalPrivacySettings(settings: merged)
         }, as: "global", for: [row])
+    }
+    public func laid(over now: AccountPrivacySettings) -> AccountPrivacySettings {
+        var settings = changes.filter { change in waiting.values.contains { $0.contains(change.key) } }.values.joined().reduce(into: now) { $1(&$0) }
+        if waiting["global"] != nil { settings.globalSettings = edits.reduce(into: settings.globalSettings) { $1(&$0) } }
+        return settings
     }
     func archiveUpdates() -> AppDataSignal {
         if waiting["global"] == nil {

@@ -166,7 +166,6 @@ def snapshot(root, paths, revision):
 IMAGE_BINDING = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^;={}]+)?\s*=\s*")
 IMAGE_CALL = re.compile(r"\s*[?!]?\s*\(")
 IMAGE_SELECTOR = re.compile(r"\(\s*(?:\w+\s*:\s*)+\)")
-FUNC_PARAM = re.compile(r"(?:(?:\b\w+\s+)?(\b\w+)\s*:\s*[^,)]+)")
 
 
 def _binding_targets(source):
@@ -242,6 +241,7 @@ def display_image_calls(source):
             aliases.append(scope)
         elif name == "}" and len(aliases) > 1:
             aliases.pop()
+            pending_shadows = set()
         elif previous and previous[-1][0] == "func":
             pending_shadows = _pending_func_params(source, token.end())
         elif previous and previous[-1][0] in ("let", "var"):

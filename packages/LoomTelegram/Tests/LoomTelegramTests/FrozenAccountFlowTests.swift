@@ -17,9 +17,7 @@ final class FrozenAccountFlowTests: XCTestCase {
     }
 
     private func screen(deadline: Int, appealURL: Value = .null, formatted: String = "", calls: Calls) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom"), encoding: .utf8)
+        let file = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/passkeys.frozenaccount.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("account.config") { args, _, update in
             let key = args.first?.asString ?? ""
@@ -40,7 +38,7 @@ final class FrozenAccountFlowTests: XCTestCase {
             XCTAssertTrue(args.isEmpty)
             calls.actions.append("done")
         }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["button"], .string("FreezeAccount.OK"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))

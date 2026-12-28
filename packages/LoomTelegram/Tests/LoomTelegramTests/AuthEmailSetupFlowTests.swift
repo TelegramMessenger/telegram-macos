@@ -15,9 +15,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.emailsetup.loom"), encoding: .utf8)
+        let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.emailsetup.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
             XCTAssertEqual(args.first, .string("emailSetup")); self.update = update; update(initial); return {}
@@ -25,7 +23,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         libraries.implementAction("auth.submitEmail") { [unowned self] args, _ in self.calls.append("submit:" + (args.first?.text ?? "")) }
         libraries.implementAction("auth.clearError") { [unowned self] args, _ in XCTAssertEqual(args.first, .string("emailSetup")); self.calls.append("edit") }
         libraries.implementAction("ui.shakeWhole") { [unowned self] args, _ in self.calls.append("shake:" + (args.first?.text ?? "")) }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.email_setup"))
         XCTAssertEqual(doc.meta["ready"], .string("data"))
         XCTAssertEqual(doc.meta["acceptsFocus"], .bool(false))
@@ -44,11 +42,11 @@ final class AuthEmailSetupFlowTests: XCTestCase {
     func testNextSendsTheTrimmedAddress() throws {
         let runtime = try makeRuntime(state())
         #if !LOOM_PORTABLE
-        let measurer = TextSystem(theme: .light)
+        let layout = FixedMeasurer(text: TextSystem(theme: .light))
         #else
-        let measurer = FixedMeasurer()
+        let layout = FixedMeasurer()
         #endif
-        LayoutEngine(measurer: measurer).layout(runtime.root, in: CGSize(width: 380, height: 600))
+        layout.layout(runtime, in: CGSize(width: 380, height: 600))
         let field = try XCTUnwrap(find(runtime, "email"))
         XCTAssertEqual(field.frame, CGRect(x: 10, y: 10, width: 260, height: 18))
         XCTAssertEqual(field.style.placeholder, "AuthEmailSetup.Placeholder")

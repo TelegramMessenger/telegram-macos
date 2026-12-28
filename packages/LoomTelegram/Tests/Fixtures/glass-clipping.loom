@@ -1,0 +1,5 @@
+ZStack {
+    ZStack { ZStack {}.frame(width: 20, height: 20).glass(radius: 10).id("child") }.frame(width: 40, height: 40).glass(radius: 16, clip: true).id("clipped")
+    ZStack { ZStack {}.frame(width: 20, height: 20).glass(radius: 10).id("inside") }.frame(width: 40, height: 40).glass(radius: 16, interactive: true).id("interactive")
+    ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("plain")
+}.glassGroup(spacing: 5).id("group")

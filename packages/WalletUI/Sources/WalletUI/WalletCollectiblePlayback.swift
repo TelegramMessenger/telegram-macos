@@ -103,7 +103,7 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
 }
 
 @available(macOS 10.15, *)
-class WalletCollectibleModelHost: LoomLayerProvider {
+class WalletCollectibleModelHost: LoomSlotLayer {
     let nativeContent: LoomHostLayer = SimpleLayer()
     private let account: Account
     private var file: TelegramMediaFile?
@@ -139,7 +139,7 @@ class WalletCollectibleModelHost: LoomLayerProvider {
 
     func fitted(_ size: CGSize, _ file: TelegramMediaFile) -> CGSize { size }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
         if preservesPlaybackOnResize, let sticker {

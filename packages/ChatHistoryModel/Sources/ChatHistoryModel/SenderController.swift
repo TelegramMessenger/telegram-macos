@@ -66,21 +66,10 @@ public enum Sender {
         return state.expandingEmojiShortcuts(handle: emojiShortcutsHandle)
     }
 
-    private static func outgoingParts(_ input: ChatTextInputState) -> [ChatTextInputState] {
-        if let parts = input.messageParts(limit: 4096) { return parts }
-        let draft = input.textInputState()
-        var start = 0
-        return cut_long_message(input.inputText, 4096).map { message in
-            let end = start + message.utf16.count
-            defer { start = end }
-            return draft.fragment(in: start ..< end).textInputState()
-        }
-    }
-
     public static func textMessageCount(_ state: ChatTextInputState) -> Int {
         let input = preparedText(state)
         if input.inputText.utf16.count <= 4096 { return input.inputText.isEmpty ? 0 : 1 }
-        return outgoingParts(input).lazy.filter { !$0.inputText.isEmpty }.count
+        return input.splitParts(limit: 4096).lazy.filter { !$0.inputText.isEmpty }.count
     }
 
     public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
@@ -94,7 +83,7 @@ public enum Sender {
         }
         if let media = mediaPreview, !disablePreview { mediaReference = AnyMediaReference.standalone(media: media) }
 
-        let parts = outgoingParts(input), linked = parts.firstIndex { $0.messageTextEntities([.Url]).contains { if case .TextUrl = $0.type { true } else { $0.type == .Url } } } ?? 0
+        let parts = input.splitParts(limit: 4096), linked = parts.firstIndex { $0.messageTextEntities([.Url]).contains { if case .TextUrl = $0.type { true } else { $0.type == .Url } } } ?? 0
         let mapped = parts.enumerated().compactMap { index, subState -> EnqueueMessage? in
             let mediaReference = index == linked ? mediaReference : nil
             guard !subState.inputText.isEmpty || mediaReference != nil else { return nil }
@@ -438,7 +427,7 @@ public enum Sender {
             if input.attributes.isEmpty {
                 input = ChatTextInputState(inputText: input.inputText.trimmed)
             }
-            let mapped = outgoingParts(input).map { subState -> EnqueueMessage in
+            let mapped = input.splitParts(limit: 4096).map { subState -> EnqueueMessage in
 
                 let attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars)
                 return EnqueueMessage.message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: nil, threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])

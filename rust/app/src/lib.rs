@@ -1,21 +1,9 @@
 #![forbid(unsafe_code)]
 
-mod album_grid;
-mod assistant_motion;
+mod screen_folder;
 mod blur;
+mod checkout;
 mod call_pixels;
-mod chart_columns;
-mod chat_changes;
-mod chat_position;
-mod clipboard_pictures;
-mod code_highlight;
-mod document_records;
-mod document_text;
-mod encodings;
-mod export_archive;
-mod export_text;
-mod folder_badges;
-mod formulas;
 mod frame_pixels;
 mod gift_pattern;
 mod html_preview;
@@ -27,37 +15,47 @@ mod media_mix;
 mod models;
 mod movie;
 mod neural;
-mod open_type;
-mod pdf;
-mod photo_editing;
 mod picture;
 mod picture_color;
 mod plain_pictures;
 mod qr;
+mod encodings;
+mod code_highlight;
 mod sound;
 mod sound_speed;
-mod speech_features;
-mod sticker;
 mod svg;
 mod webp_writer;
+mod folder_badges;
+mod chat_position;
+mod chat_changes;
+mod photo_editing;
+mod document_text;
+mod speech_features;
+mod clipboard_pictures;
 mod windows_clipboard;
+mod assistant_motion;
+mod sticker;
+mod document_records;
+mod pdf;
+mod open_type;
 mod zip_archive;
+mod export_archive;
 
-mod particles;
 mod pixel;
-mod qr_writer;
+mod particles;
 mod sticker_frames;
 mod theme_filter;
+mod qr_writer;
 
-mod reveal_plan;
 mod rich_text_copy;
 
 mod text_paste;
 
 mod draft_edits;
+mod source_diff;
+mod file_check;
 mod host_names;
 mod picture_compression;
-mod source_diff;
 
 mod draft_blocks;
 
@@ -65,6 +63,7 @@ mod mini_app;
 
 mod message_search;
 
+mod text_runs;
 mod agent_markup;
 mod linux_mime;
 mod canvas_strokes;
@@ -85,10 +84,31 @@ mod selection_copy;
 mod skin_folder;
 mod subject_cutout;
 mod text_fields;
-mod text_runs;
 mod tiff;
 mod video_thumbnail;
 mod video_trim;
+mod video_captions;
+mod screen_updates;
+mod text_reveal;
+mod reveal_plan;
+mod chart_columns;
+mod gift_background;
+mod formulas;
+mod draft_format;
+mod draft_marks;
+mod page_tables;
+mod frost_mask;
+mod album_grid;
+mod music_beats;
+mod passcode_strength;
+mod animation_catalog;
+mod rich_reveal;
+mod theme_design;
+mod palette_file;
+mod rich_rows;
+mod sticker_outline;
+mod story_reveal;
+mod localized_format;
 mod h264_units;
 mod heif_canvas;
 mod language_model;
@@ -189,7 +209,6 @@ loom_bridge::border! {
     answer telegram_open_type_outlines_create = open_type::outlines_create;
     answer telegram_open_type_outlines_outline = open_type::outlines_outline;
 
-    answer telegram_reveal_plan = reveal_plan::reveal;
     answer telegram_rich_text_copy = rich_text_copy::copy;
     answer telegram_zip_store = zip_archive::store;
     answer telegram_zip_directory = zip_archive::directory;
@@ -211,7 +230,6 @@ loom_bridge::border! {
 
     answer telegram_draft_shortcuts = draft_edits::shortcuts;
     answer telegram_draft_expand = draft_edits::expand;
-    answer telegram_message_parts = draft_edits::message_parts;
     answer telegram_draft_fence = draft_edits::fence;
     answer telegram_draft_literals = draft_edits::literals;
     answer telegram_draft_find_shortcuts = draft_edits::find_shortcuts;
@@ -228,6 +246,11 @@ loom_bridge::border! {
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
+    answer telegram_message_preview = message_preview::page_preview;
+    answer telegram_draft_format = draft_format::format;
+    answer telegram_message_parts_split = draft_edits::message_parts;
+    answer telegram_reveal_plan = reveal_plan::reveal;
+    answer telegram_page_table_place = page_tables::place;
     answer telegram_language_codes = language_model::codes;
     answer telegram_language_sentences = language_model::sentences;
     answer telegram_message_preview_cut = message_preview::cut;
@@ -314,6 +337,15 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+    fill telegram_message_preview_conceal = message_preview::conceal;
+    fill telegram_message_preview_coalesced = message_preview::coalesced;
+    fill telegram_draft_refresh = draft_format::refresh;
+    fill telegram_draft_marks_normalize = draft_marks::normalize;
+    fill telegram_draft_typing_in_code = draft_marks::typing_in_code;
+    fill telegram_page_table_cells = page_tables::cells;
+    fill telegram_page_table_column_widths = page_tables::column_widths;
+    fill telegram_page_table_layout = page_tables::layout;
+    fill telegram_localized_format = localized_format::run;
     fill telegram_language_hypotheses = language_model::hypotheses;
 }
 
@@ -327,3 +359,14 @@ loom_bridge::border! {
     answer telegram_formula_font = formulas::font;
     answer telegram_formula_draw = formulas::draw;
 }
+
+mod design_review;
+mod screen_examples;
+mod export_text;
+mod update_delta;
+mod script_arguments;
+mod studio_snapshot;
+mod speech_routing;
+mod poll_rules;
+mod proxy_rules;
+mod drop_target;

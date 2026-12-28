@@ -1,5 +1,5 @@
 @testable import ChatUI
-import ChatCore
+import ChatCore; import Postbox; import TelegramCore
 import Colors
 import Foundation
 import InlineStickerLayer
@@ -23,7 +23,8 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         chrome.clock = (frame: CGRect(x: 120, y: 31, width: 12, height: 12), face: try makeChatTestImage(imageSize, gray: 0.3),
                         hour: try makeChatTestImage(imageSize, gray: 0.4), minute: try makeChatTestImage(imageSize, gray: 0.5))
         chrome.share = (frame: CGRect(x: 160, y: 20, width: 31, height: 31), icon: try makeChatTestImage(imageSize, gray: 0.6), fill: .black, blur: nil, radius: 15.5)
-        chrome.hostedAvatars = [CGRect(x: 70, y: 4, width: 16, height: 16)]
+        let peer = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), firstName: "Alice")
+        ChatCompactChrome.addAvatar(peer, message: nil, frame: CGRect(x: 70, y: 4, width: 16, height: 16), hosted: true, to: &chrome)
         chrome.boxes = [.init(frame: CGRect(x: 20, y: 51, width: 130, height: 0.5), color: PlatformColor(white: 0.5, alpha: 1), radius: 0, bar: nil)]
         chrome.families = [.sending, .share, .authorStatus, .comments]; return chrome
     }
@@ -94,8 +95,7 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
         let token = NSObject()
         let mask = try makeChatTestImage(imageSize, gray: 1)
-        let body = text("Body"), time = text("14:30")
-        let built = try chrome()
+        let body = text("Body"), time = text("14:30"), built = try chrome()
         let candidate = ChatLoomTextBubble(backdrop: .init(frame: CGRect(x: 20, y: 3, width: 130, height: 48), fill: mask, mask: mask, slice: "slice 12 13 12 12", assetScale: 1),
                                            body: .init(body, drawingSize: body.layoutSize, origin: CGPoint(x: 28, y: 8)),
                                            time: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: 102, y: 31)),
@@ -107,11 +107,12 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
               case let .record(mark)? = published["marks"]?.asList?.first, let markName = mark["n"]?.asString,
               case let .record(clock) = published["clock"], let hour = clock["hr"]?.asString,
               case let .record(share) = published["share"], let icon = share["i"]?.asString,
-              case let .record(avatar)? = published["media"]?.asList?.first else { return XCTFail("Missing chrome") }
+              case let .record(avatar) = published["sender"] else { return XCTFail("Missing chrome") }
         XCTAssertTrue(scope.images.image(markName) === built.marks[0].image)
         XCTAssertTrue(scope.images.image(hour) === built.clock?.hour)
         XCTAssertTrue(scope.images.image(icon) === built.share?.icon)
-        XCTAssertEqual(avatar["s"], .string("chatchrome:avatar:5"))
+        XCTAssertEqual(avatar["image"], .string(try XCTUnwrap(built.sender).avatar.name))
+        XCTAssertTrue(avatar["key"] == .int(5) && avatar["size"] == .double(16))
         XCTAssertEqual(scope.registry.count, 3)
         XCTAssertTrue([markName, hour, icon].allSatisfy(scope.images.isReferenced))
         scope.end(token)
@@ -131,12 +132,12 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         guard case let .record(vRec) = admitted.value, case let .record(badge)? = vRec["badges"]?.asList?.first else { return XCTFail("Missing badge") }
         XCTAssertEqual(badge["id"], .string("badge-verification-4"))
         XCTAssertTrue(ChatLoomDrawnInlineEmoji.isRegistered(try XCTUnwrap(badge["emoji"]?.asString)))
-        XCTAssertEqual(vRec["media"]?.asList?.count, 0)
+        XCTAssertNil(vRec["sender"])
         for source in ["chatreactions:4", "chatchrome:status:4", "chatchrome:verify:4", "chatchrome:effect:4"] {
-            XCTAssertNil(ChatLoomDrawnRowChrome.control(source: source, owner: scope, size: CGSize(width: 16, height: 16)))
+            XCTAssertNil(ChatLoomAvatarVideo.make(source) { _ in nil })
         }
         XCTAssertEqual(ChatLoomDrawnRowChrome.pressId(.effect, key: 9), "badge-effect-9")
-        XCTAssertEqual(ChatLoomDrawnRowChrome.source("avatar", key: 9), "chatchrome:avatar:9")
+        XCTAssertTrue(ChatLoomDrawnRows.hostsLayer("layer:sender:9:peer:7"))
         XCTAssertTrue(ChatLoomDrawnChromeAvatars().owns("peer:12") && !ChatLoomDrawnChromeAvatars().owns("chatbubble.x.1"))
     }
 }

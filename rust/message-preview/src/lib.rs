@@ -7,8 +7,8 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod walk;
-pub use page::{Emoji, Item, Part, Preview, preview};
 pub use shorten::{Shortened, shorten, sorted_marks};
+pub use page::{Emoji, Item, OwnedItem, OwnedPart, Part, Preview, preview, preview_owned};
 
 use std::collections::HashMap;
 use std::ops::Range;

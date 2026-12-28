@@ -221,8 +221,7 @@ final class ReorderTests: WindowTestCase {
         let lv = try makeView(ReorderTests.lockedSource)
         XCTAssertEqual(lv.customActions(for: try row(lv, "b")).map(\.name), ["Move Up"])
         XCTAssertEqual(lv.customActions(for: try row(lv, "c")).map(\.name), [])
-        lv.runtime.set("items", .list([["id": "a", "t": "Alpha", "locked": false], ["id": "b", "t": "Beta", "locked": false], ["id": "c", "t": "Gamma", "locked": false], ["id": "d", "t": "Delta", "locked": true]]))
-        lv.updateNow()
+        lv.setAndUpdate("items", .list([["id": "a", "t": "Alpha", "locked": false], ["id": "b", "t": "Beta", "locked": false], ["id": "c", "t": "Gamma", "locked": false], ["id": "d", "t": "Delta", "locked": true]]))
         XCTAssertEqual(lv.customActions(for: try row(lv, "b")).map(\.name), ["Move Up", "Move Down"])
 
         let vo = try makeView()

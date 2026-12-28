@@ -508,29 +508,30 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             handlers: [Handler(name: "appear", parameters: 0, action: 0), Handler(name: "forward", parameters: 1, action: 1)],
             meta: LoomRecord(["widthState": .string("width"), "heightState": .string("height"), "acceptsFocus": .bool(false),
                               "background": .string("clear"), "structuralAnimation": .int(0)]))
-        let screen = try embed(.binary(document.encoded()), state: ["width": .int(1), "height": .int(1)])
-        XCTAssertFalse(screen.view.acceptsFocus)
-        XCTAssertEqual(screen.view.backgroundToken, "clear")
-        XCTAssertEqual(screen.view.structuralAnimation, 0)
-        XCTAssertTrue(screen.view.hostedViewsFollowScroll)
-        XCTAssertEqual(screen.view.runtime.value(of: "width"), .int(320))
-        XCTAssertEqual(screen.view.runtime.value(of: "height"), .int(180))
-        XCTAssertEqual(screen.view.runtime.value(of: "appeared"), .int(320))
-        XCTAssertEqual(screen.view.runtime.root.style.text, "320")
-        XCTAssertEqual(screen.view.renderPasses, 1)
+        let screen = try embed(.binary(document.encoded()), state: ["width": .int(1), "height": .int(1)]), view = screen.view
+        XCTAssertFalse(view.acceptsFocus)
+        XCTAssertEqual(view.backgroundToken, "clear")
+        XCTAssertEqual(view.structuralAnimation, 0)
+        XCTAssertTrue(view.hostedViewsFollowScroll)
+        XCTAssertEqual(["width", "height", "appeared"].map { view.runtime.value(of: $0) }, [.int(320), .int(180), .int(320)])
+        XCTAssertEqual(view.elements(where: { $0.kind == .text }).map(\.style.text), ["320"])
+        XCTAssertEqual(view.hostedPageRevision ?? view.renderPasses, 1)
         #if DEBUG
-        let installed = try XCTUnwrap(screen.view.installedTextForLab(screen.view.runtime.root))
-        XCTAssertEqual(installed.text, "320")
-        XCTAssertTrue(installed.submitted)
-        #endif
-        var events: [String] = []
-        screen.onEvent = { name, values in
-            events.append(name)
-            XCTAssertEqual(values, [.string("payload")])
+        if view.hostedPageRevision != nil {
+            XCTAssertEqual(view.renderedTextSnapshot().matches("320").count, 1)
+            XCTAssertNotNil(view.attachmentLayer(for: view.runtime.root)?.superlayer)
+        } else {
+            let installed = try XCTUnwrap(view.installedTextForLab(view.runtime.root))
+            XCTAssertEqual(installed.text, "320")
+            XCTAssertTrue(installed.submitted)
         }
+        #endif
+        var events: [(String, [Value])] = []
+        screen.onEvent = { events.append(($0, $1)) }
         XCTAssertTrue(screen.handle("forward", [.string("payload")]))
         XCTAssertFalse(screen.handle("unknown"))
-        XCTAssertEqual(events, ["forwarded"])
+        XCTAssertEqual(events.map(\.0), ["forwarded"])
+        XCTAssertEqual(events.map(\.1), [[.string("payload")]])
     }
     func testExternalScrollConsumesOnlyHandledEvents() throws {
         let screen = try embed(.binary(Document(nodes: [textNode]).encoded()))
@@ -551,11 +552,10 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         override var backingScaleFactor: CGFloat { scale }
     }
     func testLoomViewUpdatesRasterScaleOnBackingChange() throws {
-        let screen = try embed(.binary(Document(nodes: [textNode]).encoded()))
-        let view = screen.view
+        let screen = try embed(.binary(Document(nodes: [textNode]).encoded())), view = screen.view
         XCTAssertNil(view.window)
         XCTAssertNil(view.superview)
-        let before = try XCTUnwrap(view.runtime.root.renderObject as? CALayer).contentsScale
+        let before = try XCTUnwrap(view.attachmentLayer(for: view.runtime.root)).contentsScale
         let window = BackingWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.scale = before == 1 ? 2 : 1
@@ -563,7 +563,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         window.contentView?.addSubview(view)
         XCTAssertTrue(view.window === window)
         view.viewDidChangeBackingProperties()
-        XCTAssertEqual((view.runtime.root.renderObject as? CALayer)?.contentsScale, window.backingScaleFactor)
+        XCTAssertEqual(view.attachmentLayer(for: view.runtime.root)?.contentsScale, window.backingScaleFactor)
         XCTAssertNotEqual(before, window.backingScaleFactor)
     }
     func testAppearanceRefreshesThemeAndLanguageIndependently() throws {

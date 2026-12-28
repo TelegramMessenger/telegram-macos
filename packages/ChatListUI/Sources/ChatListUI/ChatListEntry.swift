@@ -59,7 +59,7 @@ public enum UIChatListEntry : Comparable {
 
     func revealData(_ group: EngineChatList.Group, context: any AccountContextProtocol) -> Value {
         guard case let .chat(chat, _, nil, filter, _, _, _, _, _, _, _, _) = self,
-              !context.isFrozen, context.layout != .minimisize else { return .null }
+              !context.isFrozen else { return .null }
         let id = chat.renderedPeer.peerId
         guard id != context.peerId, id != servicePeerId, id != verifyCodePeerId else { return .null }
         let peer = chat.renderedPeer.peers[id]?._asPeer()

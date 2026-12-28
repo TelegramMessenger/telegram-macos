@@ -47,7 +47,7 @@ extension ChatCompactStickerLocationRow {
             if showsAvatar, let peer {
                 let frame = avatarFrame
                 ChatCompactChrome.addAvatar(peer, message: parent, frame: frame,
-                                            hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: false), to: &chrome)
+                                            hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: entry.additionalData.authorStoryStats != nil), row: self, to: &chrome)
             }
         }
         return chrome

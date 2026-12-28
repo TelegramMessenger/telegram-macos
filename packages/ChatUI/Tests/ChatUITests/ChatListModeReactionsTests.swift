@@ -13,7 +13,7 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func testAvailableReactions() -> AvailableReactions {
+    func testAvailableReactions() -> AvailableReactions {
         func media(_ id: Int64, _ resource: TelegramMediaResource, _ mime: String) -> TelegramMediaFile {
             makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: mime, size: nil, attributes: [])
         }

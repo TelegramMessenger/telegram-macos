@@ -83,8 +83,7 @@ final class MainTabBarChrome {
         })
         (screen.view as? LoomHostView)?.isEventLess = true
         screen.loomView?.allowsHitTest = { [weak screen] local in
-            guard let view = screen?.loomView, let tabs = view.element(id: "tabs") else { return false }
-            let bounds = view.rect(of: tabs)
+            guard let view = screen?.loomView, let bounds = view.pageRect(id: "tabs") else { return false }
             let radius = min(bounds.width, bounds.height) / 2
             let core = bounds.insetBy(dx: radius, dy: radius)
             return hypot(local.x - min(max(local.x, core.minX), core.maxX), local.y - min(max(local.y, core.minY), core.maxY)) <= radius
@@ -323,7 +322,7 @@ extension LocalAnimatedSticker {
     }
 }
 
-final class MainTabLottieLayer: LoomHostedArtwork {
+final class MainTabLottieLayer: LoomSlotArtwork {
     static let prefix = "mainTab.lottie:"
     static let patience = 0.5
     private let sticker: LocalAnimatedSticker
@@ -342,8 +341,8 @@ final class MainTabLottieLayer: LoomHostedArtwork {
         layer.contentsGravity = .resizeAspect
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        let next = theme.color(element.style.foreground, default: "text")
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        let next = theme.color(slot.foreground, default: "text")
         guard next != color || size != self.size || scale.animationScale != self.scale else { return }
         (color, self.size, self.scale) = (next, size, scale.animationScale)
         let playing = pendingPlay

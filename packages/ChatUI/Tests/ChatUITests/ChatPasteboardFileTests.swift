@@ -5,6 +5,7 @@ import LoomAppKit
 import Foundation
 import PlatformServices
 import ChatCore
+import ChatModeTypes
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -13,7 +14,63 @@ import TelegramTheme
 import XCTest
 @testable import ChatUI
 
+func runMain(until done: () -> Bool) {
+    let limit = Date(timeIntervalSinceNow: 10)
+    while !done(), Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+}
+
 extension ChatHistoryMediaModeTests {
+    func testFilesOfASlowFolderKeepTheChatUsable() throws {
+        let context = try sharedCardAccount(), look = FileChecks.look, patience = ChatFilePicks.patience
+        context.playbackWindow = UITestBootstrap.window()
+        let chat = ChatInteraction(chatLocation: .peer(PeerId(6)), context: context), answer = DispatchSemaphore(value: 0), looked = Atomic(value: 0)
+        var opened: [String] = []
+        chat.presentPreviewSender = { urls, _, _, _ in opened.append(urls.map(\.lastPathComponent).joined(separator: " ")) }
+        FileChecks.look = { url in
+            XCTAssertFalse(Thread.isMainThread)
+            _ = looked.modify { $0 + 1 }
+            if url.lastPathComponent == "slow" { answer.wait() }
+            return PickedFile(url: url, size: 1, isFolder: false)
+        }
+        defer {
+            for _ in 0 ..< 9 { answer.signal() }
+            (FileChecks.look, ChatFilePicks.patience, context.playbackWindow) = (look, patience, nil)
+        }
+        func paste(_ names: String...) {
+            chat.showPreviewSender(names.map { URL(fileURLWithPath: "/" + $0, isDirectory: false) }, false, nil)
+        }
+
+        ChatFilePicks.patience = 60
+        paste("slow", "a")
+        paste("b")
+        runMain { looked.with { $0 } == 2 }
+        XCTAssertEqual(opened, [])
+        answer.signal()
+        runMain { opened.count == 2 }
+        XCTAssertEqual(opened, ["slow a", "b"])
+        XCTAssertEqual(looked.with { $0 }, 3)
+
+        for _ in 0 ..< 5 {
+            paste("slow")
+            XCTAssertTrue(chat.filePicks.cancel())
+        }
+        XCTAssertFalse(chat.filePicks.cancel())
+        paste("c")
+        runMain { opened.count == 3 }
+        paste("slow")
+        chat.update { _ in ChatPresentationInterfaceState(chatLocation: .peer(PeerId(7)), chatMode: .history) }
+        XCTAssertFalse(chat.filePicks.cancel())
+
+        ChatFilePicks.patience = 0.05
+        paste("slow")
+        paste("d")
+        runMain { opened.count == 4 }
+        XCTAssertEqual(opened.last, "d")
+        for _ in 0 ..< 7 { answer.signal() }
+        runMain { opened.count == 5 }
+        XCTAssertEqual(opened, ["slow a", "b", "c", "d", "slow"])
+    }
+
     func testPasteboardKeepsExistingFilesInOrderWithDuplicates() throws {
         let context = try sharedCardAccount(), window = UITestBootstrap.window(); context.playbackWindow = window
         defer { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)); LoomModals.closeAll(in: window); context.playbackWindow = nil }
@@ -53,20 +110,23 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(write())
         XCTAssertFalse(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
         var received: [URL]?
-        _ = InputPasteboardParser.getPasteboardUrls(pasteboard, context: context).start(next: { received = $0 })
+        let interaction = ChatInteraction(chatLocation: .peer(PeerId(4)), context: context)
+        interaction.presentPreviewSender = { urls, _, _, _ in received = urls }
+        XCTAssertFalse(InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window))
+        runMain { received != nil }
         XCTAssertEqual(received, [first, second, first, link])
     }
 
     #if !canImport(AppKit)
     func testAPastedPictureIsRefusedOnlyWhereItCannotGoInAnyWay() throws {
-        let context = try sharedCardAccount(), window = UITestBootstrap.window(), provider = LoomAsk.presentProvider
+        let context = try sharedCardAccount(), window = UITestBootstrap.window(), provider = LoomAsk.presentProvider; context.playbackWindow = window
         setMimeTypesFileURL((0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }.appendingPathComponent("Resources/data/mime-types.txt")); applyMacEnglishStrings()
         var refusals = 0, shown = ""
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in refusals += 1; shown = LoomAsk.data(spec, appName: "", images: nil).richInfo?.text ?? "" }
         let picture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         try Data([1]).write(to: picture)
         defer {
-            LoomAsk.presentProvider = provider
+            (LoomAsk.presentProvider, context.playbackWindow) = (provider, nil)
             setMimeTypesFileURL(nil); applyMacEnglishStrings([:])
             try? FileManager.default.removeItem(at: picture)
         }
@@ -80,6 +140,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(pasteboard.writeFileURLs([picture]))
             refusals = 0
             XCTAssertFalse(InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window))
+            runMain { isRefused || !opened.isEmpty }
             XCTAssertEqual(opened, isRefused ? [] : [[picture]])
             XCTAssertEqual(refusals, isRefused ? 1 : 0)
         }
@@ -87,7 +148,7 @@ extension ChatHistoryMediaModeTests {
         interaction.presentPreviewSender = { _, _, _, _ in XCTFail("a missing file opened the send window") }
         XCTAssertTrue(pasteboard.writeFileURLs(["[a](tg:b)\u{202E}", "b", "c", "fourth"].map { URL(fileURLWithPath: picture.path + $0) }))
         XCTAssertFalse(InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window))
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        runMain { refusals == 2 }
         XCTAssertEqual(refusals, 2)
         XCTAssertTrue(shown.contains("[a](tg:b)") && shown.contains("c, …") && !shown.contains("fourth") && !shown.contains("\u{202E}"))
     }

@@ -20,7 +20,7 @@ final class ButtonContentStateTests: WindowTestCase {
             HStack { Rect().frame(width: 16, height: 16).id("round") }.frame(width: 201, height: 41).pixelCenter("round")
             VStack(alignment: .center) { Rect().frame(width: 91, height: 10); Rect().frame(width: 86, height: 10).id("line") }.pixelCenter("round")
         }
-        """, windows: &windows, prelude: nil)
+        """, prelude: nil)
         var byId: [String: Element] = [:]
         view.runtime.root.forEachDescendant { if !$0.style.id.isEmpty { byId[$0.style.id] = $0 } }
         XCTAssertEqual(byId["floor"]?.frame.origin, CGPoint(x: 92, y: 12))

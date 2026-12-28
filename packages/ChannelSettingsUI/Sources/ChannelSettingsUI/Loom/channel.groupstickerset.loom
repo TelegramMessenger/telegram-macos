@@ -23,6 +23,7 @@ state ready = false
 state canSave = false
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false]
 state installed = [] from stickers.packs("stickers")
+state unsaved = false from ui.unsaved(hasDraft())
 state initial = ["ready": false, "pack": nil] from stickers.groupPack(peerId)
 state resolution = nil from stickers.resolve(lookup)
 
@@ -33,6 +34,7 @@ func loaded() = picked ?? found()
 func failed() = lookup != "" && !resolving() && found() == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
+func hasDraft() = !saving && edited && input != (initial.pack.shortName ?? "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
 func doneBar() = ["title": "Navigation.Done", "enabled": canSave || saving, "loading": saving]
 func syncBar() { canSave = savable(); bar = doneBar() }

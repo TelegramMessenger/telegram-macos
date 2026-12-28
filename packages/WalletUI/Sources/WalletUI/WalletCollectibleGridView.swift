@@ -73,7 +73,7 @@ final class WalletCollectablesGrid {
     static func elementId(_ id: String) -> String { "collectible_" + id }
 
     private func frame(_ id: String, in view: LoomView) -> CGRect? {
-        view.element(id: Self.elementId(id)).map(view.rect(of:)).flatMap { $0.width > 0 ? $0 : nil }
+        view.pageRect(id: Self.elementId(id)).flatMap { $0.width > 0 ? $0 : nil }
     }
 
     var visibleIds: [String] {
@@ -145,7 +145,7 @@ final class WalletCollectablesGrid {
     private func place(_ id: String, in view: LoomView) -> CGRect? {
         if let frame = frame(id, in: view) { return frame }
         guard let tiles = view.element(id: "collectibles"), view.handle("placeTile", [.string(id)]),
-              let place = view.runtime.value(of: "placedTile")?.asList?.compactMap(\.asDouble), place.count == 3 else { return nil }
+              let place = view.value(of: "placedTile")?.asList?.compactMap(\.asDouble), place.count == 3 else { return nil }
         let origin = view.rect(of: tiles).origin
         return CGRect(x: origin.x + place[0], y: origin.y + place[1], width: place[2], height: place[2])
     }
@@ -222,8 +222,8 @@ enum WalletCollectibleImages {
         return walletCollectiblePhoto(file, context: context, size: size, scale: scale, actualDimensions: use != "tile", deliver: deliver)
     }
 
-    static func lottie(_ element: Element, context: any AccountContextProtocol, synchronous: Bool, item: (String) -> WalletContext.Collectible?) -> WalletCollectibleLottieLayer? {
-        guard element.style.image.hasPrefix(baked), let key = key(element.style.image), key.kind == "lottie", let file = walletCollectibleWebFile(item(key.address)?.lottie) else { return nil }
+    static func lottie(_ element: any LoomMediaSlot, context: any AccountContextProtocol, synchronous: Bool, item: (String) -> WalletContext.Collectible?) -> WalletCollectibleLottieLayer? {
+        guard element.image.hasPrefix(baked), let key = key(element.image), key.kind == "lottie", let file = walletCollectibleWebFile(item(key.address)?.lottie) else { return nil }
         return WalletCollectibleLottieLayer(context: context, file: file, address: key.address, synchronous: synchronous)
     }
 }

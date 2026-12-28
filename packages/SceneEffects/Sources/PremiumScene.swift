@@ -5,7 +5,7 @@ import LoomTelegram
 import LoomUI
 import PlatformServices
 
-public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
+public final class PremiumScene: LoomSlotControl, LoomNativeAnimatedControl {
     private static let documents = ["goldenStar": "star", "premiumStar": "star", "businessCoin": "star", "affiliateCoin": "star",
                                     "diamond": "diamond", "swirlStars": "particles", "fasterStars": "particles", "badgeStars": "particles"]
     fileprivate let screen: LoomEmbeddedScreen
@@ -27,12 +27,12 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         return (name[1], document)
     }
 
-    public convenience init?(_ element: Element, environment: LoomUIEnvironment, account: AnyObject) {
-        guard let look = Self.look(element.style.image) else { return nil }
+    public convenience init?(_ element: any LoomMediaSlot, environment: LoomUIEnvironment, account: AnyObject) {
+        guard let look = Self.look(element.image) else { return nil }
         self.init(look.name, document: look.document, element: element, environment: environment, account: account)
     }
 
-    public init?(_ name: String, document: String, element: Element, environment: LoomUIEnvironment, account: AnyObject) {
+    public init?(_ name: String, document: String, element: any LoomMediaSlot, environment: LoomUIEnvironment, account: AnyObject) {
         let options = Self.options(element)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "scene.premium." + document, bundle: .module), environment: environment, account: account,
                                               frame: CGRect(origin: .zero, size: element.frame.size),
@@ -46,7 +46,7 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         screen.onEvent = { [weak self] name, _ in self?.onEvent?(name) }
     }
 
-    public var motion: Value { screen.view.runtime.value(of: "m") ?? .null }
+    public var motion: Value { screen.view.value(of: "m") ?? .null }
 
     public func fly(width: Double, speed: Double, cool: Bool) {
         if playback["mode"] != "transfer" {
@@ -56,15 +56,15 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         apply(["width": width, "speed": speed, "cool": cool ? 1 : 0])
     }
 
-    public func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        screen.view.isHidden = element.style.opacity == 0
-        let backdrop = theme.colorOrNil(element.style.tint).flatMap(LoomColorHex.clampedSRGB)
+    public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        screen.view.isHidden = element.opacity == 0
+        let backdrop = theme.colorOrNil(element.tint).flatMap(LoomColorHex.clampedSRGB)
         let options = Self.options(element)
         if options != playback {
             playback = options
             screen.handle("playback", [.record(LoomRecord(options))])
         }
-        let next: [Value] = [.bool(element.style.value > 0), .string(backdrop ?? "#00000000"), options["effect"] ?? .null]
+        let next: [Value] = [.bool(element.value > 0), .string(backdrop ?? "#00000000"), options["effect"] ?? .null]
         guard next != applied else { return }
         applied = next
         screen.handle("show", next)
@@ -79,8 +79,8 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         onEvent?(name)
     }
 
-    private static func options(_ element: Element) -> [String: Value] {
-        guard case let .record(options) = element.style.playback else { return [:] }
+    private static func options(_ element: any LoomMediaSlot) -> [String: Value] {
+        guard case let .record(options) = element.playback else { return [:] }
         return Dictionary(uniqueKeysWithValues: options.map { ($0.key, $0.value) })
     }
 }

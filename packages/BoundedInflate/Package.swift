@@ -36,7 +36,7 @@ let package = Package(
         .target(name: "BoundedMemory", dependencies: [.target(name: "BoundedMemoryNative", condition: .when(platforms: [.macOS]))], swiftSettings: memorySettings),
         .target(name: "ContentDigest"),
         .target(name: "PictureCompression", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-        .target(name: "UpdateDelta", dependencies: ["BoundedInflate"]),
+        .target(name: "UpdateDelta", dependencies: ["BoundedInflate", .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "WalletBackupEnvelopes", dependencies: ["ContentDigest"]),
         .target(name: "ZipArchive", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "BoundedInflateTests", dependencies: ["BoundedInflate", "BoundedInflateNative", .target(name: "Zlib", condition: .when(platforms: [.linux, .android]))]),

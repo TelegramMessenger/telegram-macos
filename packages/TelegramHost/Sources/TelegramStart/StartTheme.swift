@@ -1,4 +1,5 @@
 import AppWiring
+import ColorPalette
 import Foundation
 import LocalAnimations
 import InputDataUI
@@ -11,6 +12,7 @@ enum StartTheme {
 
     static func install(isDark: Bool? = nil) {
         LoomImageNames.named = TelegramVectorIcons.bundledNamed
+        LoomPicture.applyContentFilter = { ContentFilter.current.applyBGRA(&$0, width: $1, height: $2, bytesPerRow: $3) }
         telegramUpdateTheme(updateTheme(with: .defaultTheme.withUpdatedToDefault(dark: isDark ?? (Platform.current.application.effectiveAppearance == .dark))), animated: false)
         AppTheme.installHostFonts()
     }

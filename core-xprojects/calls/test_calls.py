@@ -74,10 +74,12 @@ class CallsTests(unittest.TestCase):
                     self.assertIn("argument --jobs", result.stderr)
                     self.assertFalse(output.exists())
 
-    def test_a_checkout_with_a_space_keeps_the_path_of_pkg_config_whole(self):
-        with patch.object(calls, "HERE", Path("/my code/core-xprojects/calls")):
-            known = self.known("x64")
-        self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(Path("/my code/core-xprojects/calls/pkg-config")), "codecs-pkg-config"])
+    def test_the_checkout_path_is_one_pkg_config_argument(self):
+        for folder in ("my code", "Jean's code"):
+            directory = Path("/") / folder / "core-xprojects/calls"
+            with self.subTest(folder=folder), patch.object(calls, "HERE", directory):
+                known = self.known("x64")
+                self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(directory / "pkg-config"), "codecs-pkg-config"])
 
     def test_unpacks_only_the_pinned_archive(self):
         archive, checksum = self.archive()
@@ -186,10 +188,29 @@ class CallsTests(unittest.TestCase):
     def test_a_finished_build_can_be_moved(self):
         for target in calls.HEADERS.values():
             (self.folder / "one/build" / target).mkdir(parents=True, exist_ok=True)
-        calls.link_headers(self.folder / "one")
+        calls.publish_headers(self.folder / "one")
         (self.folder / "one").rename(self.folder / "two")
         for name in calls.HEADERS:
             self.assertTrue((self.folder / "two/include" / name).is_dir(), name)
+
+    def test_ffmpeg_headers_outlive_the_build_directory(self):
+        output = self.folder / "ffmpeg"
+        for header in ("libavformat/avformat.h", "libavutil/pixdesc.h", "libavutil/pixfmt.h"):
+            source = output / "build/ffmpeg" / header
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(header)
+        (output / "build/ffmpeg/libavformat/avformat.o").touch()
+        calls.publish_headers(output, standalone=True)
+        (output / "build").rename(self.folder / "removed-build")
+        self.assertTrue(calls.ffmpeg_headers_present(output))
+        self.assertFalse((output / "include/libavformat/avformat.o").exists())
+        self.assertEqual((output / "include/libavformat/avformat.h").read_text(), "libavformat/avformat.h")
+        for header in ("pixdesc.h", "pixfmt.h"):
+            path = output / "include/libavutil" / header
+            content = path.read_text()
+            path.unlink()
+            self.assertFalse(calls.ffmpeg_headers_present(output), header)
+            path.write_text(content)
 
     def test_a_failed_library_names_its_log(self):
         (self.folder / "source").mkdir()

@@ -165,3 +165,19 @@ test "Backgrounds scroll independently of the pinned action in the compact layou
     expect(element("set").frame.y + element("set").frame.height == 360)
     expect(element("preview.pattern").exists)
 }
+
+test "a chosen color or zoom counts as unsaved and the close button asks before it drops them" {
+    set(data: ["ready": false, "names": [], "emojis": [:], "stickers": [:], "patterns": []])
+    expect(!hasDraft())
+    handle("pickColor", args: ["g2"])
+    expect(hasDraft())
+    handle("pickColor", args: ["g1"])
+    expect(!hasDraft())
+    handle("setZoom", args: [1.5])
+    expect(hasDraft())
+    tap("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discarded")
+    expectCall("ui.done", count: 1)
+}

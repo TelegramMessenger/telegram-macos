@@ -25,14 +25,13 @@ final class LeftSidebarSession: LoomAppDataHost {
     init(environment: SidebarUIEnvironment? = nil) { self.environment = environment }
 
     func folderDropTargets(in view: LoomView) -> [(ChatListFilter, String, [String])] {
-        let badges = Set(view.elements(where: { $0.style.id.hasPrefix("folder.badge.") }).map(\.style.id))
         return state.tabs.map { filter in
             let id = String(filter.sidebarId), badge = "folder.badge." + id
-            return (filter, "folder." + id, ["folder.icon." + id, badges.contains(badge) ? badge : "", "folder.title." + id])
+            return (filter, "folder." + id, ["folder.icon." + id, view.pageRect(id: badge) != nil ? badge : "", "folder.title." + id])
         }
     }
     func selectedFolderFrame(in view: LoomView) -> (ChatListFilter, NSRect)? {
-        guard let selectedId = view.runtime.value(of: "selectedElementId")?.text, !selectedId.isEmpty,
+        guard let selectedId = view.value(of: "selectedElementId")?.text, !selectedId.isEmpty,
               let row = view.element(id: selectedId), let filter = state.tabs.first(where: { "folder.\($0.sidebarId)" == selectedId }) else { return nil }
         return (filter, view.convert(view.renderedFrame(row), to: nil))
     }
@@ -109,7 +108,7 @@ func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter
         guard let data else { return }
         environment.pickFolderPeers(data, context: context) { update in
             context.engine.peers.updateChatListFiltersInteractively { filters in
-                filters.map { stored in stored.sidebarId == filter.sidebarId ? stored.data.map { stored.withUpdatedData(update($0)) } ?? stored : stored }
+                FolderEditor.storing(filter.withUpdatedData(update(data)), replacing: filter, in: filters)
             } |> ignoreValues
         }
     case .markRead: readAllInFilter(filter, context: context, environment: environment)

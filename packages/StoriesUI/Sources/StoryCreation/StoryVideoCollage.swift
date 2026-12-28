@@ -254,17 +254,7 @@ extension StoryCreationVideoNote {
     package func compose(base: PlatformMediaSource, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments = .init(),
                  canvas: (any StoryCanvasEdits)? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
         guard timing.isValid, let media = Platform.current.mediaEditing else { return nil }
-        let orientedSize: CGSize
-        let baseStart: Double
-        switch base {
-        case let .url(url):
-            guard let info = media.inspect(url: url), info.hasVideo else { return nil }
-            orientedSize = info.orientedSize
-            baseStart = info.videoStart
-        case let .composition(comp):
-            orientedSize = comp.renderSize
-            baseStart = 0
-        }
+        guard let (orientedSize, baseStart) = media.picture(of: base) else { return nil }
         let dualVideo = timing.dualVideo
         let dualProcessor = dualVideo.flatMap {
             StoryCreationRendering.dualVideoFrameProcessor(video: $0, sourceSize: orientedSize, adjustments: adjustments, canvas: canvas)
@@ -272,22 +262,10 @@ extension StoryCreationVideoNote {
         guard let processor = dualProcessor?.processor ?? StoryCreationRendering.videoFrameProcessor(size: orientedSize, adjustments: adjustments, canvas: canvas) else { return nil }
         let builder = media.makeCompositionBuilder()
         let requested = PlatformMediaRange(start: range.lowerBound, end: range.upperBound)
-        let baseTrack: PlatformMediaTrackInfo?
-        switch base {
-        case let .url(url):
-            baseTrack = builder.insertVideo(from: url, range: requested, at: 0, intoTrack: nil)
-        case let .composition(comp):
-            baseTrack = builder.insertVideo(from: comp, range: requested, at: 0, intoTrack: nil)
-        }
+        let baseTrack = builder.insertVideo(from: base, range: requested, at: 0, intoTrack: nil, preserveTransform: false)
         guard let baseTrack, baseTrack.timeRange.duration > 0 else { return nil }
         let sourceRange = baseTrack.timeRange
-        var originalAudio: [Int32]
-        switch base {
-        case let .url(url):
-            originalAudio = builder.insertAllAudio(from: url, range: sourceRange, at: 0)
-        case let .composition(comp):
-            originalAudio = builder.insertAllAudio(from: comp, range: sourceRange, at: 0)
-        }
+        var originalAudio = builder.insertAllAudio(from: base, range: sourceRange, at: 0)
         var noteID: Int32?
         var noteTransform = AffineTransform.identity
         var noteOffset: Double = 0

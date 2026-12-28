@@ -1,0 +1,15 @@
+state items = []
+ScrollView {
+    List(spacing: 0) {
+        Rect().frame(height: 200).fillWidth()
+        LazyGrid(columns: 3, spacing: 10, rowSpacing: 10) {
+            for g in items key g.id {
+                ZStack(alignment: .topLeading) {
+                    Rect().frame(width: 100, height: 150).glass(radius: 16).id("g\(g.id)")
+                    VStack(spacing: 0) { Text("t\(g.id)").id("t\(g.id)") }.frame(width: 100, height: 150)
+                    VStack(spacing: 0) { ZStack { Text("p\(g.id)") }.frame(width: 60, height: 24).glass(radius: 999, tintAlpha: 0.2).id("p\(g.id)") }.justify(.end).padding(bottom: 10).frame(width: 100, height: 150)
+                }.frame(width: 100, height: 150).transition("bounce").id("c\(g.id)")
+            }
+        }.frame(width: 320).margin(leading: 16)
+    }
+}.frame(width: 400, height: 300).id("scroll")

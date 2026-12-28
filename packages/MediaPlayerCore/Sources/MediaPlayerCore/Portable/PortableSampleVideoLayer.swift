@@ -65,6 +65,14 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     }
 
     var presented: ((MediaDecodeSampleBuffer) -> Void)?
+    private var readinessChanged: (() -> Void)?
+    var isReadyForDisplay: Bool { shown != nil }
+
+    func observeDisplayReadiness(_ changed: @escaping () -> Void) -> PlatformObservation {
+        readinessChanged = changed
+        return PlatformBlockObservation { [weak self] in self?.readinessChanged = nil }
+    }
+
     var clock: AnyObject? {
         get { lock.withLock { source.clock } }
         set {
@@ -125,8 +133,10 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     func flushAndRemoveImage() {
         flush()
         onMain {
+            let wasReady = $0.isReadyForDisplay
             $0.shown = nil
             $0.layer.contents = nil
+            if wasReady { $0.readinessChanged?() }
         }
     }
 
@@ -151,8 +161,10 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
             return (due, entries.first, turn)
         }
         if let due, let picture = due.picture {
+            let first = shown == nil
             shown = picture
             draw()
+            if first { readinessChanged?() }
             presented?(due.sample)
         }
         askForMore()

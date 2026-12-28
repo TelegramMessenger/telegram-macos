@@ -176,11 +176,11 @@ on primary() {
             if openAutomatically { navigate.chat(peerId) }
             ui.done(peerId)
         } catch error {
-            if visible && !finished {
+            if !finished {
                 submitting = false
                 username = reviewedUsername()
                 button = buttonRecord()
-                if error == "cancelled" || error.kind == "cancelled" { return }
+                if !visible || error == "cancelled" || error.kind == "cancelled" { return }
                 if error == "limitExceeded" {
                     if premium {
                         ui.alert(l10n("CreateBot.LimitReachedPremium", premiumLimit ?? 40))

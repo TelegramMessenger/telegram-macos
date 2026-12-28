@@ -8,10 +8,10 @@ import PlatformServices
 public enum LocalAnimationLayers {
     private static let prefix = "lottie:"
 
-    public static func claims(_ element: Element) -> Bool { source(element.style.image) != nil }
+    public static func claims(_ element: any LoomMediaSlot) -> Bool { source(element.image) != nil }
 
-    public static func make(_ element: Element, menuIcons: MenuIconFrames, playsOnHover: @escaping () -> Bool) -> LoomHostedLayer? {
-        guard let source = source(element.style.image), let data = source.sticker.data else { return nil }
+    public static func make(_ element: any LoomMediaSlot, menuIcons: MenuIconFrames, playsOnHover: @escaping () -> Bool) -> LoomHostedLayer? {
+        guard let source = source(element.image), let data = source.sticker.data else { return nil }
         return layer(source, data: data, menuIcons: menuIcons, playsOnHover: playsOnHover)
     }
 
@@ -57,7 +57,7 @@ public enum LocalAnimationLayers {
     }
 }
 
-private final class LocalAnimationLayer: LoomLayerProvider {
+private final class LocalAnimationLayer: LoomSlotLayer {
     private let source: LocalAnimationLayers.Source
     private let layer: LottieLoomLayer
     private let tint = Tint()
@@ -77,8 +77,8 @@ private final class LocalAnimationLayer: LoomLayerProvider {
 
     func setPlayable(_ playable: Bool) { layer.setPlayable(playable) }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        tint.color = element.style.foreground.map { PlatformColor(theme.color($0, default: "text")) }
-        layer.update(element, size: size, scale: scale, space: space, theme: theme)
+    func updateSlot(_ element: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        tint.color = element.foreground.map { PlatformColor(theme.color($0, default: "text")) }
+        layer.updateSlot(element, size: size, scale: scale, space: space, theme: theme)
     }
 }

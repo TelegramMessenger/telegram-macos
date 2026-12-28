@@ -1,6 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomUI
 import SwiftSignalKit
 import PlatformServices
 
@@ -10,7 +11,7 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
     }
 
     private static let source = LoomScreenSource.bundled(id: "news.refresh.gesture", bundle: .module)
-    private let runtime: LoomRuntime
+    private let session: any LoomStateSession
     private var pages: [Int: PageReference] = [:]
     private var nextPage = 0
     private let loadingDisposable = MetaDisposable()
@@ -22,15 +23,16 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
 
     init?() {
         guard let document = try? Self.source.bundledDocument() else { return nil }
-        runtime = LoomRuntime(document: document, trust: .app)
+        let runtime = LoomRuntime(document: document, trust: .app)
+        session = runtime
         runtime.delegate = self
     }
 
     deinit { loadingDisposable.dispose() }
 
     func holds(_ tableView: NewsFeedList) -> Bool {
-        guard let id = runtime.value(of: "shownPage")?.asInt, pages[id]?.value?.feed === tableView else { return false }
-        return runtime.value(of: "phase") != .string("idle")
+        guard let id = session.value(of: "shownPage")?.asInt, pages[id]?.value?.feed === tableView else { return false }
+        return session.value(of: "phase") != .string("idle")
     }
 
     func attach(_ page: NewsFeedPage, baseInset: CGFloat) {
@@ -40,16 +42,16 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
         pages[id] = PageReference(value: page)
         let key = Value.int(id)
         page.feed.addScroll { [weak self, weak page] in
-            guard let self, let page, self.runtime.value(of: "phase") == .string("idle"),
-                  self.runtime.value(of: "armedPage") == key || self.runtime.value(of: "shownPage") == key else { return }
+            guard let self, let page, self.session.value(of: "phase") == .string("idle"),
+                  self.session.value(of: "armedPage") == key || self.session.value(of: "shownPage") == key else { return }
             let offset = page.feed.documentOffset.y + baseInset
-            _ = self.runtime.handle("scrollPull", [key, .double(offset), .bool(offset < 0 && self.canPull(page.feed))])
+            self.session.handle("scrollPull", [key, .double(offset), .bool(offset < 0 && self.canPull(page.feed))])
         }
         page.feed.addLiveScroll(started: { [weak self, weak page] in
             guard let self, let page else { return }
-            _ = self.runtime.handle("beginPull", [key, .double(page.feed.documentOffset.y + baseInset)])
+            self.session.handle("beginPull", [key, .double(page.feed.documentOffset.y + baseInset)])
         }, ended: { [weak self] in
-            _ = self?.runtime.handle("endPull", [])
+            self?.session.handle("endPull", [])
         })
     }
 
@@ -59,7 +61,7 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
             pages[id] = nil
             if name != "dismissDrop" {
                 loadingDisposable.set(nil)
-                _ = runtime.handle("removePullPage", [key])
+                runtime.handle("removePullPage", [key])
             }
             return
         }
@@ -74,7 +76,7 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
             page.setRefresh(.loading(at: PlatformClock.now))
             refresh(page.feed)
             loadingDisposable.set((refreshing(page.feed) |> deliverOnMainQueue).startStrict(next: { [weak self] active in
-                _ = self?.runtime.handle("refreshingChanged", [key, .bool(active)])
+                self?.session.handle("refreshingChanged", [key, .bool(active)])
             }))
         case "finishDrop":
             loadingDisposable.set(nil)

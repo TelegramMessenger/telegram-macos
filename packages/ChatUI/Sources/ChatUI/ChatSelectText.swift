@@ -229,25 +229,20 @@ final class SelectManager {
     }
 
     func adoptSelection(for stableId: AnyHashable, index: Int, in layout: ChatDrawnSelectableText) {
-        ranges.with { entries in
-            for entry in entries where entry.stableId == stableId && entry.container.index == index
-                && (entry.container.value.string as NSString).isEqual(to: layout.value.string) {
-                layout.selectedRange.range = entry.container.range
-                entry.follow(layout.selectionHolder)
-            }
-        }
+        restoreSelection(for: stableId) { $0 == index ? layout : nil }
     }
 
     func restoreSelection(for stableId: AnyHashable, in layouts: [ChatDrawnSelectableText]) {
+        restoreSelection(for: stableId) { layouts.indices.contains($0) ? layouts[$0] : nil }
+    }
+
+    private func restoreSelection(for stableId: AnyHashable, layoutAt: (Int) -> ChatDrawnSelectableText?) {
         ranges.with { entries in
             for entry in entries where entry.stableId == stableId {
                 let selection = entry.container
-                guard layouts.indices.contains(selection.index) else { continue }
-                let layout = layouts[selection.index]
-                if (layout.value.string as NSString).isEqual(to: selection.value.string) {
-                    entry.follow(layout.selectionHolder)
-                    layout.selectedRange.range = selection.range
-                }
+                guard let layout = layoutAt(selection.index), (layout.value.string as NSString).isEqual(to: selection.value.string) else { continue }
+                entry.follow(layout.selectionHolder)
+                layout.selectedRange.range = selection.range
             }
         }
     }
@@ -270,19 +265,22 @@ protocol ChatSelectTextSource: AnyObject {
     var selectionCoordinates: ChatSelectionCoordinates? { get }
     var selectionRowCount: Int { get }
     func selectionRow(at documentPoint: NSPoint) -> Int
-    func selectionStableId(at row: Int) -> AnyHashable
+    var selectionList: ChatLoomHistoryList? { get }
+    func selectionItem(at row: Int) -> HostedRowItem?
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool
     func selectionContains(windowPoint: NSPoint) -> Bool
     func selectionOwns(_ hitView: PlatformHost?) -> Bool
     func selectionMouseInside() -> Bool
-    func selectionAutoscroll(with event: PlatformInputEvent)
     func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject
     func selectionRemoveScrollListener(_ token: AnyObject)
-    func selectionPrepare(for event: PlatformInputEvent)
-    func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow?
-    func selectionMessageIds(at row: Int) -> [MessageId]
-    func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)?
-    func selectionHandle(_ event: PlatformInputEvent) -> Bool
+}
+
+extension ChatSelectTextSource {
+    func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow? {
+        guard let list = selectionList, list.interaction.native != nil, let item = selectionItem(at: row),
+              let target = list.drawnTarget(for: item) else { return nil }
+        return ChatLoomDrawnSelectRow(target: target, root: list.root)
+    }
 }
 
 struct ChatMessageDragSelection {
@@ -310,7 +308,7 @@ final class ChatSelectText {
     private var endInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private let table: ChatSelectTextSource
     private let historyScrollerGesture = ChatHistoryScrollerGesture()
-    private var scrollListeners: [AnyObject] = []
+    private var scrollListener: AnyObject?
     private var messageDragSelection: ChatMessageDragSelection?
     private var started:Bool = false
     private var pressedOnHistory = false
@@ -325,111 +323,72 @@ final class ChatSelectText {
         self.table = source
     }
 
-    func initializeHandlers(for window: HandlerWindow, chatInteraction:ChatInteraction) {
-        
-        self.reversible = chatInteraction.mode.isSavedMode
-        
+    private func resetDrag() {
+        started = false
+        beginInnerLocation = .zero
+        locationInWindow = nil
+        messageDragSelection = nil
+        isDragConfirmed = false
+        inPressedState = false
+    }
+
+    func initializeHandlers(for window: HandlerWindow, chatInteraction: ChatInteraction) {
+        reversible = chatInteraction.mode.isSavedMode
         selectManager.chatInteraction = chatInteraction
-        
-        removeScrollListeners()
-        
-        let selectionListener = table.selectionAddScrollListener({ [weak self, weak chatInteraction, weak window] in
-            guard let self, let chatInteraction, let window, self.started, self.isDragConfirmed, !self.inPressedState else {
-                return
-            }
-            guard window.focusTarget === selectManager.focus else {
-                return
-            }
-            guard self.beginInnerLocation != NSZeroPoint, Platform.current.input.pressedMouseButtons & 1 != 0 else {
-                return
-            }
-            guard !chatInteraction.presentation.isSelecting, !LoomPopovers.has(in: window), !LoomModals.has(in: window) else {
-                return
-            }
-            guard let coordinates = self.table.selectionCoordinates else {
-                return
-            }
-            self.endInnerLocation = coordinates.point(fromWindow: window.pointerLocation)
-            self.runSelector(window: window, chatInteraction: chatInteraction)
-        })
-        
-        scrollListeners = [selectionListener]
+        removeScrollListener()
+        scrollListener = table.selectionAddScrollListener { [weak self, weak chatInteraction, weak window] in
+            guard let self, let chatInteraction, let window, started, isDragConfirmed, !inPressedState,
+                  window.focusTarget === selectManager.focus, beginInnerLocation != .zero, Platform.current.input.pressedMouseButtons & 1 != 0,
+                  !chatInteraction.presentation.isSelecting, !LoomPopovers.has(in: window), !LoomModals.has(in: window),
+                  let coordinates = table.selectionCoordinates else { return }
+            endInnerLocation = coordinates.point(fromWindow: window.pointerLocation)
+            runSelector(window: window, chatInteraction: chatInteraction)
+        }
 
         for kind in [PlatformEventKind.mouseDown, .rightMouseDown, .mouseMoved, .mouseDragged, .mouseUp, .pressure] {
             window.set(kind, with: self, priority: .supreme) { [weak self, weak window] event -> KeyHandlerResult in
                 guard let self, let window else { return .rejected }
                 let canSelect = !LoomModals.has(in: window)
-                if self.historyScrollerGesture.handle(event, scroller: canSelect ? (self.table as? ChatLoomHistoryListHost)?.selectionScroller(for: event) : nil, willBegin: {
-                    self.started = false
-                    self.beginInnerLocation = .zero
-                    self.locationInWindow = nil
-                    self.messageDragSelection = nil
-                    self.isDragConfirmed = false
-                    self.inPressedState = false
-                }) {
-                    return .invoked
-                }
+                guard let list = table.selectionList, list.root.hostWindow === window else { return .rejected }
+                if historyScrollerGesture.handle(event, scroller: canSelect ? (table as? ChatLoomHistoryListHost)?.selectionScroller(for: event) : nil, willBegin: resetDrag) { return .invoked }
                 guard canSelect else { return .rejected }
-                if self.table.selectionHandle(event) {
-                    return .invoked
-                }
-                self.table.selectionPrepare(for: event)
+                if list.handleNative(event) { return .invoked }
+                list.prepareInteraction(for: event)
                 return .rejected
             }
         }
 
-        window.set(.mouseDown, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
-
-            guard let chatInteraction = chatInteraction else { return .rejected }
-
-            self?.started = false
-            self?.inPressedState = false
-            self?.isDragConfirmed = false
-            self?.locationInWindow = event.locationInWindow
-            self?.granularity = ChatTextSelectionGranularity(clickCount: event.clickCount)
-            self?.messageDragSelection = nil
-            self?.pressedOnHistory = self?.table.selectionOwns(window.host(at: event.locationInWindow)) == true
-
-            if let table = self?.table, let coordinates = table.selectionCoordinates {
-                let documentPoint = coordinates.point(fromWindow: event.locationInWindow)
-                let row = table.selectionRow(at: documentPoint)
-                
-                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || LoomModals.has(in: window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || self?.pressedOnHistory != true {
-                    self?.beginInnerLocation = NSZeroPoint
-                } else {
-                    self?.beginInnerLocation = documentPoint
-                }
-                
-                
-                if row != -1, let view = self?.table.selectionChatRow(at: row), let inBubble = view.selectTextBubbleContains(windowPoint: event.locationInWindow) {
-                    if ChatHistoryTextSelectionLoom.beginsMessageSelection(inBubble: inBubble, selecting: chatInteraction.presentation.isSelecting, bubbled: theme.bubbled) {
-                        let selecting = !view.isSelectInGroup(event.locationInWindow)
-                        self?.messageDragSelection = ChatMessageDragSelection(selecting: selecting)
-                    }
-                }
-                
-                self?.started = self?.beginInnerLocation != NSZeroPoint
-                if self?.started == true, row != -1 {
-                    if chatInteraction.presentation.isSelecting, let selecting = self?.messageDragSelection?.selecting {
-                        if let view = self?.table.selectionChatRow(at: row) {
-                            let before = chatInteraction.presentation.selectionState?.selectedIds ?? []
-                            view.toggleSelected(selecting, in: window.pointerLocation)
-                            let after = chatInteraction.presentation.selectionState?.selectedIds ?? []
-                            self?.messageDragSelection?.record(from: before, to: after)
-                        }
-                    }
+        window.set(.mouseDown, with: self, priority: .medium) { [weak self, weak chatInteraction, weak window] event -> KeyHandlerResult in
+            guard let self, let chatInteraction, let window else { return .rejected }
+            resetDrag()
+            let point = event.locationInWindow
+            locationInWindow = point
+            granularity = ChatTextSelectionGranularity(clickCount: event.clickCount)
+            pressedOnHistory = table.selectionOwns(window.host(at: point))
+            guard let coordinates = table.selectionCoordinates else { return .invokeNext }
+            let documentPoint = coordinates.point(fromWindow: point)
+            let row = table.selectionRow(at: documentPoint)
+            let selecting = chatInteraction.presentation.isSelecting
+            if row >= 0, pressedOnHistory, table.selectionContains(windowPoint: point), !LoomModals.has(in: window),
+               selecting || table.selectionCanMultiselect(at: row, location: point) {
+                beginInnerLocation = documentPoint
+                started = documentPoint != .zero
+            }
+            if row >= 0, let view = table.selectionChatRow(at: row), let inBubble = view.selectTextBubbleContains(windowPoint: point),
+               ChatHistoryTextSelectionLoom.beginsMessageSelection(inBubble: inBubble, selecting: selecting, bubbled: theme.bubbled) {
+                let select = !view.isSelectInGroup(point)
+                messageDragSelection = ChatMessageDragSelection(selecting: select)
+                if started && selecting {
+                    let before = chatInteraction.presentation.selectionState?.selectedIds ?? []
+                    view.toggleSelected(select, in: window.pointerLocation)
+                    messageDragSelection?.record(from: before, to: chatInteraction.presentation.selectionState?.selectedIds ?? [])
                 }
             }
-            
             return .invokeNext
         }
-        
-        window.set(.mouseUp, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
 
-            self?.beginInnerLocation = NSZeroPoint
-            self?.locationInWindow = nil
-            self?.isDragConfirmed = false
-            self?.messageDragSelection = nil
+        window.set(.mouseUp, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
+            self?.resetDrag()
             let pressedOnHistory = self?.pressedOnHistory == true
             self?.pressedOnHistory = false
 
@@ -441,11 +400,8 @@ final class ChatSelectText {
             return .invokeNext
         }
         
-        window.set(.mouseDragged, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
-
-            guard let `self` = self else {return .rejected}
-            guard let chatInteraction = chatInteraction else { return .rejected }
-
+        window.set(.mouseDragged, with: self, priority: .medium) { [weak self, weak chatInteraction, weak window] event -> KeyHandlerResult in
+            guard let self, let chatInteraction, let window else { return .rejected }
             self.endInnerLocation = self.table.selectionCoordinates?.point(fromWindow: window.pointerLocation) ?? NSZeroPoint
 
             let selecting = chatInteraction.presentation.isSelecting
@@ -461,7 +417,7 @@ final class ChatSelectText {
             var action = step.action
             var consume = step.consume
             if step.scroll {
-                self.table.selectionAutoscroll(with: event)
+                if let list = table.selectionList, let scroll = list.scrollElement { list.root.autoscroll(scroll, with: event) }
                 let selectingNow = chatInteraction.presentation.isSelecting
                 let pressureNow = self.inPressedState
                 if (selectingNow != selecting || pressureNow != pressure),
@@ -473,9 +429,7 @@ final class ChatSelectText {
             switch action {
             case .text:
                 self.runSelector(window: window, chatInteraction: chatInteraction)
-                if window.focusTarget !== selectManager.focus {
-                    window.makeFirstResponder(selectManager.focus)
-                }
+                if window.focusTarget !== selectManager.focus { window.makeFirstResponder(selectManager.focus) }
             case .messages:
                 self.runSelector(false, window: window, chatInteraction: chatInteraction)
             case .idle:
@@ -485,10 +439,8 @@ final class ChatSelectText {
         }
         
         window.set(.pressure, with: self, priority: .medium) { [weak self] (event) -> KeyHandlerResult in
-            guard let `self` = self else { return .rejected }
-            if event.stage == 2 && self.lastPressureEventStage < 2 {
-                self.inPressedState = true
-            }
+            guard let self else { return .rejected }
+            if event.stage == 2 && lastPressureEventStage < 2 { inPressedState = true }
             self.lastPressureEventStage = event.stage
             return .rejected
         }
@@ -517,44 +469,43 @@ final class ChatSelectText {
         selectManager.removeAll()
 
         for i in span.rows {
-            let drawn = table.selectionDrawnText(at: i)
-            if drawn == nil {
-                let stableId = table.selectionStableId(at: i)
+            guard let item = table.selectionItem(at: i) else { continue }
+            let stableId = item.stableId
+            guard let drawn = table.selectionList?.selectionDrawnText(for: item) else {
                 for entry in preserved[stableId] ?? [] {
                     entry.selection?.selectedRange.range = entry.container.range
                     selectManager.add(range: entry.container.range, selection: entry.selection, value: entry.container.value, header: entry.container.header, copyHeader: entry.container.copyHeader, stableId: stableId, index: entry.container.index)
                 }
                 continue
             }
-            var header = drawn?.header
-            if let views = drawn?.sources {
-                let intersections = (0 ..< views.count).map { index in
-                    let viewRect = views[index].selectionFrame(in: coordinates)
-                    let rect = NSRect(x: viewRect.midX, y: min(beginInnerLocation.y, endInnerLocation.y),
-                                      width: abs(endInnerLocation.x - beginInnerLocation.x), height: abs(endInnerLocation.y - beginInnerLocation.y))
-                    return rect.intersects(viewRect)
-                }
-                let endpoints = ChatHistoryTextSelectionLoom.endpoints(row: i, span: span, reversible: reversible,
-                                                                        intersections: intersections, direction: Double(beginInnerLocation.y - endInnerLocation.y))
-                guard endpoints.count == views.count else { continue }
-                for (j, pair) in endpoints.enumerated() {
-                    let selectableView = views[j]
-                    if let (start, end) = pair, let layout = selectableView.textLayout {
-                        let beginViewLocation = selectableView.convert(beginInnerLocation, from: coordinates)
-                        let endViewLocation = selectableView.convert(endInnerLocation, from: coordinates)
-                        func point(_ endpoint: ChatHistoryTextSelectionLoom.Endpoint) -> NSPoint {
-                            switch endpoint {
-                            case .begin: return beginViewLocation
-                            case .end: return endViewLocation
-                            case .top: return .zero
-                            case .bottom: return NSPoint(x: layout.layoutSize.width, y: .greatestFiniteMagnitude)
-                            }
+            var header = drawn.header
+            let views = drawn.sources
+            let intersections = (0 ..< views.count).map { index in
+                let viewRect = views[index].selectionFrame(in: coordinates)
+                let rect = NSRect(x: viewRect.midX, y: min(beginInnerLocation.y, endInnerLocation.y),
+                                  width: abs(endInnerLocation.x - beginInnerLocation.x), height: abs(endInnerLocation.y - beginInnerLocation.y))
+                return rect.intersects(viewRect)
+            }
+            let endpoints = ChatHistoryTextSelectionLoom.endpoints(row: i, span: span, reversible: reversible,
+                                                                    intersections: intersections, direction: Double(beginInnerLocation.y - endInnerLocation.y))
+            guard endpoints.count == views.count else { continue }
+            for (j, pair) in endpoints.enumerated() {
+                let selectableView = views[j]
+                if let (start, end) = pair, let layout = selectableView.textLayout {
+                    let beginViewLocation = selectableView.convert(beginInnerLocation, from: coordinates)
+                    let endViewLocation = selectableView.convert(endInnerLocation, from: coordinates)
+                    func point(_ endpoint: ChatHistoryTextSelectionLoom.Endpoint) -> NSPoint {
+                        switch endpoint {
+                        case .begin: return beginViewLocation
+                        case .end: return endViewLocation
+                        case .top: return .zero
+                        case .bottom: return NSPoint(x: layout.layoutSize.width, y: .greatestFiniteMagnitude)
                         }
-
-                        let anchor = selectableView.selectionFrame(in: coordinates).contains(beginInnerLocation) ? beginViewLocation : nil
-                        selectableView.select(layout: layout, start: point(start), end: point(end), granularity: granularity, anchor: anchor, manager: selectManager, header: header, stableId: table.selectionStableId(at: i), index: j)
-                        header = nil
                     }
+
+                    let anchor = selectableView.selectionFrame(in: coordinates).contains(beginInnerLocation) ? beginViewLocation : nil
+                    selectableView.select(layout: layout, start: point(start), end: point(end), granularity: granularity, anchor: anchor, manager: selectManager, header: header, stableId: stableId, index: j)
+                    header = nil
                 }
             }
         }
@@ -572,7 +523,7 @@ final class ChatSelectText {
 
         var idsInRange: Set<MessageId> = []
         for row in rows {
-            idsInRange.formUnion(table.selectionMessageIds(at: row))
+            if let item = table.selectionItem(at: row) as? ChatHistoryMessageRow { idsInRange.formUnion(item.messages.lazy.map(\.id)) }
         }
         if let restored = messageDragSelection?.restoreOutside(idsInRange, selected: selected), restored != selected {
             chatInteraction.update { $0.withUpdatedSelectedMessages(restored) }
@@ -581,14 +532,12 @@ final class ChatSelectText {
     
     func removeHandlers(for window: HandlerWindow) {
         window.removeAllHandlers(for: self)
-        removeScrollListeners()
+        removeScrollListener()
     }
     
-    private func removeScrollListeners() {
-        for listener in scrollListeners {
-            table.selectionRemoveScrollListener(listener)
-        }
-        scrollListeners.removeAll()
+    private func removeScrollListener() {
+        if let scrollListener { table.selectionRemoveScrollListener(scrollListener) }
+        scrollListener = nil
     }
     
 }

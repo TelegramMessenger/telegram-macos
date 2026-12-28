@@ -1,77 +1,50 @@
-import BoundedInflate
 import Foundation
+import TelegramRust
 
 enum LoomUpdateArchive {
     enum Kind {
         case update
         case sources
 
-        var maxEntries: Int { self == .update ? LoomUpdateFormat.maxFiles + 1 : LoomUpdateFormat.maxSourceFiles + 1 }
-        var maxName: Int { self == .update ? 128 : sourcesPrefix.utf8.count + LoomUpdateFormat.maxSourcePath }
-        func allows(_ name: String) -> Bool { self == .update ? isAllowedName(name) : isAllowedSourceName(name) }
+        var code: UInt64 { self == .update ? 0 : 1 }
     }
 
     static let manifestName = "manifest.json"
     static let sourcesPrefix = "sources/"
     static let skinsPrefix = "skins/"
 
-    static func isAllowedName(_ name: String) -> Bool {
-        if name == manifestName { return true }
-        if name.hasPrefix(skinsPrefix) {
-            let file = String(name.dropFirst(skinsPrefix.count))
-            for suffix in [".tgskin", ".tgskin.sig"] where file.hasSuffix(suffix) {
-                return LoomUpdateFormat.isValidScreenId(String(file.dropLast(suffix.count)))
-            }
-            return false
-        }
-        guard name.hasSuffix(".loomb") else { return false }
-        return LoomUpdateFormat.isValidScreenId(String(name.dropLast(".loomb".count)))
-    }
-
+    static func isAllowedName(_ name: String) -> Bool { LoomUpdateFormat.checkName(3, name) }
     static func skinName(_ id: String) -> String { skinsPrefix + id + ".tgskin" }
     static func skinSignatureName(_ id: String) -> String { skinsPrefix + id + ".tgskin.sig" }
-
-    static func isAllowedSourceName(_ name: String) -> Bool {
-        if name == manifestName { return true }
-        guard name.hasPrefix(sourcesPrefix) else { return false }
-        return LoomUpdateFormat.isSafeSourcePath(String(name.dropFirst(sourcesPrefix.count)))
-    }
+    static func isAllowedSourceName(_ name: String) -> Bool { LoomUpdateFormat.checkName(4, name) }
 
     static func files(_ data: Data, only: Set<String>? = nil, kind: Kind = .update) throws -> [String: Data] {
-        try mapErrors {
-            var out: [String: Data] = [:], unpacked = 0
-            for entry in try directory(data, kind: kind) where only?.contains(entry.name) ?? true {
-                let content = try BoundedZip.read(entry, from: data)
-                guard content.count <= LoomUpdateFormat.maxUnpacked - unpacked else { throw BoundedZip.Failure.sizeLimit }
-                unpacked += content.count
-                out[entry.name] = content
+        var input = [UInt8]()
+        let extra = only?.reduce(0) { $0 + 4 + $1.utf8.count } ?? 0
+        input.reserveCapacity(5 + extra + data.count)
+        input.append(only == nil ? 0 : 1)
+        UpdateReader.appendU32(only?.count ?? 0, to: &input)
+        if let only {
+            for name in only {
+                let bytes = Array(name.utf8)
+                UpdateReader.appendU32(bytes.count, to: &input)
+                input.append(contentsOf: bytes)
             }
-            return out
         }
+        input.append(contentsOf: data)
+        var reader = try UpdateReader(telegram_screen_updates_archive_files(kind.code, input, input.count).bytes)
+        let count = reader.u32()
+        var out = [String: Data](minimumCapacity: count)
+        for _ in 0 ..< count {
+            let name = reader.string()
+            out[name] = reader.slice(reader.u32())
+        }
+        return out
     }
 
     static func names(_ data: Data, kind: Kind = .update) throws -> [String] {
-        try mapErrors { try directory(data, kind: kind).map(\.name) }
-    }
-
-    private static func directory(_ data: Data, kind: Kind) throws -> [BoundedZip.Entry] {
-        try BoundedZip.directory(
-            data, maxArchiveBytes: LoomUpdateFormat.maxArchive, maxEntries: kind.maxEntries, maxNameBytes: kind.maxName,
-            maxMemberBytes: max(LoomUpdateFormat.maxFile, LoomUpdateFormat.maxManifest), allowsEntry: kind.allows
-        )
-    }
-
-    private static func mapErrors<T>(_ work: () throws -> T) throws -> T {
-        do {
-            return try work()
-        } catch BoundedZip.Failure.sizeLimit {
-            throw LoomUpdateError("the archive exceeds its size limit")
-        } catch BoundedZip.Failure.unsupported {
-            throw LoomUpdateError("the archive uses an unsupported zip feature")
-        } catch let BoundedZip.Failure.unexpectedEntry(name) {
-            throw LoomUpdateError("the archive holds an unexpected or repeated member \(name)")
-        } catch {
-            throw LoomUpdateError("the archive is malformed")
-        }
+        let input = Array(data)
+        var reader = try UpdateReader(telegram_screen_updates_archive_names(kind.code, input, input.count).bytes)
+        return (0 ..< reader.u32()).map { _ in reader.string() }
     }
 }

@@ -150,7 +150,7 @@ public enum LoomModals {
         for modal in LoomDocumentModal.presented {
             guard let controller = modal.content as? LoomNavigationHost, controller.hidesBarChromeAboveRoot,
                   let chrome = document(for: controller.chromeScreenId), chrome != currentDocument,
-                  modal.rootView.loomView.runtime.document != chrome else { continue }
+                  modal.rootView.loomView.pageDocument != chrome else { continue }
             modal.rootView.set(["titleSlide": .int(0), "dimMotion": .null])
             modal.rootView.loomView.update(context: ModalChromeState.context(controller: controller, interactions: modal.interactions), document: chrome)
             modal.updateAppearance()
@@ -228,6 +228,7 @@ public struct ModalHeaderData {
     public let accessibilityLabel: String?
     let badge: ModalHeaderBadge?
     let letter: Value
+    var actionState: LoomRecord = [:]
     public init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil, badge: ModalHeaderBadge? = nil, letter: Value = .null) {
         (self.title, self.subtitle, self.image, self.handler, self.isCloseButton, self.accessibilityLabel, self.badge, self.letter) = (title, subtitle, image, handler, isCloseButton, accessibilityLabel, badge, letter)
     }
@@ -405,7 +406,7 @@ enum ModalChromeState {
             "hasImage": .bool(data.image != nil), "title": data.title.map(Value.string) ?? .null, "close": .bool(data.isCloseButton),
             "width": .double(Double(image?.backingSize.width ?? 0)), "glass": glass])
         return .record(ContainerLayout.evaluate("button", [facts, .bool(side == "left"), .string(localizedString("VoiceOver.Common.Close")),
-            .string(localizedString("VoiceOver.Common.Back")), .double(ContainerLayout.metric("button"))]))
+            .string(localizedString("VoiceOver.Common.Back")), .double(ContainerLayout.metric("button"))]).merging(data.actionState))
     }
     private static func headerValue(controller: ModalPresentable, images: [String: LoomPixelImage], page: LoomScreenController?) -> Value {
         guard let header = controller.modalHeader else { return .null }
@@ -517,6 +518,7 @@ public extension ModalPresentable {
         case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
         case "extra": modal.interactions?.extraAction?()
         case "background":
+            if (Platform.current.input.currentEvent?.clickCount ?? 1) > 1 { break }
             let point = arguments.count == 2 ? modal.rootView.view.convert(NSPoint(x: arguments[0].asDouble ?? 0, y: arguments[1].asDouble ?? 0), to: nil) : nil
             modalBackgroundClick()
             if let point, modal.isClosing, !LoomModals.has(in: modal.window) { LoomModals.backdrop.putNext((modal.window, point)) }

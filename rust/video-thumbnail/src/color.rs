@@ -1,7 +1,6 @@
 use crate::average::Planes;
 use crate::wide;
 use crate::{Color, Format};
-use std::array::from_fn;
 
 const LANES: usize = 16;
 
@@ -97,16 +96,18 @@ pub struct Mixer {
 }
 
 impl Mixer {
-    pub fn new(conversion: &Conversion, most: f64, base: i32) -> Self {
+    pub fn new(conversion: &Conversion, most: f64, base: i32) -> Box<Self> {
         let scale = fixed(conversion.luma_gain, most);
         let offset = 32768 - base;
         let [red, green_red, green_blue, blue] = conversion.factors().map(|factor| fixed(factor, most));
-        let shifts = from_fn(|value| value as i32 - 128);
-        Self {
-            lights: from_fn(|y| [y as i32 * scale + offset; 4]),
-            blues: shifts.map(|cb| [cb * blue, -cb * green_blue, 0, 1 << 30]),
-            reds: shifts.map(|cr| [0, -cr * green_red, cr * red, 0]),
+        let mut mixer = Box::new(Self { lights: [[0; 4]; 256], blues: [[0; 4]; 256], reds: [[0; 4]; 256] });
+        for value in 0..256 {
+            let shift = value as i32 - 128;
+            mixer.lights[value] = [value as i32 * scale + offset; 4];
+            mixer.blues[value] = [shift * blue, -shift * green_blue, 0, 1 << 30];
+            mixer.reds[value] = [0, -shift * green_red, shift * red, 0];
         }
+        mixer
     }
 
     #[inline(always)]

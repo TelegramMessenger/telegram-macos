@@ -41,7 +41,7 @@ final class CanvasMediaSelectionSurface {
             switch event.type {
             case .leftMouseDown:
                 guard let key = self.region(at: point) else { return false }
-                return self.view.runtime.handle("pointerDown", [.string(key)], directInput: true)
+                return self.view.dispatch("pointerDown", [.string(key)], directInput: true)
             case .leftMouseDragged:
                 self.view.nextResponder?.mouseDragged(with: event)
                 return true
@@ -79,7 +79,7 @@ final class CanvasMediaSelectionSurface {
         published = next
         view.performPresentationUpdate {
             if colors != view.theme.colors { view.theme = LoomTheme(colors: colors, isDark: false) }
-            view.runtime.set("facts", next.loomValue)
+            view.set("facts", next.loomValue)
             view.updateNow()
         }
     }

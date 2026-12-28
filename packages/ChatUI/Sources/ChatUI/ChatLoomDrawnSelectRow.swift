@@ -99,27 +99,6 @@ extension ChatLoomDrawnTextSelection {
     }
 }
 
-extension ChatLoomHistoryListHost {
-    func selectionMessageIds(at row: Int) -> [MessageId] {
-        (model.optionalItem(at: row) as? ChatHistoryMessageRow)?.messages.map(\.id) ?? []
-    }
-
-    func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow? {
-        guard let item = model.optionalItem(at: row), list.interaction.native != nil, let root = list.loomView,
-              let target = list.drawnTarget(for: item) else { return nil }
-        return ChatLoomDrawnSelectRow(target: target, root: root)
-    }
-
-    func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
-        guard let item = model.optionalItem(at: row) else { return nil }
-        return list.selectionDrawnText(for: item)
-    }
-
-    func selectionHandle(_ event: PlatformInputEvent) -> Bool {
-        list.handleNative(event)
-    }
-}
-
 extension ChatLoomHistoryList {
     func selectionDrawnText(for item: HostedRowItem) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
         guard let native = interaction.native, let target = drawnTarget(for: item) else { return nil }

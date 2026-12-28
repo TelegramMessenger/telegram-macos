@@ -35,8 +35,7 @@ public final class LoomStickerFiles {
 
 public extension LoomView {
     func popoverAnchor(id: String, slot: String = "") -> LoomPresentationHost? {
-        guard let element = element(id: id) else { return nil }
-        let rect = rect(of: element)
+        guard let rect = frame(ofElement: id) else { return nil }
         return popoverAnchor(frame: NSMakeRect(rect.minX, rect.minY, max(1, rect.width), max(1, rect.height)), slot: slot)
     }
 

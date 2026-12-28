@@ -451,7 +451,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             }
             updateGiftIcons()
         }
-        bar.directoryId = directoryId
+        bar.directoryHeader = directoryId.map { $0 == -5 ? 62 : 64 }
         return bar.mount(in: screen)
     }
 
@@ -491,7 +491,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     private var declaredSectionIds: [String]? {
-        guard case let .record(tabs)? = screenProvider()?.loomView?.runtime.value(of: "tabs") else { return nil }
+        guard case let .record(tabs)? = screenProvider()?.loomView?.value(of: "tabs") else { return nil }
         return tabs["ids"]?.asList?.compactMap(\.asString)
     }
 
@@ -811,7 +811,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             if id.asString == "select" { self?.startSelection() }
         }
         guard !items.isEmpty else { return }
-        screen.showMenu(items)
+        screen.loomView?.showMenu(items)
     }
 
     private var myStoriesController: PeerMediaMyStoriesPage? {
@@ -822,6 +822,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         screen.onEvent = { [weak self, weak screen] name, args in
             guard let self, let screen else { return }
             switch name {
+            case "focusSearch": _ = screen.window?.makeFirstResponder(screen.firstResponder())
             case "searchTab":
                 if let event = Platform.current.input.currentEvent, event.kind == .keyDown { Hosts.current.type(event, in: screen.firstResponder()) }
             case "subtitle":
@@ -851,6 +852,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
 
     private func set(_ values: [String: Value]) {
         if let counts = values["counts"], accountDirectory { tabsBar?.setAccountCounts(counts) }
+        if let searching = values["searching"] { stripBar?.searching = searching.isTruthy }
         for (key, value) in values { snapshot[key] = value }
         state.set(.record(snapshot))
     }
@@ -945,14 +947,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
 
     private func searchable(for mode: PeerMediaCollectionMode) -> (any PeerMediaSearchable)? {
         switch mode {
-        case .photoOrVideo, .gifs, .file, .webpage, .music, .voice:
+        case .photoOrVideo, .gifs, .file, .webpage, .music, .voice, .saved:
             _ = controller(for: "\(mode.rawValue)")
-            return listSearches[mode]
+            return mode == .saved ? savedSearch : listSearches[mode]
         case .savedMessages:
             return savedMessagesSearch
-        case .saved:
-            _ = controller(for: "\(mode.rawValue)")
-            return savedSearch
         default:
             return nil
         }

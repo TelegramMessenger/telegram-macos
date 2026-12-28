@@ -159,9 +159,13 @@ final class ChatExportRunTests: XCTestCase {
 
     func testOnlyTheChosenDaysAreSavedAcrossPages() throws {
         for id in 1 ... 230 { try add(Int32(id), "note \(id).", at: 1_000_000 + Int32(id) * 100) }
-        _ = try export(context(), settings(from: 1_000_000 + 50 * 100, until: 1_000_000 + 220 * 100))
+        var range = settings(from: 1_000_000 + 50 * 100, until: 1_000_000 + 220 * 100)
+        _ = try export(context(), range)
         let page = try page()
         for (id, isSaved) in [(49, false), (50, true), (151, true), (219, true), (220, false)] { XCTAssertEqual(page.contains("note \(id)."), isSaved, "\(id)") }
+        range.lastMessages = 120
+        let ids = try messages(context(), range).map { $0["id"] as? Int }
+        XCTAssertEqual(ids, Array(100 ..< 220))
     }
 
     func testASecondExportTakesAnotherNameAndACancelledOneRemovesOnlyItself() throws {
@@ -249,7 +253,11 @@ final class ChatExportRunTests: XCTestCase {
         for (text, count) in [("\u{1F44D}", 3), ("&lt;\u{1F98A}&gt;", 2), ("\u{1F44B}", 1), ("\u{2B50}", 50)] {
             XCTAssertTrue(page.contains("<span class=\"emoji\">\(text)</span><span class=\"count\">\(count)</span>"), text)
         }
-        let saved = try messages(context(), settings())[0]["reactions"] as? NSArray
+        let message = try messages(context(), settings())[0]
+        for key in ["forwarded_from", "via_bot", "signature", "reply_to_message_id", "reply_to_peer_id", "edited"] {
+            XCTAssertNil(message[key], key)
+        }
+        let saved = message["reactions"] as? NSArray
         XCTAssertEqual(saved, [["type": "emoji", "emoji": "\u{1F44D}", "count": 3], ["type": "custom_emoji", "document_id": 77, "count": 2], ["type": "custom_emoji", "document_id": 78, "count": 1], ["type": "paid", "count": 50]])
     }
 

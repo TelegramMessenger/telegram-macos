@@ -197,7 +197,7 @@ final class GalleryVideoPlayback {
 
     func insideControls(in container: SVideoView, at point: NSPoint) -> Bool {
         if isScrubbing { return true }
-        let controlsHidden = loomView?.runtime.value(of: "controlsHidden") != false
+        let controlsHidden = loomView?.value(of: "controlsHidden") != false
         if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
         guard let loomView else { return false }
         let local = loomView.convert(point, from: container)

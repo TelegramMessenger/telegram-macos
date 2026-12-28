@@ -2,58 +2,37 @@ import XCTest
 @testable import StarsRules
 
 final class StarPurchaseSessionTests: XCTestCase {
-    func testDismissWhilePayingDetachesAndKeepsTheResult() throws {
+    func testDismissWhilePayingKeepsExactlyOneResult() throws {
+        for (paid, dismissAgain) in [(true, false), (false, false), (true, true)] {
+            let session = StarPurchaseSession()
+            let attempt = try XCTUnwrap(session.begin())
+            XCTAssertTrue(session.markPaying(attempt))
+            XCTAssertEqual(session.close(), .detached)
+            XCTAssertFalse(session.isOpen)
+            if dismissAgain { XCTAssertEqual(session.close(), .alreadyClosed) }
+            XCTAssertTrue(paid ? session.finish(attempt, paid: true) : session.finish(attempt))
+            XCTAssertFalse(session.finish(attempt))
+        }
+    }
+
+    func testDismissPreventsNewAttemptsAndCancelsOnlyTopUp() throws {
+        for paying in [false, true] {
+            let session = StarPurchaseSession()
+            let attempt = try XCTUnwrap(session.begin())
+            if paying { XCTAssertTrue(session.markPaying(attempt)) }
+            XCTAssertEqual(session.close(), paying ? .detached : .cancelled)
+            if !paying { XCTAssertFalse(session.finish(attempt)) }
+            XCTAssertNil(session.begin())
+            XCTAssertFalse(session.isCurrent(attempt))
+            XCTAssertFalse(session.markPaying(attempt))
+        }
+    }
+
+    func testClosingAnIdleOrPaidSession() throws {
+        XCTAssertEqual(StarPurchaseSession().close(), .cancelled)
         let session = StarPurchaseSession()
         let attempt = try XCTUnwrap(session.begin())
         XCTAssertTrue(session.markPaying(attempt))
-        XCTAssertEqual(session.close(), .detached)
-        XCTAssertFalse(session.isOpen)
-        XCTAssertTrue(session.finish(attempt, paid: true))
-    }
-
-    func testDetachedPaymentFailureIsStillReported() throws {
-        let session = StarPurchaseSession()
-        let attempt = try XCTUnwrap(session.begin())
-        session.markPaying(attempt)
-        XCTAssertEqual(session.close(), .detached)
-        XCTAssertTrue(session.finish(attempt))
-        XCTAssertFalse(session.finish(attempt))
-    }
-
-    func testDismissDuringTopUpCancels() throws {
-        let session = StarPurchaseSession()
-        let attempt = try XCTUnwrap(session.begin())
-        XCTAssertEqual(session.close(), .cancelled)
-        XCTAssertFalse(session.finish(attempt))
-    }
-
-    func testDismissWhenIdleCancels() {
-        XCTAssertEqual(StarPurchaseSession().close(), .cancelled)
-    }
-
-    func testSecondDismissIsIgnored() throws {
-        let session = StarPurchaseSession()
-        let attempt = try XCTUnwrap(session.begin())
-        session.markPaying(attempt)
-        XCTAssertEqual(session.close(), .detached)
-        XCTAssertEqual(session.close(), .alreadyClosed)
-        XCTAssertTrue(session.finish(attempt, paid: true))
-    }
-
-    func testNoNewAttemptAfterDismiss() throws {
-        let session = StarPurchaseSession()
-        let attempt = try XCTUnwrap(session.begin())
-        session.markPaying(attempt)
-        _ = session.close()
-        XCTAssertNil(session.begin())
-        XCTAssertFalse(session.isCurrent(attempt))
-        XCTAssertFalse(session.markPaying(attempt))
-    }
-
-    func testPaidPurchaseClosesTheSession() throws {
-        let session = StarPurchaseSession()
-        let attempt = try XCTUnwrap(session.begin())
-        session.markPaying(attempt)
         XCTAssertTrue(session.finish(attempt, paid: true))
         XCTAssertEqual(session.close(), .alreadyClosed)
     }

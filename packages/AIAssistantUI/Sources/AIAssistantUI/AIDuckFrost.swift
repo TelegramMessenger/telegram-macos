@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore; import LoomUI
+import TelegramRust
 import TelegramUtils
 
 final class AIDuckFrost {
@@ -157,74 +158,27 @@ final class AIDuckFrost {
         return picture
     }
 
+    private static func appendU32(_ value: Int, to out: inout [UInt8]) {
+        let word = UInt32(truncatingIfNeeded: value)
+        out.append(contentsOf: [UInt8(truncatingIfNeeded: word), UInt8(truncatingIfNeeded: word >> 8), UInt8(truncatingIfNeeded: word >> 16), UInt8(truncatingIfNeeded: word >> 24)])
+    }
+
+    private static func appendF64(_ value: Double, to out: inout [UInt8]) {
+        let bits = value.bitPattern
+        for shift in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: bits >> shift)) }
+    }
+
     static func erode(_ values: [UInt8], width: Int, height: Int, radius: CGFloat) -> [UInt8] {
-        let reach = Int(radius.rounded(.down))
-        guard reach > 0 else {
-            return values
-        }
-        var spans = [Int](repeating: 0, count: reach + 1)
-        for dy in 0 ... reach {
-            spans[dy] = Int((max(0, radius * radius - CGFloat(dy * dy))).squareRoot().rounded(.down))
-        }
-        var output = [UInt8](repeating: 0, count: width * height)
-        guard width > 2 * reach, height > 2 * reach else {
-            return output
-        }
-        let lanes = (width + 15) / 16, inside = reach ..< height - reach
-        var low = [SIMD16<UInt8>](repeating: SIMD16(repeating: 255), count: lanes * height)
-        var row = values, packed: [SIMD16<UInt8>] = [], reached = 0
-        for dy in stride(from: reach, through: 0, by: -1) {
-            if packed.isEmpty || reached < spans[dy] {
-                while reached < spans[dy] {
-                    let step = min(spans[dy] - reached, 2 * reached + 1)
-                    row = narrowed(row, width: width, by: step)
-                    reached += step
-                }
-                packed = pack(row, width: width, height: height, lanes: lanes)
-            }
-            for index in inside.lowerBound * lanes ..< inside.upperBound * lanes {
-                low[index] = lowest(low[index], packed[index - dy * lanes], packed[index + dy * lanes])
-            }
-        }
-        for y in inside {
-            for lane in 0 ..< lanes {
-                let values = low[y * lanes + lane], start = lane * 16
-                for x in start ..< min(start + 16, width) {
-                    output[y * width + x] = values[x - start]
-                }
-            }
-        }
+        guard width > 0, height > 0, values.count == width * height else { return values }
+        var input = [UInt8]()
+        input.reserveCapacity(16 + values.count)
+        appendU32(width, to: &input)
+        appendU32(height, to: &input)
+        appendF64(Double(radius), to: &input)
+        input.append(contentsOf: values)
+        var output = [UInt8](repeating: 0, count: values.count)
+        guard telegram_frost_eroded(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else { return values }
         return output
-    }
-
-    private static func lowest(_ a: SIMD16<UInt8>, _ b: SIMD16<UInt8>, _ c: SIMD16<UInt8>) -> SIMD16<UInt8> {
-        let low = a.replacing(with: b, where: b .< a)
-        return low.replacing(with: c, where: c .< low)
-    }
-
-    private static func narrowed(_ values: [UInt8], width: Int, by step: Int) -> [UInt8] {
-        var result = [UInt8](repeating: 0, count: values.count)
-        for start in stride(from: 0, to: values.count, by: width) {
-            for index in start + step ..< start + width - step {
-                result[index] = min(values[index - step], values[index], values[index + step])
-            }
-        }
-        return result
-    }
-
-    private static func pack(_ values: [UInt8], width: Int, height: Int, lanes: Int) -> [SIMD16<UInt8>] {
-        var result = [SIMD16<UInt8>](repeating: .zero, count: lanes * height)
-        for y in 0 ..< height {
-            for lane in 0 ..< lanes {
-                let start = y * width + lane * 16
-                var part = SIMD16<UInt8>.zero
-                for place in 0 ..< min(16, width - lane * 16) {
-                    part[place] = values[start + place]
-                }
-                result[y * lanes + lane] = part
-            }
-        }
-        return result
     }
 
     static func mask(_ still: LoomPixelImage, size: CGSize, mirrored: Bool = false) -> LoomPixelImage? {
@@ -232,23 +186,17 @@ final class AIDuckFrost {
             return nil
         }
         let radius = erosion * CGFloat(still.width) / size.width
-        let scale = 8 / (1 - threshold)
-        let lookup = (0 ..< 256).map { value in
-            UInt8((min(max((CGFloat(value) / 255 - threshold) * scale, 0), 1) * 255).rounded())
-        }
         return picture(still, mirrored: mirrored).image { pixels, width, height, row in
-            var solid = [UInt8](repeating: 0, count: width * height)
-            for y in 0 ..< height {
-                for x in 0 ..< width {
-                    solid[y * width + x] = lookup[Int(pixels[y * row + x * 4 + 3])]
-                }
-            }
-            let eroded = erode(solid, width: width, height: height, radius: radius)
-            pixels = [UInt8](repeating: 0, count: pixels.count)
-            for y in 0 ..< height {
-                for x in 0 ..< width {
-                    pixels[y * row + x * 4 + 3] = eroded[y * width + x]
-                }
+            var input = [UInt8]()
+            input.reserveCapacity(20 + pixels.count)
+            appendU32(width, to: &input)
+            appendU32(height, to: &input)
+            appendU32(row, to: &input)
+            appendF64(Double(radius), to: &input)
+            input.append(contentsOf: pixels)
+            var output = [UInt8](repeating: 0, count: row * height)
+            if telegram_frost_mask(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE {
+                pixels = output
             }
         }
     }

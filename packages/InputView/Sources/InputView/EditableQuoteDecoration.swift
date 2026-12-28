@@ -37,21 +37,21 @@ final class EditableQuoteDecoration {
                                       .bool(theme.foreground.tertiary != nil), secondary.map { .double(Double($0.alpha)) } ?? .null]
             if previousArguments != arguments || themeChanged {
                 previousArguments = arguments
-                view.runtime.handle("configure", arguments)
+                view.dispatch("configure", arguments)
                 view.updateNow()
             }
         }
-        guard view.runtime.value(of: "hasDisclosures")?.isTruthy == true else {
+        guard view.value(of: "hasDisclosures")?.isTruthy == true else {
             controls?.removeFromSuperview()
             controls = nil
             return
         }
-        guard let placements = view.runtime.value(of: "quotes") else { return }
+        guard let placements = view.value(of: "quotes") else { return }
         let overlay: LoomView
         if let controls {
             overlay = controls
         } else {
-            overlay = Self.makeView(document: view.runtime.document, controls: true)
+            overlay = Self.makeView(document: view.pageDocument, controls: true)
             overlay.userInterfaceLayoutDirection = .leftToRight
             overlay.onEmit = { [weak self] name, values in
                 if name == "toggleQuote", let id = values.first?.asInt { self?.toggle?(id) }
@@ -61,8 +61,8 @@ final class EditableQuoteDecoration {
         }
         overlay.performPresentationUpdate {
             if overlay.frame != editor.bounds { overlay.frame = editor.bounds }
-            if overlay.runtime.value(of: "quotes") != placements {
-                overlay.runtime.set("quotes", placements)
+            if overlay.value(of: "quotes") != placements {
+                overlay.set("quotes", placements)
                 overlay.updateNow()
             }
         }

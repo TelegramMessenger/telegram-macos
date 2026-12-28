@@ -98,8 +98,7 @@ public final class LoomEmbeddedScreen {
         }
         #endif
         view.startSources()
-        if rendersInitially { view.updateNow() }
-        view.handle("appear")
+        if !view.handle("appear"), rendersInitially { view.updateNow() }
     }
 
     deinit {

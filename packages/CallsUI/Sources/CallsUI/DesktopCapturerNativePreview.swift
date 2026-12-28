@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramCallsCore
 import TelegramMediaResources
 
-final class DesktopCaptureCameraLayer: LoomLayerProvider {
+final class DesktopCaptureCameraLayer: LoomFixedLayer {
     private let gate: DesktopCaptureGate
     let nativeContent: LoomHostLayer
     let playsMedia = true, playsInBackgroundWindow = true
@@ -18,11 +18,10 @@ final class DesktopCaptureCameraLayer: LoomLayerProvider {
         (nativeContent, gate) = (layer, DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) }))
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
     func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
 }
 
-final class DesktopCapturerNativePreview: LoomHostProvider, LoomNativePlaybackControl {
+final class DesktopCapturerNativePreview: LoomFixedControl, LoomNativePlaybackControl {
     let nativeHost: LoomHost
     private let gate: DesktopCaptureGate
     var hitPolicy: LoomNativeHitPolicy { .none }
@@ -40,10 +39,9 @@ final class DesktopCapturerNativePreview: LoomHostProvider, LoomNativePlaybackCo
     }
 
     func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
-final class DesktopCapturerMicrophoneLayer: LoomLayerProvider {
+final class DesktopCapturerMicrophoneLayer: LoomSlotLayer {
     static let prefix = "desktopCapturer:microphone:"
 
     private let player = LottieLayerPlayer(frame: .zero)
@@ -57,8 +55,8 @@ final class DesktopCapturerMicrophoneLayer: LoomLayerProvider {
         return (options[0], .toEnd(from: options[1] == "play" ? 0 : .max))
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        guard size.width > 0, size.height > 0, let (sticker, policy) = Self.request(element.style.image),
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        guard size.width > 0, size.height > 0, let (sticker, policy) = Self.request(slot.image),
               let data = stickers[sticker] ?? LocalBundleResources.bytes(name: sticker, ext: "tgs") else { return }
         stickers[sticker] = data
         player.layer.bounds.size = size

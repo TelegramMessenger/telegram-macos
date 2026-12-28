@@ -87,9 +87,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     var containerUrl:String!
 
     private let sharedContextPromise = Promise<SharedApplicationContext>()
-    private var sharedContextOnce: Signal<SharedApplicationContext, NoError> {
-        return sharedContextPromise.get() |> take(1) |> deliverOnMainQueue
-    }
     private(set) var sharedApplicationContextValue: SharedApplicationContext?
     private(set) var supportAccountContextValue: SupportAccountContext?
 

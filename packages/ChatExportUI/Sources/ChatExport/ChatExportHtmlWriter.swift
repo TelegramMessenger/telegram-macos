@@ -1,6 +1,8 @@
+import ExportArchive
 import Foundation
 import Postbox
 import TelegramCore
+import TelegramRust
 
 public enum ExportMediaRender {
     case photo(src: String?, width: Int?, height: Int?)
@@ -33,10 +35,7 @@ public enum ExportMediaRender {
 public struct ExportPollResults {
     struct Votes {
         let count: Int32
-
-        var text: String {
-            return count > 1 ? "\(count) votes" : count == 1 ? "1 vote" : "No votes"
-        }
+        var text: String { count > 1 ? "\(count) votes" : count == 1 ? "1 vote" : "No votes" }
     }
 
     let total: Votes?
@@ -55,9 +54,7 @@ public struct ExportPollResults {
     }
 
     func details(_ index: Int) -> String {
-        guard answers.indices.contains(index), answers[index].votes.count > 0 else {
-            return ""
-        }
+        guard answers.indices.contains(index), answers[index].votes.count > 0 else { return "" }
         return answers[index].votes.text + (answers[index].isChosen ? ", chosen vote" : "")
     }
 }
@@ -118,26 +115,13 @@ final class ChatExportHtmlWriter {
         fullTimeFormatter.setLocalizedDateFormatFromTemplate("jmmss")
     }
 
-    // MARK: - Lifecycle
-
     func begin() throws {
         try ExportHTMLAssets.write(to: baseURL, colors: themeColors)
         try openPage(0)
     }
 
     private func pageFileName(_ index: Int) -> String {
-        return index == 0 ? "messages.html" : "messages\(index + 1).html"
-    }
-
-    private func headerAvatarHtml() -> String {
-        return ExportHTMLAssets.userpicHtml(colorIndex: headerColorIndex, initials: headerInitials, photoSrc: headerAvatarSrc, size: 44)
-    }
-
-    private func headerSubtitleHtml() -> String {
-        guard let subtitle = headerSubtitle, !subtitle.isEmpty else {
-            return ""
-        }
-        return "<div class=\"subtitle details\">\(esc(subtitle))</div>\n"
+        index == 0 ? "messages.html" : "messages\(index + 1).html"
     }
 
     private func openPage(_ index: Int) throws {
@@ -146,39 +130,31 @@ final class ChatExportHtmlWriter {
             throw CocoaError(.fileWriteUnknown)
         }
         handle = try FileHandle.openForWriting(to: url)
-        let header = try ExportHTMLTemplate.chatHeader.render([
-            "title": esc(chatName),
-            "avatar": headerAvatarHtml(),
-            "subtitle": headerSubtitleHtml(),
-        ])
-        try write(header)
+        var input: [UInt8] = []
+        ExportWire.appendString(chatName, to: &input)
+        ExportWire.appendOptionalString(headerAvatarSrc, to: &input)
+        ExportWire.appendI64(Int64(headerColorIndex), to: &input)
+        ExportWire.appendString(headerInitials, to: &input)
+        ExportWire.appendOptionalString(headerSubtitle, to: &input)
+        guard let bytes = telegram_export_text_chat(0, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
+        try write(bytes)
         lastAuthorId = nil
         lastDayKey = ""
     }
 
     private func closePage(hasNext: Bool) throws {
-        defer {
-            handle?.closeFile()
-            handle = nil
-        }
-        var links: [String] = []
-        if currentPageIndex > 0 {
-            links.append("<a href=\"\(pageFileName(currentPageIndex - 1))\">Previous messages</a>")
-        }
-        if hasNext {
-            links.append("<a href=\"\(pageFileName(currentPageIndex + 1))\">Next messages</a>")
-        }
-        let pagination = try links.isEmpty ? "" : ExportHTMLTemplate.pagination.render(["links": links.joined(separator: " &nbsp; ")])
-        let footer = try ExportHTMLTemplate.chatFooter.render(["pagination": pagination])
-        try write(footer)
+        defer { handle?.closeFile(); handle = nil }
+        var input: [UInt8] = []
+        ExportWire.appendU32(currentPageIndex, to: &input)
+        ExportWire.appendBool(hasNext, to: &input)
+        guard let bytes = telegram_export_text_chat(3, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
+        try write(bytes)
     }
 
     func finish() throws -> URL {
         try closePage(hasNext: false)
         return baseURL.appendingPathComponent(pageFileName(0))
     }
-
-    // MARK: - Appending
 
     private func beginMessage(id: Int32?, timestamp: Int32) throws -> Date {
         if messagesInCurrentPage >= messagesPerPage {
@@ -191,7 +167,7 @@ final class ChatExportHtmlWriter {
         let key = dividerFormatter.string(from: date)
         if key != lastDayKey {
             lastDayKey = key
-            try writeServiceBlock(id: nil, html: esc(key))
+            try writeServiceBlock(id: nil, html: Self.escapePlain(key, convertNewlines: false))
             lastAuthorId = nil
         }
         if let id { pageIndexByMessageId[id] = currentPageIndex }
@@ -207,254 +183,106 @@ final class ChatExportHtmlWriter {
     }
 
     private func writeServiceBlock(id: Int32?, html: String) throws {
-        let idAttr = id.flatMap { " id=\"message\($0)\"" } ?? ""
-        try write(ExportHTMLTemplate.service.render(["idAttribute": idAttr, "html": html]))
+        var input: [UInt8] = []
+        if let id { ExportWire.appendBool(true, to: &input); ExportWire.appendI32(id, to: &input) } else { ExportWire.appendBool(false, to: &input) }
+        ExportWire.appendString(html, to: &input)
+        guard let bytes = telegram_export_text_chat(1, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
+        try write(bytes)
     }
 
     func appendMessage(_ message: ExportMessageModel) throws {
         let date = try beginMessage(id: message.id, timestamp: message.timestamp)
-
-        let joined = message.authorId != nil
-            && message.authorId == lastAuthorId
-            && message.viaBot == lastViaBot
-            && (message.timestamp - lastTimestamp) < 15 * 60
-
-        var avatarHtml = ""
-        if !joined {
-            if let avatar = message.avatarSrc, !avatar.isEmpty {
-                avatarHtml = try ExportHTMLTemplate.messagePhoto.render(["photo": esc(avatar)])
-            } else {
-                avatarHtml = try ExportHTMLTemplate.messageInitials.render([
-                    "bucket": String(message.colorIndex + 1),
-                    "initials": esc(message.initials),
-                ])
-            }
-        }
-
-        let dateTitle = esc(lastDayKey + ", " + fullTimeFormatter.string(from: date))
-        let dateInner = esc((message.editedSuffix.map { $0 + " " } ?? "") + timeFormatter.string(from: date))
-        var html = ""
-
-        if !joined {
-            var fromName = esc(message.authorName)
-            if let via = message.viaBot {
-                fromName += " <span class=\"details\">via @\(esc(via))</span>"
-            }
-            html += "<div class=\"from_name\">\n\(fromName)\n</div>\n"
-        }
-
-        if let forwarded = message.forwardedFrom {
-            html += "<div class=\"forwarded_from details\">Forwarded from \(esc(forwarded))</div>\n"
-        }
-
+        let joined = message.authorId != nil && message.authorId == lastAuthorId && message.viaBot == lastViaBot && (message.timestamp - lastTimestamp) < 15 * 60
+        var input: [UInt8] = []
+        ExportWire.appendU32(currentPageIndex, to: &input)
+        ExportWire.appendBool(joined, to: &input)
+        ExportWire.appendI32(message.id, to: &input)
+        ExportWire.appendString(message.authorName, to: &input)
+        ExportWire.appendI64(Int64(message.colorIndex), to: &input)
+        ExportWire.appendString(message.initials, to: &input)
+        ExportWire.appendOptionalString(message.avatarSrc, to: &input)
+        ExportWire.appendString(lastDayKey + ", " + fullTimeFormatter.string(from: date), to: &input)
+        ExportWire.appendString(timeFormatter.string(from: date), to: &input)
+        ExportWire.appendOptionalString(message.editedSuffix, to: &input)
+        ExportWire.appendOptionalString(message.viaBot, to: &input)
+        ExportWire.appendOptionalString(message.forwardedFrom, to: &input)
         if message.replyToPeerId != nil {
-            html += "<div class=\"reply_to details\">In reply to a message in another chat</div>\n"
+            ExportWire.appendU8(1, to: &input)
         } else if let replyId = message.replyToId {
-            html += "<div class=\"reply_to details\">In reply to <a \(replyLinkAttributes(replyId))>this message</a></div>\n"
+            ExportWire.appendU8(2, to: &input)
+            ExportWire.appendI32(replyId, to: &input)
+            ExportWire.appendU32(pageIndexByMessageId[replyId] ?? currentPageIndex, to: &input)
+        } else {
+            ExportWire.appendU8(0, to: &input)
         }
-
-        for media in message.media {
-            html += try renderMedia(media)
+        ExportWire.appendU32(message.media.count, to: &input)
+        for item in message.media { Self.encodeMedia(item, unavailable: false, to: &input) }
+        ExportWire.appendString(message.textHtml, to: &input)
+        ExportWire.appendOptionalString(message.signature, to: &input)
+        ExportWire.appendU32(message.reactions.count, to: &input)
+        for reaction in message.reactions {
+            ExportWire.appendString(reaction.emoji, to: &input)
+            ExportWire.appendI32(reaction.count, to: &input)
         }
-
-        if !message.textHtml.isEmpty {
-            html += "<div class=\"text\">\n\(message.textHtml)\n</div>\n"
-        }
-
-        if let signature = message.signature, !signature.isEmpty {
-            html += "<div class=\"signature details\">\(esc(signature))</div>\n"
-        }
-
-        if !message.reactions.isEmpty {
-            html += "<div class=\"reactions\">\n"
-            for reaction in message.reactions {
-                html += "<span class=\"reaction\"><span class=\"emoji\">\(esc(reaction.emoji))</span><span class=\"count\">\(reaction.count)</span></span>\n"
-            }
-            html += "</div>\n"
-        }
-
-        try write(ExportHTMLTemplate.message.render([
-            "joined": joined ? " joined" : "",
-            "id": String(message.id),
-            "avatar": avatarHtml,
-            "dateTitle": dateTitle,
-            "date": dateInner,
-            "body": html,
-        ]))
-
+        guard let bytes = telegram_export_text_chat(2, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
+        try write(bytes)
         lastAuthorId = message.authorId
         lastViaBot = message.viaBot
         lastTimestamp = message.timestamp
         messagesInCurrentPage += 1
     }
 
-    private func replyLinkAttributes(_ replyId: Int32) -> String {
-        if let page = pageIndexByMessageId[replyId], page != currentPageIndex {
-            return "href=\"\(pageFileName(page))#go_to_message\(replyId)\""
-        }
-        return "href=\"#go_to_message\(replyId)\" onclick=\"return GoToMessage(\(replyId))\""
-    }
-
-    // MARK: - Media rendering
-
-    private func mediaBlock(type: String, href: String?, thumb: String?, title: String, description: String?, status: String?) throws -> String {
-        try ExportHTMLTemplate.media.render([
-            "tag": href == nil ? "div" : "a",
-            "linkClass": href == nil ? "" : " block_link",
-            "type": type,
-            "hrefAttribute": href.map { " href=\"\(esc(ExportHTMLAssets.localHref($0)))\"" } ?? "",
-            "image": thumb.map { "<img class=\"thumb pull_left\" src=\"\(esc($0))\">\n" } ?? "<div class=\"fill pull_left\"></div>\n",
-            "title": esc(title),
-            "description": optionalMediaText(description, className: "description"),
-            "status": optionalMediaText(status, className: "status details"),
-        ])
-    }
-
-    private static let notIncluded = "Not included, change data exporting settings to download."
-
     func renderMedia(_ media: ExportMediaRender, unavailable: String? = nil) throws -> String {
-        let missing = unavailable ?? Self.notIncluded
+        var input: [UInt8] = []
+        Self.encodeMedia(media, unavailable: unavailable != nil, to: &input)
+        guard let bytes = telegram_export_text_chat(4, input, input.count).bytes else { throw CocoaError(.fileReadCorruptFile) }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    private static func encodeMedia(_ media: ExportMediaRender, unavailable: Bool, to out: inout [UInt8]) {
+        if case let .unavailable(inner) = media {
+            encodeMedia(inner, unavailable: true, to: &out)
+            return
+        }
+        ExportWire.appendBool(unavailable, to: &out)
         switch media {
-        case let .unavailable(media):
-            return try renderMedia(media, unavailable: "Unavailable, please try again later.")
-        case let .photo(src, width, height):
-            if let src = src {
-                let style = sizeStyle(width, height)
-                return try imageAttachment(kind: "photo", href: src, source: src, size: style)
-            }
-            return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Photo", description: nil, status: missing)
-        case let .video(thumb, src, duration, width, height):
-            return try renderVideoMedia(thumb: thumb, src: src, title: "Video", duration: duration, size: sizeStyle(width, height), missing: missing)
+        case let .photo(src, w, h):
+            ExportWire.appendU8(0, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
+        case let .video(thumb, src, duration, w, h):
+            ExportWire.appendU8(1, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
         case let .gif(thumb, src):
-            return try renderVideoMedia(thumb: thumb, src: src, title: "GIF", duration: nil, size: "", gif: true, missing: missing)
+            ExportWire.appendU8(2, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out)
         case let .roundVideo(thumb, src, duration):
-            return try renderVideoMedia(thumb: thumb, src: src, title: "Video message", duration: duration, size: " style=\"border-radius: 50%\"", round: true, missing: missing)
-        case let .sticker(src, thumb, width, height, emoji):
-            if let src = src {
-                let animated = src.hasSuffix(".tgs") || src.hasSuffix(".webm")
-                if let source = animated ? thumb : src {
-                    let style = sizeStyle(width ?? 128, height ?? 128)
-                    let wrap = src.hasSuffix(".tgs") ? "sticker_file_wrap" : "sticker_wrap"
-                    return try imageAttachment(kind: "sticker", wrap: wrap, href: src, source: source, size: style)
-                }
-            }
-            return try mediaBlock(type: "photo", href: src, thumb: src == nil ? thumb : nil, title: "Sticker\(emoji.map { " \($0)" } ?? "")", description: nil, status: src == nil ? unavailable : nil)
+            ExportWire.appendU8(3, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out)
+        case let .sticker(src, thumb, w, h, emoji):
+            ExportWire.appendU8(4, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out); ExportWire.appendOptionalString(emoji, to: &out)
         case let .voice(src, status):
-            return try mediaBlock(type: "voice_message", href: src, thumb: nil, title: "Voice message", description: nil, status: src == nil ? unavailable ?? status : status)
+            ExportWire.appendU8(5, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(status, to: &out)
         case let .audio(src, title, status):
-            return try mediaBlock(type: "audio_file", href: src, thumb: nil, title: title, description: nil, status: src == nil ? unavailable ?? status : status)
+            ExportWire.appendU8(6, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
         case let .file(src, thumb, title, status):
-            return try mediaBlock(type: "file", href: src, thumb: thumb, title: title, description: nil, status: src == nil ? unavailable ?? status : status)
-        case let .contact(firstName, lastName, phone):
-            let name = [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ")
-            return try mediaBlock(type: "contact", href: nil, thumb: nil, title: name.isEmpty ? phone : name, description: nil, status: phone)
-        case let .location(latitude, longitude, title, address):
-            let coords = String(format: "%.6f, %.6f", latitude, longitude)
-            let href = "https://maps.google.com/?q=\(latitude),\(longitude)"
-            let status = address.map { "\($0)\n\(coords)" } ?? coords
-            return try mediaBlock(type: "location", href: href, thumb: nil, title: title, description: nil, status: status)
+            ExportWire.appendU8(7, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
+        case let .contact(first, last, phone):
+            ExportWire.appendU8(8, to: &out); ExportWire.appendString(first, to: &out); ExportWire.appendString(last, to: &out); ExportWire.appendString(phone, to: &out)
+        case let .location(lat, lon, title, address):
+            ExportWire.appendU8(9, to: &out); ExportWire.appendString("\(lat),\(lon)", to: &out); ExportWire.appendString(String(format: "%.6f, %.6f", lat, lon), to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(address, to: &out)
         case let .poll(question, options, total, closed, anonymous, results):
-            var details = anonymous ? "Anonymous poll" : "Poll"
-            if closed {
-                details += ", Final results"
-            }
-            return try ExportHTMLTemplate.poll.render([
-                "question": esc(question),
-                "details": esc(details),
-                "answers": options.enumerated().map { index, option in
-                    let votes = results?.details(index) ?? ""
-                    return "<div class=\"answer\">- \(esc(option))\(votes.isEmpty ? "" : " <span class=\"details\">\(votes)</span>")</div>\n"
-                }.joined(),
-                "total": esc(total),
-            ])
+            ExportWire.appendU8(10, to: &out); ExportWire.appendString(question, to: &out); ExportWire.appendString(total, to: &out); ExportWire.appendBool(closed, to: &out); ExportWire.appendBool(anonymous, to: &out); ExportWire.appendU32(options.count, to: &out)
+            for (i, option) in options.enumerated() { ExportWire.appendString(option, to: &out); ExportWire.appendString(results?.details(i) ?? "", to: &out) }
         case let .checklist(title, items):
-            return try ExportHTMLTemplate.poll.render([
-                "question": esc(title),
-                "details": "Checklist",
-                "answers": items.map { "<div class=\"answer\">\(Self.richListPrefix($0.completed))\(esc($0.text))</div>\n" }.joined(),
-                "total": "",
-            ])
-        case let .webpage(siteName, title, text, url, photo, accent):
-            let accentStyle = (accent.flatMap { $0.isEmpty ? nil : $0 }).map { " style=\"border-left-color: \(esc($0))\"" } ?? ""
-            var body = ""
-            if let photo = photo, !photo.isEmpty {
-                body += "<img class=\"webpage_photo pull_right\" src=\"\(esc(photo))\"/>\n"
-            }
-            if let siteName = siteName, !siteName.isEmpty {
-                let siteStyle = (accent.flatMap { $0.isEmpty ? nil : $0 }).map { " style=\"color: \(esc($0))\"" } ?? ""
-                body += "<div class=\"webpage_site\"\(siteStyle)>\(esc(siteName))</div>\n"
-            }
-            if let title = title, !title.isEmpty {
-                body += "<div class=\"webpage_title bold\">\(esc(title))</div>\n"
-            }
-            if let text = text, !text.isEmpty {
-                body += "<div class=\"webpage_description\">\(esc(text))</div>\n"
-            }
-            let href = url.flatMap { $0.isEmpty ? nil : ChatExportHtmlWriter.safeHref($0) }
-            let hrefAttribute = href.map { " href=\"\(esc($0))\"" } ?? ""
-            return try ExportHTMLTemplate.webpage.render([
-                "tag": href == nil ? "div" : "a",
-                "attributes": hrefAttribute + accentStyle,
-                "body": body,
-            ])
+            ExportWire.appendU8(11, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendU32(items.count, to: &out)
+            for item in items { ExportWire.appendString(item.text, to: &out); ExportWire.appendBool(item.completed, to: &out) }
+        case let .webpage(site, title, text, url, photo, accent):
+            ExportWire.appendU8(12, to: &out); ExportWire.appendOptionalString(site, to: &out); ExportWire.appendOptionalString(title, to: &out); ExportWire.appendOptionalString(text, to: &out); ExportWire.appendOptionalString(url, to: &out); ExportWire.appendOptionalString(photo, to: &out); ExportWire.appendOptionalString(accent, to: &out)
         case let .unsupported(title, status):
-            return try mediaBlock(type: "file", href: nil, thumb: nil, title: title, description: nil, status: status)
+            ExportWire.appendU8(13, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(status, to: &out)
+        case .unavailable:
+            break
         }
     }
-
-    private func imageAttachment(kind: String, wrap: String? = nil, href: String, source: String, size: String) throws -> String {
-        try ExportHTMLTemplate.imageAttachment.render([
-            "wrap": wrap ?? "\(kind)_wrap",
-            "kind": kind,
-            "href": esc(ExportHTMLAssets.localHref(href)),
-            "source": esc(ExportHTMLAssets.localHref(source)),
-            "size": size,
-        ])
-    }
-
-    private func renderVideoMedia(thumb: String?, src: String?, title: String, duration: String?, size: String, gif: Bool = false, round: Bool = false, missing: String) throws -> String {
-        guard let src else {
-            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: title, description: duration, status: missing)
-        }
-        if let thumb {
-            return try videoAttachment(href: src, thumb: thumb, size: size, duration: duration, gif: gif, round: round)
-        }
-        return try mediaBlock(type: "video", href: src, thumb: nil, title: title, description: nil, status: duration)
-    }
-
-    private func videoAttachment(href: String, thumb: String, size: String, duration: String? = nil, gif: Bool = false, round: Bool = false) throws -> String {
-        try ExportHTMLTemplate.videoAttachment.render([
-            "linkClass": gif ? "animated_wrap" : "video_file_wrap",
-            "round": round ? " round" : "",
-            "href": esc(ExportHTMLAssets.localHref(href)),
-            "imageClass": gif ? "animated" : "video_file",
-            "thumbnail": esc(ExportHTMLAssets.localHref(thumb)),
-            "size": size,
-            "play": gif ? "<div class=\"gif_play\">GIF</div>" : "<div class=\"video_play\"></div>",
-            "duration": duration.map { "<div class=\"video_duration details\">\(esc($0))</div>" } ?? "",
-        ])
-    }
-
-    private func optionalMediaText(_ value: String?, className: String) -> String {
-        guard let value, !value.isEmpty else { return "" }
-        return "<div class=\"\(className)\">\(esc(value))</div>\n"
-    }
-
-    private func sizeStyle(_ width: Int?, _ height: Int?) -> String {
-        guard let width = width, let height = height, width > 0, height > 0 else {
-            return ""
-        }
-        let maxSide: Double = 320
-        let w = Double(width)
-        let h = Double(height)
-        let scale = min(1.0, min(maxSide / w, maxSide / h))
-        return " style=\"width: \(Int(w * scale))px; height: \(Int(h * scale))px\""
-    }
-
-    // MARK: - Text
 
     static func checklistJSON(title: String, items: [(text: String, completed: Bool)]) -> [String: Any] {
-        return ["todo_list": ["title": title, "answers": items.map { ["text": $0.text, "completed": $0.completed] as [String: Any] }] as [String: Any]]
+        ["todo_list": ["title": title, "answers": items.map { ["text": $0.text, "completed": $0.completed] as [String: Any] }] as [String: Any]]
     }
 
     static func unsupportedJSON(title: String, status: String?) -> [String: Any] {
@@ -463,243 +291,191 @@ final class ChatExportHtmlWriter {
         return object
     }
 
-    static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
-        var runs: [[String: Any]] = []
-        for (piece, active) in entitySegments(text: text, entities: entities) {
-            let link = active.last(where: { if case .TextUrl = $0.type { return true }; if case .TextMention = $0.type { return true }; return false })
-            guard let entity = link ?? active.last else {
-                runs.append(["type": "plain", "text": piece])
-                continue
-            }
-            var object: [String: Any] = ["text": piece]
+    private static func encodeEntities(text: String, entities: [MessageTextEntity]) -> [UInt8] {
+        var out: [UInt8] = []
+        ExportWire.appendString(text, to: &out)
+        for entity in entities {
+            ExportWire.appendI32(Int32(clamping: entity.range.lowerBound), to: &out)
+            ExportWire.appendI32(Int32(clamping: entity.range.upperBound), to: &out)
             switch entity.type {
-            case .Bold:
-                object["type"] = "bold"
-            case .Italic:
-                object["type"] = "italic"
-            case .Underline:
-                object["type"] = "underline"
-            case .Strikethrough:
-                object["type"] = "strikethrough"
-            case .Spoiler:
-                object["type"] = "spoiler"
-            case .BlockQuote:
-                object["type"] = "blockquote"
-            case .Code:
-                object["type"] = "code"
-            case let .Pre(language):
-                object["type"] = "pre"
-                if let language = language, !language.isEmpty {
-                    object["language"] = language
-                }
-            case let .TextUrl(url):
-                object["type"] = "text_link"
-                object["href"] = url
-            case .Url:
-                object["type"] = "link"
-            case .Email:
-                object["type"] = "email"
-            case .PhoneNumber:
-                object["type"] = "phone"
-            case .Mention:
-                object["type"] = "mention"
-            case let .TextMention(peerId):
-                object["type"] = "mention_name"
-                object["user_id"] = chatExportPeerId(peerId)
-            case .Hashtag:
-                object["type"] = (text as NSString).character(at: max(0, entity.range.lowerBound)) == 0x24 ? "cashtag" : "hashtag"
-            case .BotCommand:
-                object["type"] = "bot_command"
-            case .BankCard:
-                object["type"] = "bank_card"
-            case let .CustomEmoji(_, fileId):
-                object["type"] = "custom_emoji"
-                object["document_id"] = fileId
-            default:
-                object["type"] = "plain"
+            case .Bold: out.append(0)
+            case .Italic: out.append(1)
+            case .Underline: out.append(2)
+            case .Strikethrough: out.append(3)
+            case .Spoiler: out.append(4)
+            case .BlockQuote: out.append(5)
+            case .Code: out.append(6)
+            case let .Pre(lang): out.append(7); ExportWire.appendString(lang ?? "", to: &out)
+            case let .TextUrl(url): out.append(8); ExportWire.appendString(url, to: &out)
+            case .Url: out.append(9)
+            case .Email: out.append(10)
+            case .PhoneNumber: out.append(11)
+            case .Mention: out.append(12)
+            case let .TextMention(peerId): out.append(13); ExportWire.appendI64(chatExportPeerId(peerId), to: &out)
+            case .Hashtag: out.append(14)
+            case .BotCommand: out.append(15)
+            case .BankCard: out.append(16)
+            case let .CustomEmoji(_, fileId): out.append(17); ExportWire.appendI64(fileId, to: &out)
+            default: out.append(18)
             }
-            if link != nil, case let .CustomEmoji(_, fileId)? = active.last(where: { if case .CustomEmoji = $0.type { return true }; return false })?.type {
-                object["document_id"] = fileId
+        }
+        return out
+    }
+
+    static func renderEntities(text: String, entities: [MessageTextEntity]) -> String {
+        guard !text.isEmpty else { return "" }
+        let input = encodeEntities(text: text, entities: entities)
+        guard let bytes = telegram_export_text_chat(5, input, input.count).bytes else { return "" }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
+        guard !text.isEmpty else { return [] }
+        let input = encodeEntities(text: text, entities: entities)
+        guard let bytes = telegram_export_text_chat(6, input, input.count).bytes else { return [] }
+        var cursor = 0
+        guard let count = ExportWire.readU32(bytes, &cursor) else { return [] }
+        var runs: [[String: Any]] = []
+        runs.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let kind = ExportWire.readString(bytes, &cursor),
+                  let piece = ExportWire.readString(bytes, &cursor),
+                  cursor < bytes.count else { break }
+            var object: [String: Any] = ["type": kind, "text": piece]
+            let extraTag = bytes[cursor]; cursor += 1
+            if extraTag == 1, let k = ExportWire.readString(bytes, &cursor), let v = ExportWire.readString(bytes, &cursor) {
+                object[k] = v
+            } else if extraTag == 2, let k = ExportWire.readString(bytes, &cursor), let v = ExportWire.readI64(bytes, &cursor) {
+                object[k] = v
             }
+            guard cursor < bytes.count else { break }
+            let emojiTag = bytes[cursor]; cursor += 1
+            if emojiTag == 1, let id = ExportWire.readI64(bytes, &cursor) { object["document_id"] = id }
             runs.append(object)
         }
         return runs
     }
 
-    private static func entitySegments(text: String, entities: [MessageTextEntity]) -> [(String, [MessageTextEntity])] {
-        if text.isEmpty {
-            return []
-        }
-        let ns = text as NSString
-        let length = ns.length
-
-        var boundaries = Set<Int>([0, length])
-        for entity in entities {
-            let lower = max(0, min(length, entity.range.lowerBound))
-            let upper = max(0, min(length, entity.range.upperBound))
-            if lower < upper {
-                boundaries.insert(lower)
-                boundaries.insert(upper)
-            }
-        }
-        let sorted = boundaries.sorted()
-
-        var segments: [(String, [MessageTextEntity])] = []
-        var i = 0
-        while i < sorted.count - 1 {
-            let start = sorted[i]
-            let end = sorted[i + 1]
-            i += 1
-            if start >= end {
-                continue
-            }
-            let substring = ns.substring(with: NSRange(location: start, length: end - start))
-            let active = entities.filter { $0.range.lowerBound <= start && $0.range.upperBound >= end }
-            segments.append((substring, active))
-        }
-        return segments
-    }
-
     static func renderInstantPage(_ page: InstantPage) -> String {
-        return renderInstantPage(page) { _ in "" }
+        renderInstantPage(page) { _ in "" }
     }
 
     static func renderInstantPage(_ page: InstantPage, media: (InstantPageBlock) throws -> String) rethrows -> String {
-        return try richBlocksToHtml(page.blocks, media) + missingEnd(page)
+        try decodeRich(page, media: media).0
     }
 
-    private static func missingEnd(_ page: InstantPage) -> String {
-        return page.isComplete ? "" : "<p class=\"details\">The app has only the beginning of this message.</p>\n"
+    static func instantPageText(_ page: InstantPage) -> String {
+        decodeRich(page, media: { _ in "" }).1
     }
 
-    private static func richCaptionToHtml(_ caption: InstantPageCaption) -> String {
-        return [caption.text, caption.credit].map { richToHtml($0) }.filter { !$0.isEmpty }.map { "<p class=\"details\">\($0)</p>\n" }.joined()
+    private static func decodeRich(_ page: InstantPage, media: (InstantPageBlock) throws -> String) rethrows -> (String, String) {
+        var input: [UInt8] = []
+        ExportWire.appendBool(page.isComplete, to: &input)
+        try encodeRichBlocks(page.blocks, media: media, to: &input)
+        guard let bytes = telegram_export_text_chat(7, input, input.count).bytes else { return ("", "") }
+        var cursor = 0
+        guard let html = ExportWire.readString(bytes, &cursor), let text = ExportWire.readString(bytes, &cursor) else { return ("", "") }
+        return (html, text)
     }
 
-    private static func blockquote(_ body: String, caption: RichText) -> String {
-        let cap = richToHtml(caption)
-        return "<blockquote>\n\(body)\(cap.isEmpty ? "" : "<p class=\"details\">\(cap)</p>\n")</blockquote>\n"
+    private static func encodeRichBlocks(_ blocks: [InstantPageBlock], media: (InstantPageBlock) throws -> String, to out: inout [UInt8]) rethrows {
+        ExportWire.appendU32(blocks.count, to: &out)
+        for block in blocks { try encodeRichBlock(block, media: media, to: &out) }
     }
 
-    private static func richLinkToHtml(_ url: String, title: String?) -> String {
-        let text = richEscape(title.flatMap { $0.isEmpty ? nil : $0 } ?? url)
-        return safeHref(url).map { "<a href=\"\(escapePlain($0, convertNewlines: false))\">\(text)</a>" } ?? text
-    }
-
-    private static func richBlocksToHtml(_ blocks: [InstantPageBlock], _ media: (InstantPageBlock) throws -> String) rethrows -> String {
-        return try blocks.map { try richBlockToHtml($0, media) }.joined()
-    }
-
-    private static func richBlockToHtml(_ block: InstantPageBlock, _ media: (InstantPageBlock) throws -> String) rethrows -> String {
+    private static func encodeRichBlock(_ block: InstantPageBlock, media: (InstantPageBlock) throws -> String, to out: inout [UInt8]) rethrows {
         switch block {
-        case let .title(text):
-            return "<h1>\(richToHtml(text))</h1>\n"
-        case let .header(text):
-            return "<h2>\(richToHtml(text))</h2>\n"
-        case let .subtitle(text), let .subheader(text):
-            return "<h3>\(richToHtml(text))</h3>\n"
-        case let .kicker(text):
-            return "<h4>\(richToHtml(text))</h4>\n"
-        case let .heading(text, level):
-            let clamped = max(1, min(6, Int(level)))
-            return "<h\(clamped)>\(richToHtml(text))</h\(clamped)>\n"
-        case let .paragraph(text):
-            let html = richToHtml(text)
-            return html.isEmpty ? "" : "<p>\(html)</p>\n"
-        case let .thinking(text), let .footer(text), let .authorDate(text, _):
-            let html = richToHtml(text)
-            return html.isEmpty ? "" : "<p class=\"details\">\(html)</p>\n"
-        case let .preformatted(text, _):
-            return "<pre>\(richEscape(text.plainText))</pre>\n"
-        case let .formula(latex):
-            return "<pre>\(richEscape(latex))</pre>\n"
-        case .divider:
-            return "<hr>\n"
+        case let .title(t): out.append(0x48); ExportWire.appendI32(1, to: &out); encodeRichText(t, to: &out)
+        case let .header(t): out.append(0x48); ExportWire.appendI32(2, to: &out); encodeRichText(t, to: &out)
+        case let .subtitle(t), let .subheader(t): out.append(0x48); ExportWire.appendI32(3, to: &out); encodeRichText(t, to: &out)
+        case let .kicker(t): out.append(0x48); ExportWire.appendI32(4, to: &out); encodeRichText(t, to: &out)
+        case let .heading(t, level): out.append(0x48); ExportWire.appendI32(level, to: &out); encodeRichText(t, to: &out)
+        case let .paragraph(t): out.append(0x50); encodeRichText(t, to: &out)
+        case let .thinking(t), let .footer(t), let .authorDate(t, _): out.append(0x4E); encodeRichText(t, to: &out)
+        case let .preformatted(t, _): out.append(0x46); ExportWire.appendString(t.plainText, to: &out)
+        case let .formula(latex): out.append(0x46); ExportWire.appendString(latex, to: &out)
+        case .divider: out.append(0x2D)
         case let .list(items, ordered):
-            let tag = ordered ? "ol" : "ul"
-            var inner = ""
+            out.append(0x4C); ExportWire.appendBool(ordered, to: &out); ExportWire.appendU32(items.count, to: &out)
             for item in items {
-                let value = ordered ? item.num.flatMap { Int32($0) }.map { " value=\"\($0)\"" } ?? "" : ""
                 switch item {
-                case .unknown:
-                    break
-                case let .text(text, _, checked):
-                    inner += "<li\(value)>\(richListPrefix(checked))\(richToHtml(text))</li>\n"
-                case let .blocks(blocks, _, checked):
-                    inner += "<li\(value)>\(richListPrefix(checked))\(try richBlocksToHtml(blocks, media))</li>\n"
+                case .unknown: out.append(0)
+                case let .text(t, num, checked):
+                    out.append(1); ExportWire.appendString(num ?? "", to: &out); out.append(checked == nil ? 0 : checked! ? 2 : 1); encodeRichText(t, to: &out)
+                case let .blocks(bs, num, checked):
+                    out.append(2); ExportWire.appendString(num ?? "", to: &out); out.append(checked == nil ? 0 : checked! ? 2 : 1); try encodeRichBlocks(bs, media: media, to: &out)
                 }
             }
-            return "<\(tag)>\n\(inner)</\(tag)>\n"
-        case let .blockQuote(blocks, caption, _):
-            return blockquote(try richBlocksToHtml(blocks, media), caption: caption)
-        case let .pullQuote(text, caption):
-            return blockquote("<p>\(richToHtml(text))</p>\n", caption: caption)
+        case let .blockQuote(bs, cap, _): out.append(0x51); try encodeRichBlocks(bs, media: media, to: &out); encodeRichText(cap, to: &out)
+        case let .pullQuote(t, cap): out.append(0x52); encodeRichText(t, to: &out); encodeRichText(cap, to: &out)
         case let .table(title, rows, _, _, _):
-            var html = ""
-            let heading = richToHtml(title)
-            if !heading.isEmpty {
-                html += "<h4>\(heading)</h4>\n"
-            }
-            html += "<table>\n"
+            out.append(0x54); encodeRichText(title, to: &out); ExportWire.appendU32(rows.count, to: &out)
             for row in rows {
-                html += "<tr>\n"
+                ExportWire.appendU32(row.cells.count, to: &out)
                 for cell in row.cells {
-                    let tag = cell.header ? "th" : "td"
-                    var attributes = ""
-                    if cell.colspan > 1 {
-                        attributes += " colspan=\"\(cell.colspan)\""
-                    }
-                    if cell.rowspan > 1 {
-                        attributes += " rowspan=\"\(cell.rowspan)\""
-                    }
-                    let content = cell.text.map { richToHtml($0) } ?? ""
-                    html += "<\(tag)\(attributes)>\(content)</\(tag)>\n"
+                    ExportWire.appendBool(cell.header, to: &out); ExportWire.appendI32(cell.colspan, to: &out); ExportWire.appendI32(cell.rowspan, to: &out); encodeRichText(cell.text ?? .empty, to: &out)
                 }
-                html += "</tr>\n"
             }
-            html += "</table>\n"
-            return html
-        case let .details(title, blocks, expanded):
-            let open = expanded ? " open" : ""
-            return "<details\(open)>\n<summary>\(richToHtml(title))</summary>\n\(try richBlocksToHtml(blocks, media))</details>\n"
-        case let .cover(inner):
-            return try richBlockToHtml(inner, media)
-        case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
-            let html = try media(block)
-            return (html.isEmpty ? "" : "<div class=\"clearfix\">\n\(html)</div>\n") + richCaptionToHtml(caption)
-        case let .collage(items, caption), let .slideshow(items, caption):
-            return try richBlocksToHtml(items, media) + richCaptionToHtml(caption)
-        case let .webEmbed(url, _, _, caption, _, _, _):
-            return (url.map { "<p>\(richLinkToHtml($0, title: nil))</p>\n" } ?? "") + richCaptionToHtml(caption)
-        case let .postEmbed(url, _, _, author, _, blocks, caption):
-            return "<blockquote>\n<p>\(richLinkToHtml(url, title: author))</p>\n\(try richBlocksToHtml(blocks, media))\(richCaptionToHtml(caption))</blockquote>\n"
+        case let .details(title, bs, expanded): out.append(0x44); ExportWire.appendBool(expanded, to: &out); encodeRichText(title, to: &out); try encodeRichBlocks(bs, media: media, to: &out)
+        case let .cover(inner): try encodeRichBlock(inner, media: media, to: &out)
+        case let .image(_, cap, _, _, _), let .video(_, cap, _, _, _), let .audio(_, cap), let .document(_, cap), let .map(_, _, _, _, cap):
+            out.append(0x4D); ExportWire.appendString(try media(block), to: &out); encodeRichText(cap.text, to: &out); encodeRichText(cap.credit, to: &out)
+        case let .collage(items, cap), let .slideshow(items, cap):
+            out.append(0x47); try encodeRichBlocks(items, media: media, to: &out); encodeRichText(cap.text, to: &out); encodeRichText(cap.credit, to: &out)
+        case let .webEmbed(url, _, _, cap, _, _, _):
+            out.append(0x57); ExportWire.appendOptionalString(url, to: &out); encodeRichText(cap.text, to: &out); encodeRichText(cap.credit, to: &out)
+        case let .postEmbed(url, _, _, author, _, bs, cap):
+            out.append(0x45); ExportWire.appendString(url, to: &out); ExportWire.appendString(author, to: &out); try encodeRichBlocks(bs, media: media, to: &out); encodeRichText(cap.text, to: &out); encodeRichText(cap.credit, to: &out)
         case let .relatedArticles(title, articles):
-            let heading = richToHtml(title)
-            let links = articles.map { "<li>\(richLinkToHtml($0.url, title: $0.title))</li>\n" }.joined()
-            return (heading.isEmpty ? "" : "<h4>\(heading)</h4>\n") + "<ul>\n\(links)</ul>\n"
+            out.append(0x41); encodeRichText(title, to: &out); ExportWire.appendU32(articles.count, to: &out)
+            for a in articles { ExportWire.appendString(a.title ?? "", to: &out); ExportWire.appendString(a.url, to: &out) }
         default:
-            return ""
+            out.append(0x50); out.append(0x30)
+        }
+    }
+
+    private static func encodeRichText(_ text: RichText, to out: inout [UInt8]) {
+        switch text {
+        case .empty: out.append(0x30)
+        case let .plain(s): out.append(0x74); ExportWire.appendString(s, to: &out)
+        case let .formula(s): out.append(0x66); ExportWire.appendString(s, to: &out)
+        case let .textCustomEmoji(_, alt): out.append(0x65); ExportWire.appendString(alt, to: &out)
+        case let .concat(parts):
+            out.append(0x2B); ExportWire.appendU32(parts.count, to: &out)
+            for p in parts { encodeRichText(p, to: &out) }
+        case let .bold(i): out.append(0x62); encodeRichText(i, to: &out)
+        case let .italic(i): out.append(0x69); encodeRichText(i, to: &out)
+        case let .underline(i): out.append(0x75); encodeRichText(i, to: &out)
+        case let .strikethrough(i): out.append(0x73); encodeRichText(i, to: &out)
+        case let .fixed(i): out.append(0x63); encodeRichText(i, to: &out)
+        case let .subscript(i): out.append(0x64); encodeRichText(i, to: &out)
+        case let .superscript(i): out.append(0x70); encodeRichText(i, to: &out)
+        case let .marked(i): out.append(0x6D); encodeRichText(i, to: &out)
+        case let .textSpoiler(i): out.append(0x68); encodeRichText(i, to: &out)
+        case let .url(i, url, _): out.append(0x6C); encodeRichText(i, to: &out); ExportWire.appendString(url, to: &out)
+        case let .textAutoUrl(i): out.append(0x4C); encodeRichText(i, to: &out)
+        case let .email(i, email): out.append(0x61); encodeRichText(i, to: &out); ExportWire.appendString(email, to: &out)
+        case let .textAutoEmail(i): out.append(0x41); encodeRichText(i, to: &out)
+        case let .phone(i, phone): out.append(0x6E); encodeRichText(i, to: &out); ExportWire.appendString(phone, to: &out)
+        case let .textAutoPhone(i): out.append(0x4E); encodeRichText(i, to: &out)
+        case let .anchor(i, _), let .textBankCard(i), let .textTonAddress(i), let .textBotCommand(i),
+             let .textCashtag(i), let .textHashtag(i), let .textMention(i), let .textMentionName(i, _), let .textDate(i, _, _):
+            encodeRichText(i, to: &out)
+        case let .textButton(button): encodeRichText(button.text, to: &out)
+        default: out.append(0x30)
         }
     }
 
     static func mediaBlocks(_ blocks: [InstantPageBlock]) -> [InstantPageBlock] {
-        return blocks.flatMap { block -> [InstantPageBlock] in
+        blocks.flatMap { block -> [InstantPageBlock] in
             switch block {
-            case .image, .video, .audio, .document, .map:
-                return [block]
-            case let .cover(inner):
-                return mediaBlocks([inner])
-            case let .collage(items, _), let .slideshow(items, _):
-                return mediaBlocks(items)
-            case let .blockQuote(blocks, _, _), let .details(_, blocks, _), let .postEmbed(_, _, _, _, _, blocks, _):
-                return mediaBlocks(blocks)
+            case .image, .video, .audio, .document, .map: return [block]
+            case let .cover(inner): return mediaBlocks([inner])
+            case let .collage(items, _), let .slideshow(items, _): return mediaBlocks(items)
+            case let .blockQuote(blocks, _, _), let .details(_, blocks, _), let .postEmbed(_, _, _, _, _, blocks, _): return mediaBlocks(blocks)
             case let .list(items, _):
-                return items.flatMap { item -> [InstantPageBlock] in
-                    if case let .blocks(blocks, _, _) = item { return mediaBlocks(blocks) }
-                    return []
-                }
-            default:
-                return []
+                return items.flatMap { if case let .blocks(blocks, _, _) = $0 { return mediaBlocks(blocks) }; return [] }
+            default: return []
             }
         }
     }
@@ -709,311 +485,30 @@ final class ChatExportHtmlWriter {
         case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
             let (text, credit) = (caption.text.plainText, caption.credit.plainText)
             return text.isEmpty && credit.isEmpty ? nil : ["text": text, "credit": credit]
-        default:
-            return nil
+        default: return nil
         }
-    }
-
-    static func instantPageText(_ page: InstantPage) -> String {
-        return richBlocksToText(page.blocks)
-    }
-
-    private static func richBlocksToText(_ blocks: [InstantPageBlock]) -> String {
-        return joinLines(blocks.map { richBlockToText($0) })
-    }
-
-    private static func richCaptionToText(_ caption: InstantPageCaption) -> String {
-        return joinLines([caption.text.plainText, caption.credit.plainText])
-    }
-
-    private static func joinLines(_ lines: [String]) -> String {
-        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
-    }
-
-    private static func richBlockToText(_ block: InstantPageBlock) -> String {
-        switch block {
-        case let .title(text), let .header(text), let .subtitle(text), let .subheader(text), let .kicker(text),
-             let .heading(text, _), let .paragraph(text), let .thinking(text), let .footer(text),
-             let .authorDate(text, _), let .preformatted(text, _):
-            return text.plainText
-        case let .formula(latex):
-            return latex
-        case let .list(items, ordered):
-            return joinLines(items.enumerated().map { index, item in
-                let body: String
-                switch item {
-                case .unknown:
-                    return ""
-                case let .text(text, _, _):
-                    body = text.plainText
-                case let .blocks(blocks, _, _):
-                    body = richBlocksToText(blocks)
-                }
-                let number = item.num.flatMap { $0.isEmpty ? nil : $0 } ?? "\(index + 1)"
-                let marker = ordered ? "\(number). " : "- "
-                let checkbox = item.checked.map { $0 ? "☑ " : "☐ " } ?? ""
-                return body.isEmpty ? "" : marker + checkbox + body.replacingOccurrences(of: "\n", with: "\n  ")
-            })
-        case let .blockQuote(blocks, caption, _):
-            return joinLines([richBlocksToText(blocks), caption.plainText])
-        case let .pullQuote(text, caption):
-            return joinLines([text.plainText, caption.plainText])
-        case let .table(title, rows, _, _, _):
-            return joinLines([title.plainText] + rows.map { row in
-                row.cells.map { ($0.text?.plainText ?? "").replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\t")
-            })
-        case let .details(title, blocks, _):
-            return joinLines([title.plainText, richBlocksToText(blocks)])
-        case let .cover(inner):
-            return richBlockToText(inner)
-        case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
-            return richCaptionToText(caption)
-        case let .collage(items, caption), let .slideshow(items, caption):
-            return joinLines([richBlocksToText(items), richCaptionToText(caption)])
-        case let .webEmbed(url, _, _, caption, _, _, _):
-            return joinLines([url ?? "", richCaptionToText(caption)])
-        case let .postEmbed(url, _, _, author, _, blocks, caption):
-            return joinLines([author, url, richBlocksToText(blocks), richCaptionToText(caption)])
-        case let .relatedArticles(title, articles):
-            return joinLines([title.plainText] + articles.flatMap { [$0.title ?? "", $0.url] })
-        default:
-            return ""
-        }
-    }
-
-    private static func richListPrefix(_ checked: Bool?) -> String {
-        guard let checked = checked else {
-            return ""
-        }
-        return checked ? "&#9745; " : "&#9744; "
-    }
-
-    private static func richToHtml(_ text: RichText) -> String {
-        func link(_ href: String?, _ inner: RichText) -> String {
-            guard let href else {
-                return richToHtml(inner)
-            }
-            return "<a href=\"\(escapePlain(href, convertNewlines: false))\">\(richToHtml(inner))</a>"
-        }
-        switch text {
-        case .empty:
-            return ""
-        case let .plain(string):
-            return richEscape(string).replacingOccurrences(of: "\n", with: "<br>")
-        case let .bold(inner):
-            return "<strong>\(richToHtml(inner))</strong>"
-        case let .italic(inner):
-            return "<em>\(richToHtml(inner))</em>"
-        case let .underline(inner):
-            return "<u>\(richToHtml(inner))</u>"
-        case let .strikethrough(inner):
-            return "<s>\(richToHtml(inner))</s>"
-        case let .fixed(inner):
-            return "<code>\(richToHtml(inner))</code>"
-        case let .url(inner, url, _):
-            return link(safeHref(url), inner)
-        case let .textAutoUrl(inner):
-            return link(safeHref(normalizeUrl(inner.plainText)), inner)
-        case let .email(inner, email):
-            return link("mailto:\(email)", inner)
-        case let .textAutoEmail(inner):
-            return link("mailto:\(inner.plainText)", inner)
-        case let .phone(inner, phone):
-            return link("tel:\(phone)", inner)
-        case let .textAutoPhone(inner):
-            return link("tel:\(inner.plainText)", inner)
-        case let .concat(parts):
-            return parts.map { richToHtml($0) }.joined()
-        case let .subscript(inner):
-            return "<sub>\(richToHtml(inner))</sub>"
-        case let .superscript(inner):
-            return "<sup>\(richToHtml(inner))</sup>"
-        case let .marked(inner):
-            return "<mark>\(richToHtml(inner))</mark>"
-        case let .formula(latex):
-            return "<code>\(richEscape(latex))</code>"
-        case let .textCustomEmoji(_, alt):
-            return richEscape(alt)
-        case let .textSpoiler(inner):
-            return "<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span>\(richToHtml(inner))</span></span>"
-        case let .anchor(inner, _),
-             let .textBankCard(inner),
-             let .textTonAddress(inner),
-             let .textBotCommand(inner),
-             let .textCashtag(inner),
-             let .textHashtag(inner),
-             let .textMention(inner),
-             let .textMentionName(inner, _),
-             let .textDate(inner, _, _):
-            return richToHtml(inner)
-        case let .textButton(button):
-            return richToHtml(button.text)
-        default:
-            return ""
-        }
-    }
-
-    private static func richEscape(_ string: String) -> String {
-        return ExportHTMLAssets.escape(string, ["&": "&amp;", "<": "&lt;", ">": "&gt;"])
-    }
-
-    static func renderEntities(text: String, entities: [MessageTextEntity]) -> String {
-        var html = ""
-        var openQuote: Range<Int>?
-        for (piece, active) in entitySegments(text: text, entities: entities) {
-            let quote = active.first(where: { entity in
-                if case .BlockQuote = entity.type {
-                    return true
-                }
-                return false
-            })?.range
-            if quote != openQuote {
-                if openQuote != nil {
-                    html += "</blockquote>"
-                }
-                if quote != nil {
-                    html += "<blockquote>"
-                }
-                openQuote = quote
-            }
-            html += wrapSegment(piece, entities: active, in: text)
-        }
-        if openQuote != nil {
-            html += "</blockquote>"
-        }
-        return html
-    }
-
-    private static func wrapSegment(_ raw: String, entities: [MessageTextEntity], in text: String) -> String {
-        func whole(_ entity: MessageTextEntity, dropping prefix: String = "") -> String {
-            let ns = text as NSString
-            let lower = max(0, min(ns.length, entity.range.lowerBound))
-            let value = ns.substring(with: NSRange(location: lower, length: max(lower, min(ns.length, entity.range.upperBound)) - lower))
-            return !prefix.isEmpty && value.hasPrefix(prefix) ? String(value.dropFirst(prefix.count)) : value
-        }
-        var isPre = false
-        var preLanguage: String? = nil
-        var isCode = false
-        for entity in entities {
-            switch entity.type {
-            case let .Pre(language):
-                isPre = true
-                preLanguage = language
-            case .Code:
-                isCode = true
-            default:
-                break
-            }
-        }
-
-        var content = escapePlain(raw, convertNewlines: !isPre && !isCode)
-
-        var openTags: [String] = []
-        var closeTags: [String] = []
-
-        func wrap(_ open: String, _ close: String) {
-            openTags.append(open)
-            closeTags.insert(close, at: 0)
-        }
-
-        for entity in entities {
-            switch entity.type {
-            case .Bold:
-                wrap("<strong>", "</strong>")
-            case .Italic:
-                wrap("<em>", "</em>")
-            case .Underline:
-                wrap("<u>", "</u>")
-            case .Strikethrough:
-                wrap("<s>", "</s>")
-            case .Spoiler:
-                wrap("<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span>", "</span></span>")
-            case let .TextUrl(url):
-                if let href = safeHref(url) {
-                    wrap("<a href=\"\(escapeAttribute(href))\">", "</a>")
-                }
-            case .Url:
-                if let href = safeHref(normalizeUrl(whole(entity))) {
-                    wrap("<a href=\"\(escapeAttribute(href))\">", "</a>")
-                }
-            case .Email:
-                wrap("<a href=\"mailto:\(escapeAttribute(whole(entity)))\">", "</a>")
-            case .PhoneNumber:
-                wrap("<a href=\"tel:\(escapeAttribute(whole(entity).replacingOccurrences(of: " ", with: "")))\">", "</a>")
-            case .Mention:
-                let username = whole(entity, dropping: "@")
-                wrap("<a href=\"https://t.me/\(escapeAttribute(username))\">", "</a>")
-            case .TextMention:
-                wrap("<a onclick=\"return ShowMentionName()\" href=\"#\">", "</a>")
-            case .Hashtag:
-                let isCashtag = whole(entity).hasPrefix("$")
-                let tag = whole(entity, dropping: isCashtag ? "$" : "#")
-                wrap("<a onclick=\"return Show\(isCashtag ? "Cash" : "Hash")tag('\(escapeAttribute(escapeJavaScriptString(tag)))')\" href=\"#\">", "</a>")
-            case .BotCommand:
-                let command = whole(entity, dropping: "/")
-                wrap("<a onclick=\"return ShowBotCommand('\(escapeAttribute(escapeJavaScriptString(command)))')\" href=\"#\">", "</a>")
-            default:
-                break
-            }
-        }
-
-        if isCode && !isPre {
-            content = "<code>\(content)</code>"
-        }
-        if isPre {
-            let langClass = preLanguage.flatMap { $0.isEmpty ? nil : " class=\"language-\(escapeAttribute($0))\"" } ?? ""
-            content = "<pre><code\(langClass)>\(content)</code></pre>"
-        }
-
-        return openTags.joined() + content + closeTags.joined()
-    }
-
-    private static func hasScheme(_ raw: String) -> Bool {
-        guard let separator = raw.range(of: "://"), raw.first?.isLetter == true else { return false }
-        return raw[..<separator.lowerBound].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }
-    }
-
-    private static func normalizeUrl(_ raw: String) -> String {
-        if hasScheme(raw) || raw.hasPrefix("mailto:") || raw.hasPrefix("tel:") {
-            return raw
-        }
-        return "http://" + raw
-    }
-
-    // MARK: - Escaping
-
-    private func esc(_ string: String) -> String {
-        return ChatExportHtmlWriter.escapePlain(string, convertNewlines: false)
     }
 
     static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        return ExportHTMLAssets.escapePlain(string, convertNewlines: convertNewlines)
+        ExportHTMLAssets.escapePlain(string, convertNewlines: convertNewlines)
     }
 
     static func escapeAttribute(_ string: String) -> String {
-        return ExportHTMLAssets.escape(escapePlain(string, convertNewlines: false), ["'": "&#39;"])
+        ExportHTMLAssets.escapeRust(string, marks: 3)
     }
 
     static func escapeJavaScriptString(_ string: String) -> String {
-        return ExportHTMLAssets.escape(string, ["\\": "\\\\", "'": "\\'", "\"": "\\\"", "\n": "\\n", "\r": "\\r", "<": "\\x3C", ">": "\\x3E", "\u{2028}": "\\u2028", "\u{2029}": "\\u2029"])
+        ExportHTMLAssets.escapeRust(string, marks: 5)
     }
-
-    private static let safeHrefSchemes: Set<String> = ["http", "https", "tg", "ton", "tonsite", "mailto", "tel"]
 
     static func safeHref(_ url: String) -> String? {
-        let scalars: String.UnicodeScalarView = url.unicodeScalars.filter { $0.value > 0x20 && $0.value != 0x7F }
-        guard let delimiter = scalars.firstIndex(where: { $0 == ":" || $0 == "/" || $0 == "?" || $0 == "#" }), scalars[delimiter] == ":" else {
-            return url
-        }
-        return safeHrefSchemes.contains(String(scalars[..<delimiter]).lowercased()) ? url : nil
+        let utf8 = Array(url.utf8)
+        guard let bytes = telegram_export_text_chat(8, utf8, utf8.count).bytes, bytes.first == 1 else { return nil }
+        return url
     }
 
-    // MARK: - IO
-
-    private func write(_ string: String) throws {
-        guard let handle else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        try handle.writeUTF8(string)
+    private func write(_ bytes: [UInt8]) throws {
+        guard let handle else { throw CocoaError(.fileWriteUnknown) }
+        try ExportFiles.writeBytes(bytes, to: handle)
     }
 }

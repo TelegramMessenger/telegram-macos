@@ -7,7 +7,7 @@ import LoomUI
 import InputDataUI
 
 extension LoomScreenArguments {
-    var diamondScene: (Element) -> PremiumScene? {
+    var diamondScene: (any LoomMediaSlot) -> PremiumScene? {
         let environment = environment
         weak var account = account
         return { element in
@@ -27,10 +27,10 @@ let walletDrawsDiamond: Bool = {
 
 @available(macOS 10.15, *)
 final class WalletAmountHeroLoom {
-    private let scene: (Element) -> PremiumScene?
+    private let scene: (any LoomMediaSlot) -> PremiumScene?
     private weak var diamond: PremiumScene?
     private weak var recorded: WalletAmountDiamondControl?
-    private var element: Element?
+    private var diamondId: String?
 
     var onHold: () -> Void = {}
 
@@ -66,7 +66,7 @@ final class WalletAmountHeroLoom {
                 return control
             }
             guard element.style.image == "walletAmount.diamond", let control = scene(element) else { return nil }
-            self.element = element
+            diamondId = element.style.id
             control.onEvent = { [weak self] in if $0 == "held" { self?.onHold() } }
             diamond = control
             return control
@@ -74,23 +74,21 @@ final class WalletAmountHeroLoom {
     }
 
     func takeTransferDiamond(beforeRelease: () -> Void = {}) -> DiamondFlight? {
-        guard let diamond, let element, let flight = DiamondFlight(diamond) else { return nil }
+        guard let diamond, let diamondId, let flight = DiamondFlight(diamond) else { return nil }
         beforeRelease()
         let loomView = sequence(first: flight.view.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
-        _ = loomView?.releaseNativeControl(for: loomView?.element(id: element.style.id) ?? element)
+        _ = loomView?.releaseNativeControl(id: diamondId)
         return flight
     }
 }
 
 @available(macOS 10.15, *)
-private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomHostProvider {
+private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomFixedControl {
     let hero = WalletDiamondHeroView()
 
     var nativeHost: LoomHost { hero.animationView }
     var hitPolicy: LoomNativeHitPolicy { .none }
     var followsAncestorOpacity: Bool { true }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 
     func frame(for rect: CGRect) -> CGRect {
         hero.layout(rect.size)

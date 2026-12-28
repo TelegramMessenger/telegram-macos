@@ -267,7 +267,7 @@ final class ChatLoomBubbleImages {
         return sticker
     }
 
-    private final class PendingSticker: LoomHostedArtwork {
+    private final class PendingSticker: LoomSlotArtwork {
         private let tint: PlatformColor?
 
         init(text: String, size: CGSize, tint: PlatformColor?) {
@@ -291,7 +291,7 @@ final class ChatLoomBubbleImages {
             }
         }
 
-        override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
             layer.mask?.frame = size.bounds
         }
     }
@@ -1214,12 +1214,13 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     }
 
     static func hostsLayer(_ source: String) -> Bool {
-        source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
+        source.hasPrefix(ChatLoomAvatarVideo.prefix) || source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
             || ChatLoomDrawnRich.hostsLayer(source) || ChatLoomDrawnSticker.hostsLayer(source) || ChatLoomDrawnCard.hostsLayer(source)
             || ChatLoomDrawnService.hostsTopicEmoji(source)
     }
 
     func hostedLayer(source: String, size: CGSize) -> LoomHostedLayer? {
+        if source.hasPrefix(ChatLoomAvatarVideo.prefix) { return ChatLoomAvatarVideo.make(source) { rowItem?($0) as? any ChatFloatingAvatarRow } }
         if source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) {
             let id = String(source.dropFirst(ChatLoomDrawnInlineEmoji.reactionPrefix.count))
             return images.stickerLayer(id, size: size) ?? inlineEmoji.reactionLayer(source, size: size)
@@ -1272,7 +1273,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
 
     func mediaControl(source: String, size: NSSize) -> LoomNativeControl? {
         if let control = ChatDrawnWidgetControl.make(owner: self, source: source, size: size) { return control }
-        if let control = ChatLoomDrawnRowChrome.control(source: source, owner: self, size: size) { return control }
         if let control = ChatLoomDrawnService.mediaControl(owner: self, source: source, size: size) { return control }
         if let control = ChatLoomDrawnAudioLive.live(for: self)?.modelControl(source: source) { return control }
         if let control = ChatLoomDrawnCard.mediaControl(owner: self, source: source, size: size) { return control }

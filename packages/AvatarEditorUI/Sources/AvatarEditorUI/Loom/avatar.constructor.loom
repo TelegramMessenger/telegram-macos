@@ -39,6 +39,7 @@ state premiumCard = nil
 state hovered = ""
 state resolved = false
 state dragFrom = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 on windowSize(width, height) { modalSize = [min(540, width), min(540, height)] }
 func cardWidth() = viewport.width > 0 ? min(modalSize[0], viewport.width) : modalSize[0]
@@ -131,6 +132,9 @@ on request(args) {
     try { await ui.request(args) } catch _ {}
 }
 
+func hasDraft() = !resolved && (color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
+    || (seeded && monogram != initials(data.names)) || zoom != 1.0 || ox != 0.0 || oy != 0.0)
+
 on change(name) {
     if name == "data" {
         patternRows = rowsForPatterns(data.patterns)
@@ -211,6 +215,12 @@ on primary() {
 }
 
 on submit(id) { emit("primary") }
+
+on closeButton() {
+    if hasDraft() { ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK")) }
+    else { ui.done() }
+}
+on discarded() { ui.done() }
 
 on key(name) {
     if name == "escape" && premium != nil {
@@ -398,7 +408,7 @@ component RightPane() {
             HStack(spacing: 0) {
                 Spacer()
                 SheetIconButton(image: "icon.glassClose")
-                    .onTap { ui.done() }.accessibility(l10n("VoiceOver.Common.Close")).id("close")
+                    .onTap { emit("closeButton") }.accessibility(l10n("VoiceOver.Common.Close")).id("close")
             }.padding(trailing: 10).frame(height: 50).fillWidth()
             Separator().frame(height: 1).fillWidth()
         }

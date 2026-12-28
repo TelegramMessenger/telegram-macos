@@ -1,0 +1,231 @@
+use loom_bridge::border;
+use telegram_rich_rows::{
+    Alignment, Block, TableCell, column_widths, hugging_buttons, justified_buttons, spacing,
+};
+
+border! {
+    fill telegram_rich_rows_column_widths = fill_column_widths;
+    fill telegram_rich_rows_justified_buttons = fill_justified_buttons;
+    fill telegram_rich_rows_hugging_buttons = fill_hugging_buttons;
+    fill telegram_rich_rows_spacing = fill_spacing;
+}
+
+fn read_i64(bytes: &[u8], index: usize) -> Option<i64> {
+    let start = index.checked_mul(8)?;
+    let chunk: [u8; 8] = bytes.get(start..start.checked_add(8)?)?.try_into().ok()?;
+    Some(i64::from_le_bytes(chunk))
+}
+
+fn write_i64(bytes: &mut [u8], index: usize, value: i64) -> Option<()> {
+    let start = index.checked_mul(8)?;
+    let chunk = bytes.get_mut(start..start.checked_add(8)?)?;
+    chunk.copy_from_slice(&value.to_le_bytes());
+    Some(())
+}
+
+fn read_f64(bytes: &[u8], index: usize) -> Option<f64> {
+    let start = index.checked_mul(8)?;
+    let chunk: [u8; 8] = bytes.get(start..start.checked_add(8)?)?.try_into().ok()?;
+    Some(f64::from_le_bytes(chunk))
+}
+
+fn write_f64(bytes: &mut [u8], index: usize, value: f64) -> Option<()> {
+    let start = index.checked_mul(8)?;
+    let chunk = bytes.get_mut(start..start.checked_add(8)?)?;
+    chunk.copy_from_slice(&value.to_le_bytes());
+    Some(())
+}
+
+pub fn fill_column_widths(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if input.len() < 32 || (input.len() - 32) % 40 != 0 {
+        return false;
+    }
+    let (Some(cols), Some(empty_min), Some(available), Some(border)) = (
+        read_i64(input, 0),
+        read_i64(input, 1),
+        read_i64(input, 2),
+        read_i64(input, 3),
+    ) else {
+        return false;
+    };
+    let Ok(columns) = usize::try_from(cols) else {
+        return false;
+    };
+    if output.len() != columns.saturating_mul(8) {
+        return false;
+    }
+    let count = (input.len() - 32) / 40;
+    let mut cells = Vec::with_capacity(count);
+    for i in 0..count {
+        let base = 4 + i * 5;
+        let (Some(row), Some(start), Some(end), Some(minimum), Some(preferred)) = (
+            read_i64(input, base),
+            read_i64(input, base + 1),
+            read_i64(input, base + 2),
+            read_i64(input, base + 3),
+            read_i64(input, base + 4),
+        ) else {
+            return false;
+        };
+        let (Ok(row), Ok(start), Ok(end)) = (
+            usize::try_from(row),
+            usize::try_from(start),
+            usize::try_from(end),
+        ) else {
+            return false;
+        };
+        cells.push(TableCell {
+            row,
+            columns: start..end,
+            minimum,
+            preferred,
+        });
+    }
+    let Some(widths) = column_widths(&cells, columns, empty_min, available, border) else {
+        return false;
+    };
+    if widths.len() != columns {
+        return false;
+    }
+    for (i, w) in widths.into_iter().enumerate() {
+        if write_i64(output, i, w).is_none() {
+            return false;
+        }
+    }
+    true
+}
+
+fn write_buttons(output: &mut [u8], count: usize, buttons: telegram_rich_rows::Buttons) -> bool {
+    let Some(expected) = count.checked_mul(32).and_then(|n| n.checked_add(8)) else {
+        return false;
+    };
+    if output.len() != expected || buttons.frames.len() != count {
+        return false;
+    }
+    if write_f64(output, 0, buttons.height).is_none() {
+        return false;
+    }
+    for (i, f) in buttons.frames.iter().enumerate() {
+        let base = 1 + i * 4;
+        if write_f64(output, base, f.x).is_none()
+            || write_f64(output, base + 1, f.y).is_none()
+            || write_f64(output, base + 2, f.width).is_none()
+            || write_f64(output, base + 3, f.height).is_none()
+        {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn fill_justified_buttons(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if input.len() != 32 {
+        return false;
+    }
+    let (Some(count_f), Some(available), Some(inset), Some(rtl)) = (
+        read_f64(input, 0),
+        read_f64(input, 1),
+        read_f64(input, 2),
+        read_f64(input, 3),
+    ) else {
+        return false;
+    };
+    if count_f < 0.0 || !count_f.is_finite() {
+        return false;
+    }
+    let count = count_f as usize;
+    write_buttons(output, count, justified_buttons(count, available, inset, rtl != 0.0))
+}
+
+pub fn fill_hugging_buttons(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if input.len() < 32 || (input.len() - 32) % 8 != 0 {
+        return false;
+    }
+    let (Some(align_code), Some(available), Some(inset), Some(rtl)) = (
+        read_f64(input, 0),
+        read_f64(input, 1),
+        read_f64(input, 2),
+        read_f64(input, 3),
+    ) else {
+        return false;
+    };
+    let alignment = match align_code as i32 {
+        0 => Alignment::Justify,
+        1 => Alignment::Left,
+        2 => Alignment::Center,
+        3 => Alignment::Right,
+        _ => return false,
+    };
+    let count = (input.len() - 32) / 8;
+    let mut widths = Vec::with_capacity(count);
+    for i in 0..count {
+        let Some(w) = read_f64(input, 4 + i) else {
+            return false;
+        };
+        widths.push(w);
+    }
+    write_buttons(output, count, hugging_buttons(&widths, alignment, available, inset, rtl != 0.0))
+}
+
+fn decode_block(code: u8) -> Option<Option<Block>> {
+    Some(match code {
+        0 => None,
+        1 => Some(Block::Unsupported),
+        2 => Some(Block::Heading),
+        3 => Some(Block::Paragraph),
+        4 => Some(Block::Thinking),
+        5 => Some(Block::List),
+        6 => Some(Block::Details),
+        7 => Some(Block::ButtonRow),
+        8 => Some(Block::Anchor),
+        9 => Some(Block::Cover),
+        10 => Some(Block::ChannelBanner),
+        11 => Some(Block::RelatedArticles),
+        12 => Some(Block::Media { credit: false }),
+        13 => Some(Block::Media { credit: true }),
+        14 => Some(Block::Map { credit: false }),
+        15 => Some(Block::Map { credit: true }),
+        16 => Some(Block::File { credit: false }),
+        17 => Some(Block::File { credit: true }),
+        18 => Some(Block::Other),
+        _ => return None,
+    })
+}
+
+pub fn fill_spacing(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if input.len() != 2 || output.len() != 8 {
+        return false;
+    }
+    let (Some(upper), Some(lower)) = (decode_block(input[0]), decode_block(input[1])) else {
+        return false;
+    };
+    write_f64(output, 0, spacing(upper, lower)).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rich_rows_border_computes_tables_buttons_and_spacing() {
+        let mut table_in = Vec::new();
+        for v in [2i64, 30, 200, 1, 0, 0, 1, 40, 80, 0, 1, 2, 50, 100] {
+            table_in.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut table_out = vec![0u8; 16];
+        assert!(fill_column_widths(0, &table_in, &mut table_out));
+        assert_eq!(read_i64(&table_out, 0).unwrap() + read_i64(&table_out, 1).unwrap() + 3, 200);
+
+        let mut btn_in = Vec::new();
+        for v in [2.0f64, 200.0, 10.0, 0.0] {
+            btn_in.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut btn_out = vec![0u8; 8 + 2 * 32];
+        assert!(fill_justified_buttons(0, &btn_in, &mut btn_out));
+        assert_eq!(read_f64(&btn_out, 0), Some(32.0));
+
+        let mut sp_out = [0u8; 8];
+        assert!(fill_spacing(0, &[3, 3], &mut sp_out));
+        assert_eq!(read_f64(&sp_out, 0), Some(1.0));
+    }
+}

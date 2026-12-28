@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import TelegramRust
 #if os(Windows)
 import CWinHTTP
 import WinSDK
@@ -131,54 +132,24 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
     }
 
     public static func parseProxyString(_ raw: String, scheme: String = "https") -> SystemProxyResolution {
-        var http: SystemProxyEndpoint?, skipsProxy = false
-        for rawEntry in raw.split(separator: ";") {
-            guard let entry = rawEntry.trimmedNonEmpty else { continue }
-
-            let tokens = entry.split(whereSeparator: \.isWhitespace).map(String.init)
-            guard let first = tokens.first else { continue }
-            let directive = first.uppercased()
-
-            if directive == "SOCKS5" || directive == "SOCKS" {
-                if tokens.count >= 2, let endpoint = SystemProxyEndpoint(socks: tokens[1]) {
-                    return .socks5(endpoint)
-                }
-                skipsProxy = true
-                continue
-            }
-
-            if ["PROXY", "HTTP", "HTTPS", "SOCKS4", "SOCKS4A"].contains(directive) {
-                if tokens.count >= 2, directive == "PROXY" || directive == "HTTP" { http = http ?? SystemProxyEndpoint(http: tokens[1]) }
-                skipsProxy = true
-                continue
-            }
-
-            for token in tokens {
-                if token.uppercased() == "DIRECT" {
-                    return SystemProxyResolution(http: http, skipsProxy: skipsProxy)
-                }
-
-                if let equalsIndex = token.firstIndex(of: "=") {
-                    let kind = token[..<equalsIndex].lowercased()
-                    let value = String(token[token.index(after: equalsIndex)...])
-                    let isSocks = kind == "socks" || kind == "socks5" || kind == "socks5h"
-                    if isSocks, let endpoint = SystemProxyEndpoint(socks: value) {
-                        return .socks5(endpoint)
-                    }
-                    if kind == scheme { http = http ?? SystemProxyEndpoint(http: value) }
-                    skipsProxy = skipsProxy || isSocks || kind == scheme
-                    continue
-                }
-
-                if let endpoint = SystemProxyEndpoint(socks: token, needsScheme: true) {
-                    return .socks5(endpoint)
-                }
-                http = http ?? SystemProxyEndpoint(http: token)
-                skipsProxy = true
-            }
+        var req: [UInt8] = []
+        req.reserveCapacity(8 + scheme.utf8.count + raw.utf8.count)
+        for text in [scheme, raw] {
+            let len = UInt32(text.utf8.count)
+            req.append(contentsOf: [UInt8(truncatingIfNeeded: len), UInt8(truncatingIfNeeded: len >> 8), UInt8(truncatingIfNeeded: len >> 16), UInt8(truncatingIfNeeded: len >> 24)])
+            req.append(contentsOf: text.utf8)
         }
-
-        return SystemProxyResolution(http: http, skipsProxy: skipsProxy)
+        guard let bytes = telegram_proxy_rules_endpoint(3, req, req.count).bytes, !bytes.isEmpty else {
+            return .unavailable
+        }
+        switch bytes[0] {
+        case 0: return .direct
+        case 1 where bytes.count >= 3:
+            return .socks5(SystemProxyEndpoint(host: String(decoding: bytes[3...], as: UTF8.self), port: UInt16(bytes[1]) | (UInt16(bytes[2]) << 8)))
+        case 2 where bytes.count >= 3:
+            return .http(SystemProxyEndpoint(host: String(decoding: bytes[3...], as: UTF8.self), port: UInt16(bytes[1]) | (UInt16(bytes[2]) << 8)))
+        default: return .unavailable
+        }
     }
 
     private static func makeSystemHost() -> any WindowsSystemProxyHost {

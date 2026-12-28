@@ -1,6 +1,7 @@
 use crate::ahead::Ahead;
 use crate::walk::Walk;
 use Bzip2Error::{Damaged, Truncated};
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Bzip2Error {
@@ -11,27 +12,29 @@ pub enum Bzip2Error {
 type Result<T> = std::result::Result<T, Bzip2Error>;
 
 struct Bits<'a> {
-    bytes: &'a [u8],
+    bytes: Cow<'a, [u8]>,
+    offset: usize,
     buffer: u64,
     available: u32,
 }
 
 impl Bits<'_> {
     fn fill(&mut self) {
-        if let Some(word) = self.bytes.first_chunk() {
+        let rest = &self.bytes[self.offset..];
+        if let Some(word) = rest.first_chunk() {
             self.buffer |= u64::from_be_bytes(*word) >> self.available;
             let count = (64 - self.available) / 8;
             self.available += count * 8;
-            self.bytes = &self.bytes[count as usize..];
+            self.offset += count as usize;
             return;
         }
         while self.available <= 56 {
-            let Some((&byte, rest)) = self.bytes.split_first() else {
+            let Some(&byte) = self.bytes.get(self.offset) else {
                 break;
             };
             self.buffer |= u64::from(byte) << (56 - self.available);
             self.available += 8;
-            self.bytes = rest;
+            self.offset += 1;
         }
     }
 
@@ -177,15 +180,23 @@ pub struct Bzip2Decoder<'a> {
     crc: u32,
     ended: bool,
     failed: bool,
-    all: &'a [u8],
     is_checked: bool,
     pub(crate) ahead: Option<&'a Ahead<'a>>,
 }
 
 impl<'a> Bzip2Decoder<'a> {
     pub fn new(bytes: &'a [u8]) -> Result<Self> {
+        Self::from_cow(Cow::Borrowed(bytes))
+    }
+
+    pub fn new_owned(bytes: Vec<u8>) -> Result<Bzip2Decoder<'static>> {
+        Bzip2Decoder::from_cow(Cow::Owned(bytes))
+    }
+
+    fn from_cow(bytes: Cow<'a, [u8]>) -> Result<Self> {
         let mut bits = Bits {
             bytes,
+            offset: 0,
             buffer: 0,
             available: 0,
         };
@@ -212,7 +223,6 @@ impl<'a> Bzip2Decoder<'a> {
             crc: u32::MAX,
             ended: false,
             failed: false,
-            all: bytes,
             is_checked: false,
             ahead: None,
         })
@@ -308,15 +318,17 @@ impl<'a> Bzip2Decoder<'a> {
     }
 
     fn place(&self) -> usize {
-        (self.all.len() - self.bits.bytes.len()) * 8 - self.bits.available as usize
+        self.bits.offset * 8 - self.bits.available as usize
     }
 
     fn seek(&mut self, place: usize) -> Result<()> {
-        self.bits = Bits {
-            bytes: self.all.get(place / 8..).ok_or(Truncated)?,
-            buffer: 0,
-            available: 0,
-        };
+        let byte_offset = place / 8;
+        if byte_offset > self.bits.bytes.len() {
+            return Err(Truncated);
+        }
+        self.bits.offset = byte_offset;
+        self.bits.buffer = 0;
+        self.bits.available = 0;
         self.bits.fill();
         self.bits.skip(place as u32 % 8)
     }

@@ -46,8 +46,7 @@ final class ColorStripTests: WindowTestCase {
         weak var weakView: LoomView?
         try autoreleasepool {
             let view = try make(["#2481cc", "#ff8800"], selected: 0)
-            view.runtime.set("selected", .int(1))
-            view.updateNow()
+            view.setAndUpdate("selected", .int(1))
             weakView = view
             closeTestWindows(detach: true)
         }

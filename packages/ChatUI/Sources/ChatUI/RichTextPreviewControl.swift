@@ -53,8 +53,8 @@ final class RichTextPreviewControl: LoomHostedControl {
         case inline(any InstantPageInlineSurface)
     }
 
-    static func slot(_ element: Element) -> (id: Int, inline: Bool)? {
-        let name = element.style.image
+    static func slot(_ element: any LoomMediaSlot) -> (id: Int, inline: Bool)? {
+        let name = element.image
         for (prefix, inline) in [("richTextCompose.preview:", false), ("richTextCompose.inline:", true)] where name.hasPrefix(prefix) {
             return Int(name.dropFirst(prefix.count)).map { ($0, inline) }
         }

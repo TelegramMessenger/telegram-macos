@@ -41,6 +41,7 @@ public enum AppHooks {
     public static func installChat() {
         ChatUIHooks.install()
         ChatUIHooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
+            if AttachmentComposer.add(urls, toWindowOf: chatInteraction) { return journey?.discard() ?? () }
             let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
                 native: ["urls": urls, "interaction": chatInteraction, "caption": caption as Any, "analyticsContext": origin])
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }

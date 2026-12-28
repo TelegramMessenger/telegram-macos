@@ -18,7 +18,7 @@ import TelegramUtils
 import XCTest
 @testable import ChatUI
 
-private final class NoForward: ChatHistoryForwardMessagesObject {
+final class NoForward: ChatHistoryForwardMessagesObject {
     func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> { .complete() }
     func possibilityPerformTo(_ peer: Peer) -> Bool { false }
 }

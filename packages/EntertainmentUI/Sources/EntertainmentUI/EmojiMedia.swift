@@ -98,8 +98,11 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
 
     public init?(_ arguments: LoomScreenArguments) {
         let peer: TelegramUser? = arguments.native("peer"), reaction: ((TelegramMediaFile) -> Void)? = arguments.native("reactionCallback")
-        guard let context = arguments.context, peer != nil || arguments.state["mode"] == "reaction",
-              let pick: Selection = arguments.native("callback") ?? reaction.map({ react in { file, _, _, _ in react(file) } }) else { return nil }
+        guard let context = arguments.context, peer != nil || arguments.state["mode"] == "reaction" else { return nil }
+        let wear: Selection? = peer.map { peer in { file, starGift, timeout, fromRect in
+            context.sayIfRefused(context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift))
+        } }
+        guard let pick: Selection = arguments.native("callback") ?? reaction.map({ react in { file, _, _, _ in react(file) } }) ?? wear else { return nil }
         (self.context, self.selected, self.pick) = (context, peer.map { $0.emojiStatus?.fileId ?? 0 }, pick)
     }
 

@@ -36,6 +36,7 @@ from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, 
 import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
+HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
 MEDIA_LIBRARIES = (
@@ -44,7 +45,6 @@ MEDIA_LIBRARIES = (
     ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
 )
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
-HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -145,6 +145,7 @@ def window_library(jobs):
 
 def forget_older(program):
     libraries = [file for pattern in ("*/build", "*/build/*") for file in (ROOT / "core-xprojects").glob(f"{pattern}/{stamp.NAME}")]
+    libraries.extend((ROOT / "rust/app/build").glob(stamp.NAME))
     if program.is_file() and (not executable(program) or any(library.stat().st_mtime > program.stat().st_mtime for library in libraries)):
         program.unlink()
 
@@ -210,7 +211,7 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
-def fingerprint(sources, version, package, name):
+def fingerprint(sources, version, name):
     try:
         manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
@@ -232,7 +233,7 @@ def fingerprints(sources=None):
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
         pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
-        return {key: fingerprint(result, version, *key) for key, result in pending.items()}
+        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -441,7 +442,7 @@ def short_folder(folder):
         yield ["--scratch-path", folder]
         return
     folder.mkdir(parents=True, exist_ok=True)
-    free = (f"{letter}:" for letter in reversed(string.ascii_uppercase) if not Path(f"{letter}:/").exists())
+    free = (f"{letter}:" for letter in reversed(string.ascii_uppercase) if not os.path.exists(f"{letter}:/"))
     drive = next((drive for drive in free if subprocess.run(["subst", drive, str(folder)]).returncode == 0), None)
     if not drive:
         sys.exit("Free one drive letter: the command that links the app is too long for Windows without it")

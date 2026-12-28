@@ -5,46 +5,31 @@ import XCTest
 final class PeerInfoLayoutTests: XCTestCase {
     func testCardLayoutWidthClampsAndCaps() {
         let layout = PeerInfoCardLayout(maxWidth: 600, horizontalInset: 16, cornerRadius: 12)
-        XCTAssertEqual(layout.width(for: 20), 0)
-        XCTAssertEqual(layout.width(for: 32), 0)
-        XCTAssertEqual(layout.width(for: 400), 368)
-        XCTAssertEqual(layout.width(for: 632), 600)
-        XCTAssertEqual(layout.width(for: 1000), 600)
-        XCTAssertEqual(layout.width(for: 100.5), 68.5)
+        for (width, expected) in [(20, 0), (32, 0), (400, 368), (632, 600), (1000, 600), (100.5, 68.5)] as [(CGFloat, CGFloat)] {
+            XCTAssertEqual(layout.width(for: width), expected)
+        }
     }
 
     func testBlockWidthMatchesLegacyAndModernRules() {
         let card = PeerInfoCardLayout(maxWidth: 520, horizontalInset: 14, cornerRadius: 10)
-        XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: 800, outerHorizontalInset: 40, isLegacy: true, cardLayout: card), 760)
-        XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: 800, outerHorizontalInset: 40, isLegacy: false, cardLayout: card), 520)
-        XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: 400, outerHorizontalInset: 40, isLegacy: false, cardLayout: card), 372)
-        XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: 800, outerHorizontalInset: 40, isLegacy: false, cardLayout: nil), 600)
-        XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: 400, outerHorizontalInset: 40, isLegacy: false, cardLayout: nil), 360)
-    }
-
-    func testBlockWidthNeverBecomesNegativeWithoutCardLayout() {
-        for (width, expected) in [(39, 0), (40, 0), (400, 360)] as [(CGFloat, CGFloat)] {
-            for isLegacy in [true, false] {
-                XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: width, outerHorizontalInset: 40, isLegacy: isLegacy, cardLayout: nil), expected)
-            }
+        let cases: [(CGFloat, PeerInfoCardLayout?, CGFloat, CGFloat)] = [
+            (800, card, 760, 520), (400, card, 360, 372),
+            (800, nil, 760, 600), (400, nil, 360, 360), (39, nil, 0, 0), (40, nil, 0, 0)
+        ]
+        for (width, layout, legacy, modern) in cases {
+            XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: width, outerHorizontalInset: 40, isLegacy: true, cardLayout: layout), legacy)
+            XCTAssertEqual(PeerInfoRowMetrics.blockWidth(totalWidth: width, outerHorizontalInset: 40, isLegacy: false, cardLayout: layout), modern)
         }
     }
 
     func testActionRowHeight() {
-        XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: 0, isLegacy: true, verticalInsets: 24, titleHeight: 16), 40)
-        XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: 8, isLegacy: true, verticalInsets: 24, titleHeight: 16), 48)
-        XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: 0, isLegacy: false, verticalInsets: 24, titleHeight: 16), 40)
-        XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: 5, isLegacy: false, verticalInsets: 24, titleHeight: 18), 47)
+        for (base, legacy, title, expected) in [(0, true, 16, 40), (8, true, 16, 48), (0, false, 16, 40), (5, false, 18, 47)] as [(CGFloat, Bool, CGFloat, CGFloat)] {
+            XCTAssertEqual(PeerInfoRowMetrics.actionRowHeight(baseHeight: base, isLegacy: legacy, verticalInsets: 24, titleHeight: title), expected)
+        }
     }
 
     func testBoldSelectionRangesRemapAndFilter() {
-        let runs = [
-            NSRange(location: 0, length: 3),
-            NSRange(location: 4, length: 6),
-            NSRange(location: 10, length: 0),
-            NSRange(location: 15, length: 4),
-            NSRange(location: 30, length: 2),
-        ]
+        let runs = [(0, 3), (4, 6), (10, 0), (15, 4), (30, 2)].map(NSRange.init(location:length:))
         let selection = NSRange(location: 5, length: 12)
         XCTAssertEqual(PeerInfoRowMetrics.boldSelectionRanges(boldRuns: runs, in: selection), [0 ..< 5, 10 ..< 12])
         XCTAssertEqual(PeerInfoRowMetrics.boldSelectionRanges(boldRuns: runs, in: NSRange(location: 20, length: 5)), [])
@@ -61,10 +46,9 @@ final class PeerInfoLayoutTests: XCTestCase {
     }
 
     func testRowPositionRawValues() {
-        XCTAssertEqual(PeerInfoRowPosition(rawValue: "first"), .first)
-        XCTAssertEqual(PeerInfoRowPosition(rawValue: "last"), .last)
-        XCTAssertEqual(PeerInfoRowPosition(rawValue: "inner"), .inner)
-        XCTAssertEqual(PeerInfoRowPosition(rawValue: "single"), .single)
+        for (name, position) in [("first", PeerInfoRowPosition.first), ("last", .last), ("inner", .inner), ("single", .single)] {
+            XCTAssertEqual(PeerInfoRowPosition(rawValue: name), position)
+        }
         XCTAssertNil(PeerInfoRowPosition(rawValue: "other"))
     }
 }

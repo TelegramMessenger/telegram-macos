@@ -1,11 +1,68 @@
 import ContentDigest
 import Foundation
+import TelegramRust
 
 struct LoomUpdateError: Error, CustomStringConvertible, Equatable {
     let description: String
 
     init(_ description: String) {
         self.description = description
+    }
+}
+
+struct UpdateReader {
+    let bytes: [UInt8]
+    var offset = 1
+
+    init(_ raw: [UInt8]?) throws {
+        guard let raw, let status = raw.first else { throw LoomUpdateError("unexpected update bridge failure") }
+        if status != 0 { throw LoomUpdateError(String(decoding: raw.dropFirst(), as: UTF8.self)) }
+        self.bytes = raw
+    }
+
+    static func appendU32(_ value: Int, to out: inout [UInt8]) {
+        let word = UInt32(truncatingIfNeeded: value)
+        out.append(contentsOf: [UInt8(truncatingIfNeeded: word), UInt8(truncatingIfNeeded: word >> 8), UInt8(truncatingIfNeeded: word >> 16), UInt8(truncatingIfNeeded: word >> 24)])
+    }
+
+    mutating func u8() -> UInt8 { defer { offset += 1 }; return bytes[offset] }
+
+    mutating func u32() -> Int {
+        let value = Int(bytes[offset]) | (Int(bytes[offset + 1]) << 8) | (Int(bytes[offset + 2]) << 16) | (Int(bytes[offset + 3]) << 24)
+        offset += 4
+        return value
+    }
+
+    mutating func i32() -> Int32 { Int32(bitPattern: UInt32(truncatingIfNeeded: u32())) }
+
+    mutating func u64() -> UInt64 {
+        var value: UInt64 = 0
+        for shift in 0 ..< 8 { value |= UInt64(bytes[offset + shift]) << (shift * 8) }
+        offset += 8
+        return value
+    }
+
+    mutating func i64() -> Int64 { Int64(bitPattern: u64()) }
+
+    mutating func slice(_ count: Int) -> Data {
+        defer { offset += count }
+        return Data(bytes[offset ..< offset + count])
+    }
+
+    mutating func string() -> String {
+        let count = u32()
+        defer { offset += count }
+        return String(decoding: bytes[offset ..< offset + count], as: UTF8.self)
+    }
+
+    mutating func files() -> [LoomUpdateManifest.File] {
+        (0 ..< u32()).map { _ in
+            LoomUpdateManifest.File(id: string(), sha256: string(), size: Int(u64()), added: u8() != 0)
+        }
+    }
+
+    mutating func signedFile() -> (Int32, Int, String, Data) {
+        (i32(), Int(u64()), string(), slice(64))
     }
 }
 
@@ -31,78 +88,24 @@ public enum LoomUpdateFormat {
     public static let protectedPrefixes = ["auth.", "passcode.", "proxy.", "recovery."]
     public static let protectedIds: Set<String> = ["settings.appupdate"]
 
-    static let signaturePrefix = Data("<!-- telegram-loom-signature:\n".utf8)
-
-    public static func isValidScreenId(_ id: String) -> Bool {
-        guard !id.isEmpty, id.utf8.count <= 96 else { return false }
-        var allowsDot = false
-        for byte in id.utf8 {
-            if byte == UInt8(ascii: ".") {
-                guard allowsDot else { return false }
-                allowsDot = false
-            } else {
-                guard isNameByte(byte) else { return false }
-                allowsDot = true
-            }
-        }
-        return id != "components" && !id.hasSuffix(".default")
+    static func checkName(_ kind: UInt64, _ text: String) -> Bool {
+        let input = Array(text.utf8)
+        var empty: UInt8 = 0
+        return telegram_screen_updates_check_name(kind, input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
     }
 
-    public static func isSafeSourcePath(_ path: String) -> Bool {
-        guard !path.isEmpty, path.utf8.count <= maxSourcePath else { return false }
-        var atStart = true
-        for byte in path.utf8 {
-            if byte == UInt8(ascii: "/") {
-                guard !atStart else { return false }
-                atStart = true
-            } else {
-                guard isNameByte(byte) || byte == UInt8(ascii: "+") || (!atStart && byte == UInt8(ascii: ".")) else { return false }
-                atStart = false
-            }
-        }
-        return !atStart
-    }
-
-    private static func isNameByte(_ byte: UInt8) -> Bool {
-        switch byte {
-        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
-             UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "_"), UInt8(ascii: "-"):
-            return true
-        default:
-            return false
-        }
-    }
-
-    public static func indexName(flavour: String) -> String {
-        "loom-index-\(flavour).json"
-    }
-
-    public static func indexTag(flavour: String) -> String {
-        "#loomindex_\(flavour)"
-    }
-
-    public static func isProtected(_ id: String) -> Bool {
-        protectedIds.contains(id) || protectedPrefixes.contains { id.hasPrefix($0) }
-    }
-
-    public static func sha256(_ data: Data) -> String {
-        SHA256Digest.hexadecimal(SHA256Digest.hash(data))
-    }
+    public static func isValidScreenId(_ id: String) -> Bool { checkName(0, id) }
+    public static func isSafeSourcePath(_ path: String) -> Bool { checkName(1, path) }
+    public static func isProtected(_ id: String) -> Bool { checkName(2, id) }
+    public static func indexName(flavour: String) -> String { "loom-index-\(flavour).json" }
+    public static func indexTag(flavour: String) -> String { "#loomindex_\(flavour)" }
+    public static func sha256(_ data: Data) -> String { SHA256Digest.hexadecimal(SHA256Digest.hash(data)) }
 
     public static func signedContent(_ data: Data) throws -> (content: Data, signature: Data) {
-        guard data.count <= maxIndex else { throw LoomUpdateError("the index is over \(maxIndex) bytes") }
-        guard let marker = data.range(of: signaturePrefix, options: .backwards),
-              let trailer = String(data: data[marker.upperBound...], encoding: .utf8) else {
-            throw LoomUpdateError("the index is not signed")
-        }
-        let lines = trailer.components(separatedBy: "\n")
-        let offset = marker.lowerBound - data.startIndex
-        guard lines.count == 4, lines[0].hasPrefix("edSignature: "), lines[1].hasPrefix("length: "), lines[2] == "-->", lines[3].isEmpty,
-              let signature = Data(base64Encoded: String(lines[0].dropFirst("edSignature: ".count))), signature.count == 64,
-              let length = Int(lines[1].dropFirst("length: ".count)), length == offset else {
-            throw LoomUpdateError("the index signature is malformed")
-        }
-        return (data.subdata(in: data.startIndex ..< marker.lowerBound), signature)
+        let input = Array(data)
+        var reader = try UpdateReader(telegram_screen_updates_signed_content(0, input, input.count).bytes)
+        let length = Int(reader.u64())
+        return (data.subdata(in: data.startIndex ..< data.startIndex + length), reader.slice(64))
     }
 
     static func object(_ data: Data, limit: Int) throws -> [String: Any] {
@@ -110,13 +113,6 @@ public enum LoomUpdateFormat {
             throw LoomUpdateError("not a JSON object of at most \(limit) bytes")
         }
         return object
-    }
-
-    static func string(_ object: [String: Any], _ key: String) throws -> String {
-        guard let value = object[key] as? String, !value.isEmpty, value.utf8.count <= 256 else {
-            throw LoomUpdateError("\(key) is missing")
-        }
-        return value
     }
 
     static func readDownload(_ url: URL, size expected: Int, limit: Int, what: String) throws -> Data {
@@ -144,37 +140,12 @@ public enum LoomUpdateFormat {
 }
 
 public struct LoomUpdateIndex {
-    struct SignedFile {
-        let message: Int32
-        let size: Int
-        let sha256: String
-        let signature: Data
-
-        static func parse(_ entry: [String: Any], what: String) throws -> SignedFile {
-            let message = try LoomUpdateFormat.integer(entry, "message")
-            let size = try LoomUpdateFormat.integer(entry, "size")
-            let sha = try LoomUpdateFormat.string(entry, "sha256")
-            let encoded = try LoomUpdateFormat.string(entry, "signature")
-            guard message > 0, message <= Int64(Int32.max), size > 0, size <= Int64(LoomUpdateFormat.maxArchive), sha.count == 64,
-                  let signature = Data(base64Encoded: encoded), signature.count == 64 else {
-                throw LoomUpdateError("\(what) entry is malformed")
-            }
-            return SignedFile(message: Int32(message), size: Int(size), sha256: sha.lowercased(), signature: signature)
-        }
-    }
-
     public struct Sources: Equatable {
         public let revision: Int64
         public let message: Int32
         public let size: Int
         public let sha256: String
         public let signature: Data
-
-        static func parse(_ entry: [String: Any]) throws -> Sources {
-            let file = try SignedFile.parse(entry, what: "a sources")
-            let revision = try LoomUpdateFormat.integer(entry, "revision")
-            return Sources(revision: revision, message: file.message, size: file.size, sha256: file.sha256, signature: file.signature)
-        }
     }
 
     public struct Update: Equatable {
@@ -185,17 +156,6 @@ public struct LoomUpdateIndex {
         public let signature: Data
         public let revert: Bool
         public var sources: Sources? = nil
-
-        static func parse(_ entry: [String: Any]) throws -> Update {
-            let file = try SignedFile.parse(entry, what: "an update")
-            let revision = try LoomUpdateFormat.integer(entry, "revision")
-            let revert = entry["revert"] as? Bool ?? false
-            var sources: Sources?
-            if !revert, let listed = entry["sources"] as? [String: Any], let parsed = try? Sources.parse(listed), parsed.revision == revision {
-                sources = parsed
-            }
-            return Update(revision: revision, message: file.message, size: file.size, sha256: file.sha256, signature: file.signature, revert: revert, sources: sources)
-        }
     }
 
     public struct Baseline: Equatable {
@@ -203,11 +163,6 @@ public struct LoomUpdateIndex {
         public let size: Int
         public let sha256: String
         public let signature: Data
-
-        static func parse(_ entry: [String: Any]) throws -> Baseline {
-            let file = try SignedFile.parse(entry, what: "a baseline")
-            return Baseline(message: file.message, size: file.size, sha256: file.sha256, signature: file.signature)
-        }
     }
 
     public struct Build {
@@ -216,15 +171,6 @@ public struct LoomUpdateIndex {
         public let abi: String
         public let update: Update?
         public var baseline: Baseline? = nil
-
-        static func parse(_ build: [String: Any]) throws -> Build {
-            let update = try (build["update"] as? [String: Any]).map(Update.parse)
-            let baseline = (build["baseline"] as? [String: Any]).flatMap { try? Baseline.parse($0) }
-            let flavour = try LoomUpdateFormat.string(build, "flavour")
-            let appBuild = try LoomUpdateFormat.string(build, "appBuild")
-            let abi = try LoomUpdateFormat.string(build, "abi")
-            return Build(flavour: flavour, appBuild: appBuild, abi: abi, update: update, baseline: baseline)
-        }
     }
 
     public let sequence: Int64
@@ -233,22 +179,38 @@ public struct LoomUpdateIndex {
     public static func parse(_ document: Data, publicKey: Data, verify: LoomUpdateStore.Verify, flavour expected: String? = nil) throws -> LoomUpdateIndex {
         let (content, signature) = try LoomUpdateFormat.signedContent(document)
         guard verify(content, signature, publicKey) else { throw LoomUpdateError("the index signature does not verify") }
-        let object = try LoomUpdateFormat.object(content, limit: LoomUpdateFormat.maxIndex)
-        guard object["format"] as? String == LoomUpdateFormat.index, let builds = object["builds"] as? [[String: Any]], builds.count <= 256 else {
-            throw LoomUpdateError("not a Loom update index")
-        }
-        let flavour = object["flavour"] as? String
-        let sequence = object["sequence"] == nil ? 0 : try LoomUpdateFormat.integer(object, "sequence")
-        let parsed = try builds.map(Build.parse)
-        if let expected {
-            guard let flavour else { throw LoomUpdateError("the index names no flavour, so it is not \(expected)'s") }
-            guard flavour == expected else { throw LoomUpdateError("the index is \(flavour)'s, not \(expected)'s") }
-            guard object["sequence"] != nil else { throw LoomUpdateError("the \(expected) index has no sequence") }
-            if let stray = parsed.first(where: { $0.flavour != expected }) {
-                throw LoomUpdateError("the \(expected) index lists a \(stray.flavour) build")
+        let expectedBytes = expected.map { Array($0.utf8) } ?? []
+        var input = [UInt8]()
+        input.reserveCapacity(5 + expectedBytes.count + document.count)
+        input.append(expected == nil ? 0 : 1)
+        UpdateReader.appendU32(expectedBytes.count, to: &input)
+        input.append(contentsOf: expectedBytes)
+        input.append(contentsOf: document)
+        var reader = try UpdateReader(telegram_screen_updates_index_parse(0, input, input.count).bytes)
+        let sequence = reader.i64()
+        let builds: [Build] = (0 ..< reader.u32()).map { _ in
+            let flavour = reader.string(), appBuild = reader.string(), abi = reader.string()
+            var update: Update?
+            if reader.u8() != 0 {
+                let revision = reader.i64()
+                let (message, size, sha256, sig) = reader.signedFile()
+                let revert = reader.u8() != 0
+                var sources: Sources?
+                if reader.u8() != 0 {
+                    let sRev = reader.i64()
+                    let (sMsg, sSize, sSha, sSig) = reader.signedFile()
+                    sources = Sources(revision: sRev, message: sMsg, size: sSize, sha256: sSha, signature: sSig)
+                }
+                update = Update(revision: revision, message: message, size: size, sha256: sha256, signature: sig, revert: revert, sources: sources)
             }
+            var baseline: Baseline?
+            if reader.u8() != 0 {
+                let (bMsg, bSize, bSha, bSig) = reader.signedFile()
+                baseline = Baseline(message: bMsg, size: bSize, sha256: bSha, signature: bSig)
+            }
+            return Build(flavour: flavour, appBuild: appBuild, abi: abi, update: update, baseline: baseline)
         }
-        return LoomUpdateIndex(sequence: sequence, builds: parsed)
+        return LoomUpdateIndex(sequence: sequence, builds: builds)
     }
 
     public func build(flavour: String, appBuild: String) -> Build? {
@@ -272,8 +234,10 @@ public struct LoomUpdateManifest {
 
         static func parseList(_ entries: [[String: Any]], maxSize: Int, allowAdded: Bool = false, manifest: String = "the manifest", noun: String = "screen") throws -> [File] {
             let parsed = try entries.map { entry -> File in
-                let id = try LoomUpdateFormat.string(entry, "id")
-                let sha = try LoomUpdateFormat.string(entry, "sha256")
+                guard let id = entry["id"] as? String, !id.isEmpty, id.utf8.count <= 256,
+                      let sha = entry["sha256"] as? String, !sha.isEmpty, sha.utf8.count <= 256 else {
+                    throw LoomUpdateError("\(manifest) lists an invalid \(noun)")
+                }
                 let size = try LoomUpdateFormat.integer(entry, "size")
                 guard LoomUpdateFormat.isValidScreenId(id), sha.count == 64, size > 0, size <= Int64(maxSize) else {
                     throw LoomUpdateError("\(manifest) lists an invalid \(noun)")
@@ -294,36 +258,15 @@ public struct LoomUpdateManifest {
     public var skins: [File] = []
 
     public static func parse(_ data: Data) throws -> LoomUpdateManifest {
-        let object = try LoomUpdateFormat.object(data, limit: LoomUpdateFormat.maxManifest)
-        guard object["format"] as? String == LoomUpdateFormat.update, let files = object["files"] as? [[String: Any]], files.count <= LoomUpdateFormat.maxFiles else {
-            throw LoomUpdateError("not a Loom update manifest")
-        }
-        let parsed = try File.parseList(files, maxSize: LoomUpdateFormat.maxFile, allowAdded: true)
-        return LoomUpdateManifest(flavour: try LoomUpdateFormat.string(object, "flavour"), appBuild: try LoomUpdateFormat.string(object, "appBuild"),
-                                  abi: try LoomUpdateFormat.string(object, "abi"), revision: try LoomUpdateFormat.integer(object, "revision"),
-                                  files: parsed, strings: try strings(object["strings"]), skins: try skins(object["skins"]))
-    }
-
-    static func skins(_ value: Any?) throws -> [File] {
-        guard let value else { return [] }
-        guard let entries = value as? [[String: Any]], entries.count <= LoomUpdateFormat.maxSkins else {
-            throw LoomUpdateError("the manifest's skins are not a list of at most \(LoomUpdateFormat.maxSkins)")
-        }
-        return try File.parseList(entries, maxSize: LoomUpdateFormat.maxSkin, noun: "skin")
-    }
-
-    static func strings(_ value: Any?) throws -> [String: String] {
-        guard let value else { return [:] }
-        guard let table = value as? [String: String], table.count <= LoomUpdateFormat.maxStrings else {
-            throw LoomUpdateError("the manifest's strings are not a table of at most \(LoomUpdateFormat.maxStrings) texts")
-        }
-        for (key, text) in table {
-            guard !key.isEmpty, key.utf8.count <= LoomUpdateFormat.maxStringKey, key.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value != 0x7f }),
-                  text.utf8.count <= LoomUpdateFormat.maxStringValue else {
-                throw LoomUpdateError("the manifest's strings hold an invalid entry")
-            }
-        }
-        return table
+        let input = Array(data)
+        var reader = try UpdateReader(telegram_screen_updates_manifest_parse(0, input, input.count).bytes)
+        let flavour = reader.string(), appBuild = reader.string(), abi = reader.string()
+        let revision = reader.i64()
+        let files = reader.files()
+        let stringCount = reader.u32()
+        var strings = [String: String](minimumCapacity: stringCount)
+        for _ in 0 ..< stringCount { strings[reader.string()] = reader.string() }
+        return LoomUpdateManifest(flavour: flavour, appBuild: appBuild, abi: abi, revision: revision, files: files, strings: strings, skins: reader.files())
     }
 }
 
@@ -342,15 +285,10 @@ public struct LoomSourcesManifest {
     public let files: [LoomUpdateManifest.File]
 
     public static func parse(_ data: Data) throws -> LoomSourcesManifest {
-        let object = try LoomUpdateFormat.object(data, limit: LoomUpdateFormat.maxManifest)
-        guard object["format"] as? String == LoomUpdateFormat.sources, let kind = (object["kind"] as? String).flatMap(Kind.init(rawValue:)),
-              let files = object["files"] as? [[String: Any]], files.count <= LoomUpdateFormat.maxSourceFiles else {
-            throw LoomUpdateError("not a Loom sources manifest")
-        }
-        let parsed = try LoomUpdateManifest.File.parseList(files, maxSize: LoomUpdateFormat.maxFile, manifest: "the sources manifest")
-        let revision = kind == .revision ? try LoomUpdateFormat.integer(object, "revision") : 0
-        let commit = String(((object["commit"] as? String) ?? "").prefix(40))
-        return LoomSourcesManifest(kind: kind, flavour: try LoomUpdateFormat.string(object, "flavour"), appBuild: try LoomUpdateFormat.string(object, "appBuild"),
-                                   abi: try LoomUpdateFormat.string(object, "abi"), revision: revision, commit: commit, files: parsed)
+        let input = Array(data)
+        var reader = try UpdateReader(telegram_screen_updates_sources_manifest_parse(0, input, input.count).bytes)
+        let kind: Kind = reader.u8() == 0 ? .baseline : .revision
+        return LoomSourcesManifest(kind: kind, flavour: reader.string(), appBuild: reader.string(), abi: reader.string(),
+                                   revision: reader.i64(), commit: reader.string(), files: reader.files())
     }
 }

@@ -304,10 +304,11 @@ package struct GroupCallPlatform {
     package let isNoiseSuppressed: Signal<Bool, NoError>
     package let channelAdmins: (PeerId) -> Signal<Set<PeerId>, NoError>
     package let joinFailed: (String) -> Void
+    package let endFailed: () -> Void
     package var makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)?
 
     package init(engine: TelegramEngine, configuration: @escaping () -> AppConfiguration, devices: @escaping () -> Devices, deviceChanges: Signal<Devices, NoError>,
-                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
+                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, endFailed: @escaping () -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
         self.engine = engine
         self.configuration = configuration
         self.devices = devices
@@ -315,6 +316,7 @@ package struct GroupCallPlatform {
         self.isNoiseSuppressed = isNoiseSuppressed
         self.channelAdmins = channelAdmins
         self.joinFailed = joinFailed
+        self.endFailed = endFailed
         self.makePlayer = makePlayer
     }
 }
@@ -1510,10 +1512,18 @@ open class GroupCallSession {
             return
         }
         
+        var saved: Signal<Never, UpdateGroupCallJoinAsPeerError> = .complete()
         if self.stateValue.scheduleTimestamp != nil, let callPeerId = self.peerId {
-            updateGroupCallJoinAsDisposable.set(engine.calls.updateGroupCallJoinAsPeer(peerId: callPeerId, joinAs: peerId).start())
+            saved = engine.calls.updateGroupCallJoinAsPeer(peerId: callPeerId, joinAs: peerId)
         }
-        
+        updateGroupCallJoinAsDisposable.set((saved |> deliverOnMainQueue).start(error: { [weak self] _ in
+            self?.invitationErrorsPipe.putNext(.generic)
+        }, completed: { [weak self] in
+            self?.switchJoinAs(peerId)
+        }))
+    }
+    
+    private func switchJoinAs(_ peerId: PeerId) {
         let _ = (self.account.postbox.transaction { transaction -> Peer? in
             return transaction.getPeer(peerId)
         }
@@ -1554,6 +1564,7 @@ open class GroupCallSession {
         if let joined, terminateIfPossible {
             self.leaveDisposable.set((engine.calls.stopGroupCall(peerId: self.peerId, callId: joined.id, accessHash: joined.accessHash)
             |> deliverOnMainQueue).start(error: { [weak self] _ in
+                self?.platform.endFailed()
                 self?.markAsCanBeRemoved()
             }, completed: { [weak self] in
                 self?.markAsCanBeRemoved()
@@ -1934,13 +1945,19 @@ open class GroupCallSession {
     
     public func updateTitle(_ title: String, force: Bool) {
         guard let callInfo = self.internalState.callInfo else { return }
+        let kept = self.participantsContext?.immediateState.map(\.title) ?? self.stateValue.title
+        guard title != kept ?? "" else { return }
         self.stateValue.title = title.isEmpty ? nil : title
         
         var signal = engine.calls.editGroupCallTitle(callId: callInfo.id, accessHash: callInfo.accessHash, title: title)
         if !force {
             signal = signal |> delay(0.2, queue: .mainQueue())
         }
-        updateTitleDisposable.set(signal.start())
+        updateTitleDisposable.set((signal |> deliverOnMainQueue).start(error: { [weak self] _ in
+            guard let self else { return }
+            self.stateValue.title = kept
+            self.invitationErrorsPipe.putNext(.generic)
+        }))
     }
     
     public var inviteLinks: Signal<GroupCallInviteLinks?, NoError> {
@@ -2030,6 +2047,7 @@ open class GroupCallSession {
             guard let self else { return }
             self.isScheduledStarted = false
             self.stateValue.scheduleTimestamp = callInfo.scheduleTimestamp
+            self.invitationErrorsPipe.putNext(.generic)
             self.requestCall(movingFromBroadcastToRtc: false)
         }))
     }

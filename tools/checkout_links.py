@@ -12,8 +12,6 @@ def relative_source(path, relative):
 
 
 def materialized_copies(index_root, pending, links, packages_root):
-    # Resolve index targets in one batch for regular Swift files in place of
-    # links. A checkout with native links needs no additional Git command.
     if not pending:
         return
     ids = list(dict.fromkeys(oid for _, oid, _ in pending))

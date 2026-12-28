@@ -1,7 +1,5 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_webp_writer::{
-    ColorSpace, encode as encode_webp, encode_alpha, levels as webp_levels,
-};
+use telegram_webp_writer::{ColorSpace, encode as encode_webp, encode_alpha, levels as webp_levels};
 
 const HEADER_BYTES: usize = 24;
 
@@ -36,9 +34,7 @@ pub fn levels(_id: u64, input: &[u8], output: &mut [u8]) -> bool {
     }
     let mut rows = [[0i32; 4]; 4];
     for (index, chunk) in input.chunks_exact(4).enumerate() {
-        let Ok(word) = chunk.try_into() else {
-            return false;
-        };
+        let Ok(word) = chunk.try_into() else { return false };
         rows[index / 4][index % 4] = i32::from_le_bytes(word);
     }
     let (values, last, has_values, details) = webp_levels(rows);

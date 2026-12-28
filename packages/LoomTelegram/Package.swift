@@ -83,10 +83,10 @@ let package = Package(
             resources: [.copy("Resources/prelude.loom"), .copy("Resources/families"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/skins.md"), .copy("Resources/contracts.json"), .copy("Resources/TelegramLibraries.json"), .copy("Resources/modules")]),
         .executableTarget(
             name: "loom-screens",
-            dependencies: compilerDependencies,
+            dependencies: compilerDependencies + [.product(name: "TelegramRust", package: "TelegramRust")],
             linkerSettings: [
                 windowsStack,
-                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks"], .when(platforms: [.macOS])),
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks", "-Xlinker", "-rpath", "-Xlinker", rustLibrary], .when(platforms: [.macOS])),
             ] + toolLink),
         .plugin(
             name: "LoomScreensPlugin",

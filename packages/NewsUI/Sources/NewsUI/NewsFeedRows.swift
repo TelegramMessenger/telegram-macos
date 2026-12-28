@@ -620,9 +620,9 @@ final class NewsFeedRows {
         if !peers.isEmpty { avatars?.update(peers) }
         if let nextRelease { scheduleRelease(at: nextRelease) }
         if startedMorph, animatesMorph() {
-            view?.runtime.animateNextFlush(NewsMorphMotion.duration, curve: NewsMorphMotion.curve)
+            view?.animateNextUpdate(NewsMorphMotion.duration, curve: NewsMorphMotion.curve)
         } else if swapsPanel || !remainingPanels.isEmpty, !NewsMorphMotion.reducesMotion {
-            view?.runtime.animateNextFlush(NewsMorphMotion.panelDuration, curve: NewsMorphMotion.panelCurve)
+            view?.animateNextUpdate(NewsMorphMotion.panelDuration, curve: NewsMorphMotion.panelCurve)
         }
         return ids
     }

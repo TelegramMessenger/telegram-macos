@@ -140,6 +140,11 @@ final class ChannelAdminsPage: LoomAppDataHost, LoomBoundLibrary {
     }
 }
 
+func mergedAdminRights(_ current: ChannelParticipantAdminInfo?, edited: TelegramChatAdminRightsFlags, chosen: TelegramChatAdminRightsFlags) -> TelegramChatAdminRights? {
+    let merged = (current?.rights.rights ?? []).subtracting(edited).union(chosen.intersection(edited))
+    return merged.isEmpty && current == nil ? nil : TelegramChatAdminRights(rights: merged)
+}
+
 final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, peerId: PeerId, adminId: PeerId, participant: ChannelParticipant?, origin: AnalyticsContext
     private let updated: (TelegramChatAdminRights?) -> Void, upgraded: (PeerId, @escaping () -> Void) -> Void
@@ -191,8 +196,7 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
                 request = peers.fetchChannelParticipant(peerId: chat(id), participantId: adminId) |> castError(String.self) |> mapToSignal { current in
                     guard let current else { return .fail("notMember") }
                     let chosen = rights(names).rights, edited = chosen.symmetricDifference(seen).intersection(AdminRight.allFlags)
-                    let merged = (current.adminInfo?.rights.rights ?? []).subtracting(edited).union(chosen.intersection(edited))
-                    return save(merged.isEmpty && current.adminInfo == nil ? nil : TelegramChatAdminRights(rights: merged), rank == participant.rank ? current.rank : rank)
+                    return save(mergedAdminRights(current.adminInfo, edited: edited, chosen: chosen), rank == participant.rank ? current.rank : rank)
                 }
             }
             edit.set((request |> deliverOnMainQueue).start(next: changed, error: { finish(event, $0) }, completed: { finish(event) }))

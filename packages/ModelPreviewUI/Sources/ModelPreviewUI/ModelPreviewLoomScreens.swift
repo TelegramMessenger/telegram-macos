@@ -59,7 +59,7 @@ public enum ModelPreviewLoomScreens {
     }
 }
 
-private final class ModelViewerSceneControl: LoomHostProvider {
+private final class ModelViewerSceneControl: LoomSlotControl {
     private let sceneView: ModelPreviewSceneView
     private var task: ModelPreviewTask?, resets: String?
     let nativeHost: LoomHost
@@ -83,8 +83,8 @@ private final class ModelViewerSceneControl: LoomHostProvider {
 
     deinit { task?.cancel() }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let state = ModelViewerSceneState.parse(element.style.image) else { return }
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        guard let state = ModelViewerSceneState.parse(slot.image) else { return }
         if sceneView.isWireframe != state.wireframe { sceneView.isWireframe = state.wireframe }
         if sceneView.isAutoRotating != state.autoRotating { sceneView.isAutoRotating = state.autoRotating }
         let lighting: ModelPreviewLighting = switch state.lighting {

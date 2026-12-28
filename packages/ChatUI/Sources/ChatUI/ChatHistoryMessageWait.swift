@@ -20,7 +20,7 @@ extension ChatLoomHistoryList {
             guard let (key, item) = drawnMessageRow(id), let row = drawnRowRect(key: key) else { continue }
             fields["\(key)"] = Self.messageWaitValue(item, row: row)
         }
-        view.runtime.set("pend", .record(LoomRecord(fields)))
+        view.set("pend", .record(LoomRecord(fields)))
     }
 
     private func setMessageWait(_ id: MessageId, active: Bool) {

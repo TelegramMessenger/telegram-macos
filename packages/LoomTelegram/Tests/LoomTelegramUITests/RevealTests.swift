@@ -12,15 +12,18 @@ final class RevealTests: WindowTestCase {
         return mountTestView(view, windows: &windows, offscreen: .orderedFront)
     }
 
-    private func cards(_ count: Int = 40) -> String {
+    private func cards(_ count: Int = 40, late: Bool = false) -> String {
         var rows = ""
         for i in 0..<count {
             if i > 0 { rows += "RowSeparator()\n" }
-            switch i % 3 {
+            switch late ? 0 : i % 3 {
             case 0: rows += "Row(id: \"r\(i)\") { RowTitle(text: \"Row \(i)\"); Spacer() }\n"
             case 1: rows += "SwitchRow(title: \"Row \(i)\", on: true, id: \"r\(i)\")\n"
             default: rows += "SelectorRow(title: \"Row \(i)\", value: \"v\", id: \"r\(i)\")\n"
             }
+        }
+        if late {
+            return "state late = false\nScreen { SectionGap(); Card { \(rows) if late { RowSeparator(); Row(id: \"late\") { RowTitle(text: \"Late\"); Spacer() } } } }"
         }
         return "Screen { SectionGap(); Card { \(rows) } }"
     }
@@ -33,7 +36,7 @@ final class RevealTests: WindowTestCase {
         func collect(_ l: CALayer) -> [CALayer] {
             (l.name == LoomRevealMotion.flashName ? [l] : []) + (l.sublayers ?? []).flatMap(collect)
         }
-        return collect(try scrollLayer(view))
+        return collect(try view.showsRustRows ? XCTUnwrap(view.layer) : scrollLayer(view))
     }
 
     func testCentreMathsMatchesTableView() {
@@ -134,7 +137,7 @@ final class RevealTests: WindowTestCase {
             }
             """)
         let scroll = try XCTUnwrap(view.firstScroll())
-        let layer = try XCTUnwrap(view.element(id: "focus")?.renderObject as? CALayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(id: "focus"))
         let start = CACurrentMediaTime()
         view.pulseFocus(id: "focus", since: start)
         let pulse = try XCTUnwrap(layer.animation(forKey: LoomRevealMotion.flashName) as? CASpringAnimation)
@@ -227,8 +230,7 @@ final class RevealTests: WindowTestCase {
         XCTAssertTrue(view.reveal(id: "a"))
         let flash = try XCTUnwrap(try flashLayers(view).first)
         let card = try XCTUnwrap(flash.superlayer)
-        view.runtime.set("show", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("show", .bool(false))
         let until = Date().addingTimeInterval(5)
         while card.superlayer != nil, Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
         XCTAssertNil(card.superlayer)
@@ -242,16 +244,6 @@ final class RevealTests: WindowTestCase {
         XCTAssertEqual(flash.frame.minX, 0)
         XCTAssertEqual(flash.frame.width, 400)
         XCTAssertEqual(flash.cornerRadius, 0)
-    }
-
-
-    private func lateCards() -> String {
-        var rows = ""
-        for i in 0..<40 {
-            if i > 0 { rows += "RowSeparator()\n" }
-            rows += "Row(id: \"r\(i)\") { RowTitle(text: \"Row \(i)\"); Spacer() }\n"
-        }
-        return "state late = false\nScreen { SectionGap(); Card { \(rows) if late { RowSeparator(); Row(id: \"late\") { RowTitle(text: \"Late\"); Spacer() } } } }"
     }
 
     private func waitUntil(_ condition: () -> Bool, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
@@ -269,8 +261,20 @@ final class RevealTests: WindowTestCase {
     }
 
     private func drainReveal(_ view: LoomView, file: StaticString = #filePath, line: UInt = #line) {
+        view.rustPage?.flushPendingSync()
         waitUntil({ !view.pendingRevealScheduled }, file: file, line: line)
         drainMainQueue(file: file, line: line)
+    }
+
+    private func assertReveal(_ view: LoomView, _ handler: String, _ arguments: [Value], settle: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(view.handle(handler, arguments), file: file, line: line)
+        drainReveal(view, file: file, line: line)
+        if settle, let page = view.rustPage, page.isLive {
+            let end = (page.clock?() ?? Date().timeIntervalSince1970) + LoomRevealMotion.duration
+            page.clock = { end.nextUp }
+            page.sync(.motion)
+            page.flushPendingSync()
+        }
     }
 
     private func lazyRows(_ count: Int, overriding: [Int: Double] = [:]) -> Value {
@@ -310,6 +314,12 @@ final class RevealTests: WindowTestCase {
         return mountTestView(view, windows: &windows, offscreen: .orderedFront)
     }
 
+    private func lazyScroll(count: Int = 400, topInset: CGFloat = 0, bottomInset: CGFloat = 0, native: Bool = false,
+                            heights: [Int: Double] = [:], file: StaticString = #filePath, line: UInt = #line) throws -> (LoomView, Element) {
+        let view = try lazyView(count: count, topInset: topInset, bottomInset: bottomInset, native: native, heights: heights)
+        return (view, try XCTUnwrap(view.firstScroll(), file: file, line: line))
+    }
+
     private func legacyMinimalOffset(rowMinY: CGFloat, rowHeight: CGFloat, edge: String, in scroll: Element, previousHeight: CGFloat = 0, tableBottomInset: CGFloat = 0, currentOffset: CGFloat? = nil) -> CGFloat {
         let topInset = scroll.contentInsetTop
         let contentBottomInset = scroll.contentInsetBottom
@@ -337,14 +347,12 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealDoesNotScrollAVisibleLazyRowForEitherEdge() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: 70, animated: false)
         let row = try XCTUnwrap(view.element(id: "r5"))
         XCTAssertTrue(view.absoluteFrame(scroll).contains(view.absoluteFrame(row)))
         for edge in ["top", "bottom"] {
-            XCTAssertTrue(view.handle("showRow", [.string("r5"), .string(edge)]))
-            drainReveal(view)
+            assertReveal(view, "showRow", [.string("r5"), .string(edge)])
             XCTAssertNil(view.pendingReveal)
             XCTAssertEqual(scroll.scrollOffset.y, 70)
             XCTAssertTrue(revealAnimations(try scrollLayer(view)).isEmpty)
@@ -352,10 +360,8 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealRejectsAnInvalidEdge() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(view.handle("showRow", [.string("r250"), .string("center")]))
-        drainReveal(view)
+        let (view, scroll) = try lazyScroll()
+        assertReveal(view, "showRow", [.string("r250"), .string("center")])
         XCTAssertNil(view.pendingReveal)
         XCTAssertNil(view.element(id: "r250"))
         XCTAssertEqual(scroll.scrollOffset.y, 0)
@@ -363,13 +369,11 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealTopEdgePagesDownToTheRowBelow() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: 30, animated: false)
         let row = try XCTUnwrap(view.element(id: "r8"))
         XCTAssertGreaterThan(view.absoluteFrame(row).minY, view.absoluteFrame(scroll).maxY)
-        XCTAssertTrue(view.handle("showRow", [.string("r8"), .string("top")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r8"), .string("top")])
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
         XCTAssertEqual(view.absoluteFrame(row).minY, view.absoluteFrame(scroll).minY)
@@ -381,28 +385,24 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealBottomEdgePagesUpToTheRowAbove() throws {
-        let view = try lazyView(native: true)
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll(native: true)
         view.scroll(scroll, toOffset: 400, animated: false)
         let row = try XCTUnwrap(view.element(id: "r8"))
         XCTAssertLessThan(view.absoluteFrame(row).maxY, view.absoluteFrame(scroll).minY)
-        XCTAssertTrue(view.handle("showRow", [.string("r8"), .string("bottom")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r8"), .string("bottom")], settle: true)
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "bottom", in: scroll)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
-        XCTAssertEqual(view.absoluteFrame(row).maxY, view.absoluteFrame(scroll).maxY)
+        XCTAssertEqual(try XCTUnwrap(view.frame(ofElement: row.style.id)).maxY, view.absoluteFrame(scroll).maxY)
     }
 
     func testMinimalRevealDownWrapKeepsTheTopEdge() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: scroll.maxScrollOffset, animated: false)
         XCTAssertEqual(scroll.scrollOffset.y, scroll.maxScrollOffset)
         let offsetBeforeWrap = scroll.scrollOffset.y
         var notified = false
         view.onScroll = { if $0.scrollOffset.y != offsetBeforeWrap { notified = true } }
-        XCTAssertTrue(view.handle("showRow", [.string("r0"), .string("top")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r0"), .string("top")], settle: true)
         XCTAssertTrue(notified)
         let row = try XCTUnwrap(view.element(id: "r0"))
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 0, rowHeight: 40, edge: "top", in: scroll))
@@ -411,19 +411,16 @@ final class RevealTests: WindowTestCase {
 
     func testMinimalRevealTopInsetWrapJumpsAndStopsAnyRunningReveal() throws {
         for inFlight in [false, true] {
-            let view = try lazyView(topInset: 25.25)
-            let scroll = try XCTUnwrap(view.firstScroll())
+            let (view, scroll) = try lazyScroll(topInset: 25.25)
             let layer = try scrollLayer(view)
             if inFlight {
-                XCTAssertTrue(view.handle("showRow", [.string("r399"), .string("bottom")]))
-                drainReveal(view)
+                assertReveal(view, "showRow", [.string("r399"), .string("bottom")])
                 XCTAssertFalse(revealAnimations(layer).isEmpty)
             } else {
                 view.scroll(scroll, toOffset: scroll.maxScrollOffset, animated: false)
             }
             let expected = legacyMinimalOffset(rowMinY: 0, rowHeight: 40, edge: "top", in: scroll, previousHeight: 40, currentOffset: scroll.scrollOffset.y)
-            XCTAssertTrue(view.handle("showHighlight", [.string("r0"), .string("top"), .string("r399")]))
-            drainReveal(view)
+            assertReveal(view, "showHighlight", [.string("r0"), .string("top"), .string("r399")])
             XCTAssertEqual(scroll.scrollOffset.y, expected)
             XCTAssertEqual(expected, 0)
             XCTAssertNil(layer.revealFrom)
@@ -433,13 +430,11 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealUpWrapKeepsTheBottomEdge() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         XCTAssertEqual(scroll.scrollOffset.y, 0)
         var notified = false
         view.onScroll = { if $0.scrollOffset.y != 0 { notified = true } }
-        XCTAssertTrue(view.handle("showRow", [.string("r399"), .string("bottom")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r399"), .string("bottom")], settle: true)
         XCTAssertTrue(notified)
         let row = try XCTUnwrap(view.element(id: "r399"))
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: scroll.contentSize.height - 40, rowHeight: 40, edge: "bottom", in: scroll))
@@ -447,11 +442,9 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealTopEdgeLeavesThePreviousRowsHeightAbove() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         XCTAssertEqual(try XCTUnwrap(view.element(id: "r7")).frame.height, 50)
-        XCTAssertTrue(view.handle("showHighlight", [.string("r8"), .string("top"), .string("r7")]))
-        drainReveal(view)
+        assertReveal(view, "showHighlight", [.string("r8"), .string("top"), .string("r7")])
         let row = try XCTUnwrap(view.element(id: "r8"))
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll, previousHeight: 50)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
@@ -463,12 +456,10 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealBottomEdgeLeavesThePreviousRowsHeightBelow() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: 400, animated: false)
         XCTAssertEqual(try XCTUnwrap(view.element(id: "r9")).frame.height, 40)
-        XCTAssertTrue(view.handle("showHighlight", [.string("r8"), .string("bottom"), .string("r9")]))
-        drainReveal(view)
+        assertReveal(view, "showHighlight", [.string("r8"), .string("bottom"), .string("r9")], settle: true)
         let row = try XCTUnwrap(view.element(id: "r8"))
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "bottom", in: scroll, previousHeight: 40)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
@@ -476,11 +467,9 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealMeasuresAnUnrealizedPreviousRow() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         XCTAssertNil(view.element(id: "r250"))
-        XCTAssertTrue(view.handle("showHighlight", [.string("r8"), .string("top"), .string("r250")]))
-        drainReveal(view)
+        assertReveal(view, "showHighlight", [.string("r8"), .string("top"), .string("r250")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll, previousHeight: 52))
     }
 
@@ -488,72 +477,59 @@ final class RevealTests: WindowTestCase {
         let heights = [0: 40.375, 7: 50.25, 8: 48.625, 9: 40.125]
         let cases: [(String, CGFloat, String, CGFloat)] = [("top", 0, "r7", 50.25), ("bottom", 400, "r9", 40.125)]
         for (edge, start, previous, previousHeight) in cases {
-            let view = try lazyView(heights: heights)
-            let scroll = try XCTUnwrap(view.firstScroll())
+            let (view, scroll) = try lazyScroll(heights: heights)
             view.scroll(scroll, toOffset: start, animated: false)
             let row = try XCTUnwrap(view.element(id: "r8"))
             XCTAssertEqual(view.absoluteFrame(row).minY - view.absoluteFrame(scroll).minY + start, 342.625)
             XCTAssertEqual(row.frame.height, 48.625)
-            XCTAssertTrue(view.handle("showHighlight", [.string("r8"), .string(edge), .string(previous)]))
-            drainReveal(view)
+            assertReveal(view, "showHighlight", [.string("r8"), .string(edge), .string(previous)], settle: true)
             let expected = legacyMinimalOffset(rowMinY: 342.625, rowHeight: 48.625, edge: edge, in: scroll, previousHeight: previousHeight, currentOffset: start)
             XCTAssertEqual(scroll.scrollOffset.y, expected, edge)
         }
     }
 
     func testMinimalRevealUsesTheClipHeightForAShortDocument() throws {
-        let view = try lazyView(count: 6, topInset: 45, bottomInset: 45)
-        let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(view.handle("showRow", [.string("r5"), .string("bottom")]))
-        drainReveal(view)
+        let (view, scroll) = try lazyScroll(count: 6, topInset: 45, bottomInset: 45)
+        assertReveal(view, "showRow", [.string("r5"), .string("bottom")])
         let expected = legacyMinimalOffset(rowMinY: 212, rowHeight: 40, edge: "bottom", in: scroll, currentOffset: 0)
         XCTAssertEqual(expected, 42)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
     }
 
     func testMinimalRevealClampsBothEnds() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         let end = scroll.maxScrollOffset
-        XCTAssertTrue(view.handle("showRow", [.string("r399"), .string("top")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r399"), .string("top")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: scroll.contentSize.height - 40, rowHeight: 40, edge: "top", in: scroll))
         XCTAssertEqual(scroll.scrollOffset.y, end)
-        XCTAssertTrue(view.handle("showRow", [.string("r0"), .string("bottom")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r0"), .string("bottom")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 0, rowHeight: 40, edge: "bottom", in: scroll))
         XCTAssertEqual(scroll.scrollOffset.y, 0)
     }
 
     func testMinimalRevealBottomInsetCanCoverAnOtherwiseVisibleRow() throws {
-        let view = try lazyView(topInset: 25.25, bottomInset: 30.5)
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll(topInset: 25.25, bottomInset: 30.5)
         let row = try XCTUnwrap(view.element(id: "r5"))
         let viewport = view.absoluteFrame(scroll)
         XCTAssertTrue(viewport.contains(view.absoluteFrame(row)))
         XCTAssertGreaterThan(view.absoluteFrame(row).maxY, viewport.maxY - scroll.contentInsetBottom)
-        XCTAssertTrue(view.handle("showRow", [.string("r5"), .string("bottom")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r5"), .string("bottom")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 212, rowHeight: 40, edge: "bottom", in: scroll))
     }
 
     func testMinimalRevealTopEdgeAppliesTheTopInset() throws {
-        let view = try lazyView(topInset: 25.25, bottomInset: 30.5)
-        let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(view.handle("showRow", [.string("r8"), .string("top")]))
-        drainReveal(view)
+        let (view, scroll) = try lazyScroll(topInset: 25.25, bottomInset: 30.5)
+        assertReveal(view, "showRow", [.string("r8"), .string("top")], settle: true)
         let row = try XCTUnwrap(view.element(id: "r8"))
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll))
         XCTAssertEqual(view.absoluteFrame(row).minY, view.absoluteFrame(scroll).minY + scroll.contentInsetTop)
     }
 
     func testMinimalRevealRealizesAndAlignsAFarLazyRowAfterMeasuringItsNeighbor() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         XCTAssertNil(view.element(id: "r249"))
         XCTAssertNil(view.element(id: "r250"))
-        XCTAssertTrue(view.handle("showRow", [.string("r250"), .string("top")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r250"), .string("top")])
         XCTAssertNil(view.pendingReveal)
         XCTAssertEqual(try XCTUnwrap(view.element(id: "r249")).frame.height, 60)
         let row = try XCTUnwrap(view.element(id: "r250"))
@@ -574,8 +550,7 @@ final class RevealTests: WindowTestCase {
             let estimatedY = CGFloat(id * 40 + 30)
             let estimatedOffset = legacyMinimalOffset(rowMinY: estimatedY, rowHeight: 40, edge: "bottom", in: scroll)
             XCTAssertEqual(abs(estimatedOffset - 100) <= scroll.frame.height, !near)
-            XCTAssertTrue(view.handle("showRow", [.string("r\(id)"), .string("bottom")]))
-            drainReveal(view)
+            assertReveal(view, "showRow", [.string("r\(id)"), .string("bottom")])
             XCTAssertEqual(try XCTUnwrap(view.element(id: "r12")).frame.height, CGFloat(neighborHeight))
             let expected = legacyMinimalOffset(rowMinY: estimatedY + CGFloat(neighborHeight) - 40, rowHeight: 40, edge: "bottom", in: scroll)
             XCTAssertEqual(scroll.scrollOffset.y, expected)
@@ -588,18 +563,15 @@ final class RevealTests: WindowTestCase {
 
     func testMinimalRevealWaitsForLateLazyRows() throws {
         for native in [false, true] {
-            let view = try lazyView(count: 40, native: native)
-            let scroll = try XCTUnwrap(view.firstScroll())
-            XCTAssertTrue(view.handle("showRow", [.string("r250"), .string("bottom")]))
-            drainReveal(view)
+            let (view, scroll) = try lazyScroll(count: 40, native: native)
+            assertReveal(view, "showRow", [.string("r250"), .string("bottom")])
             XCTAssertEqual(view.pendingReveal?.id, "r250")
             XCTAssertEqual(scroll.scrollOffset.y, 0)
             for _ in 0..<3 {
                 view.updateNow()
                 XCTAssertFalse(view.pendingRevealScheduled)
             }
-            view.runtime.set("items", lazyRows(400))
-            view.updateNow()
+            view.setAndUpdate("items", lazyRows(400))
             XCTAssertEqual(scroll.scrollOffset.y, 0)
             drainReveal(view)
             XCTAssertNil(view.pendingReveal)
@@ -610,8 +582,7 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealFinishesPlacementAfterTheLazyScroll() throws {
-        let view = try lazyView(count: 40, native: true)
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll(count: 40, native: true)
         var events: [String] = []
         var lastOffset = scroll.scrollOffset.y
         view.onScroll = { scroll in
@@ -625,8 +596,7 @@ final class RevealTests: WindowTestCase {
         drainReveal(view)
         XCTAssertTrue(events.isEmpty)
 
-        view.runtime.set("items", lazyRows(400))
-        view.updateNow()
+        view.setAndUpdate("items", lazyRows(400))
         drainReveal(view)
         XCTAssertGreaterThan(scroll.scrollOffset.y, 0)
         XCTAssertTrue(events.dropLast().contains("didScroll"))
@@ -642,8 +612,7 @@ final class RevealTests: WindowTestCase {
 
     func testMinimalRevealScrollIsDistinguishedFromUserScroll() throws {
         for native in [false, true] {
-            let view = try lazyView(count: 60, native: native)
-            let scroll = try XCTUnwrap(view.firstScroll())
+            let (view, scroll) = try lazyScroll(count: 60, native: native)
             var origins: [Bool] = []
             view.onScroll = { [weak view] _ in origins.append(view?.isPlacingMinimalReveal == true) }
             view.revealMinimalWhenReady(id: "r20", edge: "bottom")
@@ -656,8 +625,7 @@ final class RevealTests: WindowTestCase {
     }
 
     func testCancellingMinimalRevealFinishesPlacementBeforeUserScroll() throws {
-        let view = try lazyView(count: 40)
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll(count: 40)
         var events: [String] = []
         view.onScroll = { _ in events.append("didScroll") }
         view.revealMinimalWhenReady(id: "r250", edge: "bottom", placementCompletion: {
@@ -690,16 +658,12 @@ final class RevealTests: WindowTestCase {
     }
 
     func testMinimalRevealExpiresOnTheFirstDataUpdateWithoutTheRow() throws {
-        let view = try lazyView(count: 40)
-        let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(view.handle("showRow", [.string("r250"), .string("bottom")]))
-        drainReveal(view)
+        let (view, scroll) = try lazyScroll(count: 40)
+        assertReveal(view, "showRow", [.string("r250"), .string("bottom")])
         XCTAssertEqual(view.pendingReveal?.id, "r250")
-        view.runtime.set("items", lazyRows(40, overriding: [1: 60]))
-        view.updateNow()
+        view.setAndUpdate("items", lazyRows(40, overriding: [1: 60]))
         XCTAssertNil(view.pendingReveal)
-        view.runtime.set("items", lazyRows(400))
-        view.updateNow()
+        view.setAndUpdate("items", lazyRows(400))
         drainReveal(view)
         XCTAssertNil(view.element(id: "r250"))
         XCTAssertEqual(scroll.scrollOffset.y, 0)
@@ -707,8 +671,7 @@ final class RevealTests: WindowTestCase {
 
     func testUserScrollStopsAMinimalRevealAndDropsTheWaitingRequest() throws {
         for native in [false, true] {
-            let view = try lazyView(count: 60, native: native)
-            let scroll = try XCTUnwrap(view.firstScroll())
+            let (view, scroll) = try lazyScroll(count: 60, native: native)
             let layer = try scrollLayer(view)
             XCTAssertTrue(view.handle("showRow", [.string("r50"), .string("top")]))
             let interrupted = expectation(description: "User scroll interrupts the queued reveal")
@@ -723,8 +686,7 @@ final class RevealTests: WindowTestCase {
                 interrupted.fulfill()
             }
             wait(for: [interrupted], timeout: 5)
-            view.runtime.set("items", lazyRows(400))
-            view.updateNow()
+            view.setAndUpdate("items", lazyRows(400))
             drainReveal(view)
             XCTAssertNil(view.pendingReveal)
             XCTAssertNil(layer.revealFrom)
@@ -734,18 +696,15 @@ final class RevealTests: WindowTestCase {
     }
 
     func testWaitingCenteredRevealIsSupersededByMinimalReveal() throws {
-        let view = try lazyView(count: 8)
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll(count: 8)
         XCTAssertTrue(view.handle("centerRow", [.string("r8")]))
         XCTAssertEqual(view.pendingReveal?.id, "r8")
-        XCTAssertTrue(view.handle("showRow", [.string("r7"), .string("top")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r7"), .string("top")])
         let layer = try scrollLayer(view)
         waitUntil { self.revealAnimations(layer).isEmpty }
         let expected = legacyMinimalOffset(rowMinY: 292, rowHeight: 50, edge: "top", in: scroll)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
-        view.runtime.set("items", lazyRows(400))
-        view.updateNow()
+        view.setAndUpdate("items", lazyRows(400))
         drainReveal(view)
         XCTAssertNotNil(view.element(id: "r8"))
         XCTAssertNil(view.pendingReveal)
@@ -753,26 +712,21 @@ final class RevealTests: WindowTestCase {
     }
 
     func testDirectRevealSupersedesAWaitingMinimalReveal() throws {
-        let view = try lazyView(count: 40)
-        let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(view.handle("showRow", [.string("r250"), .string("top")]))
-        drainReveal(view)
+        let (view, scroll) = try lazyScroll(count: 40)
+        assertReveal(view, "showRow", [.string("r250"), .string("top")])
         XCTAssertEqual(view.pendingReveal?.id, "r250")
         XCTAssertTrue(view.reveal(id: "r8", animated: false, flash: false))
         XCTAssertNil(view.pendingReveal)
         let target = scroll.scrollOffset.y
-        view.runtime.set("items", lazyRows(400))
-        view.updateNow()
+        view.setAndUpdate("items", lazyRows(400))
         drainReveal(view)
         XCTAssertEqual(scroll.scrollOffset.y, target)
     }
 
     func testMinimalRevealKeyRepeatEndsAtTheLastLegacyTarget() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         for id in [8, 16, 24] {
-            XCTAssertTrue(view.handle("showRow", [.string("r\(id)"), .string("top")]))
-            drainReveal(view)
+            assertReveal(view, "showRow", [.string("r\(id)"), .string("top")])
         }
         let layer = try scrollLayer(view)
         waitUntil { self.revealAnimations(layer).isEmpty }
@@ -784,8 +738,7 @@ final class RevealTests: WindowTestCase {
         let view = try lazyView()
         let window = try XCTUnwrap(view.window)
         XCTAssertTrue(window.makeFirstResponder(view))
-        XCTAssertTrue(view.handle("showRow", [.string("r250"), .string("top")]))
-        drainReveal(view)
+        assertReveal(view, "showRow", [.string("r250"), .string("top")])
         XCTAssertNotNil(view.element(id: "r250"))
         XCTAssertTrue(try flashLayers(view).isEmpty)
         XCTAssertNil(try scrollLayer(view).pendingRevealFlash)
@@ -795,24 +748,21 @@ final class RevealTests: WindowTestCase {
     }
 
     func testClassicRevealStillCentersALazyRow() throws {
-        let view = try lazyView()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let (view, scroll) = try lazyScroll()
         let row = try XCTUnwrap(view.element(id: "r8"))
-        XCTAssertTrue(view.handle("centerRow", [.string("r8")]))
-        drainReveal(view)
+        assertReveal(view, "centerRow", [.string("r8")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, 342 - (300 - 48) / 2)
-        XCTAssertEqual(view.absoluteFrame(row).midY, view.absoluteFrame(scroll).midY)
+        XCTAssertEqual(try XCTUnwrap(view.frame(ofElement: row.style.id)).midY, view.absoluteFrame(scroll).midY)
     }
 
     func testPendingRevealWaitsUntilTheRowExists() throws {
-        let view = try makeView(lateCards())
+        let view = try makeView(cards(late: true))
         let scroll = try XCTUnwrap(view.firstScroll())
         view.revealWhenReady(id: "late", flash: false)
         drainReveal(view)
         XCTAssertNotNil(view.pendingReveal)
         XCTAssertEqual(scroll.scrollOffset.y, 0)
-        view.runtime.set("late", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("late", .bool(true))
         XCTAssertEqual(scroll.scrollOffset.y, 0, "the reveal runs on the next run-loop turn, after the update")
         drainReveal(view)
         XCTAssertNil(view.pendingReveal)
@@ -839,14 +789,13 @@ final class RevealTests: WindowTestCase {
     }
 
     func testNewPendingRevealReplacesTheOld() throws {
-        let view = try makeView(lateCards())
+        let view = try makeView(cards(late: true))
         view.revealWhenReady(id: "late")
         view.revealWhenReady(id: "r30", flash: false)
         drainReveal(view)
         XCTAssertNil(view.pendingReveal)
         XCTAssertTrue(try flashLayers(view).isEmpty)
-        view.runtime.set("late", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("late", .bool(true))
         drainReveal(view)
         XCTAssertNil(view.pendingReveal)
         XCTAssertTrue(try flashLayers(view).isEmpty, "the replaced reveal never runs")
@@ -857,7 +806,7 @@ final class RevealTests: WindowTestCase {
         libraries.implementAction("ui.reveal") { args, call in
             (call.origin as? LoomView)?.revealWhenReady(id: args[0].text, flash: args.count > 1 ? args[1].isTruthy : true)
         }
-        let source = "import ui\nstate focus = \"\"\n" + lateCards() + "\non appear() { if focus != \"\" { ui.reveal(focus, false) } }"
+        let source = "import ui\nstate focus = \"\"\n" + cards(late: true) + "\non appear() { if focus != \"\" { ui.reveal(focus, false) } }"
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
@@ -866,8 +815,7 @@ final class RevealTests: WindowTestCase {
         _ = mountTestView(view, windows: &windows, offscreen: .hidden)
         XCTAssertTrue(view.handle("appear"))
         XCTAssertEqual(view.pendingReveal?.id, "late")
-        view.runtime.set("late", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("late", .bool(true))
         drainReveal(view)
         XCTAssertNil(view.pendingReveal)
         XCTAssertGreaterThan(try XCTUnwrap(view.firstScroll()).scrollOffset.y, 0)

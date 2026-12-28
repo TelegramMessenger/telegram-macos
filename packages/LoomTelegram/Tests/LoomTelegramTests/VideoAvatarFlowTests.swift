@@ -229,11 +229,9 @@ final class VideoAvatarFlowTests: XCTestCase {
         var updateFilmstrip: ((Value) -> Void)?
 
         init(duration: Double = 10) throws {
-            var root = URL(fileURLWithPath: #filePath)
-            for _ in 0..<4 { root.deleteLastPathComponent() }
-            let url = root.appendingPathComponent("AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.video.loom")
+            let url = featureLoomFile("AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.video.loom")
             let libraries = LoomTelegramLibraries.registry()
-            document = try Document(data: LoomCompiler.compile(String(contentsOf: url, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+            document = try Document(data: compileFeatureLoom(url, libraries: libraries).encoded())
             libraries.implementAsync("ui.request") { [weak self] arguments, call in
                 if case let .list(items)? = arguments.first, let name = items.first?.asString {
                     self?.calls.append(Call(name: name, arguments: Array(items.dropFirst())))

@@ -1,7 +1,7 @@
 import Foundation
 #if !LOOM_PORTABLE
 import LoomTools
-import LoomUI
+@testable import LoomUI
 #endif
 import XCTest
 @testable import LoomCompiler
@@ -18,25 +18,66 @@ final class FixedMeasurer: TextMeasurer {
         return CGSize(width: w, height: 16)
     }
     func imageSize(_ element: Element) -> CGSize { CGSize(width: 20, height: 20) }
-}
+    var rightToLeft = false
+    #if LOOM_PORTABLE
+    private lazy var engine = LoomHostLayout(measurer: FixedMeasurer())
+    var measureCount: Int { engine.measureCount }
+    func layout(_ runtime: LoomRuntime, in size: CGSize) {
+        engine.rightToLeft = rightToLeft
+        engine.layout(runtime.root, in: size)
+    }
+    func offsets(_ list: Element) throws -> [CGFloat] { list.rowOffsets }
+    #else
+    private let text: TextSystem?
+    private var session: LoomRustSession?, places: [LoomRustPlace] = []
+    private(set) var measureCount = 0
+    init(text: TextSystem? = nil) { self.text = text }
 
-extension Element {
-    var frameInRoot: CGRect {
-        var frame = self.frame
-        var parent = self.parent
-        while let p = parent {
-            if !p.kind.isTransparent { frame = frame.offsetBy(dx: p.frame.minX, dy: p.frame.minY) }
-            parent = p.parent
+    func layout(_ runtime: LoomRuntime, in size: CGSize) {
+        var surface: [Value] = [.double(size.width), .double(size.height.isFinite ? size.height : 0), .int(0), .int(1), .int(2), .int(rightToLeft ? 2 : 0), .null, .int(0)]
+        if let page = session?.handle {
+            let events = runtime.slots.enumerated().map { Value.list([.int(0), .int($0.offset), $0.element]) }
+            XCTAssertTrue(page.advance(surface, events, places.compactMap { $0.request(deferred: false) }))
+        } else { session = LoomRustSession(runtime, text: text ?? self, settings: .list(surface)) }
+        guard let page = session?.handle else { return }
+        if !size.height.isFinite {
+            guard var measured = page.observe([.string("measure"), .double(size.width), .int(-1)]), let fit = measured.size() else { return }
+            surface[1] = .double(fit.height)
+            XCTAssertTrue(page.advance(surface, []))
         }
-        return frame
+        guard var frames = page.observe([.string("openingFrames")]) else { return }
+        if runtime.lazyForEaches.isEmpty { _ = LoomRustPage.adoptFrame(runtime.root, &frames) }
+        places = (page.motion?.scrolls ?? []).compactMap { scroll in
+            var node: Element?
+            runtime.root.forEachDescendant { if $0.node == scroll.node { node = $0 } }
+            guard let element = runtime.root.node == scroll.node ? runtime.root : node else { return nil }
+            _ = element.adoptRustScroll(content: scroll.content, size: scroll.size, offset: scroll.offset)
+            if element.kind == .hscroll, var slide = page.observe([.string("slidePosition"), .int(scroll.instance)]) { element.revealAnimationFrom = slide.double() ?? .nan }
+            return LoomRustPlace(element, scroll, lists: runtime.lazyForEaches)
+        }
     }
 
-    func ancestor(_ kind: NodeKind) -> Element? {
-        var parent = self.parent
-        while let p = parent, p.kind != kind { parent = p.parent }
-        return parent
+    func offsets(_ list: Element) throws -> [CGFloat] {
+        let scroll = try XCTUnwrap(places.first { $0.rows === list })
+        var rows = try XCTUnwrap(session?.handle?.observe([.string("pinRows"), .int(scroll.instance)]))
+        _ = try XCTUnwrap(rows.double())
+        XCTAssertEqual(rows.count(), list.rowCount)
+        return try (0..<list.rowCount).map { _ in try XCTUnwrap(rows.size()).width }
+    }
+    #endif
+}
+
+#if !LOOM_PORTABLE
+extension FixedMeasurer: LoomRustMeasurer {
+    func measurement(_ kind: UInt32, _ request: LoomRustReader, keeping kept: LoomRustSpans?) -> [UInt8]? {
+        var reader = request
+        if kind == 1 { return reader.hostedLeaf().map { LoomRustPacket.size(imageSize($0)) } }
+        guard kind == 0, let width = reader.double(), reader.integer(8) != nil, let leaf = reader.hostedLeaf() else { return nil }
+        measureCount += 1
+        return LoomRustPacket.size(measureText(leaf, maxWidth: width))
     }
 }
+#endif
 
 class TelegramLoomTestCase: XCTestCase {
     override func invokeTest() {
@@ -134,8 +175,8 @@ final class LoomTests: TelegramLoomTestCase {
     func testLayout() throws {
         let rt = LoomRuntime(document: try compile())
         _ = rt.flush()
-        let engine = LayoutEngine(measurer: FixedMeasurer())
-        engine.layout(rt.root, in: CGSize(width: 300, height: 600))
+        let engine = FixedMeasurer()
+        engine.layout(rt, in: CGSize(width: 300, height: 600))
         XCTAssertEqual(rt.root.frame.width, 300)
         var rowsFrames: [CGRect] = []
         rt.root.forEachDescendant { if $0.kind == .hstack { rowsFrames.append($0.frame) } }
@@ -145,15 +186,15 @@ final class LoomTests: TelegramLoomTestCase {
         rt.set("name", .string("Loom"))
         let r = rt.flush()
         XCTAssertTrue(r.needsLayout)
-        engine.layout(rt.root, in: CGSize(width: 300, height: 600))
+        engine.layout(rt, in: CGSize(width: 300, height: 600))
         XCTAssertLessThan(engine.measureCount - measures, 12, "relayout only measures the changed path")
     }
 
     func testSpacerPushesTrailing() throws {
         let doc = try LoomCompiler.compile("HStack { Text(\"ab\"); Spacer(); Text(\"cd\") }")
         let rt = LoomRuntime(document: doc)
-        let engine = LayoutEngine(measurer: FixedMeasurer())
-        engine.layout(rt.root, in: CGSize(width: 200, height: 40))
+        let engine = FixedMeasurer()
+        engine.layout(rt, in: CGSize(width: 200, height: 40))
         let t = rt.root.layoutChildren
         XCTAssertEqual(t[2].frame.maxX, 200)
         XCTAssertEqual(t[0].frame.minX, 0)
@@ -202,7 +243,7 @@ final class LoomTests: TelegramLoomTestCase {
                 let rt = LoomRuntime(document: doc)
                 for (s, _) in doc.state.enumerated() { rt.set(slot: s, .int(Int(rng.next() % 5))) }
                 _ = rt.flush()
-                LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: 320, height: 480))
+                FixedMeasurer().layout(rt, in: CGSize(width: 320, height: 480))
             }
         }
         XCTAssertThrowsError(try Document(data: Data([1, 2, 3])))
@@ -227,10 +268,11 @@ final class LoomTests: TelegramLoomTestCase {
         XCTAssertEqual(fe.children.count, 0)
         for i in 0..<20 { rt.realize(fe, row: i) }
         _ = rt.flush()
-        let engine = LayoutEngine(measurer: FixedMeasurer())
-        engine.layout(rt.root, in: CGSize(width: 300, height: 600))
-        XCTAssertEqual(fe.rowOffsets[19], 19 * 32)
-        XCTAssertEqual(fe.rowOffsets[9999], 9999 * 32, "unrealized rows use the measured estimate")
+        let engine = FixedMeasurer()
+        engine.layout(rt, in: CGSize(width: 300, height: 600))
+        let offsets = try engine.offsets(fe)
+        XCTAssertEqual(offsets[19], 19 * 32)
+        XCTAssertEqual(offsets[9999], 9999 * 32, "unrealized rows use the measured estimate")
         rt.set("selected", .int(3))
         let r = rt.flush()
         XCTAssertEqual(r.changed.count, 1)
@@ -249,7 +291,7 @@ final class PriorityTests: TelegramLoomTestCase {
     func testHigherPriorityKeepsItsWidth() throws {
         let doc = try LoomCompiler.compile("HStack(spacing: 0) { Text(\"aaaaaaaaaaaaaaaaaaaa\"); Text(\"bbbbbbbbbbbbbbbbbbbb\").priority(1) }")
         let rt = LoomRuntime(document: doc)
-        LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: 200, height: 100))
+        FixedMeasurer().layout(rt, in: CGSize(width: 200, height: 100))
         let c = rt.root.layoutChildren
         XCTAssertEqual(c[1].frame.width, 140)
         XCTAssertEqual(c[0].frame.width, 60)
@@ -286,7 +328,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
                 #else
                 let modules = LoomScreenBuild.moduleFiles(root: directory)
                 #endif
-                compiled = try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: .app,
+                compiled = try LoomCompiler.compileForBuild(source, prelude: prelude, libraries: libraries,
                                                     resources: LoomSVG.fileResolver(base: directory), modules: modules, sourceID: file.path, warnings: { warning in
                     let place = "\(warning.file ?? url.lastPathComponent):\(warning.line): \(warning.message)"
                     if warning.strict { strict.append(place) }
@@ -309,7 +351,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
                 XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
                 #endif
             }
-            XCTAssertEqual(binary, compiled.withoutUnusedExpressions().encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
+            XCTAssertEqual(binary, compiled.encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
             checked += 1
         }
         XCTAssertGreaterThanOrEqual(checked, 2)

@@ -151,13 +151,13 @@ public final class CallNavigationLoomContent {
     private func apply(_ facts: LoomRecord) {
         self.facts = facts
         let arguments: [Value] = [.record(facts), .bool(binding?.isFlat ?? false), .double(Date().timeIntervalSince1970)]
-        screen.view.runtime.handle("skin", [LoomSkinHost.chat?.tokens ?? .record(LoomRecord())])
-        if screen.view.bounds.width > 0 { screen.handle("call", arguments) } else { screen.view.runtime.handle("call", arguments) }
+        screen.view.dispatch("skin", [LoomSkinHost.chat?.tokens ?? .record(LoomRecord())])
+        if screen.view.bounds.width > 0 { screen.handle("call", arguments) } else { screen.view.dispatch("call", arguments) }
         updateHostHeight()
     }
 
     private func updateHostHeight() {
-        guard let measured = screen.view.runtime.value(of: "hostHeight")?.asDouble, CGFloat(measured) != hostHeight else { return }
+        guard let measured = screen.view.value(of: "hostHeight")?.asDouble, CGFloat(measured) != hostHeight else { return }
         hostHeight = CGFloat(measured)
         if let navigation, navigation.hasHeader(.call), navigation.headerOwners[.call] === self {
             navigation.showHeader(.call, view: screen.view, height: 47, realHeight: hostHeight)
@@ -168,6 +168,6 @@ public final class CallNavigationLoomContent {
         let size = screen.view.bounds.size
         guard contentSize != size else { return }
         contentSize = size
-        screen.view.runtime.handle("resize", [.double(size.width), .double(size.height)])
+        screen.view.dispatch("resize", [.double(size.width), .double(size.height)])
     }
 }

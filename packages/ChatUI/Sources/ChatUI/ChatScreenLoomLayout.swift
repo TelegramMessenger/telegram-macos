@@ -93,7 +93,6 @@ final class ChatScreenLoomLayout: LoomRuntimeDelegate {
 
     func request(_ name: String, _ arguments: [Value]) -> LoomRecord? {
         defer { result = nil }
-        guard let runtime = view?.runtime ?? standalone, runtime.handle(name, arguments) else { return nil }
-        return result
+        return (view?.dispatch(name, arguments) ?? standalone?.handle(name, arguments)) == true ? result : nil
     }
 }

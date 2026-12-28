@@ -58,7 +58,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         let peers = context.engine.peers
         switch action.fields {
         case let .collapseCommunity(collapsed):
-            _ = peers.toggleCommunityCollapsedInDialogs(communityId: id, collapsed: collapsed).startStandalone()
+            context.sayIfRefused(peers.toggleCommunityCollapsedInDialogs(communityId: id, collapsed: collapsed))
         case let .changeCommunityLink(peerId, visible):
             guard !context.isFrozen, admin, let target = PeerId(loomArgument: .string(peerId)), peer(target) != nil else { break }
             _ = (peers.toggleCommunityPeerLink(communityId: id, peerId: target, action: visible.map { .link(visible: $0) } ?? .unlink) |> deliverOnMainQueue)

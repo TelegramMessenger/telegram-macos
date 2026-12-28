@@ -203,10 +203,30 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
         self.context = context
     }
 
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case .deleteHiddenSpace = action.fields, context.account === backend.engine.account else { return false }
+        if call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: context.account).isPrivate {
+            HiddenChatsEntry.shared.deleteCurrentSpace?(context.account)
+        }
+        return true
+    }
+
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard context.account === backend.engine.account else { return false }
         let engine = backend.engine
         switch write.fields {
+        case .hiddenSpaceOpen:
+            call.reply(.bool(HiddenChatsContext.context(for: context.account).isPrivate))
+        case .checkHiddenPhrase, .saveHiddenPhrase:
+            let change: Bool? = if case let .saveHiddenPhrase(change) = write.fields { change } else { nil }
+            if change != nil { call.waiveTimeout() }
+            let done: (String) -> Void = { result in
+                if change == nil { call.reply(.string(result)) } else if result == "ok" { call.reply() } else { call.fail(.string(result)) }
+            }
+            guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { done("unavailable"); return true }
+            let view = call.origin as? LoomView
+            HiddenChatsEntry.shared.updatePhrase(account: context.account, phrase: view?.secretField("hiddenchats.phrase").text ?? "",
+                                                 repeated: view?.secretField("hiddenchats.repeat").text ?? "", change: change, reply: done)
         case let .applyTimer(seconds):
             guard let timeout = Int32(exactly: seconds) else { call.reply(false); return true }
             call.waiveTimeout()
@@ -230,7 +250,7 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
     }
 }
 
-private final class AutoremoveChats: ShareObject, ShareAutoDeletionPicker {
+private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
     private let call: LoomCall
     private var refused: [String] = []
     let autoDeletionTimeout: Int32
@@ -240,9 +260,6 @@ private final class AutoremoveChats: ShareObject, ShareAutoDeletionPicker {
         super.init(context)
     }
 
-    override var hasCaptionView: Bool { false }
-    override var blockCaptionView: Bool { true }
-    override var hasFolders: Bool { false }
     override var alwaysEnableDone: Bool { true }
     override var successText: String { refused.isEmpty ? super.successText : "" }
     override func perform(to peerIds: [PeerId], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {

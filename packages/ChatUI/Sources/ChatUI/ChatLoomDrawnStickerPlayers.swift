@@ -48,7 +48,7 @@ enum ChatLoomDrawnDicePlay: Equatable {
     }
 }
 
-final class ChatLoomDrawnStickerPlayer: LoomLayerProvider {
+final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
     let nativeContent: LoomHostLayer = SimpleLayer()
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
@@ -95,7 +95,7 @@ final class ChatLoomDrawnStickerPlayer: LoomLayerProvider {
 
     var playsMedia: Bool { true }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard let item = owner?.rowItem?(key) as? ChatCompactStickerItem, item !== shown || size != shownSize else { return }
         apply(item, size: size)
     }

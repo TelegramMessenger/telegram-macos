@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import LoomUI
 
 final class EditableInputEmojiPresentation {
     struct Placement {
@@ -11,14 +12,11 @@ final class EditableInputEmojiPresentation {
 
     static let document = EditableLoom.document("input.editable.emoji")
 
-    private let runtime: LoomRuntime
-
-    init(runtime: LoomRuntime) {
-        self.runtime = runtime
-    }
+    private let view: LoomView
+    init(view: LoomView) { self.view = view }
 
     func placements(_ emojiRects: [(CGRect, TextInputTextCustomEmojiAttribute)]) -> [Placement] {
-        runtime.handle("reset")
+        view.dispatch("reset")
         var result: [Placement] = []
         result.reserveCapacity(emojiRects.count)
         for start in stride(from: 0, to: emojiRects.count, by: 64) {
@@ -29,8 +27,8 @@ final class EditableInputEmojiPresentation {
                     .double(Double(rect.width)), .double(Double(rect.height))
                 ])])
             }
-            runtime.handle("place", [.list(input)])
-            for (index, value) in (runtime.value(of: "placements")?.asList ?? []).enumerated() where index < batch.count {
+            view.dispatch("place", [.list(input)])
+            for (index, value) in (view.value(of: "placements")?.asList ?? []).enumerated() where index < batch.count {
                 guard case let .record(placement) = value, let key = placement["key"]?.asString,
                       let frame = Self.rect(placement["frame"]), let size = placement["mediaSize"]?.asList,
                       let width = size.finiteDouble(at: 0), let height = size.finiteDouble(at: 1) else { continue }
@@ -41,8 +39,8 @@ final class EditableInputEmojiPresentation {
     }
 
     func mediaFrame(in size: CGSize, for media: CGSize) -> CGRect {
-        runtime.handle("center", [Self.size(size), Self.size(media)])
-        return Self.rect(runtime.value(of: "mediaFrame")) ?? CGRect(origin: .zero, size: media)
+        view.dispatch("center", [Self.size(size), Self.size(media)])
+        return Self.rect(view.value(of: "mediaFrame")) ?? CGRect(origin: .zero, size: media)
     }
 
     private static func size(_ size: CGSize) -> Value {

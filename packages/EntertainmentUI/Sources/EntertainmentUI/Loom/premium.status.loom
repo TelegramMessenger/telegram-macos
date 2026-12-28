@@ -285,7 +285,7 @@ component PickerSearchEmpty() {
 
 PageColumn(role: "card") {
     if !searching() && !searchOpen {
-        ScrollView(.horizontal, wheel: "horizontal") {
+        ScrollView(.horizontal, wheel: "pass") {
             HStack(spacing: 4) {
                 if hasRecentTab(catalog) {
                     PickerTab(id: "recent", media: "", image: "icon.emojiSmileTab", label: l10n("Emoji.Recent"))
@@ -317,7 +317,7 @@ PageColumn(role: "card") {
                 }
         }
         if query == "" && count(catalog.categories) > 0 {
-            ScrollView(.horizontal, wheel: "horizontal") {
+            ScrollView(.horizontal, wheel: "pass") {
                 HStack(spacing: 0) {
                     for group in catalog.categories key group.id {
                         PremiumStatusCategory(group: [...group, "emoji": categoryEmoji(group)], category: category)

@@ -13,7 +13,7 @@ final class WebsiteFlowTests: XCTestCase {
         XCTAssertEqual(webView.kind, .media)
         XCTAssertEqual(webView.style.id, "website")
         XCTAssertEqual(webView.style.image, "website:page")
-        LayoutEngine(measurer: FixedMeasurer()).layout(flow.runtime.root, in: CGSize(width: 400, height: 600))
+        FixedMeasurer().layout(flow.runtime, in: CGSize(width: 400, height: 600))
         XCTAssertEqual(webView.frame, CGRect(x: 0, y: 0, width: 400, height: 600))
 
         flow.send("appear")
@@ -166,10 +166,8 @@ final class WebsiteFlowTests: XCTestCase {
             for name in ["ui.publish", "ui.copy", "messages.authorizeLink", "ui.done"] {
                 registry.implementAction(name) { args, _ in capture.calls.append(Call(name, args)) }
             }
-            var packages = URL(fileURLWithPath: #filePath)
-            for _ in 0..<4 { packages.deleteLastPathComponent() }
-            let source = try String(contentsOf: packages.appendingPathComponent("WebAppUI/Sources/WebAppUI/Loom/webapp.website.loom"), encoding: .utf8)
-            document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: registry, trust: .app).encoded())
+            let file = featureLoomFile("WebAppUI/Sources/WebAppUI/Loom/webapp.website.loom")
+            document = try Document(data: compileFeatureLoom(file, libraries: registry).encoded())
             let environment = DefaultEnvironment(strings: [
                 "WebBrowser.OpenMainPage": "Open Main Page",
                 "Modal.CopyLink": "Copy Link",

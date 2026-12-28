@@ -37,17 +37,13 @@ public enum ThemeInk: String, CaseIterable {
         for (item, document) in documents where contracts.contains(document.meta["artwork"]?.text ?? "") {
             next[item] = resolver.resolve(id: item.rawValue, bundled: document).0
         }
-        lock.lock()
-        overrides = next
-        revision &+= 1
-        lock.unlock()
+        lock.withLock {
+            overrides = next
+            revision &+= 1
+        }
     }
 
-    package static var generation: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return revision
-    }
+    package static var generation: Int { lock.withLock { revision } }
 
     public func dimensions(state: [String: Value]) -> CGSize? {
         renderIfPossible(state: state, theme: .light) { $0.size }
@@ -70,15 +66,14 @@ public enum ThemeInk: String, CaseIterable {
 
     public func renderIfPossible<Result>(state: [String: Value], theme: LoomTheme, images: [String: LoomPixelImage] = [:], labels: [String: LoomCoreTextBackend.Label] = [:], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), _ make: (LoomContextInk) -> Result?) -> Result? {
         func render(_ document: Document, trust: LoomTrust) -> Result? {
+            let viewport = size.width.isFinite && size.height.isFinite ? size :
+                LoomLayerHost(document: document, theme: theme, initialState: state, trust: trust, startsSources: false, rendersInitially: false).fittingSize(for: size)
             let ink = LoomContextInk(document: document, trust: trust)
-            ink.prepare(state: state, size: size, theme: theme, images: images, labels: labels)
+            ink.prepare(state: state, size: viewport, theme: theme, images: images, labels: labels)
             guard trust == .app || ink.size == size || (ink.size.width <= 512 && ink.size.height <= 512) else { return nil }
             return make(ink)
         }
-        Self.lock.lock()
-        let candidate = Self.overrides[self]
-        Self.lock.unlock()
-        if let candidate, let image = render(candidate, trust: .user) { return image }
-        return render(Self.documents[self]!, trust: .app)
+        let candidate = Self.lock.withLock { Self.overrides[self] }
+        return candidate.flatMap { render($0, trust: .user) } ?? render(Self.documents[self]!, trust: .app)
     }
 }

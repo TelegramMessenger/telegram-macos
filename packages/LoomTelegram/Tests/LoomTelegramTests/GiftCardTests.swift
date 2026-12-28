@@ -29,7 +29,7 @@ final class GiftCardTests: XCTestCase {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let rt = LoomRuntime(document: doc, initialState: ["gifts": .list(gifts), "width": .int(Int(width))])
         _ = rt.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: width, height: 600))
+        FixedMeasurer().layout(rt, in: CGSize(width: width, height: 600))
         var byId: [String: Element] = [:]
         var media: [String: Element] = [:]
         rt.root.forEachDescendant { e in

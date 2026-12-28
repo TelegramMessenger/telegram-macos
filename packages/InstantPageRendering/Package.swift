@@ -42,7 +42,7 @@ let values: [Target.Dependency] = portableOnly
 let core: [Target] = [
     .target(
         name: "InstantPageCore",
-        dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "CodeHighlightXPC", package: "TelegramXPC")] + values,
+        dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "CodeHighlightXPC", package: "TelegramXPC"), .product(name: "TelegramRust", package: "TelegramRust")] + values,
         exclude: hasEngine ? [] : ["Article"]),
     .testTarget(
         name: "InstantPageCoreTests",
@@ -71,6 +71,7 @@ let rendering: [Target] = [
             .product(name: "DocumentXPC", package: "DocumentXPC"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "MessageTypes", package: "ChatModeTypes"),
             .product(name: "SwiftMath", package: "SwiftMath"),
+            .product(name: "TelegramRust", package: "TelegramRust"),
         ] + (isMac ? nativeRendering : []),
         exclude: isMac ? ["Portable"] : []),
     .testTarget(
@@ -94,6 +95,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + (portableOnly ? portablePackages : []) + macPackages + (hasEngine ? renderingPackages : []),
     targets: core + (hasEngine ? rendering : [])
 )

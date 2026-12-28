@@ -56,7 +56,7 @@ final class NewsTelemetryTests: XCTestCase {
             slot.updateNow()
         }
         update(response: 551, recommendation: 551)
-        let first = try XCTUnwrap(slot.element(id: "news_post_native_5").flatMap { slot.nativeView(for: $0) })
+        let first = try XCTUnwrap(slot.placement(id: "news_post_native_5")?.nativeView)
         XCTAssertEqual(first.frame, crop)
         #if os(macOS)
         XCTAssertNotNil(first.layer?.mask)
