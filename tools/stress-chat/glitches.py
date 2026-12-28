@@ -24,6 +24,7 @@ class Row:
     video: bool = False
     x: float = 0
     width: float = 0
+    style: Optional[str] = None
 
 
 @dataclass
@@ -182,7 +183,8 @@ class Detector:
             change = difference(old, now)
             if later and later.patch and change > 42 and difference(now, later.patch) > 42 and difference(old, later.patch) < 8:
                 flag("flash", row)
-            if (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
+            static_sticker = row.kind == "stickers" and row.style == "static"
+            if static_sticker or (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
                 self.motion.pop(n, None)
                 continue
             start, initial, last, changes, stopped = self.motion.get(n, (a.time, old, a.time, 0, False))
@@ -238,8 +240,12 @@ def decode(samples, folder, plan):
                             writer.result()
                         raise ValueError("ffmpeg did not decode every captured frame")
                     meta = sample[8]
-                    rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],
-                                        patch(pixels, meta["bounds"], row), x=row[3], width=row[5]) for row in meta["rows"]}
+                    rows = {}
+                    for row in meta["rows"]:
+                        message = row[0]
+                        recipe = plan[(message - 1) % len(plan)]
+                        rows[message] = Row(message, recipe["kind"], row[1], row[2], patch(pixels, meta["bounds"], row),
+                                            x=row[3], width=row[5], style=recipe.get("style"))
                     pins = {key: (n, y, anchor) for key, n, y, anchor in meta.get("pins", [])}
                     tiles = {}
                     for row in meta.get("tiles", []):
@@ -249,7 +255,7 @@ def decode(samples, folder, plan):
                         recipe = plan[(message - 1) % len(plan)]
                         key = (message, sum(n == message for n, _ in tiles))
                         tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
-                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
+                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False), style=recipe.get("style"))
                     yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta,
                                 pixels, tuple(meta["bounds"]), offset=meta.get("offset"))
                 if proc.stdout.read(1):
