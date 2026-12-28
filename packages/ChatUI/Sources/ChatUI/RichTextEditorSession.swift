@@ -346,11 +346,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     func contentNeedsPremium() -> Bool {
         guard !isSecretChat, let context, !context.isPremium else { return false }
         let outgoing = editor.canvas.outgoingBlocks()
-        guard richTextOutgoingHasContent(outgoing) else { return false }
-        if case .rich = composeRichMessage(from: outgoing, media: mediaFileCache.media) {
-            return true
-        }
-        return false
+        guard richTextOutgoingHasContent(outgoing), case .rich = composeRichMessage(from: outgoing, media: mediaFileCache.media) else { return false }
+        return true
     }
 
     func currentStatusValue() -> Value {

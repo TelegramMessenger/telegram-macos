@@ -312,6 +312,7 @@ public class DocumentEditor {
     }
 
     func invalidateIntrinsicContentSize() {
+        if hostWidth > 0 { _ = layoutBlocks() }
         onContentSizeChange?()
     }
 
