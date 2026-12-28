@@ -1,7 +1,6 @@
 import Foundation
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramCore
 import InAppSettings
 import TelegramUtils
@@ -19,7 +18,7 @@ struct ChatListStateProjection: Equatable {
     let forumPeer: PeerListState.ForumData?
     let hiddenItems: PeerListHiddenItems
     let mode: PeerListMode
-    let selectedForum: PeerId?
+    let selectedForum: EnginePeer.Id?
     let splitState: SplitViewState
     let filterData: Filter
 
@@ -140,10 +139,10 @@ func selectChatListBanner(mode: PeerListMode, state: ChatListStateProjection, fi
 }
 
 func filterAIChatsForWindow(_ aiChats: [ChatListAIChatItem], list: EngineChatList) -> [ChatListAIChatItem] {
-    var lowerBound: ChatListIndex?
-    var upperBound: ChatListIndex?
+    var lowerBound: EngineChatListIndex?
+    var upperBound: EngineChatListIndex?
     if list.hasEarlier || list.hasLater {
-        let indices: [ChatListIndex] = list.items.compactMap { if case let .chatList(index) = $0.index { return index }; return nil }
+        let indices: [EngineChatListIndex] = list.items.compactMap { if case let .chatList(index) = $0.index { return index }; return nil }
         guard !indices.isEmpty else { return [] }
         lowerBound = list.hasEarlier ? indices.min() : nil
         upperBound = list.hasLater ? indices.max() : nil

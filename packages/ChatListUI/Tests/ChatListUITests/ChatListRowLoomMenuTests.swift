@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramCore
-import Postbox
 @testable import ChatListUI
 
 final class ChatListRowLoomMenuTests: ChatListTestCase {
@@ -129,10 +128,10 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
     }
 
     func testBirthdayMenuKeepsItsAvatarAndPeerAction() throws {
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-        let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+        let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         let peer = TelegramUser(id: id, accessHash: nil, firstName: "Maya", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [.isVerified], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        var opened: PeerId?
+        var opened: EnginePeer.Id?
         let menu = ChatListRowMenu.birthdays([peer], accountId: accountId) { opened = $0 }
         let record = try XCTUnwrap(menu.record.asList?.first)
         XCTAssertEqual(field(record, "title"), .string("Maya"))

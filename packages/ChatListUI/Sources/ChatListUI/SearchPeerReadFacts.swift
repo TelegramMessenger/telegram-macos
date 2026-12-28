@@ -1,10 +1,9 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import LoomCore
 
-func searchPeerReadFacts(context: any AccountContextProtocol, peerId: PeerId, target: SearchControllerTarget = .common(.root)) -> Signal<[String: Value], NoError> {
+func searchPeerReadFacts(context: any AccountContextProtocol, peerId: EnginePeer.Id, target: SearchControllerTarget = .common(.root)) -> Signal<[String: Value], NoError> {
     let unreadable: [String: Value] = ["readable": .bool(false)]
     if case .savedMessages = target { return .single(unreadable) }
     guard peerId.namespace != Namespaces.Peer.SecretChat else {
