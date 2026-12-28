@@ -349,6 +349,25 @@ class ParallelReportTests(unittest.TestCase):
         self.assertEqual(len(commands), 2)
         self.assertNotIn("--xunit-output", commands[-1])
 
+    def test_commented_class_is_not_discovered(self):
+        tool = runpy.run_path(str(SCRIPT))
+        self.assertFalse(tool["defines_tests"]("/*\nfinal class Ghost: XCTestCase {}\n*/", "Ghost"))
+        self.assertTrue(tool["defines_tests"]("final class RealTests: XCTestCase {}", "RealTests"))
+
+    def test_selector_matches_nested_swift_testing_suite(self):
+        tool = runpy.run_path(str(SCRIPT))
+        specifier = "M.Outer/Inner/check()/M/F.swift:1:1"
+        with mock.patch("os.path.isdir", return_value=False):
+            self.assertRegex(specifier, tool["selector"]("/p", "Inner"))
+
+    def test_retry_normalizes_nested_swift_testing_classname(self):
+        tool = runpy.run_path(str(SCRIPT))
+        specifier = "M.Outer/Inner/check()/M/F.swift:1:1"
+        passes_alone = tool["passes_alone"]
+        with mock.patch("os.remove"), mock.patch.dict(passes_alone.__globals__, {"run_swift_test": mock.Mock(return_value=(1, 0))}) as g:
+            passes_alone("/p", "M.Outer.Inner", "check()", True, "retry")
+            self.assertRegex(specifier, g["run_swift_test"].call_args.args[1][2])
+
 
 if __name__ == "__main__":
     unittest.main()
