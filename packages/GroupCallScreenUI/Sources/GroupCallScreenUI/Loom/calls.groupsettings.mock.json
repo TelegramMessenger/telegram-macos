@@ -10,6 +10,7 @@
     "inputLevel": 0.5
   },
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "pending": {"state": {"pending": "end"}},
     "error": {"libraries": {"calls.endGroup": {"error": "failed"}}, "actions": [{"handle": "endCall"}, {"advance": 10}]},
     "done": {"actions": [{"handle": "endCall"}, {"advance": 10}]},
