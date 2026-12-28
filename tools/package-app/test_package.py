@@ -6,6 +6,7 @@ import plistlib
 import re
 import shutil
 import struct
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1389,6 +1390,26 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(self.script("uninstall").returncode, 0)
         self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
                          f"[Added Associations]\n{tg}={other};\n{removed}")
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_can_retry_a_failed_mimeapps_update(self):
+        entry = self.installed("Телеграм для Linux")
+        original = "[Default Applications]\nx-scheme-handler/tg=telegram.desktop;another.desktop;\n"
+        links = self.put("config/mimeapps.list", original)
+        mode = stat.S_IMODE(links.parent.stat().st_mode)
+        links.parent.chmod(0o555)
+        try:
+            if os.access(links.parent, os.W_OK):
+                self.skipTest("directory permissions do not prevent writes")
+            self.assertNotEqual(self.script("uninstall").returncode, 0)
+            self.assertTrue(entry.exists(), "на повторе нужно определить владельца ярлыка")
+            self.assertEqual(links.read_text(), original)
+        finally:
+            links.parent.chmod(mode)
+
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertFalse(entry.exists() or self.output.exists())
+        self.assertEqual(links.read_text(), original.replace("telegram.desktop;", ""))
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_removes_a_final_handler_from_a_crlf_list(self):
