@@ -228,6 +228,7 @@ final class StoryInputComposer {
         if let relative = StoryStagePlacement.rect(layout["relative"]) { contextRelative.frame = relative }
         bar.publish(value)
         field.textHeight = height
+        field.foldDraft()
     }
 
     private func configure(wide: Bool, editable: Bool) {

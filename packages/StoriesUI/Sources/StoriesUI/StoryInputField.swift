@@ -32,6 +32,16 @@ final class StoryInputField: LoomNativeMotionControl, LoomSlotControl {
         textView.layout.lineLimit == 1
     }
 
+    private var isFolded = false
+
+    func foldDraft() {
+        let layout = textView.layout, all = NSRange(location: 0, length: layout.text.length)
+        if isFolded { layout.setInk(nil, in: all) }
+        let end = isSingleLine ? layout.lines(in: all).first.map { NSMaxRange($0.range) } ?? all.length : all.length
+        isFolded = end < all.length
+        if isFolded { layout.setInk(.clear, in: NSRange(location: end, length: all.length - end)) }
+    }
+
     func measuredHeight(width: CGFloat) -> CGFloat {
         return textView.height(for: width)
     }
