@@ -163,7 +163,7 @@ test "Turning off stickers and GIFs bans stickers, games and the results of bots
 }
 
 test "A chat without permissions of its own has no switch to turn" {
-    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "forum": true])
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "forum": true])
     expect(!permissionEnabled(["bit": 33554432]) && !permissionOn(["bit": 33554432]) && !permissionEnabled(["bit": 4]))
     expect(mediaCount() == "0/10" && flags() == 268338576)
 }
@@ -182,6 +182,12 @@ test "Restricting partially lists the rights and banning fully hides them" {
     expect(element("permission.media").exists)
     handle("link", args: ["full"])
     expect(!element("permission.33554432").exists)
+}
+
+test "An administrator who may not be edited is not chosen for banning" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["91"], "forum": false])
+    tap("ban")
+    expect(banned == ["91"])
 }
 
 test "An author with only a number is named by the number" {
