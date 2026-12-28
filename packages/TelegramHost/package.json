@@ -27,13 +27,15 @@
     "LICENSE-OpenSSL.txt": "../../core-xprojects/calls/build/*/build/openssl/LICENSE.txt",
     "LICENSE-mozjpeg.txt": "../../submodules/telegram-ios/third-party/mozjpeg/mozjpeg/LICENSE.md",
     "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt",
-    "LICENSE-ICU.txt": "LICENSE-ICU.txt"
+    "LICENSE-ICU.txt": "LICENSE-ICU.txt",
+    "LICENSE-libcom_err.txt": "LICENSE-libcom_err.txt"
   },
   "libraries": {
     "libloom_gpui.so": ["LICENSE-Loom.txt", "LICENSE-IBM-Plex.txt"],
     "libcall_engine.so": ["LICENSE-WebRTC.txt", "LICENSE-tgcalls.txt"],
     "libcall_media.so": ["LICENSE-WebRTC.txt"],
-    "lib_FoundationICU.so": ["LICENSE-ICU.txt"]
+    "lib_FoundationICU.so": ["LICENSE-ICU.txt"],
+    "libcom_err.so.2": ["LICENSE-libcom_err.txt"]
   },
   "rustCrates": [
     "engine:native",

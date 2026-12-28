@@ -349,6 +349,15 @@ class LicenceTests(unittest.TestCase):
             with self.subTest(identifier=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
 
+    def test_telegram_supplies_the_libcom_err_notice(self):
+        description = json.loads((HOST / "package.json").read_text("utf-8"))
+        name = "LICENSE-libcom_err.txt"
+        notice = package.licence_text(HOST, description["licenses"][name])
+        self.assertIn(b"MIT Student Information Processing Board", notice)
+        self.assertIn(b"Redistributions in binary form must reproduce", notice)
+        (self.output / name).write_bytes(notice)
+        package.library_licences(self.output, {"libcom_err.so.2": "/usr/lib/libcom_err.so.2"}, description["libraries"])
+
     def test_every_packed_library_gets_its_licence(self):
         swift = self.root / "toolchain/usr/lib/swift/linux/libswiftCore.so"
         self.add({"libthing.so.1": "/usr/lib/libthing.so.1", "libswiftCore.so": str(swift), "libwindow.so": "/build/libwindow.so"}, {"libwindow.so": ["LICENSE-window.txt"]})
