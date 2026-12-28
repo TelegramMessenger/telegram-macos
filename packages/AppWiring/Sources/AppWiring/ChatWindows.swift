@@ -130,10 +130,13 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             return .invoked
         }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
-        chat.subscriptions.add((PendingChatRemovals.get(context).hiddenPeerIds |> deliverOnMainQueue).start(next: { [weak self, weak chat] removed in
-            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId) else { return }
+        let removals = PendingChatRemovals.get(context), leave = { [weak self, weak chat] (removed: Set<PeerId>, isFinal: Bool) in
+            guard let chat, removed.contains(chat.navigation.stack.compactMap(ChatController<Context>.binding).last?.chatLocation.peerId ?? key.peerId),
+                  isFinal || !LoomModals.controllers(in: chat.context.window).contains(where: { $0.holdsInput }) else { return }
             if (chat.navigation.controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: { self?.close(key) }) != true { self?.close(key) }
-        }))
+        }
+        chat.subscriptions.add((removals.hiddenPeerIds |> deliverOnMainQueue).start(next: { leave($0, false) }))
+        chat.subscriptions.add((removals.committed.signal() |> deliverOnMainQueue).start(next: { leave([$0], true) }))
         let root = parent.bindings.rootNavigation()
         if windows[key] === chat, let top = root.stack.last, ChatController<Context>.binding(top)?.chatLocation.peerId == key.peerId { root.removeImmediately(top) }
     }

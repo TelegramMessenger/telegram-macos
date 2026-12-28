@@ -37,28 +37,12 @@ final class PortableActionWiringTests: WiringTestCase {
         ]
         for (input, expected) in cases {
             notifications.status = input
-            var emitted: [NotificationAuthorizationStatus] = []
-            let done = expectation(description: "Read status \(input)")
-            let disposable = (AppHooks.notificationAuthorizationStatus |> deliverOnMainQueue).start(next: {
-                emitted.append($0)
-            }, completed: {
-                done.fulfill()
-            })
-            wait(for: [done], timeout: 5)
-            disposable.dispose()
-            XCTAssertEqual(emitted, expected)
+            XCTAssertEqual(values(of: AppHooks.notificationAuthorizationStatus), expected)
         }
 
         let context = try account()
         notifications.status = .denied
-        var denied: NotificationAuthorizationStatus?
-        let deniedDone = expectation(description: "Recurrent denied")
-        let deniedDisposable = (try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1) |> deliverOnMainQueue).start(next: {
-            denied = $0
-            deniedDone.fulfill()
-        })
-        wait(for: [deniedDone], timeout: 5)
-        deniedDisposable.dispose()
+        let denied = values(of: try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1)).first
         XCTAssertEqual(denied, .denied)
 
         var shown: NotificationAuthorizationStatus?
@@ -68,14 +52,7 @@ final class PortableActionWiringTests: WiringTestCase {
         showing.dispose()
 
         notifications.status = .unsupported
-        var fallback: NotificationAuthorizationStatus?
-        let fallbackDone = expectation(description: "Unsupported falls back to authorized")
-        let fallbackDisposable = (try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1) |> deliverOnMainQueue).start(next: {
-            fallback = $0
-            fallbackDone.fulfill()
-        })
-        wait(for: [fallbackDone], timeout: 5)
-        fallbackDisposable.dispose()
+        let fallback = values(of: try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1)).first
         XCTAssertEqual(fallback, .authorized)
     }
 
@@ -120,14 +97,7 @@ final class PortableActionWiringTests: WiringTestCase {
         let created = try XCTUnwrap(AppActions.perform(.peerInfoMakeInviteLinksManager, context, channelId) ?? nil)
         XCTAssertTrue(created.raw is InviteLinkStore)
 
-        var count: Int32?
-        let done = expectation(description: "Initial invite link count")
-        let disposable = (created.effectiveCount |> take(1) |> deliverOnMainQueue).start(next: {
-            count = $0
-            done.fulfill()
-        })
-        wait(for: [done], timeout: 5)
-        disposable.dispose()
+        let count = values(of: created.effectiveCount |> take(1)).first
         XCTAssertEqual(count, 0)
     }
 
@@ -137,12 +107,7 @@ final class PortableActionWiringTests: WiringTestCase {
 
         let context = try account()
         let emptyTheme = TelegramTheme(id: 1, accessHash: 0, slug: "empty", emoticon: nil, title: "Empty", file: nil, settings: nil, isCreator: false, isDefault: false, installCount: nil)
-        let emptyDone = expectation(description: "Empty cloud theme completes")
-        let emptyDisposable = try XCTUnwrap(AppActions.perform(.settingsDownloadAndApplyCloudTheme, context, (emptyTheme, nil, false))).start(completed: {
-            emptyDone.fulfill()
-        })
-        wait(for: [emptyDone], timeout: 5)
-        emptyDisposable.dispose()
+        _ = values(of: try XCTUnwrap(AppActions.perform(.settingsDownloadAndApplyCloudTheme, context, (emptyTheme, nil, false))))
 
         let resource = LocalFileMediaResource(fileId: 881)
         let bytes = Data(dayClassicPalette.withUpdatedWallpaper(.none).toString.utf8)
@@ -150,12 +115,7 @@ final class PortableActionWiringTests: WiringTestCase {
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 881), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgtheme-macos", size: Int64(bytes.count), attributes: [], alternativeRepresentations: [])
         let storedTheme = TelegramTheme(id: 881, accessHash: 1, slug: "stored", emoticon: nil, title: "Stored", file: file, settings: nil, isCreator: false, isDefault: false, installCount: nil)
 
-        let appliedDone = expectation(description: "Stored cloud theme applies")
-        let appliedDisposable = try XCTUnwrap(AppActions.perform(.settingsDownloadAndApplyCloudTheme, context, (storedTheme, nil, true))).start(completed: {
-            appliedDone.fulfill()
-        })
-        wait(for: [appliedDone], timeout: 5)
-        appliedDisposable.dispose()
+        _ = values(of: try XCTUnwrap(AppActions.perform(.settingsDownloadAndApplyCloudTheme, context, (storedTheme, nil, true))))
 
         var savedId: Int64?
         let observe = (themeSettingsView(accountManager: context.sharedContext.accountManager) |> deliverOnMainQueue).start(next: {
@@ -163,6 +123,15 @@ final class PortableActionWiringTests: WiringTestCase {
         })
         defer { observe.dispose() }
         waitUntil("Cloud theme is persisted in account manager") { savedId == 881 }
+    }
+
+    private func values<T, E>(of signal: Signal<T, E>) -> [T] {
+        var values: [T] = []
+        let done = expectation(description: "The signal completes")
+        let disposable = (signal |> deliverOnMainQueue).start(next: { values.append($0) }, completed: { done.fulfill() })
+        wait(for: [done], timeout: 5)
+        disposable.dispose()
+        return values
     }
 }
 
@@ -180,4 +149,5 @@ private final class StubNotifications: PlatformNotifications {
     func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { completion([]) }
     func removeDelivered(identifiers: [String]) {}
     func removePending(identifiers: [String]) {}
+
 }
