@@ -756,6 +756,18 @@ final class Host {
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
 
+    def test_moderation_pages_get_the_group_or_channel_they_manage(self):
+        for name, chat in (("peer.permissions", pages.GROUP), ("peer.members", pages.CHANNEL),
+                           ("peer.blocklist", pages.CHANNEL), ("peer.info.page", pages.USER)):
+            with self.subTest(page=name):
+                self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], chat)
+
+    def test_restrictions_target_a_regular_member_of_the_sample_group(self):
+        header = {"id": "peer.restricted", "requires": ["account", "peerId", "memberId"]}
+        state = pages.request(header, "")["state"]
+        self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
+        self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
+
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
         source = 'state peer = ""'

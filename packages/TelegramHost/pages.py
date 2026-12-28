@@ -21,7 +21,8 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 PACKAGES = PACKAGE.parent
 ROOT = PACKAGES.parent
-USER, GROUP, CHANNEL = 7770002, (1 << 32) + 7770100, (2 << 32) + 7770200
+USER, GROUP_MEMBER = 7770002, 7770003
+GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
 GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("channel", "boost", "stats", "postsuggestion")
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
@@ -155,12 +156,19 @@ def swift(folder):
 
 def request(page, source):
     slots = set(re.findall(r"^\s*state\s+(\w+)", source, re.M)) | set(page.get("requires", []))
-    first = page["id"].split(".")[0]
-    chat = GROUP if first.startswith(GROUPS) else CHANNEL if first.startswith(CHANNELS) else USER
+    screen = page["id"]
+    if screen.startswith(GROUPS) or screen in ("peer.permissions", "peer.restricted"):
+        chat = GROUP
+    elif screen.startswith(CHANNELS) or screen in ("peer.members", "peer.blocklist"):
+        chat = CHANNEL
+    else:
+        chat = USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
+    if chat == GROUP and "memberId" in given:
+        given["memberId"] = GROUP_MEMBER
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
-    return {"id": page["id"], "state": given} | ({"peer": chat} if "peer" in slots else {})
+    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})
 
 
 def clean(line):
