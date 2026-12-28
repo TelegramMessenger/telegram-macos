@@ -214,6 +214,9 @@ def diff_file(tempdir, self_base_path, path1, path2):
 
 
 def appdiff(self_base_path, app1, app2):
+    for app in (app1, app2):
+        if not os.path.isdir(app):
+            sys.exit(f'Not an application directory: {app}')
     tempdir = tempfile.mkdtemp()
 
     app1_dir = app1

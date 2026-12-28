@@ -29,6 +29,20 @@ class AppDiffTests(unittest.TestCase):
                 self.assertEqual(appdiff.diff_file(folder, folder, str(first), str(second)), "not_equal")
                 self.assertEqual(appdiff.diff_file(folder, folder, str(first), str(same)), "equal")
 
+    def test_rejects_non_directory_operand(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            valid = root / "Valid.app"
+            valid.mkdir()
+            regular = root / "archive.zip"
+            regular.write_bytes(b"archive")
+            for invalid in (root / "Missing.app", regular):
+                for pair in ((invalid, valid), (valid, invalid)):
+                    with self.subTest(pair=pair):
+                        result = subprocess.run([sys.executable, "-B", str(SCRIPT), *pair], capture_output=True, text=True)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(str(invalid), result.stderr)
+
     def test_content_difference_exits_nonzero(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
