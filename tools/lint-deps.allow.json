@@ -155,6 +155,7 @@
   "LoomCompilerContract -> LoomTelegram": "Declares the store library of the plugin profile for the compile service and the app",
   "LoomCompilerContract -> LoomTelegramAPI": "Declares the telegram library of the plugin profile for the compile service and the app",
   "LoomCompilerCore -> LoomCompiler": "Compiles external source for the sandboxed compile service; the app links only LoomCompilerContract",
+  "LoomAppsCore -> TelegramRust": "Check installed app IDs and read complete manifests through the shared Rust library",
   "LoomAppsCore -> LoomStore": "Frames the helper pipe with the bounded LoomStore value codec",
   "ChatListUI -> LoomTelegramAPI": "Uses the shared inline preview builder, frame measurements and media cache for dialog rows",
   "PreviewSenderUI -> ChatCore": "Uses the chat's own schedule, deferred send, media parameters and payment question instead of copies that the app had to translate",
