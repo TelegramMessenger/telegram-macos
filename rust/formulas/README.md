@@ -16,7 +16,7 @@ The app calls the crate through `rust/app/src/formulas.rs`. The limits are the o
 
 ## Commands that Swift lacks
 
-These were refused before, so a formula with one of them was shown as its source. Every formula that Swift reads keeps its atoms and its layout.
+These were refused before, so a formula with one of them was shown as its source. Every formula that Swift reads keeps its atoms and its layout, with the one difference below.
 
 - `\underbrace` and `\overbrace`, with a note as `_{..}` or `^{..}`.
 - `\middle` between `\left` and `\right`, as tall as both.
@@ -27,6 +27,10 @@ These were refused before, so a formula with one of them was shown as its source
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
 - `\tag` stands two quads behind the formula. `\label`, `\nonumber` and `\notag` are read and draw nothing.
 - `\mathscr` with the letters of `\mathcal`, and signs of the font such as `\varGamma`, `\coloneq`, `\oiint` and `\mapsfrom`.
+
+## Words in other letters
+
+Swift placed each letter of `\text` on its own. So a system that shapes text saw single letters: Arabic was not joined, and Arabic and Hebrew stood from left to right. The crate places the whole text as one piece when the font lacks one of its letters. A text with only letters of the font is placed as before. `compare.py` makes the same change in the old Swift, everything else is compared as it was.
 
 ## Tests
 

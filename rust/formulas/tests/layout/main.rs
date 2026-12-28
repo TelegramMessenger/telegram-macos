@@ -12,6 +12,15 @@ fn laid_out(latex: &str, size: f64) -> Layout {
     render(latex, &drawing::font(), size, Mode::Display, &[]).unwrap()
 }
 
+fn foreign_texts(latex: &str) -> Vec<String> {
+    let layout = laid_out(latex, 20.0);
+    layout
+        .foreign
+        .iter()
+        .map(|foreign| layout.text[foreign.text.start as usize..foreign.text.end as usize].into())
+        .collect()
+}
+
 #[test]
 fn every_formula_is_laid_out_as_recorded() {
     let font = drawing::font();
@@ -65,6 +74,11 @@ fn sizes_of_foreign_letters_come_from_outside() {
         .map(|foreign| &first.text[foreign.text.start as usize..foreign.text.end as usize])
         .collect();
     assert_eq!(texts, ["\u{436}"]);
+    assert_eq!(foreign_texts("\\text{if x}"), [""; 0]);
+    assert_eq!(
+        foreign_texts("\\text{\u{5E9}\u{5DC}\u{5D5}\u{5DD} 25 abc}+\\text{a}"),
+        ["\u{5E9}\u{5DC}\u{5D5}\u{5DD} 25 abc"]
+    );
     let bounds = Bounds { x: 0.0, y: -30.0, width: 50.0, height: 70.0 };
     let sizes = [TextSize { advance: 100.0, bounds }];
     let second = render(formula, &font, 20.0, Mode::Display, &sizes).unwrap();

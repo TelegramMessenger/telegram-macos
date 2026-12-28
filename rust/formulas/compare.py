@@ -206,6 +206,11 @@ final class MeasuringFont: PlatformFormulaFont {
     }
 }
 
+func words(_ text: String, _ font: PlatformFormulaFont) -> [String] {
+    guard let font = font as? OpenTypeFormulaFont ?? (font as? MeasuringFont)?.font else { return [text] }
+    return text.unicodeScalars.contains { font.glyphIndex(for: $0) == 0 } ? [text] : text.map { String($0) }
+}
+
 extension Dump {
     mutating func exact(_ values: CGFloat...) {
         for value in values {
@@ -413,6 +418,9 @@ def build_swift(out, revision):
         if path.endswith("/MTFont.swift"):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
+        if path.endswith("/MTTypesetter+Line.swift"):
+            text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
+            text = replaced(text, "text: String(character),", "text: word,")
         names.append(path.rpartition("/")[2])
         (folder / names[-1]).write_text(text, encoding="utf-8")
     for name in resources:
