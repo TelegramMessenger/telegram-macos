@@ -351,6 +351,14 @@ def desktop_theme_arg(theme, root=None):
     return f"{themes}:{theme}" if themes.is_file() else theme
 
 
+def readable_tree(file):
+    try:
+        rows = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+
+
 def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     screen = file.stem
     env = desktop_environment(skin, screen)
@@ -381,14 +389,18 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             )
             if code:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot ({stem}) failed\n{output.strip()[-800:]}")
-                continue
-            if not png.is_file() or png.stat().st_size == 0:
+            elif not png.is_file() or png.stat().st_size == 0:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty image {png.name}")
-                continue
-            if not sidecar.is_file() or sidecar.stat().st_size == 0:
+            elif not sidecar.is_file() or sidecar.stat().st_size == 0:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty tree {sidecar.name}")
-            if issues is not None:
-                png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
+            elif not readable_tree(sidecar):
+                failures.append(f"{skin}/{screen}: LoomDesktop --shot produced unreadable tree {sidecar.name}")
+            else:
+                if issues is not None:
+                    png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
+                continue
+            if sidecar.is_file():
+                sidecar.unlink()
     return failures
 
 
