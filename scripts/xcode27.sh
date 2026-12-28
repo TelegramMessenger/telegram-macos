@@ -45,7 +45,7 @@ fail() {
 }
 
 head_version() {
-    git -C "$(dirname "$1")" show "HEAD:./$(basename "$1")"
+    git -C "${1%/*}" show "HEAD:./${1##*/}"
 }
 
 update() {
