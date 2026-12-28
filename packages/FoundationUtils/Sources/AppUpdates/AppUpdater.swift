@@ -81,6 +81,7 @@ public final class AppUpdater {
                   Ed25519.isValidSignature(signature, for: signed.content, publicKey: source.publicKey) else { throw UpdateFailure.unsigned }
             guard let items = UpdateItem.feed(signed.content) else { throw UpdateFailure.unreadableFeed }
             guard let item = UpdateItem.newest(in: items, system: source.system, installed: ready?.build ?? source.build, refused: installation.refused) else {
+                installation.discardPart()
                 return end(ready.map(State.ready) ?? .upToDate)
             }
             guard installation.isWritable else { throw UpdateFailure.notWritable }
@@ -90,13 +91,22 @@ public final class AppUpdater {
 
     private func fetch(_ item: UpdateItem) throws {
         guard item.length <= Self.maximumArchive else { throw UpdateDownload.Failure.tooLarge(Self.maximumArchive) }
-        let manager = FileManager.default, archive = installation.archive
-        if let file = UpdateArchive.openIntact(archive, item: item, publicKey: source.publicKey) { return try unpack(item, file) }
-        guard manager.createFile(atPath: archive.path, contents: nil) else { throw UpdateFailure.notWritable }
+        let archive = installation.archive
+        var received = installation.partLength(of: item), failure: Error?
+        if received == 0 {
+            if let file = UpdateArchive.openIntact(archive, item: item, publicKey: source.publicKey) { return try unpack(item, file) }
+            try installation.beginPart(of: item)
+        }
         let file = try FileHandle(forWritingTo: archive)
-        var received: Int64 = 0, failure: Error?
-        progress(.downloading(item, received: 0))
-        download = UpdateDownload(URLRequest(url: item.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60), limit: item.length, network: network, receive: { [weak self] data in
+        try file.seek(toOffset: UInt64(received))
+        var isContinued = received > 0
+        progress(.downloading(item, received: received))
+        download = UpdateDownload(URLRequest(url: item.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60), from: received, limit: item.length, network: network, restart: { [weak self] in
+            self?.queue.async {
+                do { try file.truncate(atOffset: 0) } catch { failure = failure ?? error }
+                (received, isContinued) = (0, false)
+            }
+        }, receive: { [weak self] data in
             self?.queue.async {
                 guard let self, !self.isStopped else { return }
                 do { try file.write(contentsOf: data) } catch { failure = failure ?? error }
@@ -108,12 +118,17 @@ public final class AppUpdater {
                 try? file.close()
                 guard let self, !self.isStopped else { return }
                 do {
-                    if let error = error ?? failure { throw error }
+                    if let error = failure ?? error {
+                        if failure != nil || error is UpdateDownload.Failure { self.installation.discardPart() }
+                        throw error
+                    }
                     self.progress(.preparing(item))
                     guard let file = UpdateArchive.openIntact(archive, item: item, publicKey: self.source.publicKey) else {
-                        try? manager.removeItem(at: archive)
-                        throw UpdateFailure.damagedArchive
+                        self.installation.discardPart()
+                        guard isContinued else { throw UpdateFailure.damagedArchive }
+                        return try self.fetch(item)
                     }
+                    self.installation.endPart()
                     try self.unpack(item, file)
                 } catch { self.fail(error) }
             }

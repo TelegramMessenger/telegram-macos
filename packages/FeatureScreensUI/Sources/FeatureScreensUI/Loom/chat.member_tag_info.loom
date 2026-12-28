@@ -31,7 +31,7 @@ func isOwner() = badge == "owner"
 func isAdmin() = badge == "admin"
 func badgeColor() = isOwner() ? "premiumViolet" : isAdmin() ? "darkenedGreen" : "secondary"
 func exampleColor() = isOwner() ? "premiumViolet" : "green"
-func circleColor() = isOwner() || isAdmin() ? exampleColor() : "grayIcon"
+func circleColor() = isAdmin() ? "green|#49AD51" : isOwner() ? exampleColor() : "grayIcon"
 
 on dismiss() { emit("primary") }
 

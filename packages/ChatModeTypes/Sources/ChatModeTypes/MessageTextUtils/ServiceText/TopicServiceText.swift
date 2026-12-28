@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import TelegramUtils
 
 func forumTopicServiceText(
     _ action: TelegramMediaActionType, authorName: String, authoredByAccount: Bool

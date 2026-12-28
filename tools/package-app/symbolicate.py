@@ -180,8 +180,12 @@ def read_report(path):
     return images, threads
 
 
+def find_symbolizer():
+    return shutil.which("llvm-symbolizer") or shutil.which("llvm-symbolizer-18") or shutil.which("llvm-symbolizer-19")
+
+
 def symbolizer():
-    found = shutil.which("llvm-symbolizer")
+    found = find_symbolizer()
     if not found:
         sys.exit("llvm-symbolizer is not on PATH: it comes with Swift and with LLVM")
     return found

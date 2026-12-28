@@ -346,7 +346,12 @@ on rowMenu(rowId) {
 
 on shareMenu(choice) {
     if choice == "copy" && hasLink {
-        share.copyLink()
+        share.copyLink("linkCopied")
+    }
+}
+
+on linkCopied(copied) {
+    if copied {
         ui.toast(l10n("Share.Link.Copied"))
     }
 }

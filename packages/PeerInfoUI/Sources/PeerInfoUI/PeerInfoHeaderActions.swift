@@ -110,7 +110,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let images = InputDataUIHooks.loomEnvironment(theme)?.context.theme
     let scale = max(1, images?.imageScale ?? 1)
     guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.header-policy", environment: LoomStrings.shared),
-          runtime.handle("commands", [.record(facts)]), case let .record(plan)? = runtime.value(of: "result") else { return .empty }
+          case let .record(plan)? = runtime.run("commands", [.record(facts)], reading: "result") else { return .empty }
     runtime.imageSizes = { name in images?.images?(name).map { CGSize(width: CGFloat($0.width) / scale, height: CGFloat($0.height) / scale) } }
     let muted = plan["muted"] == .bool(true)
     let direct: [String: (() -> Void)?] = [
@@ -194,7 +194,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         if let id = action["id"]?.asString, let effect = effect(id, action) { effects[id] = effect }
     }
     let input: LoomRecord = ["plan": .record(plan), "runnable": .list(effects.keys.sorted().map(Value.string)), "profile": .bool(usesProfileLayout)]
-    guard runtime.handle("buttons", [.record(input)]), case let .record(result)? = runtime.value(of: "result") else { return .empty }
+    guard case let .record(result)? = runtime.run("buttons", [.record(input)], reading: "result") else { return .empty }
     var buttons: [LoomRecord] = []
     for case let .record(button) in result["buttons"]?.asList ?? [] { buttons.append(button) }
     let folderSignal: Signal<[PeerFolderChoice], NoError>? = contactMenu ? user.flatMap { AppActions.perform(.featurePeerFolders, context, $0) } : nil

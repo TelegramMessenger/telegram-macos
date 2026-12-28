@@ -24,8 +24,7 @@ final class AboveNativesTests: XCTestCase {
         else { data = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded(); Self.compiledDocs[source] = data }
         let view = LoomView(document: try Document(data: data), frame: NSRect(origin: .zero, size: size))
         view.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.style.image] = box; return box }
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false; window.contentView = view; windows.append(window)
+        windows.append(makeTestWindow(showing: view))
         view.updateNow(); CATransaction.flush()
         return view
     }
@@ -43,7 +42,7 @@ final class AboveNativesTests: XCTestCase {
     """
 
     private func hit(_ view: LoomView, _ p: CGPoint) -> NSView? { view.hitTest(view.convert(p, to: view.superview)) }
-    private func layer(_ view: LoomView, _ id: String) throws -> CALayer { try XCTUnwrap(view.element(id: id)?.renderObject as? CALayer) }
+    private func layer(_ view: LoomView, _ id: String) throws -> CALayer { try XCTUnwrap(view.attachmentLayers(id: id).first) }
     private func isDescendant(_ l: CALayer, of top: CALayer) -> Bool {
         var x: CALayer? = l
         while let y = x { if y === top { return true }; x = y.superlayer }
@@ -51,7 +50,7 @@ final class AboveNativesTests: XCTestCase {
     }
     private func waitRaisedGone(_ view: LoomView, timeout: TimeInterval = 4) {
         let gone = expectation(description: "raised gone")
-        func poll() { if view.raisedView == nil { gone.fulfill(); return }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll) }
+        func poll() { view.rustPage?.prepareSnapshot(); if view.raisedView == nil { gone.fulfill(); return }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll) }
         poll()
         wait(for: [gone], timeout: timeout)
     }
@@ -69,7 +68,7 @@ final class AboveNativesTests: XCTestCase {
         let raised = try XCTUnwrap(view.raisedView), video = try XCTUnwrap(boxes["video"]?.view)
         XCTAssertTrue(video.superview === view && view.subviews.last === raised)
         let chip = try layer(view, "chip")
-        XCTAssertTrue(try isDescendant(chip, of: XCTUnwrap(raised.layer)) && !isDescendant(chip, of: view.content))
+        XCTAssertTrue(try isDescendant(chip, of: XCTUnwrap(raised.layer)) && !isDescendant(chip, of: XCTUnwrap(view.rustPage?.snapshotPlanes?.main)))
         XCTAssertTrue(hit(view, CGPoint(x: 30, y: 180)) === view)
         XCTAssertTrue(hit(view, CGPoint(x: 200, y: 180)) === video)
         XCTAssertTrue(hit(view, CGPoint(x: 30, y: 40)) === video)
@@ -88,27 +87,28 @@ final class AboveNativesTests: XCTestCase {
         XCTAssertTrue(hit(nested, badge.frame.offsetBy(dx: 1, dy: 1).origin) === badge)
 
         let clipped = try makeView("ZStack { Media(\"video\").fillWidth().fillHeight(); ZStack(alignment: .topLeading) { Rect().frame(width: 200, height: 200).background(.accent).id(\"chip\").aboveNatives() }.frame(width: 100, height: 80).background(.card).clip().cornerRadius(10).id(\"clip\") }")
-        let anchor = try XCTUnwrap(clipped.renderer.raised.values.first)
-        XCTAssertTrue(anchor.layer.masksToBounds && anchor.layer.cornerRadius == 10)
-        XCTAssertTrue(hit(clipped, CGPoint(x: anchor.clip.minX + 5, y: anchor.clip.minY + 5)) === clipped)
-        XCTAssertTrue(hit(clipped, CGPoint(x: anchor.clip.maxX + 5, y: anchor.clip.maxY + 5)) === boxes["video"]?.view)
+        let anchor = try XCTUnwrap(layer(clipped, "chip").superlayer)
+        XCTAssertTrue(anchor.masksToBounds && anchor.cornerRadius == 10)
+        XCTAssertTrue(hit(clipped, CGPoint(x: anchor.frame.minX + 5, y: anchor.frame.minY + 5)) === clipped)
+        XCTAssertTrue(hit(clipped, CGPoint(x: anchor.frame.maxX + 5, y: anchor.frame.maxY + 5)) === boxes["video"]?.view)
 
         let plain = try makeView("ZStack(alignment: .bottom) { Media(\"video\").fillWidth().fillHeight(); Rect().frame(height: 40).fillWidth().background(.accent).id(\"chip\") }")
         XCTAssertNil(plain.raisedView)
 
-        let scrollSrc = "ScrollView { VStack { Media(\"video\").frame(height: 100).fillWidth(); Rect().frame(width: 40, height: 40).background(.accent).id(\"chip\").aboveNatives() } }"
+        let scrollSrc = "ScrollView { VStack { Media(\"video\").frame(height: 100).fillWidth(); Rect().frame(width: 40, height: 40).background(.accent).id(\"chip\").aboveNatives() } }.id(\"scroll\")"
         let noContainer = try makeView(scrollSrc)
         XCTAssertNil(noContainer.raisedView)
-        XCTAssertTrue(isDescendant(try layer(noContainer, "chip"), of: noContainer.content))
+        XCTAssertTrue(isDescendant(try layer(noContainer, "chip"), of: try XCTUnwrap(noContainer.rustPage?.snapshotPlanes?.main)))
 
         let scrollDoc = try LoomCompiler.compile(scrollSrc, prelude: LoomPrelude.telegram)
         let scrollView = LoomView(document: try Document(data: scrollDoc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         scrollView.mediaFollowsScroll = true; scrollView.aboveNativesInScrolls = true
         scrollView.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.style.image] = box; return box }
         scrollView.updateNow()
-        let scroll = try XCTUnwrap(scrollView.firstScroll())
-        let scrollRaised = try XCTUnwrap(scrollView.scrollRaisedViews[ObjectIdentifier(scroll)])
-        XCTAssertTrue(try isDescendant(layer(scrollView, "chip"), of: XCTUnwrap(scrollRaised.layer)))
+        let scroll = try XCTUnwrap(scrollView.firstScroll()), raisedRoot = try XCTUnwrap(scrollView.raisedView?.layer)
+        let scrollRaised = try XCTUnwrap(scrollView.attachmentLayers(id: "scroll").first { isDescendant($0, of: raisedRoot) })
+        XCTAssertTrue(scrollRaised.masksToBounds && scrollRaised.frame == scrollView.rect(of: scroll))
+        XCTAssertTrue(try isDescendant(layer(scrollView, "chip"), of: scrollRaised))
     }
 
     func testRemovalToggleFadeSnapshotAndRelease() throws {
@@ -120,7 +120,7 @@ final class AboveNativesTests: XCTestCase {
         XCTAssertNotNil(view.raisedView)
 
         XCTAssertTrue(view.runtime.handle("hide")); view.updateNow()
-        XCTAssertTrue(view.renderer.raised.isEmpty)
+        XCTAssertTrue(view.renderer.raised.isEmpty && view.attachmentLayers(id: "chip").isEmpty)
         waitRaisedGone(view)
 
         let fade = try makeView("state up = true\nZStack(alignment: .bottom) { Media(\"video\").fillWidth().fillHeight(); if up { Rect().frame(height: 40).fillWidth().background(.accent).id(\"chip\").transition(.fade).animation(duration: 0.3, curve: \"easeOut\").aboveNatives() } }")
@@ -131,7 +131,7 @@ final class AboveNativesTests: XCTestCase {
 
         let toggle = try makeView("state up = true\nZStack { Media(\"video\").fillWidth().fillHeight(); Rect().frame(width: 40, height: 40).background(.accent).id(\"chip\").aboveNatives(up) }")
         toggle.runtime.set("up", .bool(false)); toggle.updateNow()
-        XCTAssertTrue(isDescendant(try layer(toggle, "chip"), of: toggle.content) && toggle.raisedView == nil)
+        XCTAssertTrue(isDescendant(try layer(toggle, "chip"), of: try XCTUnwrap(toggle.rustPage?.snapshotPlanes?.main)) && toggle.raisedView == nil)
         toggle.runtime.set("up", .bool(true)); toggle.updateNow()
         XCTAssertTrue(try isDescendant(layer(toggle, "chip"), of: XCTUnwrap(toggle.raisedView?.layer)))
 

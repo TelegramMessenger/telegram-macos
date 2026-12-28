@@ -11,14 +11,14 @@ final class GalleryPeerPhotoTests: XCTestCase {
         TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
     }
 
-    private func entries(_ media: [Media], header: [TelegramMediaImageRepresentation] = []) -> (entries: [GalleryEntry], selected: Int, publicPhoto: TelegramMediaImage?) {
+    private func entries(_ media: [Media], header: [TelegramMediaImageRepresentation] = [], ids: [Int64] = [3, 2, 1], opened: Int64? = nil) -> (entries: [GalleryEntry], selected: Int, publicPhoto: TelegramMediaImage?) {
         let peer = TelegramUser(id: peerId, accessHash: nil, firstName: "Owner", lastName: nil, username: nil, phone: nil, photo: header, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        return buildPeerPhotoGalleryEntries(photos: [Int64(3), 2, 1].enumerated().map { index, id in
+        return buildPeerPhotoGalleryEntries(photos: ids.enumerated().map { index, id in
             let resource = CloudPhotoSizeMediaResource(datacenterId: 1, photoId: id, accessHash: 0, sizeSpec: "c", size: nil, fileReference: nil)
             let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [representation(resource)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             return TelegramPeerPhoto(image: photo, reference: nil, date: Int32(id * 10), index: index, totalCount: 3, messageId: nil)
-        }, peer: peer, cachedData: nil, peerId: peerId, firstStableId: header.isEmpty ? AnyHashable(ChatHistoryEntryId.message(message)) : AnyHashable("profile"), isLoading: false)
+        }, peer: peer, cachedData: nil, peerId: peerId, firstStableId: header.isEmpty ? AnyHashable(ChatHistoryEntryId.message(message)) : AnyHashable("profile"), isLoading: false, opened: opened)
     }
 
     func testBatchInsertionKeepsTheFirstLiveThenRemovedThenIncomingPhotoForEachId() {
@@ -51,6 +51,16 @@ final class GalleryPeerPhotoTests: XCTestCase {
         XCTAssertEqual(result.entries.compactMap { $0.photo?.imageId.id }, [3, 2, 1])
         XCTAssertEqual(result.entries.compactMap { $0.interfaceState?.1 }, [30, 20, 10])
         XCTAssertEqual(result.entries.compactMap { ($0.photo?.representations.first?.resource as? CloudPhotoSizeMediaResource)?.photoId }, [3, 2, 1])
+    }
+
+    func testThePageThatWasOpenedKeepsItsPhotoInTheNextList() {
+        for (current, first, next, place) in [(3, [3, 2, 1], [3, 2, 1], 0), (3, [3, 2, 1], [4, 3, 2, 1], 1), (2, [3, 2, 1], [2, 3, 1], 1), (4, [3, 2, 1], [4, 3, 2, 1], 0),
+                                              (3, [3, 2, 1], [2, 1], nil), (3, [], [4, 3, 2, 1], 1), (4, [], [3, 2, 1], 0)] as [(Int64, [Int64], [Int64], Int?)] {
+            let header = [representation(CloudPeerPhotoSizeMediaResource(datacenterId: 1, photoId: current, sizeSpec: .fullSize, volumeId: nil, localId: nil))]
+            let opened = entries([], header: header, ids: first).entries.first?.photo?.imageId.id
+            XCTAssertEqual(opened, first.isEmpty ? 0 : first.contains(current) ? 3 : current)
+            XCTAssertEqual(entries([], header: header, ids: next, opened: opened).entries.firstIndex { $0.stableId == AnyHashable("profile") }, place)
+        }
     }
 
     func testDeletingTheLastProfilePhotoKeepsTheNewLastThumbnailSelected() {

@@ -131,7 +131,7 @@ func editNumber(value) {
     startEdit()
     if value + " " == shownNumber {
         setNumber(value)
-    } else if startsWith(value, "+") || country == nil {
+    } else if startsWith(trim(value), "+") || country == nil {
         setNumber("")
         ui.focus("phoneCode")
         code = "+" + digits(value)
@@ -246,8 +246,8 @@ component SignInOption(title) {
     }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).pressScale(1.03).pressOpacity(1)
 }
 
-VStack(spacing: 0) {
-    Spacer()
+ScrollView {
+    Spacer().frame(height: 10)
     if data.ready {
         VStack(spacing: 0) {
             AuthHeader(title: data.appName, animation: "lottie:login_airplane", centered: true)
@@ -292,7 +292,6 @@ VStack(spacing: 0) {
                         .onTap { submit() }
                 }
             }.frame(height: 82).fillWidth()
-        }.pixelCenter("round")
+        }.justify(.center).pixelCenter("round").padding(bottom: 10).fillWidth().fillHeight()
     }
-    Spacer()
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().elastic("none").id("phone-scroll")

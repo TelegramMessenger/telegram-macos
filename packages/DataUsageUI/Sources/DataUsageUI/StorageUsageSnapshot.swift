@@ -74,9 +74,6 @@ struct StorageUsageSnapshot {
         default: return nil
         }
     }
-    func messageList(for tag: String) -> [Message] {
-        cleared ? [] : messages.values.map { $0._asMessage() }.filter { Self.collection(of: $0.media.first) == tag }
-    }
     var segments: [String] {
         guard !cleared else { return [] }
         let present = Set(messages.values.map { Self.collection(of: $0.media.first) })

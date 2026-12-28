@@ -1,9 +1,7 @@
 import Foundation
 import TelegramCore
 import Postbox
-import TelegramTheme
 import TelegramUtils
-import TelegramContext
 
 extension ServiceTextContext {
     func chatText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
@@ -11,8 +9,6 @@ extension ServiceTextContext {
         switch action {
         case .channelMigratedFromGroup, .groupMigratedToChannel:
             text = L.chat.serviceGroupMigratedToSupergroup
-        case let .groupCreated(title: title):
-            text = groupCreatedServiceText(title: title, authorName: authorName, isChannel: peer.isChannel)
         case .historyCleared:
             text = ""
         case .historyScreenshot:
@@ -98,10 +94,6 @@ extension ServiceTextContext {
         }
         return (text, [])
     }
-}
-
-func groupCreatedServiceText(title: String, authorName: String, isChannel: Bool) -> String {
-    return isChannel ? L.chatService.channelCreated : L.chat.serviceGroupCreated1(authorName, title)
 }
 
 func groupPhotoServiceText(_ image: TelegramMediaImage?, authorName: String, isChannel: Bool) -> String {

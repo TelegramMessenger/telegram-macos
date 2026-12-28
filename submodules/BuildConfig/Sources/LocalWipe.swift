@@ -86,7 +86,7 @@ public func shredLocalDatabaseKey(rootPath: String, deleteDeviceKey: (String) ->
     return deleteDeviceKey(rootPath) && isRemoved
 }
 
-public func performPendingLocalWipe(rootPath: String, keeping: Set<String> = [], deleteDeviceKey: (String) -> Bool) -> LocalWipeResult {
+public func performPendingLocalWipe(rootPath: String, keeping: Set<String> = [], keepsMarker: Bool = false, deleteDeviceKey: (String) -> Bool) -> LocalWipeResult {
     let file = marker(rootPath)
     guard isLocalWipePending(rootPath: rootPath) else {
         return PlatformFiles.kind(file) == .missing ? .notPending : .invalidMarker(removed: removeItem(file))
@@ -94,7 +94,7 @@ public func performPendingLocalWipe(rootPath: String, keeping: Set<String> = [],
     _ = moveAside(in: rootPath, removeFirst: true, where: { $0.hasPrefix(".tempkey") })
     let deviceKeyDeleted = deleteDeviceKey(rootPath)
     guard moveAside(in: rootPath, removeFirst: false, where: { $0 != localWipeMarkerName && !keeping.contains($0) }),
-          PlatformFiles.remove(file) || PlatformFiles.kind(file) == .missing else { return .failed }
+          keepsMarker || PlatformFiles.remove(file) || PlatformFiles.kind(file) == .missing else { return .failed }
     _ = PlatformFiles.synchronize(URL(fileURLWithPath: rootPath, isDirectory: true))
     return .wiped(deviceKeyDeleted: deviceKeyDeleted)
 }

@@ -49,10 +49,11 @@ rm -rf "$BUILD_DIR/source/src"
 cp -Rp "$SOURCE_DIR/Cargo.toml" "$SOURCE_DIR/src" "$BUILD_DIR/source/"
 
 HOST_LIBRARY=""
+CRATE_TYPE=staticlib
 case "$(uname -s)" in
     Darwin) RUST_TARGETS="aarch64-apple-darwin x86_64-apple-darwin" ;;
     Linux) HOST_LIBRARY=linux/libtinyasr.a ;;
-    *) HOST_LIBRARY=windows/tinyasr.lib ;;
+    *) HOST_LIBRARY=windows/tinyasr.dll; CRATE_TYPE=cdylib ;;
 esac
 if [ -n "$HOST_LIBRARY" ]; then
     RUST_TARGETS="$(RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: *//p')"
@@ -73,14 +74,16 @@ for RUST_TARGET in $RUST_TARGETS; do
         --release \
         --offline \
         --features c-api \
-        --crate-type staticlib \
+        --crate-type "$CRATE_TYPE" \
         --target "$RUST_TARGET" \
         --config 'profile.release.lto=false'
 done
 
 if [ -n "$HOST_LIBRARY" ]; then
     mkdir -p "$BUILD_DIR/$(dirname "$HOST_LIBRARY")"
-    cp "$BUILD_DIR/lib/$RUST_TARGETS/release/$(basename "$HOST_LIBRARY")" "$BUILD_DIR/$HOST_LIBRARY"
+    ARTIFACT="$BUILD_DIR/lib/$RUST_TARGETS/release/$(basename "$HOST_LIBRARY")"
+    cp "$ARTIFACT" "$BUILD_DIR/$HOST_LIBRARY"
+    [ "$CRATE_TYPE" = staticlib ] || cp "$ARTIFACT.lib" "$BUILD_DIR/${HOST_LIBRARY%.dll}.lib"
     exit 0
 fi
 

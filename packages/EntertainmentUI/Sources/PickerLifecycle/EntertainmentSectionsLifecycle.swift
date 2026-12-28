@@ -12,7 +12,7 @@ package final class EntertainmentSectionsLifecycle {
     package typealias Schedule = (_ delay: Double, _ fire: @escaping () -> Void) -> Void
 
     private let count: Int
-    private let runtime: LoomRuntime?
+    private let runtime: LoomRule?
     private let schedule: Schedule
     private let send: (_ callback: Callback, _ index: Int, _ animated: Bool) -> Void
     package private(set) var selectedIndex: Int
@@ -24,7 +24,7 @@ package final class EntertainmentSectionsLifecycle {
         self.send = send
         self.selectedIndex = selected
         self.runtime = document.map { document in
-            LoomRuntime(document: document, initialState: [
+            LoomRule(document: document, initialState: [
                 "selected": .int(selected),
                 "appearances": .list(Array(repeating: .string("disappeared"), count: count)),
             ], trust: .app)
@@ -43,7 +43,7 @@ package final class EntertainmentSectionsLifecycle {
     package func settled() { dispatch("settled") }
 
     private func dispatch(_ event: String, _ args: [Value] = []) {
-        guard let runtime, runtime.handle(event, args), let commands = runtime.value(of: "commands")?.asList else { return }
+        guard let runtime, let commands = runtime.run(event, args, reading: "commands")?.asList else { return }
         runtime.set("commands", .list([]))
         for command in commands {
             guard case let .record(fields) = command, let action = fields["action"]?.asString else { continue }

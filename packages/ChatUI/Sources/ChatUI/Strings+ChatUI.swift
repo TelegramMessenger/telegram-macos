@@ -253,10 +253,6 @@ enum L {
         static var linkCopied: String { Localization.translate(key: "Share.Link.Copied", hash: 0xf3d1d46d7a0b6299) }
     }
 
-    enum stats {
-        static func groupTopPosterMessages(_ p1: Int) -> String { Localization.translate(key: "Stats.GroupTopPosterMessages_other", pluralHashes: .init(zeroHolder: 0x7fa6430830a395a7, zero: 0xb0544bab195b4075, one: 0x7d6155119cb4adf4, two: 0x8994701bb66670a4, few: 0x2140708941a5a0db, many: 0x706f8e6631681a61, other: 0x8d5050d19ea15f60), [p1]) }
-    }
-
     enum sticker {
         static var premiumClickInfo: String { Localization.translate(key: "Sticker.Premium.Click.Info", hash: 0xec0a6ef7bde26931) }
     }

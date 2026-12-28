@@ -19,15 +19,8 @@ enum ChatExportStep: Equatable {
 struct ChatExportSelection: Equatable {
     let from: Int32?
     let until: Int32?
-    let lowerBound: MessageIndex?
-    let limit: Int?
-
-    init(from: Int32?, until: Int32?, lowerBound: MessageIndex? = nil, limit: Int? = nil) {
-        self.from = from
-        self.until = until
-        self.lowerBound = lowerBound
-        self.limit = limit
-    }
+    var lowerBound: MessageIndex?
+    var limit: Int?
 
     var coversWholeChat: Bool {
         return from == nil && until == nil && limit == nil

@@ -93,11 +93,13 @@ final class LoomPasteHandlerNode {
 private struct LoomMenuAnchor {
     weak var view: PlatformHost?
     let event: PlatformInputEvent
+    var glassID: String?
 }
 private var loomMenuAnchor: LoomMenuAnchor?
 extension LoomView {
-    func performHeaderAction(_ side: String, _ action: () -> Void) {
-        guard let button = element(id: "modal." + side) else { return action() }
+    public func performHeaderAction(_ side: String, navigation: Bool = false, _ action: () -> Void) {
+        let id = (navigation ? "navigation.action." : "modal.") + side
+        guard let button = element(id: id) else { return action() }
         let frame = rect(of: button)
         let previous = loomMenuAnchor
         defer { loomMenuAnchor = previous }
@@ -107,12 +109,13 @@ extension LoomView {
         } else if let center = centeredMenuEvent(in: frame) {
             loomMenuAnchor = LoomMenuAnchor(view: self, event: center)
         }
+        if navigation { loomMenuAnchor?.glassID = id }
         action()
     }
-    var menuAnchor: (view: PlatformHost, event: PlatformInputEvent)? {
+    var menuAnchor: (view: PlatformHost, event: PlatformInputEvent, glassID: String?)? {
         guard let anchor = loomMenuAnchor, let window else { return nil }
-        if let view = anchor.view, view.hostWindow === window { return (view, anchor.event) }
-        return anchor.event.hostWindow === window ? (self, anchor.event) : nil
+        if let view = anchor.view, view.hostWindow === window { return (view, anchor.event, anchor.glassID) }
+        return anchor.event.hostWindow === window ? (self, anchor.event, nil) : nil
     }
 }
 extension LoomScreenController {
@@ -174,7 +177,7 @@ extension LoomScreenController {
         handle("search", [.string(query)])
     }
     func handleAnchoredAtClickedPoint(_ name: String, _ arguments: [Value]) {
-        guard let event = Platform.current.input.currentEvent, let view = event.hostWindow?.host(at: event.locationInWindow) else { handle(name, arguments); return }
+        guard loomMenuAnchor == nil, let event = Platform.current.input.currentEvent, let view = event.hostWindow?.host(at: event.locationInWindow) else { handle(name, arguments); return }
         loomMenuAnchor = LoomMenuAnchor(view: view, event: event)
         handle(name, arguments)
         loomMenuAnchor = nil

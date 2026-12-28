@@ -54,10 +54,9 @@ final class SvgMarkersTests: SvgPixelTestCase {
                 XCTAssertNotNil(SvgColorPicture(file)?.image(scale: 1), name + x)
             }
         }
-        let many = "<svg><marker id=\"m\"><path d=\"M0 0h1v1\"/></marker><path fill=\"none\" d=\"M0 3\(String(repeating: "h1v-1h-1v1", count: 1 << 8))\" style=\"marker:url(#m)\"/><path d=\"M5 0h1v1h-1z\"/></svg>"
-        let canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 17)), tree = try XCTUnwrap(SvgTree(Array(many.utf8)))
-        SvgPainter(tree, canvas) { _ in [] }.paint(SIMD2(6, 4), nil, scale: 1)
-        XCTAssertEqual(canvas.image()?.pixels[23], 255)
-        XCTAssertFalse(canvas.hasRoomAside)
+        let many = "<svg width=\"6\" height=\"4\"><marker id=\"m\"><path d=\"M0 0h1v1\"/></marker><path fill=\"none\" d=\"M0 3\(String(repeating: "h1v-1h-1v1", count: 1 << 8))\" style=\"marker:url(#m)\"/><path d=\"M5 0h1v1h-1z\"/></svg>"
+        let drawn = try XCTUnwrap(SvgColorPicture(Data(many.utf8))?.render(scale: 1, mostWork: 1 << 17))
+        XCTAssertEqual(drawn.image.pixels[23], 255)
+        XCTAssertFalse(drawn.stats.hasRoomAside)
     }
 }

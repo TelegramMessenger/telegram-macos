@@ -56,6 +56,8 @@ def summarize(groups):
             raise ValueError("No history telemetry from tgdev. Check that the stress chat is visible and the app is built from this checkout")
         ticks.extend((b[0] - a[0]) * 1000 for a, b in zip(samples, samples[1:]))
         shown = [sample[0] for sample in samples if not sample[6]]
+        if len(shown) < 2:
+            raise ValueError("Each gesture needs two fresh presentation samples. Keep the chat visible during the run")
         intervals.extend((b - a) * 1000 for a, b in zip(shown, shown[1:]))
         for name, value in samples[-1][8]["loom"].items():
             redraws[name] = redraws.get(name, 0) + value - samples[0][8]["loom"][name]
@@ -84,6 +86,8 @@ def fling(direction="up", velocity=22000, finger=130, settle=180, mode="stress-m
         try:
             result = launcher.dev("fling", "--id", "history", "--sample", "--probe", mode, "--direction", direction,
                                   "--velocity", velocity, "--finger", finger, "--settle", settle, "--hz", 120, "--decay", 0.995, "--stop", 670)
+            if result.get("interrupted"):
+                raise ValueError(f"{mode} was interrupted. Keep the chat visible and run one gesture at a time")
             result["retries"] = attempt
             return result
         except ValueError as error:
@@ -179,19 +183,24 @@ def compare_phase(previous, current, action):
     return "faster" if current["p95_ms"] < previous["p95_ms"] else "slower"
 
 
+def report_path(output, baseline):
+    candidates = [output] if output else [launcher.CACHE / "measure.json", launcher.CACHE / "comparison.json"]
+    for path in candidates:
+        if not baseline or not path.exists() or not path.samefile(baseline):
+            return path
+    raise ValueError("Choose a separate file for --output")
+
+
 def measure(args):
-    if not launcher.MAC or "gpui" in launcher.application(args.app).name.lower():
+    app = launcher.application(args.app, sampling=True) if launcher.MAC else None
+    if app is None or "gpui" in app.name.lower():
         raise ValueError("This host has --sample but no tgdev presentation sampler. Use open to scroll by hand")
     old = json.loads(Path(args.compare).read_text()) if args.compare else {}
     report = {"system": platform.platform(), "count": args.count, "only": args.only, "without": args.without,
-              "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(launcher.application(args.app)), "runs": {}}
+              "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(app), "runs": {}}
     if args.compare and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
-    output = args.output or launcher.CACHE / "measure.json"
-    if args.compare and output.resolve() == args.compare.resolve():
-        if args.output:
-            raise ValueError("Choose a separate file for --output")
-        output = output.with_name("comparison.json")
+    output = report_path(args.output, args.compare)
     output.parent.mkdir(parents=True, exist_ok=True)
     rates = [100] if args.hard else [args.rate] if args.rate is not None else [0, 10, 100]
     actions = ("rest", "up", "down")
@@ -206,8 +215,7 @@ def measure(args):
             if any(not run[action].get("window_size") for action in actions):
                 raise ValueError(f"Missing window size at rate {rate}. Measure the old report again with the current tool")
     for rate in rates:
-        try:
-            pid = launcher.launch(args, rate)
+        with launcher.session(args, rate) as pid:
             time.sleep(2)
             runs = report["runs"][str(rate)] = {}
             for action in actions:
@@ -224,6 +232,4 @@ def measure(args):
                         numbers["change"] = comparison(previous, numbers)
                         print(f"p95 {direction}  {json.dumps(numbers['change'])}")
                 output.write_text(json.dumps(report, indent=2) + "\n")
-        finally:
-            launcher.stop()
     print(output)

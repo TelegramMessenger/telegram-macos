@@ -1,0 +1,8 @@
+component WalletActionsGlare() {
+    Glare().fillWidth().frame(height: 44).accessibility(role: "none").mask {
+        HStack(spacing: 10) {
+            Rect().background("black").cornerRadius(20).frame(height: 40).margin(bottom: 4).fillWidth().grow()
+            Rect().background("black").cornerRadius(20).frame(height: 40).margin(bottom: 4).fillWidth().grow()
+        }.fillWidth()
+    }
+}

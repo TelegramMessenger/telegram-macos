@@ -1,6 +1,7 @@
 import ColorPalette
 import LoomCore
 import LoomUI
+import SwiftSignalKit
 import XCTest
 @testable import FeatureScreensUI
 
@@ -23,5 +24,18 @@ final class CrashRecoveryViewTests: XCTestCase {
         view.update(update: .website, state: .checking, openedExternal: false, animated: false)
         view.loomView.runtime.handle("performPrimary", [])
         XCTAssertEqual(events, ["install", "external"])
+    }
+
+    func testTheLastStateIsShownInTheTurnOfTheLoopThatBringsIt() throws {
+        let states = ValuePipe<CrashRecoveryUpdateState>(), came = Atomic(value: false)
+        let window = try XCTUnwrap(CrashRecoveryWindowController(update: .updater(CrashRecoveryUpdater(state: states.signal(), check: {}, install: {})), palette: whitePalette))
+        DispatchQueue.main.async {
+            states.putNext(.preparing(version: "12.1"))
+            states.putNext(.readyToInstall(version: "12.1"))
+            _ = came.swap(true)
+        }
+        for _ in 0 ..< 16 where !came.with({ $0 }) { _ = RunLoop.main.run(mode: .default, before: .distantPast) }
+        guard case let .record(status)? = window.content.runtime.value(of: "status") else { return XCTFail("the window has no status") }
+        XCTAssertEqual(status["kind"], "readyToInstall")
     }
 }

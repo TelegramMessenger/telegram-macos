@@ -240,22 +240,20 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let contentHeight: CGFloat
     }
 
-    private final class WorkerState: LoomRuntimeDelegate {
-        let session: any LoomStateSession
+    private final class WorkerState {
+        let session: LoomRule
         var payload: ChatListSearchPayload?
         var tokenSeq = 0
         var prevRows: [String: (record: LoomRecord, stamped: Value, token: Int)] = [:]
         var lastShowingPrevious = false
         var lastBuilt: [Value] = []
 
-        init(runtime: LoomRuntime) {
+        init(runtime: LoomRule) {
             session = runtime
-            runtime.delegate = self
+            runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         }
 
-        func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
-
-        func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+        private func receive(_ name: String, _ args: [Value]) {
             guard name == "evalResult", args.count >= 2 else { return }
             lastShowingPrevious = args[0].isTruthy
             lastBuilt = args[1].asList ?? []
@@ -411,7 +409,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private func connect(_ view: LoomView) {
-        let backgroundWorker = WorkerState(runtime: LoomRuntime(document: view.pageDocument, environment: view.pageEnvironment, trust: .app))
+        let backgroundWorker = WorkerState(runtime: LoomRule(document: view.pageDocument, environment: view.pageEnvironment, trust: .app))
         _ = worker.swap(backgroundWorker)
         view.onWindowChange = { [weak self] change in
             guard let self, let view = self.screen?.loomView else { return }

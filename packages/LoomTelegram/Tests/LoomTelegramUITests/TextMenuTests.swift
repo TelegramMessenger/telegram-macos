@@ -172,7 +172,9 @@ final class TextMenuTests: XCTestCase {
         }
         """)
         let caption = try XCTUnwrap(view.element(id: "caption"))
-        let layer = try XCTUnwrap(caption.renderObject as? TextLayer)
+        let displayed = view.renderedTextSnapshot()
+        XCTAssertEqual(displayed.matches("Public").count, 1)
+        XCTAssertTrue(displayed.matches("hidden").isEmpty)
         let editor = NSTextView(frame: .zero)
         view.addSubview(editor)
         view.selectionOnlyTextMenu = { $0 === caption }
@@ -185,7 +187,7 @@ final class TextMenuTests: XCTestCase {
         let hidden = try point(view, caption, at: "hidden")
         view.mouseDown(with: event(.leftMouseDown, view, hidden))
         view.mouseUp(with: event(.leftMouseUp, view, hidden))
-        XCTAssertTrue(layer.revealed)
+        XCTAssertEqual(view.renderedTextSnapshot().matches("Public hidden").count, 1)
         XCTAssertNil(view.selectedText)
         XCTAssertTrue(window.firstResponder === editor)
         let revealed = expectation(description: "No link action on reveal")
@@ -300,8 +302,7 @@ final class TextMenuTests: XCTestCase {
             Text("October 14").selectable().id("other")
         }
         """)
-        let date = try XCTUnwrap(view.element(id: "date"))
-        let other = try XCTUnwrap(view.element(id: "other"))
+        let date = try XCTUnwrap(view.element(id: "date")), other = try XCTUnwrap(view.element(id: "other"))
         let color = NSColor(displayP3Red: 0.7, green: 0.4, blue: 0.2, alpha: 1)
         let original = NSAttributedString(string: "October 14", attributes: [.foregroundColor: color, .font: LoomFont.systemFont(ofSize: 18)])
         view.originalTextForCopy = { $0 === date ? original : nil }
@@ -338,8 +339,7 @@ final class TextMenuTests: XCTestCase {
             Button { Text("Gift") }.id("gift").onTap { emit("gift") }
         }
         """)
-        let date = try XCTUnwrap(view.element(id: "date"))
-        let other = try XCTUnwrap(view.element(id: "other"))
+        let date = try XCTUnwrap(view.element(id: "date")), other = try XCTUnwrap(view.element(id: "other"))
         let gift = try XCTUnwrap(view.element(id: "gift"))
         view.onEmit = { [weak events] name, _ in events?.names.append(name) }
         view.preservesTextSelectionOnPress = { $0 === date && $1 === gift }

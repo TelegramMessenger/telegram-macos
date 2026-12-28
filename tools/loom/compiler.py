@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,20 +24,62 @@ def export(swift, destination, modules):
     manifest.write_text(json.dumps(data), encoding="utf-8")
 
 
+def build_compiler(manifest, target):
+    messages = subprocess.check_output(["cargo", "build", "--manifest-path", manifest, "--target-dir", target,
+                                        "--locked", "--offline", "--release", "--quiet", "-j", "4",
+                                        "--message-format=json-render-diagnostics"])
+    programs = set()
+    for line in messages.splitlines():
+        if not line.startswith(b"{"):
+            continue
+        message = json.loads(line)
+        if message.get("reason") != "compiler-artifact" or not message.get("executable"):
+            continue
+        if Path(message["manifest_path"]).resolve() == manifest.resolve():
+            programs.add(Path(message["executable"]).resolve())
+    if len(programs) != 1:
+        sys.exit(f"Cargo did not report exactly one executable for {manifest}")
+    return programs.pop()
+
+
 def main(swift, build, key, *args):
     root = Path(__file__).resolve().parents[2]
-    target = Path(os.environ.get("CARGO_TARGET_DIR", Path(build) / "rust"))
-    rust = target / "release" / ("loomc.exe" if os.name == "nt" else "loomc")
+    target = Path(build) / "rust"
+    if shared := os.environ.get("CARGO_TARGET_DIR"):
+        checkout = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+        target = Path(shared) / f"loomc-{checkout}"
+    requested = os.environ.get("CARGO_BUILD_TARGET")
+    program = Path("release") / ("loomc.exe" if os.name == "nt" else "loomc")
+
+    def native_compiler():
+        host = subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
+        if requested and requested not in (host, "host-tuple"):
+            sys.exit(f"loomc runs on this machine: CARGO_BUILD_TARGET={requested} does not match {host}")
+        return target / host / program
+
+    def compiler_key(path):
+        return json.dumps([key, requested, str(path.resolve())])
+
     manifest = root / "packages/Loom/rust/cli/Cargo.toml"
     stamp = Path(build) / "compiler.key"
-    if not rust.is_file() or not stamp.exists() or stamp.read_text() != key:
+    saved = stamp.read_text() if stamp.is_file() else None
+    default = target / program
+    rust = default
+    if requested or (saved and saved != compiler_key(default)):
+        rust = native_compiler()
+    if not rust.is_file() or saved != compiler_key(rust):
         if os.environ.get("LOOM_CLI_NO_BUILD") == "1":
             print("the Rust compiler is out of date. Run tools/loom/loom check to rebuild it.", file=sys.stderr)
             return 3
-        subprocess.run(["cargo", "build", "--manifest-path", manifest, "--target-dir", target,
-                        "--locked", "--offline", "--release", "--quiet", "-j", "4"], check=True)
+        built = build_compiler(manifest, target)
+        if not requested and built == default.resolve():
+            rust = default
+        elif rust == default:
+            rust = native_compiler()
+        if built != rust.resolve() or not rust.is_file():
+            sys.exit(f"Cargo did not build a native loomc at {rust}")
         with tempfile.NamedTemporaryFile(mode="w", dir=build, delete=False) as fresh:
-            fresh.write(key)
+            fresh.write(compiler_key(rust))
         os.replace(fresh.name, stamp)
     modules = root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/modules"
     command = list(args)

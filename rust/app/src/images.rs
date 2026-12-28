@@ -207,7 +207,7 @@ mod tests {
 
     fn is_done(answer: LoomBridgeAnswer) -> bool {
         let text = format!("{answer:?}");
-        text.ends_with("state: 0 }")
+        answer.state == 0
     }
 
     #[test]

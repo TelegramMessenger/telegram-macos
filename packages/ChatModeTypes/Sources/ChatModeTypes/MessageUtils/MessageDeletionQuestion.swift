@@ -3,7 +3,6 @@ import LoomCore
 import Postbox
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 extension MessageDeletion {
     public init(_ messages: [Message], context: any AccountContextProtocol) {

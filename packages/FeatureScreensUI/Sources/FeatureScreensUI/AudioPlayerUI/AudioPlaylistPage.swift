@@ -12,7 +12,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
 import TelegramMediaResources
-import TelegramUtils
 
 final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, player: APController
@@ -171,7 +170,7 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
             guard let profile, let movablePeer, let file = files[id], id != after else { return }
             let target = after.flatMap { files[$0] }
             guard after == nil || target != nil else { return }
-            _ = profile.music.addMusic(file: .savedMusic(peer: movablePeer, media: file), afterFile: target.map { .savedMusic(peer: movablePeer, media: $0) }).start()
+            context.sayIfRefused(profile.music.addMusic(file: .savedMusic(peer: movablePeer, media: file), afterFile: target.map { .savedMusic(peer: movablePeer, media: $0) }))
         default: break
         }
     }

@@ -1,0 +1,11 @@
+ScrollView {
+    VStack(spacing: 0) {
+        ScrollView {
+            VStack(spacing: 0) {
+                Rect().frame(width: 100, height: 30).id("proxy").accessibility("Nested Row", role: "button").onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
+                Rect().frame(width: 100, height: 400)
+            }
+        }.frame(width: 100, height: 50).id("inner")
+        Rect().frame(width: 100, height: 400)
+    }
+}.frame(width: 100, height: 100).id("outer")

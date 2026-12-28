@@ -12,6 +12,12 @@ import XCTest
 @testable import GalleryUI
 
 extension XCTestCase {
+    func waits(_ seconds: TimeInterval = 5, until isDone: () -> Bool) -> Bool {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while !isDone(), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        return isDone()
+    }
+
     func image(_ id: Int64) -> TelegramMediaImage {
         TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
@@ -175,21 +181,58 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(gallery.pager.selectedMagnifyView).view.frame.midX, 350, accuracy: 1)
     }
 
+    func testTheNameInTheViewerKeepsTheBoxesOfOtherWindows() throws {
+        let windows = (0 ..< 2).map { _ in TestWindow.make(CGSize(width: 900, height: 600)) }, environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        defer { windows.forEach { LoomModals.closeAll(in: $0) } }
+        try windows.forEach { XCTAssertTrue(LoomScreens.present(LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: environment)), for: $0, style: .overlay.animated(false))) }
+        GalleryViewer(context: GalleryAdReportTests.Context(window: windows[0]), media: [image(1)], firstIndex: 0, parent: message(1), cachedPeerData: nil).openInfo(peerId)
+        XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
+    }
+
     func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
         TestTheme.install()
         let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
         let photos = (0 ..< 3).map { MGalleryPhotoItem(context, .media(image(Int64($0)), $0, message(1)), CGSize(width: 900, height: 600)) }
         let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
-        func shown(adding added: [Int] = [], removing removed: [Int] = [], selected: Int) -> Int? {
-            gallery.showPhotos((removed, added.map { ($0, photos[$0]) }, []), selected: selected)
+        func shown(_ list: [Int], selected: Int) -> Int? {
+            gallery.showPhotos(list.map { photos[$0] }, selected: selected)
             return photos.firstIndex { $0 === gallery.pager.selectedItem }
         }
-        XCTAssertEqual(shown(adding: [0], selected: 0), 0)
-        XCTAssertEqual(shown(adding: [1, 2], selected: 1), 1)
+        XCTAssertEqual(shown([0], selected: 0), 0)
+        XCTAssertEqual(shown([0, 1, 2], selected: 1), 1)
         gallery.pager.next()
-        XCTAssertEqual(shown(selected: 1), 2)
-        XCTAssertEqual(shown(removing: [1], selected: 0), 2)
-        XCTAssertEqual(shown(removing: [1], selected: 0), 0)
+        XCTAssertEqual(shown([0, 1, 2], selected: 1), 2)
+        XCTAssertEqual(shown([0, 2], selected: 0), 2)
+        XCTAssertEqual(shown([0], selected: 0), 0)
+    }
+
+    private func page(_ index: Int, _ id: Int, reference: UInt8 = 1, in context: GalleryAdReportTests.Context) -> MGalleryItem {
+        MGalleryPeerPhotoItem(context, .photo(index: index, stableId: id, photo: image(Int64(id)), reference: .cloud(imageId: Int64(id), accessHash: 0, fileReference: Data([reference])), peer: user, message: nil, date: 0, caption: nil, publicPhoto: nil), CGSize(width: 900, height: 600))
+    }
+
+    func testALateListKeepsWhatWasChangedInTheViewer() {
+        TestTheme.install()
+        let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
+        context.server = PhotoServer()
+        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
+        func shown(_ list: [Int], reference: UInt8 = 2) -> [Int] {
+            gallery.showPhotos(list.enumerated().map { page($0, $1, reference: reference, in: context) }, selected: 0)
+            return gallery.pager.items.compactMap { $0.stableId.base as? Int }
+        }
+        func item(_ id: Int) -> MGalleryItem? { gallery.pager.items.first { $0.stableId == AnyHashable(id) } }
+        XCTAssertEqual(shown([0, 1, 2, 3], reference: 1), [0, 1, 2, 3])
+        gallery.pager.next()
+        gallery.deletePhoto(item(1))
+        XCTAssertEqual(shown([0, 1, 2, 3]), [0, 2, 3])
+        XCTAssertTrue(gallery.pager.selectedItem === item(2))
+        XCTAssertEqual(shown([0, 2, 3]), [0, 2, 3])
+        XCTAssertEqual(shown([4, 0, 1, 3]), [4, 0, 3])
+        gallery.updateMainPhoto(item(3))
+        XCTAssertEqual(shown([4, 0, 1, 3], reference: 3), [3, 4, 0])
+        XCTAssertEqual(shown([3, 4, 0]), [3, 4, 0])
+        XCTAssertEqual(shown([5, 4, 0]), [5, 4, 0])
+        [5, 4].forEach { gallery.deletePhoto(item($0)) }
+        XCTAssertEqual(shown([5, 4, 0], reference: 3), [0])
     }
 
     func testAPhotoThatTheServerKeepsGoesBackToItsPlace() {
@@ -199,28 +242,24 @@ final class GalleryEntryTests: XCTestCase {
         var notices: [PlatformWindow] = []
         LoomAsk.presentProvider = { window, _, _, _, _, _, _, _ in notices.append(window) }
         defer { LoomAsk.presentProvider = ask }
-        let photos = (0 ..< 4).map { index in
-            MGalleryPeerPhotoItem(context, .photo(index: index, stableId: index, photo: image(Int64(index)), reference: .cloud(imageId: Int64(index), accessHash: 0, fileReference: Data([1])), peer: user, message: nil, date: 0, caption: nil, publicPhoto: nil), CGSize(width: 900, height: 600))
-        }
+        let photos = (0 ..< 4).map { page($0, $0, in: context) }
         let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
-        gallery.showPhotos(([], photos.enumerated().map { ($0, $1) }, []), selected: 3)
-        func wait(until isReady: () -> Bool) {
-            let end = Date(timeIntervalSinceNow: 10)
-            while !isReady(), end.timeIntervalSinceNow > 0 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
-        }
+        gallery.showPhotos(photos, selected: 3)
         func order(after request: Int) -> [Int] {
             let count = notices.count
-            wait { server.requests.with { $0.count > request } }
+            XCTAssertTrue(waits(10) { server.requests.with { $0.count > request } })
             server.refuse(request)
-            wait { notices.count > count }
+            XCTAssertTrue(waits(10) { notices.count > count })
             return shown()
         }
-        func shown() -> [Int] { gallery.pager.items.compactMap { item in photos.firstIndex { $0 === item } } }
+        func shown() -> [Int] { gallery.pager.items.compactMap { item in photos.firstIndex { $0.stableId == item.stableId } } }
 
         gallery.deletePhoto(photos[2])
         gallery.deletePhoto(photos[1])
         XCTAssertEqual(shown(), [0, 3])
         XCTAssertEqual(order(after: 1), [0, 1, 3])
+        gallery.showPhotos((0 ..< 4).map { page($0, $0, reference: 2, in: context) }, selected: 3)
+        XCTAssertEqual(shown(), [0, 1, 3])
         XCTAssertEqual(order(after: 0), [0, 1, 2, 3])
         XCTAssertTrue(gallery.pager.selectedItem === photos[3])
 

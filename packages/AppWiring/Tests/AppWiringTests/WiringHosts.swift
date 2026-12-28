@@ -30,7 +30,7 @@ final class WiredShared: AppShared, CallHost {
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
 }
 
-final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBackendContext, LoomUIContextProviding {
+final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomUIContextProviding {
     let loomUI: LoomUIEnvironment, debug = false
     var loomImages: LoomImageSource?
     var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
@@ -53,7 +53,6 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBacken
     }
 
     override func deferredStartup() {}
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
 }
 
 final class OpenedScreen: LoomBoundLibrary {
@@ -83,8 +82,8 @@ final class PictureSource: LoomImageSource {
     func deliver(_ image: LoomPixelImage?, final: Bool) { update?(image, final) }
 }
 
-func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil, accessHash: TelegramPeerAccessHash? = nil) -> TelegramUser {
-    TelegramUser(id: id, accessHash: accessHash, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
+func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil, accessHash: TelegramPeerAccessHash? = nil, flags: UserInfoFlags = []) -> TelegramUser {
+    TelegramUser(id: id, accessHash: accessHash, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil,
                  nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 }
 

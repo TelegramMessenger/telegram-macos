@@ -1,6 +1,7 @@
 import CLoomHost
 import CAndroidProcess
 import Foundation
+import IsolatedProcess
 import LoomDesktop
 import PlatformServices
 import TelegramStart
@@ -17,26 +18,36 @@ public func telegramAndroidMain() {
     DispatchQueue.global(qos: .userInitiated).async { _ = NSStringFromClass(NSKeyedArchiver.self) }
     let files = URL(fileURLWithPath: environment["LOOM_ANDROID_FILES"] ?? NSHomeDirectory())
     let folder = files.appendingPathComponent("accounts")
-    var arguments = launchArguments().split(separator: " ").map(String.init)
+    var value = [CChar](repeating: 0, count: 92) // PROP_VALUE_MAX
+    __system_property_get("debug.telegram.arguments", &value)
+    var arguments = String(cString: value).split(separator: " ").map(String.init)
     let isSample = arguments.contains("--sample"), usesTestServers = arguments.contains("--test-servers")
     arguments.removeAll { ["--sample", "--test-servers"].contains($0) }
     do {
-        Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
+        let helpers: Set<String> = telegram_android_install_media() ? ["ImageDecodeService", "LottieRenderService"] : []
+        let panels = DesktopFilePanels(startOpen: { request, _, panel in
+            guard request.canChooseFiles else { return panel.complete(.failed) }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                let types = request.allowedFileExtensions ?? request.allowedContentTypeIdentifiers ?? []
+                let count = telegram_android_pick_files(folder.path, types.joined(separator: ","), request.allowsMultipleSelection)
+                if count < 0 || !panel.isOpen { try? FileManager.default.removeItem(at: folder) }
+                guard count > 0 else { return panel.complete(count == 0 ? .cancelled : .failed) }
+                let files = (0..<count).compactMap { index in
+                    try? FileManager.default.contentsOfDirectory(at: folder.appendingPathComponent(String(index)), includingPropertiesForKeys: nil).first
+                }
+                panel.complete(files.count == count ? .chosen(files) : .failed)
+            }
+        })
+        panels.prefersMediaPicker = true
+        panels.choosesFoldersWithFiles = true
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(helpers: helpers), filePanels: panels, input: WindowInput.start(), films: StartFilms.make()))
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
-        let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: report)
+        let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: { loom_android_log($0) })
         start.start(sample: isSample ? files.appendingPathComponent("sample-media").path : nil)
         _ = try program.run(start.window, title: "Telegram")
         start.finish()
     } catch {
-        report("\(error)")
+        loom_android_log("\(error)")
     }
 }
-
-private func launchArguments() -> String {
-    let longestProperty = 92
-    var value = [CChar](repeating: 0, count: longestProperty)
-    __system_property_get("debug.telegram.arguments", &value)
-    return String(cString: value)
-}
-
-private func report(_ message: String) { loom_android_log(message) }

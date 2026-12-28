@@ -15,38 +15,6 @@ final class AccessibilityTests: XCTestCase {
         super.tearDown()
     }
 
-    let source = """
-    state on = true
-    state picked = 1
-    state locked = false
-    Screen {
-        Header(text: "GENERAL")
-        Card {
-            LinkRow(title: "Language", id: "lang", value: "English")
-            RowSeparator()
-            SwitchRow(title: "Sounds", on: on, id: "sounds")
-            RowSeparator()
-            SwitchRow(title: "Locked", on: false, id: "locked", enabled: locked)
-            RowSeparator()
-            Row(id: "desc", height: 48) { RowTitleDesc(title: "Archive", desc: "Keep chats"); Spacer(); RowValue(text: "On"); RowNext() }
-        }
-        Header(text: "MODE")
-        Card {
-            Row(id: "a") { RowTitle(text: "Language"); Spacer(); RowCheck(on: picked == 0) }
-            RowSeparator()
-            Row(id: "b") { RowTitle(text: "Other"); Spacer(); RowCheck(on: picked == 1) }
-            RowSeparator()
-            SelectorRow(title: "Theme", value: "Day", id: "theme")
-            RowSeparator()
-            Row(id: "custom") { RowTitle(text: "Custom") }.accessibility("Spoken", value: "Value")
-            RowSeparator()
-            Row(id: "hidden") { RowTitle(text: "Hidden") }.accessibility(role: "none")
-        }
-        Footer(text: "[Learn more](https://telegram.org)")
-        Footer(text: "Read [this](a) and [that](b).")
-    }
-    """
-
     private func mount(
         _ src: String,
         size: CGSize = CGSize(width: 100, height: 100),
@@ -76,16 +44,7 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testOffscreenAccessibilityRowProxyPreservesFrameAndActionReveal() throws {
-        let (view, _) = try mount("""
-        ScrollView {
-            VStack(spacing: 0) {
-                Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button")
-                    .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
-                    .accessibilityAction("Close") { emit("close") }
-                Rect().frame(width: 100, height: 400)
-            }
-        }.frame(width: 100, height: 100).id("scroll")
-        """)
+        let (view, _) = try mount(uiFixture("OffscreenRowProxy"))
         let scroll = try XCTUnwrap(view.element(id: "scroll"))
         let row = try XCTUnwrap(element(view, "Proxy Row") as? LoomAccessibilityElement)
         var events: [String] = []
@@ -138,20 +97,7 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testActionlessGroupRowProxyRevealsWithoutActivatingAndExposesChildrenOnlyWhenVisible() throws {
-        let (view, _) = try mount("""
-        state shown = true
-        ScrollView {
-            VStack(spacing: 0) {
-                if shown {
-                    HStack {
-                        Rect().frame(width: 45, height: 28).accessibility("Accept", role: "button").onTap { emit("accept") }
-                        Rect().frame(width: 45, height: 28).accessibility("Revoke", role: "button").onTap { emit("revoke") }
-                    }.frame(width: 100, height: 32).id("proxy").accessibility("New login", role: "groupWithChildren", value: "Desktop")
-                }
-                Rect().frame(width: 100, height: 400)
-            }
-        }.frame(width: 100, height: 100).id("scroll")
-        """)
+        let (view, _) = try mount(uiFixture("ActionlessRowProxy"))
         let ordinary = try XCTUnwrap(element(view, "New login") as? LoomAccessibilityElement)
         let scroll = try XCTUnwrap(view.element(id: "scroll"))
         var events: [String] = []
@@ -206,17 +152,7 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testAccessibilityRowProxyRetainsOnlyDesignatedLazyRowBeyondViewport() throws {
-        let (view, _) = try mount("""
-        state rows = []
-        ScrollView {
-            List(spacing: 0) {
-                for row in rows key row.id {
-                    if row.proxy { Rect().frame(width: 100, height: 30).id(row.id).accessibility("Review", role: "groupWithChildren", value: "Desktop") }
-                    else { Rect().frame(width: 100, height: 30).id(row.id).accessibility(role: "none") }
-                }
-            }
-        }.frame(width: 100, height: 100).id("scroll")
-        """, proxyId: "review", update: false)
+        let (view, _) = try mount(uiFixture("LazyRowProxy"), proxyId: "review", update: false)
         view.lazyMargin = 0.25
         let filler = (0..<40).map { Value.record(["id": .string("filler-\($0)")]) }
         let review: Value = .record(["id": "review", "proxy": true])
@@ -264,19 +200,7 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testAccessibilityRowProxyNestedScrollDetachHideAndLinkReveal() throws {
-        let (nested, _) = try mount("""
-        ScrollView {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        Rect().frame(width: 100, height: 30).id("proxy").accessibility("Nested Row", role: "button").onAccessibilityPress { emit("press") }.onMenu { emit("menu") }
-                        Rect().frame(width: 100, height: 400)
-                    }
-                }.frame(width: 100, height: 50).id("inner")
-                Rect().frame(width: 100, height: 400)
-            }
-        }.frame(width: 100, height: 100).id("outer")
-        """, proxyId: "proxy")
+        let (nested, _) = try mount(uiFixture("NestedRowProxy"), proxyId: "proxy")
         let nestedRow = try XCTUnwrap(element(nested, "Nested Row") as? LoomAccessibilityElement)
         let outer = try XCTUnwrap(nested.element(id: "outer"))
         let inner = try XCTUnwrap(nested.element(id: "inner"))
@@ -292,18 +216,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue((outer.scrollOffset.y, inner.scrollOffset.y) == (0, 0))
         XCTAssertEqual(emitted, ["press", "menu"])
 
-        let (detached, window) = try mount("""
-        state shown = true
-        ScrollView {
-            VStack(spacing: 0) {
-                if shown {
-                    Rect().frame(width: 100, height: 30).id("proxy").accessibility("Proxy Row", role: "button")
-                        .onAccessibilityPress { emit("press") }.onMenu { emit("menu") }.accessibilityAction("Close") { emit("close") }
-                }
-                Rect().frame(width: 100, height: 400)
-            }
-        }.frame(width: 100, height: 100).id("scroll")
-        """, proxyId: "proxy")
+        let (detached, window) = try mount(uiFixture("DetachedRowProxy"), proxyId: "proxy")
         let row = try XCTUnwrap(element(detached, "Proxy Row") as? LoomAccessibilityElement)
         let retained = try XCTUnwrap(detached.element(id: "proxy"))
         let scroll = try XCTUnwrap(detached.element(id: "scroll"))
@@ -487,7 +400,7 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testRowsIdentityLinksMenusAndLazyConstruction() throws {
-        let (view, _) = try mount(source, size: CGSize(width: 400, height: 900), prelude: LoomPrelude.telegram, style: [.titled])
+        let (view, _) = try mount(uiFixture("accessibility-switch-rows"), size: CGSize(width: 400, height: 900), prelude: LoomPrelude.telegram, style: [.titled])
         XCTAssertTrue(view.accessibilityElements.isEmpty)
         let summary = elements(view).map { "\($0.accessibilityRole()!.rawValue)|\($0.accessibilityLabel() ?? "")|\(String(describing: $0.accessibilityValue() ?? ""))" }
         XCTAssertEqual(summary, [

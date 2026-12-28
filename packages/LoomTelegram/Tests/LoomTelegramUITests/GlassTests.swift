@@ -21,7 +21,7 @@ final class GlassTests: WindowTestCase {
     func testGlassSitsUnderChildrenAndFollowsTheSize() throws {
         let view = try makeView("state w = 120\nVStack { ZStack { Text(\"Hi\") }.frame(width: w, height: 40).glass(radius: 999).id(\"g\") }")
         let e = try XCTUnwrap(element(view, withId: "g"))
-        let layer = try XCTUnwrap(e.renderObject as? LoomLayer)
+        let layer = try XCTUnwrap(view.glassLayer(id: e.style.id))
         let glass = try XCTUnwrap(layer.surface?.glass)
         XCTAssertTrue(layer.sublayers?.first === glass.root)
         XCTAssertEqual(glass.root.bounds.size, CGSize(width: 120, height: 40))
@@ -31,6 +31,7 @@ final class GlassTests: WindowTestCase {
             XCTAssertEqual(radii, [20])
         }
         view.setAndUpdate("w", .int(200))
+        view.rustPage?.flushPendingSync()
         XCTAssertEqual(glass.root.bounds.size, CGSize(width: 200, height: 40))
         let metrics = LoomGlassMetrics.metrics(CGSize(width: 200, height: 40))
         XCTAssertEqual(metrics.bleed, 14, accuracy: 0.001)
@@ -42,10 +43,10 @@ final class GlassTests: WindowTestCase {
         let view = try makeView("state on = false\nVStack { ZStack { if on { Text(\"Done\").id(\"t\") } }.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") }")
         view.setAndUpdate("on", .bool(true))
         func check() throws {
-            let layer = try XCTUnwrap(element(view, withId: "g")?.renderObject as? LoomLayer)
+            let layer = try XCTUnwrap(view.glassLayer(id: "g"))
             let glass = try XCTUnwrap(layer.surface?.glass)
-            let text = try XCTUnwrap(element(view, withId: "t")?.renderObject as? CALayer)
-            let sublayers = layer.sublayers ?? []
+            let text = try XCTUnwrap(view.attachmentLayer(id: "t"))
+            let sublayers = try allLayers(XCTUnwrap(view.layer))
             let g = try XCTUnwrap(sublayers.firstIndex { $0 === glass.root })
             let t = try XCTUnwrap(sublayers.firstIndex { $0 === text })
             XCTAssertLessThan(g, t)
@@ -67,15 +68,11 @@ final class GlassTests: WindowTestCase {
             window.contentView = view
             view.viewDidChangeBackingProperties()
             view.updateNow()
-            let layer = try XCTUnwrap(element(view, withId: "g")?.renderObject as? LoomLayer)
+            let layer = try XCTUnwrap(view.glassLayer(id: "g"))
             let glass = try XCTUnwrap(layer.surface?.glass)
             XCTAssertTrue(layer.sublayers?.first === glass.root)
-            var text: Element?
-            element(view, withId: "g")?.forEachDescendant { if text == nil, $0.kind == .text { text = $0 } }
-            let textLayer = try XCTUnwrap(text?.renderObject as? CALayer)
-            var top: CALayer = textLayer
-            while let s = top.superlayer, s !== layer { top = s }
-            let sublayers = layer.sublayers ?? []
+            let top = try XCTUnwrap(glyphs(view).first)
+            let sublayers = try allLayers(XCTUnwrap(view.layer))
             XCTAssertLessThan(try XCTUnwrap(sublayers.firstIndex { $0 === glass.root }), try XCTUnwrap(sublayers.firstIndex { $0 === top }))
             window.contentView = nil
         }
@@ -87,8 +84,9 @@ final class GlassTests: WindowTestCase {
         try autoreleasepool {
             let view = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 80, height: 32).glass().id(\"g\") } }")
             let e = try XCTUnwrap(element(view, withId: "g"))
-            let glass = try XCTUnwrap((e.renderObject as? LoomLayer)?.surface?.glass)
+            let glass = try XCTUnwrap((view.glassLayer(id: e.style.id))?.surface?.glass)
             view.setAndUpdate("on", .bool(false))
+            view.rustPage?.flushPendingSync()
             XCTAssertNil(glass.root.superlayer)
             weakView = view
             weakGlass = glass

@@ -1,3 +1,4 @@
+import TelegramTheme
 import QuartzCore
 import AppWiring
 import AssistantStudio
@@ -13,7 +14,6 @@ import LoomUI
 import LoomUpdates
 import SettingsUI
 import SwiftSignalKit
-import TelegramTheme
 
 enum LoomEditorTools {
     private static let images = DispatchQueue(label: "loom-editor-images", qos: .userInitiated)

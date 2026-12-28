@@ -101,6 +101,7 @@ public enum RichTextMeaning: Equatable {
         case let .image(id, dimensions): return .atom(.image(id: id, dimensions: dimensions))
         case let .textCustomEmoji(fileId, alt): return .atom(.customEmoji(fileId: fileId, alt: alt))
         case let .textButton(button): return .atom(.button(button))
+        case let .textCustom(inner, _): return .transparent(inner)
         @unknown default: return .text(text.plainText)
         }
     }

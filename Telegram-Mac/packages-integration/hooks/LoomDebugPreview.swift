@@ -1,4 +1,5 @@
 #if DEBUG
+import LoomTelegramAPI
 import AIAssistantUI
 import AppWiring
 import Cocoa
@@ -8,7 +9,6 @@ import LoomUI
 import LoomCore
 import LoomTelegram
 import LoomTools
-import LoomTelegramAPI
 import Postbox; import TelegramContext
 import SwiftSignalKit
 import TelegramCore

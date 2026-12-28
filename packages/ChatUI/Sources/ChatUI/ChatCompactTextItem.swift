@@ -442,11 +442,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         message?.isScheduledMessage != true && (chrome.channel?.share == true || chrome.forwardShare || chrome.reviewsShare || webpageLayout?.content.type == "proxy")
     }
 
-    override func ownerDidUpdate() {
-        super.ownerDidUpdate()
-        webpageLayout?.historyModel = owner as? ChatLoomHistoryModel
-    }
-
     static func richDrawable(_ probe: InstantPageV2Layout, page: InstantPage, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool,
                              entry: ChatHistoryEntry, photo: ChatLoomDrawnRichTextContent.PhotoSource) -> Bool {
         var layouts = [probe]
@@ -1553,7 +1548,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         if self.chrome.markup != nil {
             guard let markup else { return nil }
             if isList {
-                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, families: &families, extras: &extras) else { return nil }
+                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, above: [geometry.reactionsFrame], families: &families, extras: &extras) else { return nil }
             } else {
                 guard ChatCompactChrome.addMarkup(markup, bubble: geometry.bubbleFrame, leading: leading, families: &families, extras: &extras) else { return nil }
             }

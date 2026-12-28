@@ -1040,7 +1040,7 @@ test "user outgoing ton transaction derives amount fields menu and chat finish b
     expectCall("ui.menu", args: ["headerMenu", [
         ["icon": "menu_open_with", "id": "explorer", "title": "View in Explorer"],
         ["icon": "menu_show_info", "id": "whats_gram", "title": "What is Gram?"]
-    ]])
+    ], "", ["glassAnchor": "modal.right"]])
 }
 
 test "the comment bubble shows the displayed comment, the encrypted placeholder and hides for Telegram gifts and unfinished previews" {
@@ -1079,7 +1079,7 @@ test "usdt pending encrypted transaction omits whats gram menu and marks amount 
     handle("rightButton")
     expectCall("ui.menu", args: ["headerMenu", [
         ["icon": "menu_open_with", "id": "explorer", "title": "View in Explorer"]
-    ]])
+    ], "", ["glassAnchor": "modal.right"]])
 }
 
 test "wide collectible derives 400pt width hides amount and opens collection url" {

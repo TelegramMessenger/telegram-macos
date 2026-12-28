@@ -246,12 +246,21 @@ final class IsolatedProcessTests: XCTestCase {
         try junction.run()
         junction.waitUntilExit()
         XCTAssertTrue(files.fileExists(atPath: paths[5].path))
-        defer { ([link] + ["IsolatedFixture.dat", "IsolatedFixture.folder", "other.dat", "other.folder"].map(Self.directory.appendingPathComponent)).forEach { try? files.removeItem(at: $0) } }
+        defer { ([link] + ["IsolatedFixture.dat", "IsolatedFixture.folder", "other.dat", "other.folder", "before", "update"].map(Self.directory.appendingPathComponent)).forEach { try? files.removeItem(at: $0) } }
         XCTAssertEqual(paths.map { checks.value(checks.makeService(), IsolatedFixture.file, $0.path) }, paths.map { _ in accessDenied })
         let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.directory)).isolatedService(IsolatedFixture.readingHelper)
         XCTAssertEqual(paths.map { checks.value(service, IsolatedFixture.file, $0.path) }, [0, 0, 0, accessDenied, accessDenied, accessDenied])
         try Data("data".utf8).write(to: Self.directory.appendingPathComponent("IsolatedFixture.folder/late.dat"))
         XCTAssertEqual(checks.value(service, IsolatedFixture.file, Self.directory.appendingPathComponent("IsolatedFixture.folder/late.dat").path), 0)
+        let root = "\\\\?\\" + Self.directory.path.replacingOccurrences(of: "/", with: "\\") + "\\", inner = String(repeating: "\\" + String(repeating: "a", count: 200), count: 4) + "\\"
+        let longest = inner + String(repeating: "a", count: 1023 - (root + "update" + inner).utf16.count)
+        try files.createDirectory(atPath: root + "before" + inner, withIntermediateDirectories: true)
+        isolated_process_share_file(root + "before")
+        for (folder, source, target, result) in [("before", paths[3].path, root + "before" + longest, accessDenied), ("update", root + "before", root + "update", 0)] {
+            try files.moveItem(atPath: source, toPath: target)
+            isolated_process_share_file(root + folder)
+            XCTAssertEqual(checks.value(service, IsolatedFixture.file, root + folder + longest), result, "a moved file keeps its rights until its folder is searched, and that happens once")
+        }
     }
 
     func testTheHelperFindsItsOwnBundle() {

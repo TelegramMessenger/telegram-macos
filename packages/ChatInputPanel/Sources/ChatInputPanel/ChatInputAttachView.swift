@@ -253,9 +253,7 @@ final class ChatInputAttachModel {
         ai.attach(to: document, role: "ai")
     }
 
-    var morphRegion: ModalMorphRegion? {
-        icon.buttonMorphRegion(circular: true, onHold: { [weak self] in self?.morphHoldDidChange($0) })
-    }
+    var morphRegion: ModalMorphRegion? { icon.buttonMorphRegion(circular: true, onHold: { [weak self] in self?.morphHoldDidChange($0) }) }
 
     private func morphHoldDidChange(_ isHeld: Bool) {
         icon.handle("update", [["role": "attach", "held": .bool(isHeld)]])
@@ -263,10 +261,7 @@ final class ChatInputAttachModel {
     }
 
     var contextMenu: () -> LoomMenuHost? {
-        { [weak self] in
-            guard let self else { return nil }
-            return ChatInputAttachMenu.make(chatInteraction: self.chatInteraction, document: self.icon.documentHost, morphRegion: { [weak self] in self?.morphRegion })
-        }
+        { [weak self] in self.flatMap { ChatInputAttachMenu.make(chatInteraction: $0.chatInteraction, document: $0.icon.documentHost, morphRegion: { [weak self] in self?.morphRegion }) } }
     }
 
     private func showMenu(acceptsCurrentClick: Bool = true) {
@@ -274,6 +269,10 @@ final class ChatInputAttachModel {
         let region = morphRegion
         guard let anchor = region?.view ?? icon.menuView,
               let event = icon.pressEvent(rect: region?.rect ?? anchor.bounds, acceptsClick: acceptsCurrentClick) else { return }
+        if Platform.current.glass.enabled, icon.menuView?.element(id: "glass.attach") != nil {
+            menu.options.glassAnchor = "glass.attach"
+            menu.options.bottomAnchor = true
+        }
         LoomMenuHost.present(menu, event: event, for: anchor)
     }
 

@@ -1,4 +1,5 @@
 use telegram_headless_pictures::{ColorSpace, color_sums, convert};
+use telegram_picture_filters::averaged_into;
 
 const BATCH_BYTES: usize = 1 << 20;
 
@@ -43,6 +44,42 @@ fn sums(direction: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
+pub fn story_histograms(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if output.len() != 4 * 48 * 2 {
+        return false;
+    }
+    let Some(bins) = telegram_picture_filters::story_image_histograms(input) else { return false };
+    for (part, count) in output.as_chunks_mut::<2>().0.iter_mut().zip(bins.as_flattened()) {
+        *part = count.to_ne_bytes();
+    }
+    true
+}
+
+pub fn averaged(key: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if (key >> 63) != 0 {
+        return false;
+    }
+    let src_w = (key & 0x7FFF_FFFF) as usize;
+    let dst_w = ((key >> 31) & 0x7FFF_FFFF) as usize;
+    let rounded = ((key >> 62) & 1) != 0;
+    let (Some(src_row), Some(dst_row)) = (src_w.checked_mul(4), dst_w.checked_mul(4)) else {
+        return false;
+    };
+    if src_row == 0 || dst_row == 0 || input.len() % src_row != 0 || output.len() % dst_row != 0 {
+        return false;
+    }
+    let (src_h, dst_h) = (input.len() / src_row, output.len() / dst_row);
+    averaged_into(
+        input,
+        (src_w, src_h),
+        src_row,
+        output,
+        (dst_w, dst_h),
+        dst_row,
+        rounded,
+    )
+}
+
 loom_bridge::border! {
     fill telegram_picture_convert = converted;
     fill telegram_picture_color_sums = sums;
@@ -51,6 +88,18 @@ loom_bridge::border! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn story_channels_use_native_counts() {
+        let mut out = [0; 384];
+        let pixels = [255, 0, 0, 255].repeat(4096);
+        assert!(story_histograms(0, &pixels, &mut out));
+        for i in [10, 95, 96, 144] {
+            assert_eq!(out[2 * i..2 * i + 2], 4096u16.to_ne_bytes());
+        }
+        assert!(!story_histograms(0, &pixels, &mut out[1..]));
+        assert!(!story_histograms(0, &pixels[1..], &mut out));
+    }
 
     #[test]
     fn rejects_unknown_directions_partial_pixels_and_wrong_output_sizes() {

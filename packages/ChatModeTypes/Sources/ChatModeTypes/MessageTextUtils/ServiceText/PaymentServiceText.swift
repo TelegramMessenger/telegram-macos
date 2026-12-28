@@ -2,7 +2,6 @@ import Foundation
 import TelegramCore
 import Postbox
 import CurrencyFormat
-import TelegramTheme
 import TelegramUtils
 
 extension ServiceTextContext {

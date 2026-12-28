@@ -39,12 +39,10 @@ final class LoomViewExternalPressTests: XCTestCase {
     }
 
     private var windows: [NSWindow] = []
-    private var groups: [FakeGroup] = []
 
     override func tearDown() {
         windows.forEach { $0.close() }
         windows = []
-        groups = []
         super.tearDown()
     }
 
@@ -57,7 +55,7 @@ final class LoomViewExternalPressTests: XCTestCase {
             ZStack {}.frame(width: 200, height: 40).glass(radius: 20, interactive: true).id("glass.text")
         }.padding(leading: 80, top: 50)
         HStack(spacing: 0) {
-            ZStack {}.frame(width: 40, height: 40).animation(0.2).id("content.press")
+            ZStack { Rect().fill("accent") }.frame(width: 40, height: 40).animation(0.2).id("content.press")
         }.padding(leading: 300, top: 50)
     }.frame(width: 400, height: 300).glassGroup(spacing: 5).id("group")
     """
@@ -65,11 +63,7 @@ final class LoomViewExternalPressTests: XCTestCase {
     private func makeView(prefix: String = "") throws -> LoomView {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { _ in FakeGlass() }
-        context.makeGlassGroup = { [unowned self] _ in
-            let group = FakeGroup()
-            self.groups.append(group)
-            return group
-        }
+        context.makeGlassGroup = { _ in FakeGroup() }
         let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         let text = prefix.isEmpty ? source : "ZStack(alignment: .topLeading) {\n" + prefix + "\n" + source + "\n}"
         let document = try LoomCompiler.compile(text, prelude: LoomPrelude.telegram)
@@ -78,8 +72,7 @@ final class LoomViewExternalPressTests: XCTestCase {
     }
 
     private func slot(_ view: LoomView, _ id: String) throws -> LoomHostedGlassSlot {
-        let layer = try XCTUnwrap(view.glassElement(id: id)?.renderObject as? LoomLayer, id)
-        return try XCTUnwrap(layer.surface?.hostedGlass, id)
+        try XCTUnwrap(XCTUnwrap(view.glassLayer(id: id), id).surface?.hostedGlass, id)
     }
 
     func testExternalPressReachesTheGroupMemberWithLegacySprings() throws {
@@ -144,14 +137,21 @@ final class LoomViewExternalPressTests: XCTestCase {
         XCTAssertNil(member.pressTransform)
     }
 
+    private func target(_ layer: CALayer) throws -> CATransform3D {
+        try XCTUnwrap((layer.animation(forKey: LoomGlassTouch.key) as? CABasicAnimation)?.toValue as? NSValue).caTransform3DValue
+    }
+
     func testExternalPressOnPlainContentTransformsItsLayer() throws {
         let view = try makeView()
-        let layer = try XCTUnwrap(view.element(id: "content.press")?.renderObject as? LoomLayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(id: "content.press"))
         let press = LoomView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero)
         XCTAssertTrue(view.pressGlass(id: "content.press", transform: press, motion: .immediate))
-        XCTAssertTrue(CATransform3DEqualToTransform(layer.transform, press))
+        var anchored = press
+        anchored.m41 += (layer.anchorPoint.x - 0.5) * 40 * (press.m11 - 1)
+        anchored.m42 += (layer.anchorPoint.y - 0.5) * 40 * (press.m22 - 1)
+        XCTAssertTrue(CATransform3DEqualToTransform(try target(layer), anchored))
         XCTAssertTrue(view.pressGlass(id: "content.press", transform: nil, motion: .immediate))
-        XCTAssertTrue(CATransform3DIsIdentity(layer.transform))
+        XCTAssertTrue(CATransform3DIsIdentity(try target(layer)))
     }
 
     func testHostedGlassFrameIsThePlacedFrameInViewSpace() throws {

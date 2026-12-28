@@ -3,8 +3,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import TelegramContext
-import TelegramCore
 import XCTest
 @testable import FeatureScreensUI
 

@@ -76,7 +76,7 @@ open class ShareObject {
     open var successText: String { "Success!" }
     open var hasLink: Bool { false }
     open var hasFolders: Bool { true }
-    open func shareLink() {}
+    open func shareLink() -> Signal<Bool, NoError> { .single(false) }
     
     open func possibilityPerformTo(_ peer:Peer) -> Bool { peer.canSendMessage(false) && !self.excludePeerIds.contains(peer.id) }
     open func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? { peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status }

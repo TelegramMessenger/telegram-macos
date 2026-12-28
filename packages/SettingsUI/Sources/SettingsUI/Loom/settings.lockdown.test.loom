@@ -26,6 +26,15 @@ test "enabled lockdown shows rules, falls back to default rule, and gates contac
     expectCall("lockdown.setContactsOnly", args: [true])
 }
 
+test "without Premium the switch goes by calls and invites, and the text says so" {
+    set(lockdown: ["enabled": true, "rules": []], privacy: ["voiceCallsEveryone": false, "groupInvitationsEveryone": false, "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": true])
+    expect(contactsOnly() && contactsText() == l10n("Lockdown.SettingsController.ContactsTextWithoutPremium"))
+    tap("contactsOnly")
+    expectCall("lockdown.setContactsOnly", args: [false])
+    set(privacy: ["voiceCallsEveryone": false, "groupInvitationsEveryone": false, "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": false])
+    expect(!contactsOnly() && contactsText() == l10n("Lockdown.SettingsController.ContactsText"))
+}
+
 test "turning Lockdown Mode off asks with the document's texts" {
     set(lockdown: ["enabled": true, "rules": []])
     tap("enabled")

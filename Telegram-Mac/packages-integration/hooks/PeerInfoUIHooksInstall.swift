@@ -1,3 +1,5 @@
+import TelegramTheme
+import TelegramContext
 import AppWiring
 import Foundation
 import PlatformServices
@@ -22,8 +24,6 @@ import PeerInfoUI
 import PeerMediaUI
 import StarsUI
 import StoriesUI
-import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import WebAppUI
 import WidgetSandbox

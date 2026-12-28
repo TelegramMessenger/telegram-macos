@@ -119,13 +119,21 @@ def bash(script, *arguments):
 def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
-    cargo_ready = cargo_tree is None or all((cargo_tree / name).is_file() for name in ("Cargo.toml", "Cargo.lock"))
-    if not build and (not library.is_file() or not cargo_ready):
+    outputs = [library]
+    if SYSTEM == "Windows" and any(script == media[0] for media in MEDIA_LIBRARIES):
+        outputs.append(library.with_suffix(".dll"))
+    ready = all(file.is_file() for file in outputs)
+    cargo_ready = cargo_tree is None or all((cargo_tree / path).is_file() for path in (
+        "Cargo.toml", "Cargo.lock", "src/lib.rs", "patched/tinyasr/Cargo.toml", "patched/tinyasr/src/lib.rs",
+    ))
+    if not build and (not ready or not cargo_ready):
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
     built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
-    if cargo_ready and built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
-        return True
+    if ready and cargo_ready and built and stamp.saved(folder) == [built]:
+        stamped = (folder / stamp.NAME).stat().st_mtime_ns
+        if all(file.stat().st_mtime_ns <= stamped for file in outputs):
+            return True
     if not build:
         return False
     stamp.begin(folder)
@@ -396,7 +404,8 @@ def place_windows_bundles(output, ready):
     current = {}
 
     def copy(source, destination):
-        file = Path(shutil.copy2(source, destination))
+        file = Path(destination)
+        place_helper_file(Path(source), file)
         current[file.relative_to(output)] = signature(file)
 
     for bundle in resource_bundles(ready / "bundles"):
@@ -420,7 +429,7 @@ def place_windows_bundles(output, ready):
     pending.replace(record)
 
 
-def place_program(source, target):
+def place_helper_file(source, target):
     if target.is_file() and not target.is_symlink():
         old, new = target.stat(), source.stat()
         if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
@@ -457,8 +466,8 @@ def place_helpers(output, ready):
         place_windows_bundles(output, ready)
     for names in HELPERS.values():
         for name in names:
-            place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
-    place_program(GRAMMARS, output / GRAMMARS.name)
+            place_helper_file(ready / name / PROGRAM(name), output / PROGRAM(name))
+    place_helper_file(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 
@@ -555,7 +564,7 @@ def build_webkit(output: Path, jobs: int) -> None:
 
 
 def files(engine):
-    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), ROOT / "core-xprojects/loom-media/build/loom_media.dll"] if SYSTEM == "Windows" else [])
+    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), *(ROOT / "core-xprojects" / name for name in ("loom-media/build/loom_media.dll", "tinyasr/build/windows/tinyasr.dll", "tlottie/build/tlottie.dll"))] if SYSTEM == "Windows" else [])
 
 
 def place_resources(engine, output):
@@ -625,7 +634,7 @@ def copy_zoneinfo(output: Path) -> None:
     target.mkdir(exist_ok=True)
     for file in source.iterdir():
         if file.is_file():
-            place_program(file, target / file.name)
+            place_helper_file(file, target / file.name)
 
 
 def native_builds(engine):

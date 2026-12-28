@@ -48,6 +48,8 @@ public final class LoomMenuHost: ContextMenuSource {
         public var presentation: ColorPalette?
         public var betterInside = false
         public var trailingAnchor: CGPoint?
+        public weak var glassSource: LoomView?
+        public var glassAnchor: String?
         public var bottomAnchor = false
         public var blocksParentInput = false
         public var images: LoomImageSource?
@@ -56,16 +58,14 @@ public final class LoomMenuHost: ContextMenuSource {
         public var onShow: (() -> Void)?
         public var onClose: (() -> Void)?
         public init(presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false) {
-            self.presentation = presentation
-            self.betterInside = betterInside
-            self.bottomAnchor = bottomAnchor
+            (self.presentation, self.betterInside, self.bottomAnchor) = (presentation, betterInside, bottomAnchor)
         }
     }
 
     private struct Key: Hashable { let id: String, bundle: ObjectIdentifier }
 
     private static var screens: [Key: LoomEmbeddedScreen] = [:]
-    private static var readers: [Key: LoomRuntime] = [:]
+    private static var readers: [Key: LoomRule] = [:]
     private static var palette: (colors: ColorPalette, context: LoomUIContext)?
 
     @discardableResult
@@ -111,8 +111,7 @@ public final class LoomMenuHost: ContextMenuSource {
     }
 
     public static func evaluate(_ id: String, bundle: Bundle, handler: String, arguments: [Value], slot: String = "result") -> Value? {
-        guard let runtime = runtime(id, bundle: bundle), runtime.handle(handler, arguments) else { return nil }
-        return runtime.value(of: slot)
+        runtime(id, bundle: bundle)?.run(handler, arguments, reading: slot)
     }
 
     public static func items(_ id: String, bundle: Bundle, data: Value, handler: String = "menu", custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
@@ -128,7 +127,10 @@ public final class LoomMenuHost: ContextMenuSource {
 
     public static func present(_ menu: LoomMenuHost, event: PlatformInputEvent, for anchor: PlatformHost) {
         guard !menu.isShown, LoomAppMenuHooks.customPresenter?(menu, LoomMenuOptions(menu, event: event, anchor: anchor)) != true else { return }
-        LoomAppMenu(menu: menu).show(event: event, view: anchor)
+        if Platform.current.glass.enabled, let id = menu.options.glassAnchor, let view = anchor as? LoomView, let element = view.element(id: id) {
+            menu.options.glassSource = view
+            LoomAppMenu(menu: menu).show(event: event, view: view.popoverAnchor(frame: view.rect(of: element), slot: id))
+        } else { LoomAppMenu(menu: menu).show(event: event, view: anchor) }
     }
 
     public static func menu(_ items: [ContextMenuItem], presentation: ColorPalette? = nil, betterInside: Bool = false, bottomAnchor: Bool = false, topWindow: PlatformWindow? = nil) -> LoomMenuHost {
@@ -220,14 +222,14 @@ public final class LoomMenuHost: ContextMenuSource {
 
     static let itemKeys: Set<String> = ["title", "id", "destructive", "icon", "key", "wrap", "tail", "subtitle", "checked", "enabled", "lock", "items", "separator", "custom", "full", "loadMore", "betterInside", "omitEmpty"]
 
-    private static func runtime(_ id: String, bundle: Bundle) -> LoomRuntime? {
+    private static func runtime(_ id: String, bundle: Bundle) -> LoomRule? {
         let key = Key(id: id, bundle: ObjectIdentifier(bundle))
         #if !DEBUG
         if let runtime = readers[key] { return runtime }
         #endif
         guard let latest = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { return nil }
         if let runtime = readers[key], runtime.document == latest { return runtime }
-        let runtime = LoomRuntime(document: latest, environment: LoomStrings.shared, trust: .app)
+        let runtime = LoomRule(document: latest, environment: LoomStrings.shared, trust: .app)
         readers[key] = runtime
         return runtime
     }

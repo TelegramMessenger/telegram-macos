@@ -3,7 +3,6 @@ import LoomCore
 import LoomUI
 import Postbox
 import TelegramCore
-import TelegramTheme
 import TelegramUtils
 
 public enum InviteJoinScreens {
@@ -21,26 +20,13 @@ public enum InviteJoinScreens {
     }
 
     private static func preview(_ invite: ExternalJoiningChatState.Invite) -> Value {
-        let colors = theme.colors.peerColors(5)
-        return ["avatar": .string(LoomPeerAvatars.name(groupId)), "title": .string(invite.title), "count": .int(Int(invite.participantsCount)),
-                "participants": invite.participants.map { .list($0.map { participant($0._asPeer()) }) } ?? .null,
-                "avatarColors": .list([.string(colors.top.loomSRGBHex), .string(colors.bottom.loomSRGBHex)])]
+        ["avatar": .string(LoomPeerAvatars.name(groupId)), "title": .string(invite.title), "count": .int(Int(invite.participantsCount)),
+         "participants": invite.participants.map { .list($0.map(participant)) } ?? .null]
     }
 
-    private static func participant(_ peer: Peer) -> Value {
+    private static func participant(_ peer: EnginePeer) -> Value {
         let avatar = Value.string(LoomPeerAvatars.name(peer.id))
-        switch peer {
-        case let user as TelegramUser:
-            var fields = LoomPeerRecord.user(user)
-            fields["kind"] = .string("user")
-            fields["avatar"] = avatar
-            return .record(fields)
-        case let filter as TelegramFilterCategory:
-            return .record(["kind": .string("filter"), "category": .int(Int(filter.category.rawValue)), "avatar": avatar])
-        case is TelegramStoryRepostPeerObject:
-            return .record(["kind": .string("repost"), "avatar": avatar])
-        default:
-            return .record(["title": .string(peer.rawDisplayTitle), "avatar": avatar])
-        }
+        guard case let .user(user) = peer else { return .record(["title": .string(peer._asPeer().rawDisplayTitle), "avatar": avatar]) }
+        return .record(LoomPeerRecord.user(user).merging(["kind": .string("user"), "avatar": avatar]) { $1 })
     }
 }

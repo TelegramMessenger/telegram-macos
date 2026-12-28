@@ -756,14 +756,9 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     func thumbs(for key: Int) -> [(message: MessageId, frame: CGRect)] { drawn(key)?.thumbs ?? [] }
 }
 
-final class ChatLoomDrawnAudioImages: LoomLayeredImageSource {
+final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
     private let context: any AccountContextProtocol
-    private(set) var fallback: LoomImageSource?
-
-    func attach(fallback: LoomImageSource?) -> LoomImageSource {
-        if fallback !== self { self.fallback = fallback }
-        return self
-    }
+    var fallback: LoomImageSource?
 
     func contentIdentity(_ name: String) -> String {
         if name.hasPrefix(Self.thumbPrefix) || name.hasPrefix(Self.secretPrefix), let cut = name.lastIndex(of: ":") {

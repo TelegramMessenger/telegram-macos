@@ -21,14 +21,9 @@ final class RunningCallTests: AccountPageTestCase {
 
     func testACallAndThePlayerStayWhenTheAccountChanges() throws {
         guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testACallAndThePlayerStayWhenTheAccountChanges") }
-        let usual = Platform.current, presenter = LoomPresentedWindow.presenter, folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        defer {
-            Platform.install(usual)
-            LoomPresentedWindow.presenter = presenter
-            try? FileManager.default.removeItem(at: folder)
-        }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
+        let presenter = LoomPresentedWindow.presenter, folder = try newFolder()
+        defer { LoomPresentedWindow.presenter = presenter }
+        install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
         LoomPictureBackends.current = BlankInkBackend()
         let start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size, warn: { _ in })
         Self.start = start

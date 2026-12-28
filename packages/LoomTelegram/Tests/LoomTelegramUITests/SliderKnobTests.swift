@@ -9,50 +9,46 @@ final class SliderKnobTests: WindowTestCase {
     state v = 50
     state phases = ""
     state changes = 0
-    ZStack(alignment: .topLeading) { Slider(v, min: -100, max: 100, knob: 17, origin: 0).tint("#0000ff").background("#00ff00").onChange { v = round(newValue); changes = changes + 1 }.onScrub { if phase != "hover" { phases = phases + phase + "," } }.frame(width: 217, height: 26) }.frame(width: 240, height: 40)
+    ZStack(alignment: .topLeading) { Slider(v, min: -100, max: 100, knob: 17, origin: 0).id("slider").tint("#0000ff").background("#00ff00").onChange { v = round(newValue); changes = changes + 1 }.onScrub { if phase != "hover" { phases = phases + phase + "," } }.frame(width: 217, height: 26) }.frame(width: 240, height: 40)
     """
 
     private func makeView(_ source: String) throws -> LoomView {
         try mountTitled(testView(source, 240, 40))
     }
 
-    private func slider(_ view: LoomView) throws -> (Element, BarLayer) {
-        let e = try firstElement(view, .slider)
-        return (e, try XCTUnwrap(e.renderObject as? BarLayer))
-    }
-
     private func number(_ view: LoomView, _ name: String) -> Double { view.runtime.value(of: name)?.asDouble ?? -999 }
 
     func testLaysOutLikeEditVideoSliderView() throws {
         let view = try makeView(Self.bipolar)
-        let (_, layer) = try slider(view)
+        let layer = try sliderPaint(view)
         XCTAssertEqual(layer.track.frame, CGRect(x: 8.5, y: 12, width: 200, height: 2))
-        XCTAssertEqual(layer.fill.frame, CGRect(x: 108.5, y: 12, width: 50, height: 2), "the fill runs from the origin to the value")
+        XCTAssertEqual(try XCTUnwrap(layer.fill.first).frame, CGRect(x: 108.5, y: 12, width: 50, height: 2), "the fill runs from the origin to the value")
         XCTAssertEqual(layer.knob.frame.origin, CGPoint(x: 150 - BarLayer.knobPad, y: 4 - BarLayer.knobPad), "the knob image carries its shadow in a 3 pt pad")
         XCTAssertEqual(layer.knob.frame.height, 17 + BarLayer.knobPad * 2)
         XCTAssertNotNil(layer.knob.contents)
         XCTAssertEqual(layer.knob.shadowOpacity, 0)
-        XCTAssertEqual(layer.fill.backgroundColor, LoomTheme.rgb(0x0000ff))
+        XCTAssertEqual(try XCTUnwrap(layer.fill.first).backgroundColor, LoomTheme.rgb(0x0000ff))
         XCTAssertEqual(layer.track.backgroundColor, LoomTheme.rgb(0x00ff00))
-        let tick = try XCTUnwrap(layer.sublayers?.first { $0 !== layer.track && $0 !== layer.fill && $0 !== layer.knob })
+        let tick = try XCTUnwrap(layer.fill.dropFirst().first)
         XCTAssertEqual(tick.frame, CGRect(x: 106.5, y: 7, width: 4, height: 12))
         XCTAssertEqual(tick.backgroundColor, LoomTheme.rgb(0x0000ff))
 
         view.setAndUpdate("v", .double(-100))
-        XCTAssertEqual(layer.fill.frame, CGRect(x: 8.5, y: 12, width: 100, height: 2), "a negative value fills from the value to the origin")
+        XCTAssertEqual(try XCTUnwrap(layer.fill.first).frame, CGRect(x: 8.5, y: 12, width: 100, height: 2), "a negative value fills from the value to the origin")
         XCTAssertEqual(layer.knob.frame.minX, -BarLayer.knobPad)
     }
 
     func testWithoutOriginFillsFromMinimumWithoutTick() throws {
-        let view = try makeView("state v = 25\nZStack(alignment: .topLeading) { Slider(v, min: 0, max: 100, knob: 17).frame(width: 117, height: 26) }")
-        let (_, layer) = try slider(view)
-        XCTAssertEqual(layer.fill.frame, CGRect(x: 8.5, y: 12, width: 25, height: 2))
-        XCTAssertEqual(layer.sublayers?.count, 3)
+        let view = try makeView("state v = 25\nZStack(alignment: .topLeading) { Slider(v, min: 0, max: 100, knob: 17).id(\"slider\").frame(width: 117, height: 26) }")
+        let layer = try sliderPaint(view)
+        XCTAssertEqual(try XCTUnwrap(layer.fill.first).frame, CGRect(x: 8.5, y: 12, width: 25, height: 2))
+        XCTAssertEqual(view.attachmentLayers(id: "slider").count, 3)
     }
 
     func testPressDragReleaseAndDoubleClick() throws {
         let view = try makeView(Self.bipolar)
-        let (e, _) = try slider(view)
+        let e = try XCTUnwrap(view.element(id: "slider"))
+        _ = try sliderPaint(view)
         sendMouse(.leftMouseDown, view, e, x: 8.5)
         view.updateNow()
         XCTAssertEqual(number(view, "v"), -100, "a press moves the knob at once, mapped across the inset track")
@@ -77,11 +73,12 @@ final class SliderKnobTests: WindowTestCase {
     }
 
     func testPlainSliderKeepsItsLookAfterLeavingKnobMode() throws {
-        let view = try makeView("state k = 17\nZStack(alignment: .topLeading) { Slider(0.5, knob: k, origin: 0.5).frame(width: 117, height: 22) }")
-        let (_, layer) = try slider(view)
-        XCTAssertEqual(layer.sublayers?.count, 4)
+        let view = try makeView("state k = 17\nZStack(alignment: .topLeading) { Slider(0.5, knob: k, origin: 0.5).id(\"slider\").frame(width: 117, height: 22) }")
+        _ = try sliderPaint(view)
+        XCTAssertEqual(view.attachmentLayers(id: "slider").count, 4)
         view.setAndUpdate("k", .null)
-        XCTAssertEqual(layer.sublayers?.count, 3)
+        let layer = try sliderPaint(view)
+        XCTAssertEqual(view.attachmentLayers(id: "slider").count, 3)
         XCTAssertEqual(layer.track.frame.height, 4)
         XCTAssertEqual(layer.knob.frame.width, 22)
         XCTAssertEqual(layer.knob.shadowRadius, 2)

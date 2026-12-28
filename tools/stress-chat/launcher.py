@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import plistlib
@@ -8,6 +9,8 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import fixtures
@@ -20,9 +23,10 @@ STATE = CACHE / "running.json"
 SEED = CACHE / "seed"
 REDRAWS = CACHE / "rust-draws.tsv"
 MAC = sys.platform == "darwin"
+_owner = ContextVar("stress_chat_session", default=None)
 
 
-def application(given):
+def application(given, *, sampling=False):
     if given:
         path = Path(given).expanduser().resolve()
         if not path.exists():
@@ -37,6 +41,8 @@ def application(given):
     paths = []
     if MAC:
         paths.extend((Path.home() / "Library/Developer/Xcode/DerivedData").glob("Telegram*/Build/Products/Debug/Telegram.app"))
+        if sampling and paths:
+            return max(paths, key=lambda path: path.stat().st_mtime)
     name = "Telegram gpui.app" if MAC else "Telegram.exe" if os.name == "nt" else "Telegram"
     products = ROOT / "packages/TelegramHost/.build"
     for config in ("debug", "release"):
@@ -61,10 +67,41 @@ def process_command(pid):
     return subprocess.run(cmd, text=True, errors="replace", capture_output=True).stdout
 
 
-def stop():
+@contextmanager
+def _session_lock():
+    # Keep one lock file for the cache lifetime; unlinking it would split waiters.
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with (CACHE / "session.lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as error:
+                    if error.errno != errno.EACCES:
+                        raise
+                    time.sleep(0.1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield  # Closing the file releases the lock, including on exceptions.
+
+
+def stop(session=None):
+    if CACHE.exists():
+        with _session_lock():
+            return _stop_locked(session)
+    return False
+
+
+def _stop_locked(session=None):
     if not STATE.exists():
-        return
+        return False
     info = json.loads(STATE.read_text())
+    if session is not None and info["session"] != session:
+        return False
     pid = int(info["pid"])
     marker = info["marker"]
     if not re.fullmatch(r"stress-[0-9a-f]{10}", info.get("session", "")) or pid <= 0:
@@ -98,33 +135,73 @@ def stop():
     if home.exists():
         shutil.rmtree(home)
     STATE.unlink(missing_ok=True)
+    return True
 
 
-def dev(*args):
-    if not STATE.exists():
+def _inspector(owner):
+    info = None
+    if CACHE.is_dir():
+        with _session_lock():
+            if STATE.exists():
+                info = json.loads(STATE.read_text())
+    if owner is not None and (info is None or info["session"] != owner):
+        raise ValueError("Stress chat was stopped or replaced during sampling")
+    if info is None:
         raise ValueError("Start a lab with stress-chat open first")
-    info = json.loads(STATE.read_text())
     if not info["native"]:
         raise ValueError("Live inspection needs a Mac Xcode Debug app")
+    return info
+
+
+def dev(*args, timeout=130):
+    owner = _owner.get()
+    info = _inspector(owner)
+    env = os.environ.copy()
     if FARM:
         cmd = ["fw", "app", "dev", "--json"]
-        env = os.environ
     else:
         cmd = [sys.executable, "-B", str(ROOT / "tools/tgdev/tgdev"), "--json"]
-        env = dict(os.environ, TGDEV_INFO=info["inspector"])
-    response = subprocess.run([*cmd, *map(str, args)], capture_output=True, text=True, env=env, timeout=130)
+        env["TGDEV_INFO"] = info["inspector"]
+    if owner is not None:
+        env["TGDEV_EXPECT_PID"] = str(info["pid"])
+    response = subprocess.run([*cmd, *map(str, args)], capture_output=True, text=True, env=env, timeout=timeout)
+    if owner is not None:
+        _inspector(owner)
     if response.returncode:
         raise ValueError((response.stdout + response.stderr).strip())
     return json.loads(response.stdout)
 
 
-def launch(args, rate):
-    app = application(args.app)
+def isolated(args, rate, profile=None):
+    if profile is None:
+        profile = _new_profile()
+    home = CACHE / "sessions" / profile
+    for part in ("Library/Application Support", "Library/Preferences", "Library/Caches"):
+        (home / part).mkdir(parents=True)
+    peer = (2 << 32) + 7770400 + int(args.channel)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("TG_OFFLINE_SEED", "TGDEV_"))}
+    env.update(TG_ISOLATED_PROFILE=profile, TG_OFFLINE_SEED=str(SEED), TG_OFFLINE_SEED_STRESS=str(args.count),
+               TG_OFFLINE_SEED_STRESS_RATE=str(rate), TG_OFFLINE_SEED_STRESS_PEER=str(peer), TG_OFFLINE_SEED_STRESS_ROOT=str(home),
+               TG_OFFLINE_SEED_STRESS_THEME="night" if args.night else "classic", TG_OFFLINE_SEED_ONLINE="1", TG_RUST_ONLY="1", SWIFT_DETERMINISTIC_HASHING="1")
+    if args.action == "check":
+        env["TG_OFFLINE_SEED_STRESS_GATE"] = str(home / "arrivals")
+        env["TG_LOOM_SOURCE_ROOT"] = ""
+    return profile, home, peer, env
+
+
+def desktop_command(binary, home, profile, peer, night):
+    return [str(binary), "--root", str(home / profile), "--sample", str(SEED), "--open", "chat.screen",
+            "--peer", str(peer), "--night" if night else "--day"]
+
+
+def _start_locked(args, rate, profile, rows=None):
+    sampling = args.action in ("glitches", "measure")
+    app = application(args.app, sampling=sampling)
     native = MAC and app.suffix == ".app" and "gpui" not in app.name.lower()
     binary = app / "Contents/MacOS/Telegram" if app.suffix == ".app" else app
     if not binary.is_file():
         raise ValueError(f"Expected the Telegram executable at {binary}")
-    if args.action in ("glitches", "measure") and not native:
+    if sampling and not native:
         raise ValueError("The TelegramHost app supports open. Live sampling needs the Mac Xcode Debug app")
     if native and FARM and app.resolve() == (CACHE / "Telegram.app").resolve():
         raise ValueError("Pass the original build, outside the lab cache")
@@ -135,18 +212,11 @@ def launch(args, rate):
     utility = "powershell" if os.name == "nt" else "ps"
     if not shutil.which(utility):
         raise ValueError(f"Install {utility} on PATH to identify the isolated app process")
-    rows = fixtures.history(args.count, args.only, args.without, args.hard)
-    stop()
+    if rows is None:
+        rows = fixtures.history(args.count, args.only, args.without, args.hard)
+    _stop_locked()
     fixtures.prepare(SEED, rows)
-    profile = "stress-" + secrets.token_hex(5)
-    home = CACHE / "sessions" / profile
-    for part in ("Library/Application Support", "Library/Preferences", "Library/Caches"):
-        (home / part).mkdir(parents=True)
-    peer = (2 << 32) + 7770400 + int(args.channel)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("TG_OFFLINE_SEED", "TGDEV_"))}
-    env.update(TG_ISOLATED_PROFILE=profile, TG_OFFLINE_SEED=str(SEED), TG_OFFLINE_SEED_STRESS=str(args.count),
-               TG_OFFLINE_SEED_STRESS_RATE=str(rate), TG_OFFLINE_SEED_STRESS_PEER=str(peer), TG_OFFLINE_SEED_STRESS_ROOT=str(home),
-               TG_OFFLINE_SEED_STRESS_THEME="night" if args.night else "classic", TG_OFFLINE_SEED_ONLINE="1", TG_RUST_ONLY="1", SWIFT_DETERMINISTIC_HASHING="1")
+    profile, home, peer, env = isolated(args, rate, profile)
     if args.action == "measure":
         REDRAWS.write_bytes(b"")
         env["TG_RUST_UI_TIMES"] = str(REDRAWS)
@@ -173,24 +243,59 @@ def launch(args, rate):
             command = [str(copy / "Contents/MacOS/Telegram"), "-DevInspectorEnabled", "YES", "-DevInspectorAllowInput", "YES",
                        "-ApplePersistenceIgnoreState", "YES", "-AppleInterfaceStyle", "Dark" if args.night else "Light", "-StressSession", profile]
         else:
-            command = [str(binary), "--root", str(home / profile), "--sample", str(SEED), "--open", "chat.screen", "--peer", str(peer), "--night" if args.night else "--day"]
+            command = desktop_command(binary, home, profile, peer, args.night)
         marker = profile
         with log.open("w") as output:
             process = subprocess.Popen(command, env=env, cwd=CACHE, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         pid = process.pid
     inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
-    STATE.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+    pending = home / "running.json"
+    pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+    pending.replace(STATE)
+    return home, native, peer, pid, marker, log
+
+
+def _launch(args, rate, profile, rows=None):
+    with _session_lock():
+        home, native, peer, pid, marker, log = _start_locked(args, rate, profile, rows)
     for attempt in range(240):
         if native:
-            text = log.read_text(errors="replace")
+            try:
+                text = log.read_text(errors="replace")
+            except FileNotFoundError:
+                text = ""
             ready = "StressChat: seeded" in text and f"StressChat: opened {peer}" in text
-        else:
-            ready = opened(home / profile, peer)
+        with _session_lock():
+            if not STATE.exists() or json.loads(STATE.read_text())["session"] != profile:
+                raise ValueError("Stress chat was stopped or replaced while opening")
+            if not native:
+                # Close the marker before a competing stop removes the profile on Windows.
+                ready = opened(home / profile, peer)
         if ready:
             print(f"Stress {'Channel' if args.channel else 'Lab'} · {args.count} messages · rate {rate} · PID {pid} · {log}", flush=True)
             return pid
         if attempt % 8 == 0 and marker not in process_command(pid):
             break
         time.sleep(0.25)
-    stop()
+    if not stop(profile):
+        raise ValueError("Stress chat was stopped or replaced while opening")
     raise ValueError(f"Offline chat did not open. Use a current Debug or SAMPLE_ACCOUNT build. See {log}")
+
+
+def _new_profile():
+    return "stress-" + secrets.token_hex(5)
+
+
+def launch(args, rate, rows=None):
+    return _launch(args, rate, _new_profile(), rows)
+
+
+@contextmanager
+def session(args, rate, rows=None):
+    profile = _new_profile()
+    token = _owner.set(profile)
+    try:
+        yield _launch(args, rate, profile, rows)
+    finally:
+        _owner.reset(token)
+        stop(profile)

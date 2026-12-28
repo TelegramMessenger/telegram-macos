@@ -1,7 +1,6 @@
 import FeatureNavigation
 import InputDataUI
 import LoomCore
-import LoomTelegram
 import LoomUI
 import Postbox
 import TelegramContext

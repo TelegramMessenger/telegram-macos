@@ -1,5 +1,4 @@
 import CurrencyFormat
-import Foundation
 import Postbox
 import TelegramCore
 

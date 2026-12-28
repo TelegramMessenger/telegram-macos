@@ -1,5 +1,3 @@
-import AppAnalytics
-import ChatModeTypes
 import Foundation
 import HiddenChats
 import InAppSettings
@@ -11,7 +9,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramTheme
 import TelegramUtils
 
 func onMainQueue<T, E>(until isLast: @escaping (T) -> Bool) -> (Signal<T, E>) -> Signal<T, E> {
@@ -32,9 +29,7 @@ extension ShareHost {
     ])
 
     private static func renderedPeer(_ enginePeer: EngineRenderedPeer) -> RenderedPeer {
-        var peers = SimpleDictionary<PeerId, Peer>()
-        for (id, peer) in enginePeer.peers { peers[id] = peer._asPeer() }
-        return RenderedPeer(peerId: enginePeer.peerId, peers: peers, associatedMedia: enginePeer.associatedMedia)
+        RenderedPeer(peerId: enginePeer.peerId, peers: SimpleDictionary(enginePeer.peers.mapValues { $0._asPeer() }), associatedMedia: enginePeer.associatedMedia)
     }
 
     private static func makeRow(
@@ -138,9 +133,9 @@ extension ShareHost {
                 guard let self else { return }
                 filtersById = [0: .allChats]
                 let records: [Value] = ShareAITargets.tabs(filters.list, hasTargets: hasTargets).map { tab in
-                    self.filtersById[tab.sidebarId] = tab
-                    guard case let .filter(_, title, _, _) = tab else { return .record(["id": .int(Int(tab.sidebarId))]) }
-                    return .record(["id": .int(Int(tab.sidebarId)), "title": .string(title.text), "entities": ChatTextRecords.records(title.entities, associatedMedia: [:]), "animated": .bool(title.enableAnimations)])
+                    self.filtersById[tab.folderId] = tab
+                    guard case let .filter(_, title, _, _) = tab else { return .record(["id": .int(Int(tab.folderId))]) }
+                    return .record(["id": .int(Int(tab.folderId)), "title": .string(title.text), "entities": ChatTextRecords.records(title.entities, associatedMedia: [:]), "animated": .bool(title.enableAnimations)])
                 }
                 emit(.record(["ready": .bool(true), "folders": .list(records)]))
             }).dispose
@@ -170,7 +165,7 @@ extension ShareHost {
             }
             if kind == "forum", let peerId { return subscribeForumTopics(peerId: peerId, isMonoforum: mono, update: update) }
             if kind == "community", let peerId { return subscribeCommunityChats(peerId: peerId, update: update) }
-            if query.isEmpty { return (!multiple && focused) ? subscribeFocusedPeers(update: update) : subscribeChatList(folderId: folderId, call: call, update: update) }
+            if query.isEmpty { return (!multiple && focused) ? subscribeFocusedPeers(update: update) : subscribeChatList(folderId: folderId, update: update) }
             return subscribeSearch(query: query, folderId: folderId, update: update)
         default: return nil
         }
@@ -248,7 +243,7 @@ extension ShareHost {
         }
     }
 
-    private func subscribeChatList(folderId: Int32, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+    private func subscribeChatList(folderId: Int32, update: @escaping (Value) -> Void) -> () -> Void {
         let filter = filtersById[folderId] ?? .allChats
         if ShareAITargets.isFolder(filter) {
             return (aiTargets |> deliverOnMainQueue).start(next: { [weak self] targets in

@@ -1,4 +1,3 @@
-import AppWiring
 import PlatformServices
 import TelegramContext
 import ModelPreviewUI

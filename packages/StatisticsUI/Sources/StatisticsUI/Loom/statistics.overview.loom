@@ -1,3 +1,5 @@
+import amounts from "telegram:amounts"
+
 func spokenOverviewRow(row, titles) = join(map(row.tiles, tile => trim(titles[tile.title] ?? tile.title) + ": " + tile.spokenValue), ", ")
 
 func compactOverviewNumber(number, locale) {
@@ -15,7 +17,7 @@ func overviewTile(item, index, colors) {
     let change = value.current - value.previous
     let displayValue = value.value ?? compactOverviewNumber(value.current, nil)
     let deltaMagnitude = value.deltaMagnitude ?? compactOverviewNumber(abs(change), nil)
-    let percentage = value.previous > 0 && change != 0 ? " (" + fixed(abs(change / value.previous) * 100, 2) + "%)" : ""
+    let percentage = value.previous > 0 && change != 0 ? " (" + amounts.percent(abs(change / value.previous), 2) + ")" : ""
     let detail = change == 0 ? "" : (change > 0 ? "+" : "-") + deltaMagnitude + percentage
     let spoken = detail == "" ? displayValue : displayValue + " " + detail
     let merged = change < 0 ? colors.textMatchesRed == true : colors.textMatchesGreen == true
@@ -25,7 +27,7 @@ func overviewTile(item, index, colors) {
 }
 
 func percentOverviewTile(title, percent, index) {
-    let text = fixed(abs(percent.value / percent.total) * 100, 2) + "%"
+    let text = amounts.percent(abs(percent.value / percent.total), 2)
     return ["id": index, "title": title, "value": text, "spokenValue": text, "detail": "", "tint": ""]
 }
 

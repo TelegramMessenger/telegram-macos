@@ -1,10 +1,10 @@
 import AccountTestSupport
-import FeatureNavigation
 import ApiCredentials
 import AppAnalytics
 @testable import AppWiring
 @testable import AvatarEditorUI
 import ChatCore
+import ChatHistoryModel
 @testable import ChatListUI
 import ChatModeTypes
 @testable import ChatUI
@@ -102,7 +102,8 @@ final class AccountMediaTests: XCTestCase {
     private static let files = FileManager.default
     private static let folder = files.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
     private static let root = folder.appendingPathComponent("root"), temporaryFolder = root.appendingPathComponent("temp/app")
-    private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt"), earlierPicture = root.appendingPathComponent("accounts-metadata/media/earlier")
+    private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt")
+    private static let earlierPictures = ["accounts-metadata/media/earlier", "\(ApiEnvironment.prefix)/Wallpapers/earlier.png"].map { root.appendingPathComponent($0) }
     private static let ownCopies = URL(fileURLWithPath: MediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let leftExport = root.appendingPathComponent("\(ApiEnvironment.prefix)/ExportStaging.noindex/staging-\(UUID().uuidString)")
@@ -136,15 +137,12 @@ final class AccountMediaTests: XCTestCase {
         #endif
         do {
             let left = [leftFilm, note, leftExport.appendingPathComponent(".lock"), copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
-            for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
+            for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + (earlierPictures + [folder.appendingPathComponent("photo.jpg")]).map({ ($0, photo) }) {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
             ApiEnvironment.ownFolder = root
-            for name in [oldFrames, newFrames] {
-                let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
-                _ = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
-            }
+            for name in [oldFrames, newFrames] { _ = frameCache(name) }
             framesBeforeTheStart = frames(oldFrames).count
             for file in frames(oldFrames) { try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 24 * 60 * 60)], ofItemAtPath: file.path) }
             let opened = try StartFolder(root, warn: { _ in })
@@ -177,6 +175,11 @@ final class AccountMediaTests: XCTestCase {
     }
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
+
+    private static func frameCache(_ name: String) -> LottieFileSupplyment {
+        let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
+        return LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
+    }
 
     private static func frames(_ name: String) -> [URL] {
         let folder = ApiEnvironment.containerURL?.appendingPathComponent("lottie-animations")
@@ -431,7 +434,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAFolderIsSentAsAZipOfItsFiles() throws {
-        let folder = Self.folder.appendingPathComponent("Holiday"), texts = ["one.txt": "Море", "two.txt": String(repeating: "sun ", count: 9_000)]
+        let folder = Self.folder.appendingPathComponent("tg_temp_archive_6/Holiday"), texts = ["one.txt": "Море", "two.txt": String(repeating: "sun ", count: 9_000)]
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, text) in texts { try Data(text.utf8).write(to: folder.appendingPathComponent(name)) }
         let (file, hasFailed) = try sent("Holiday.zip", LocalFileArchiveMediaResource(randomId: 6, path: folder.path), "application/zip")
@@ -443,6 +446,7 @@ final class AccountMediaTests: XCTestCase {
         for (name, text) in texts {
             XCTAssertNotNil(bytes.range(of: Data("Holiday/\(name)".utf8)), name)
             XCTAssertNotNil(bytes.range(of: checksum(Data(text.utf8))), name)
+            XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(name)), Data(text.utf8))
         }
     }
 
@@ -472,16 +476,30 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testOnlyTheFolderThatTheAppMadeIsRemovedAndAFolderCanBeReadAgain() throws {
-        let own = Self.folder.appendingPathComponent("Own"), made = Self.folder.appendingPathComponent("tg_temp_archive_16"), resource = LocalFileArchiveMediaResource(randomId: 15, path: own.path)
+        let own = Self.folder.appendingPathComponent("tg_temp_archive_15.mp4"), made = Self.folder.appendingPathComponent("staging")
         for folder in [own, made] {
             try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
+            try Data("text".utf8).write(to: folder.appendingPathComponent("tg_temp_archive_notes.txt"))
         }
+        func attachment(_ container: MediaSenderContainer, named name: String) throws -> MediaResource {
+            let result = Self.outcome(Sender.generateMedia(for: container, account: Self.account, isSecretRelated: false))
+            let file = try XCTUnwrap(result.value?.0 as? TelegramMediaFile)
+            XCTAssertEqual(file.fileName, name)
+            if name.hasSuffix(".zip") { XCTAssertEqual(file.mimeType, "application/zip") }
+            return file.resource
+        }
+        let document = own.appendingPathComponent("tg_temp_archive_notes.txt")
+        _ = try attachment(MediaSenderContainer(path: document.path, isFile: true), named: document.lastPathComponent)
+        _ = try attachment(MediaSenderContainer(path: document.path, isFile: true, fileName: "edited.txt"), named: "edited.txt")
+        let resource = try attachment(MediaSenderContainer(path: own.path), named: "tg_temp_archive_15.mp4.zip")
         XCTAssertNotNil(read(resource).value)
         _ = Self.outcome(box.removeCachedResources([resource.id]))
         XCTAssertNotNil(read(resource).value)
-        XCTAssertNotNil(read(LocalFileArchiveMediaResource(randomId: 16, path: made.path)).value)
-        XCTAssertTrue(Self.files.fileExists(atPath: own.appendingPathComponent("file").path))
+        let staged = try XCTUnwrap(attachment(ArchiverSenderContainer(path: made.path), named: "Telegram Archive.zip") as? LocalFileArchiveMediaResource)
+        let preparation = ArchiverContext()
+        try Self.files.removeItem(at: waitForArchive(staged, in: preparation))
+        XCTAssertNotNil(read(restored(staged)).value)
+        XCTAssertTrue(Self.files.fileExists(atPath: document.path))
         XCTAssertFalse(Self.files.fileExists(atPath: made.path))
     }
 
@@ -499,9 +517,7 @@ final class AccountMediaTests: XCTestCase {
         throw XCTSkip()
         #else
         try needs("ImageDecodeService", "MediaDecodeService")
-        let usual = Platform.current
-        addTeardownBlock { Platform.install(usual) }
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
+        install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
         #endif
     }
 
@@ -621,15 +637,22 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(Self.frames(Self.newFrames).count, 2)
     }
 
-    func testTheStartEncryptsAPictureOfAnEarlierStart() {
-        XCTAssertTrue(Self.wait { Self.files.contents(atPath: Self.earlierPicture.path) != Self.photo }, "the picture lies readable on the disk")
-        XCTAssertEqual(MediaBoxContent.read(path: Self.earlierPicture.path), Self.photo)
+    func testTheFramesOfAStickerAreWrittenEncrypted() {
+        let cache = Self.frameCache(Self.newFrames)
+        cache.addFrame(pixels: [UInt8](repeating: 7, count: 4096), frame: 0)
+        cache.markFinished()
+        XCTAssertNotNil(cache.readFrame(frame: 0))
+        XCTAssertEqual(Self.frames(Self.newFrames).filter { MediaBoxContent.isProtected(path: $0.path) }.count, 2)
+    }
+
+    private func isEncrypted(_ path: String) -> Bool { Self.files.contents(atPath: path) != Self.photo && MediaBoxContent.read(path: path) == Self.photo }
+
+    func testTheStartEncryptsPicturesAndWallpapersOfAnEarlierStart() {
+        for picture in Self.earlierPictures { XCTAssertTrue(Self.wait { self.isEncrypted(picture.path) }, "\(picture.lastPathComponent) lies readable on the disk") }
     }
 
     func testMediaOfTheAccountIsEncrypted() throws {
-        let path = try XCTUnwrap(box.completedResourcePath(id: Self.photoId.id))
-        XCTAssertNotEqual(Self.files.contents(atPath: path), Self.photo)
-        XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
+        XCTAssertTrue(isEncrypted(try XCTUnwrap(box.completedResourcePath(id: Self.photoId.id))))
         XCTAssertEqual(read(Self.photoId).value, Self.photo)
     }
 
@@ -637,9 +660,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.settingsWereReady)
         let settings = Self.shared.accountManager.mediaBox, id = MediaResourceId("wallpaper")
         settings.storeResourceData(id, data: Self.photo, synchronous: true)
-        let path = try XCTUnwrap(settings.completedResourcePath(id: id))
-        XCTAssertNotEqual(Self.files.contents(atPath: path), Self.photo)
-        XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
+        XCTAssertTrue(isEncrypted(try XCTUnwrap(settings.completedResourcePath(id: id))))
     }
 
     func testTheStartClosesTheTemporaryFolderToOtherUsersAndRemovesWhatACrashLeft() throws {
@@ -663,13 +684,52 @@ final class AccountMediaTests: XCTestCase {
         }).value)
     }
 
-    func testAnArchiveThatWasNotTakenIsGivenAgain() throws {
-        let folder = Self.folder.appendingPathComponent("tg_temp_archive_20"), resource = LocalFileArchiveMediaResource(randomId: 20, path: folder.path)
+    private func waitForArchive(_ resource: LocalFileArchiveMediaResource, in context: ArchiverContext = archiver) throws -> URL {
+        let zip = context.archive(.resource(resource), startIfNeeded: true) |> mapToSignal { status -> Signal<URL, NoError> in
+            guard case let .done(url) = status else { return .complete() }
+            return .single(url)
+        }
+        return try XCTUnwrap(Self.outcome(zip).value)
+    }
+
+    private func replaceStagingFolder(afterPacking id: Int64) throws -> (LocalFileArchiveMediaResource, URL, URL) {
+        let folder = Self.folder.appendingPathComponent("tg_temp_archive_\(id)")
+        let resource = LocalFileArchiveMediaResource(randomId: id, path: folder.path, isStagingDirectory: true)
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
-        XCTAssertEqual(try offered(resource), try offered(resource))
+        let zip = try waitForArchive(resource)
+        try Self.files.moveItem(at: folder, to: Self.folder.appendingPathComponent("packed-\(id)"))
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: false)
+        let replacement = folder.appendingPathComponent("new")
+        try Data([42]).write(to: replacement)
+        return (resource, zip, replacement)
+    }
+
+    func testAnArchiveThatWasNotTakenIsGivenAgain() throws {
+        let (resource, zip, replacement) = try replaceStagingFolder(afterPacking: 20)
+        XCTAssertEqual(try offered(resource), zip.path)
+        XCTAssertEqual(try offered(resource), zip.path)
         archiver.remove(.resource(resource))
         XCTAssertTrue(Self.wait { temporary("tarchive-20-").isEmpty })
+        guard case .ended = read(resource) else { return XCTFail("reused the staging path after handoff") }
+        XCTAssertEqual(try Data(contentsOf: replacement), Data([42]))
+    }
+
+    private func restored(_ resource: LocalFileArchiveMediaResource) -> LocalFileArchiveMediaResource {
+        let encoder = PostboxEncoder()
+        resource.encode(encoder)
+        return LocalFileArchiveMediaResource(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset()))
+    }
+
+    func testAnArchiveThatDisappearedBeforeSendingDoesNotPackAReplacementFolder() throws {
+        let (resource, zip, replacement) = try replaceStagingFolder(afterPacking: 21)
+        try Self.files.removeItem(at: zip)
+        let restarted = ArchiverContext()
+        XCTAssertEqual(Self.outcome(restarted.fetch(.resource(restored(resource)))).value, .fail(.zipFail))
+        for _ in 0 ..< 2 {
+            guard case .ended = read(resource) else { return XCTFail("repacked the replacement folder") }
+        }
+        XCTAssertEqual(try Data(contentsOf: replacement), Data([42]))
     }
 
     func testWhatHasToBeReadableForAMomentLiesInTheTemporaryFolder() throws {
@@ -847,8 +907,7 @@ final class AccountMediaTests: XCTestCase {
             return record["size"]?.asInt
         }
         XCTAssertEqual(size(), 0)
-        let zip = archiver.archive(.resource(resource), startIfNeeded: true) |> filter { if case .done = $0 { return true } else { return false } }
-        XCTAssertNotNil(Self.outcome(zip).value)
+        _ = try waitForArchive(resource)
         XCTAssertTrue(Self.wait(5) { (size() ?? 0) > 0 })
     }
 
@@ -1021,9 +1080,8 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func useHelpers() -> HeadlessIsolatedHelpers {
-        let usual = Platform.current, helpers = HeadlessIsolatedHelpers()
-        addTeardownBlock { Platform.install(usual) }
-        Platform.install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
+        let helpers = HeadlessIsolatedHelpers()
+        install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
         return helpers
     }
 

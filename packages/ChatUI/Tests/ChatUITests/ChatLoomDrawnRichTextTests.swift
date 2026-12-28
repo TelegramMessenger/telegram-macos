@@ -32,14 +32,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
     }
 
     private func ids(_ content: ChatLoomDrawnRichTextContent) -> [String] {
-        content.pieces.compactMap { piece in
-            switch piece {
-            case let .element(element): return element.id
-            case let .text(_, _, id): return id
-            case let .group(element, _): return element.id
-            case .anchor: return nil
-            }
-        }
+        content.pieces.compactMap(ChatLoomDrawnRichTextReveal.pieceId)
     }
 
     private func textEntry(_ text: String, y: CGFloat = 14, width: CGFloat = 120, links: [(NSRange, InstantPageUrlItem)] = []) -> ChatLoomDrawnRichTextHost.Entry {

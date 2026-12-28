@@ -1,7 +1,6 @@
 import argparse
 import os
 import random
-import re
 import struct
 import subprocess
 from pathlib import Path
@@ -15,8 +14,12 @@ args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-root = crate.parents[1]
-source = (root / "packages/PeerMediaUI/Sources/SharedMediaRows/SharedMediaRow.swift").read_text(encoding="utf-8")
+revision = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
+reference = f"{revision}:packages/PeerMediaUI/Sources/SharedMediaRows/SharedMediaRow.swift"
+try:
+    source = subprocess.check_output(["git", "show", reference], cwd=crate, encoding="utf-8")
+except subprocess.CalledProcessError:
+    raise SystemExit(f"The Swift reference needs Git history through {revision}")
 
 
 def function(start):
@@ -115,13 +118,12 @@ fixed += [("see 😀 x.io", [(4, 5, 0, ""), (5, 6, 1, ""), (7, 11, 2, "https://y
 def answers(program, messages, name):
     (out / f"{name}.in").write_bytes(framed(messages))
     subprocess.run([program, out / f"{name}.in", out / f"{name}.out"], check=True)
-    return (out / f"{name}.out").read_bytes()
-
-
-def split(data):
+    data = (out / f"{name}.out").read_bytes()
     at, found = 0, []
     def take(count):
         nonlocal at
+        if count > len(data) - at:
+            raise SystemExit(f"{name}: incomplete reply for message {len(found) + 1}")
         piece = data[at:at + count]
         at += count
         return piece
@@ -135,18 +137,21 @@ def split(data):
             text()
             take(1)
         found.append(data[start:at])
+    if len(found) != len(messages):
+        raise SystemExit(f"{name}: expected {len(messages)} replies, got {len(found)}")
     return found
 
 
-if args.record:
-    lines = [f"{framed([one]).hex()} {answer.hex()}" for one, answer in zip(fixed, split(answers(swift_program, fixed, "recorded")))]
-    (crate / "tests").mkdir(exist_ok=True)
-    (crate / "tests/recorded.txt").write_text("\n".join(lines) + "\n")
 messages = fixed + [message() for _ in range(args.count)]
-swift, rust = split(answers(swift_program, messages, "swift")), split(answers(rust_program, messages, "rust"))
-assert len(swift) == len(rust) == len(messages), (len(swift), len(rust), len(messages))
+swift = answers(swift_program, messages, "swift")
+rust = answers(rust_program, messages, "rust")
 different = [(one, a, b) for one, a, b in zip(messages, swift, rust) if a != b]
 for one, a, b in different[:10]:
     print("DIFF", repr(one)[:300], "|", a[-80:], "|", b[-80:])
 print(f"{len(messages)} messages, {sum(struct.unpack('<I', answer[:4])[0] for answer in swift)} links, {len(different)} differences")
-raise SystemExit(bool(different))
+if different:
+    raise SystemExit(1)
+if args.record:
+    lines = [f"{framed([one]).hex()} {answer.hex()}" for one, answer in zip(fixed, swift)]
+    (crate / "tests").mkdir(exist_ok=True)
+    (crate / "tests/recorded.txt").write_text("\n".join(lines) + "\n")

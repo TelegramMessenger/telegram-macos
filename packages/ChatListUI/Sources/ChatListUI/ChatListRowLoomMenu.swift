@@ -149,7 +149,7 @@ struct ChatListRowMenu {
         filters.compactMap { item -> Value? in
             guard case let .filter(_, _, emoticon, data) = item else { return nil }
             var record: [String: Value] = [
-                "id": .int(Int(item.folderSharingId)), "title": .string(item.title),
+                "id": .int(Int(item.folderId)), "title": .string(item.title),
                 "included": .bool(searchPeerFolderContains(item, peer: peer, state: state)),
                 "categories": .bool(!data.categories.isEmpty), "includeCount": .int(data.includePeers.peers.count),
             ]

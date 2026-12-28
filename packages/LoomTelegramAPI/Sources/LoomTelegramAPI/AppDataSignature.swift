@@ -169,15 +169,8 @@ struct AppDataSignature {
 
     let minimum: Int
     let parameters: [Parameter]
-    let steps: [AppDataStep]
-    let defaults: [Value]
-
-    init(minimum: Int, parameters: [Parameter], steps: [AppDataStep] = [], defaults: [Value] = []) {
-        self.minimum = minimum
-        self.parameters = parameters
-        self.steps = steps
-        self.defaults = defaults
-    }
+    var steps: [AppDataStep] = []
+    var defaults: [Value] = []
 
     func accepts(_ values: [Value]) -> Bool {
         (minimum...parameters.count).contains(values.count) && zip(parameters, values).allSatisfy { $0.accepts($1) }

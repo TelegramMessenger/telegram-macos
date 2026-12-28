@@ -331,27 +331,27 @@ final class SvgEffectTests: SvgPixelTestCase {
     }
 
     func testTextAndEffectsKeepTheirOwnLimits() throws {
-        func image(_ body: String, work: Int = 1 << 18, bytes: Int = 1 << 28, line: UInt = #line) throws -> (rows: [[UInt8]], store: SvgStore) {
-            let picture = try XCTUnwrap(SvgColorPicture(file("<g font-size=\"1\">\(body)</g>"), fonts: { _ in [BlockFont()] }), line: line), canvas = try XCTUnwrap(SvgRasterCanvas(size: picture.size, scale: 1, mostWork: work, mostBytes: bytes), line: line)
-            let pixels = try XCTUnwrap(picture.image(on: canvas, scale: 1), line: line).pixels
-            return ((0 ..< 4).map { Array(pixels[($0 * 24) ..< ($0 * 24 + 4)]) }, canvas.store)
+        func image(_ body: String, work: Int = 1 << 18, bytes: Int = 1 << 28, line: UInt = #line) throws -> (rows: [[UInt8]], stats: SvgRenderStats) {
+            let picture = try XCTUnwrap(SvgColorPicture(file("<g font-size=\"1\">\(body)</g>"), fonts: { _ in [BlockFont()] }), line: line)
+            let drawn = try XCTUnwrap(picture.render(scale: 1, mostWork: work, mostBytes: bytes), line: line)
+            return ((0 ..< 4).map { Array(drawn.image.pixels[($0 * 24) ..< ($0 * 24 + 4)]) }, drawn.stats)
         }
         let (red, blue, empty): ([UInt8], [UInt8], [UInt8]) = ([0, 0, 255, 255], [255, 0, 0, 255], [0, 0, 0, 0]), shadow = ##"filter="drop-shadow(0 1px blue)""##
         let text = "<g \(shadow)><text y=\"1\" fill=\"red\">a</text></g>", plain = ##"<text y="3" fill="red">a</text>"##, long = "<text x=\"9\" y=\"1\">\(String(repeating: "abcdef ", count: 2000))</text>", blurs = filter(String(repeating: "<feGaussianBlur stdDeviation=\"2\"/>", count: 20), ##"filterUnits="userSpaceOnUse" x="3" y="0" width="3" height="4""##) + String(repeating: "<rect x=\"3\" width=\"3\" height=\"4\" filter=\"url(#f)\"/>", count: 400)
         let both = try image(text + plain)
         XCTAssertEqual(both.rows, [red, blue, red, empty])
-        XCTAssertGreaterThan(both.store.effects, 0)
-        XCTAssertEqual(try image(text).store.aside, 0)
-        XCTAssertEqual(try image(plain).store.effects, 0)
+        XCTAssertGreaterThan(both.stats.effects, 0)
+        XCTAssertEqual(try image(text).stats.aside, 0)
+        XCTAssertEqual(try image(plain).stats.effects, 0)
         let small = try image(text + plain, bytes: 0)
         XCTAssertEqual(small.rows, [red, empty, red, empty])
-        XCTAssertGreaterThan(small.store.aside, both.store.aside)
+        XCTAssertGreaterThan(small.stats.aside, both.stats.aside)
         let afterText = try image(long + long + text + plain)
         XCTAssertEqual(afterText.rows, [red, blue, empty, empty])
-        XCTAssertFalse(afterText.store.hasRoomAside)
+        XCTAssertFalse(afterText.stats.hasRoomAside)
         let afterEffects = try image(blurs + text + plain)
         XCTAssertEqual(afterEffects.rows, [red, empty, red, empty])
-        XCTAssertFalse(afterEffects.store.hasEffects)
+        XCTAssertFalse(afterEffects.stats.hasEffects)
     }
 
     func testTheDeepestEffectsNeedLittleStack() {
@@ -380,8 +380,9 @@ final class SvgEffectTests: SvgPixelTestCase {
 
     func testAPictureNeverGetsLostBecauseOfItsEffects() throws {
         func image(_ body: String, _ frame: String, work: Int = 1 << 24, bytes: Int = 1 << 28, reader: SvgPictureReader? = nil, line: UInt = #line) throws -> (levels: [UInt8], effects: Int) {
-            let picture = try XCTUnwrap(SvgColorPicture(file(body, frame), reader: reader), line: line), canvas = try XCTUnwrap(SvgRasterCanvas(size: picture.size, scale: 1, mostWork: work, mostBytes: bytes), line: line)
-            return try (XCTUnwrap(picture.image(on: canvas, scale: 1), line: line).pixels, canvas.store.effects)
+            let picture = try XCTUnwrap(SvgColorPicture(file(body, frame), reader: reader), line: line)
+            let drawn = try XCTUnwrap(picture.render(scale: 1, mostWork: work, mostBytes: bytes), line: line)
+            return (drawn.image.pixels, drawn.stats.effects)
         }
         let shadow = ##" fill="lime" style="filter:drop-shadow(4px 4px red)"/>"##, cards = (0 ..< 400).map { "<rect x=\"\($0 % 20 * 10)\" y=\"\($0 / 20 * 10)\" width=\"6\" height=\"6\"\(shadow)" }.joined()
         func alpha(_ levels: [UInt8], _ x: Int, _ y: Int, _ width: Int) -> [UInt8] { Array(levels[((y * width + x) * 4) ..< ((y * width + x) * 4 + 4)]) }
@@ -412,7 +413,7 @@ final class SvgEffectTests: SvgPixelTestCase {
         let photo: SvgPictureReader = { _, _ in SvgRasterImage(width: 1, height: 1, bytesPerRow: 4, pixels: [0, 0, 255, 255]) }, photos = String(repeating: ##"<image width="60" height="40" preserveAspectRatio="none" href="data:,"/>"##, count: 6)
         for work in stride(from: 500, through: 6000, by: 250) {
             for (body, colors) in [(##"<rect width="60" height="40" fill="lime"/><g opacity=".5">"## + photos + "</g>", [lime, [0, 128, 128, 255]]), (##"<pattern id="p" width="2.5" height="2" patternUnits="userSpaceOnUse"><rect width="3" height="2" fill="red"/></pattern><rect width="60" height="40" fill="url(#p)"/>"##, [empty, red])] {
-                let canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 60, height: 40), scale: 1, mostWork: work)), levels = try XCTUnwrap(SvgColorPicture(file(body, "viewBox=\"0 0 60 40\""), reader: photo)?.image(on: canvas, scale: 1)).pixels
+                let levels = try XCTUnwrap(SvgColorPicture(file(body, "viewBox=\"0 0 60 40\""), reader: photo)?.render(scale: 1, mostWork: work)).image.pixels
                 XCTAssertTrue(colors.contains(Array(levels.prefix(4))) && levels.prefix(4) == levels.suffix(4), "\(work) \(levels.prefix(4)) \(levels.suffix(4))")
             }
         }
@@ -431,7 +432,7 @@ final class SvgEffectTests: SvgPixelTestCase {
             String(repeating: "<g style=\"isolation:isolate\"><path d=\"M0 0h1v1z\"/></g>", count: 1500) + shape,
         ]
         for body in plain {
-            let canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 18)), image = SvgColorPicture(file(body))?.image(on: canvas, scale: 1)
+            let image = SvgColorPicture(file(body))?.render(scale: 1, mostWork: 1 << 18)?.image
             XCTAssertEqual(image?.pixels, [[UInt8]](repeating: [0, 0, 255, 255], count: 24).flatMap { $0 }, String(body.prefix(120)))
         }
         let small = ##"<rect width="6" height="4" fill="red"/>"##
@@ -440,8 +441,7 @@ final class SvgEffectTests: SvgPixelTestCase {
         for size in ["1e38", "-1e38", "nan", "1e999", "99999999999999999999", "1e-45"] {
             for step in ["<feGaussianBlur stdDeviation=\"\(size)\"/>", "<feOffset dx=\"\(size)\" dy=\"\(size)\"/>", "<feMorphology operator=\"dilate\" radius=\"\(size)\"/>", "<feFlood x=\"\(size)\" width=\"\(size)\"/><feTile/>", "<feComposite in2=\"SourceGraphic\" operator=\"arithmetic\" k1=\"\(size)\" k4=\"\(size)\"/>", "<feColorMatrix values=\"\(String(repeating: size + " ", count: 20))\"/>", "<feDropShadow dx=\"\(size)\" stdDeviation=\"\(size)\"/>"] {
                 for units in ["", "primitiveUnits=\"objectBoundingBox\"", "filterUnits=\"userSpaceOnUse\" x=\"\(size)\" width=\"\(size)\""] { try check(filter(step, units) + shape + small, red) }
-                let canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 16))
-                _ = SvgColorPicture(file(filter(step, "x=\"-1e30\" y=\"-1e30\" width=\"1e38\" height=\"1e38\"") + shape + shape.replacingOccurrences(of: "url(#f)", with: "blur(\(size))")))?.image(on: canvas, scale: 1)
+                _ = SvgColorPicture(file(filter(step, "x=\"-1e30\" y=\"-1e30\" width=\"1e38\" height=\"1e38\"") + shape + shape.replacingOccurrences(of: "url(#f)", with: "blur(\(size))")))?.render(scale: 1, mostWork: 1 << 16)
             }
             try check("<pattern id=\"p\" x=\"\(size)\" width=\"\(size)\" height=\"\(size)\" patternTransform=\"scale(\(size))\"><rect width=\"2\" height=\"2\"/></pattern><rect width=\"6\" height=\"4\" fill=\"url(#p)\"/><mask id=\"m\" x=\"\(size)\" width=\"\(size)\">\(small)</mask><rect width=\"6\" height=\"4\" mask=\"url(#m)\"/><rect width=\"6\" height=\"4\" style=\"clip-path:circle(\(size) at \(size) 0)\" filter=\"drop-shadow(\(size) \(size) red)\"/>" + small, red)
         }

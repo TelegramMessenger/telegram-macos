@@ -1,4 +1,7 @@
 import Foundation
+import InAppSettings
+import LoomCore
+import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -15,6 +18,66 @@ func testStory(id: Int32, owner: PeerId) -> StoryContentItem {
 }
 
 final class StoryInteractionTests: XCTestCase {
+    func testTheViewerPausesThePlayerOnceAndLetsItGoOnOnce() {
+        let interaction = StoryInteraction()
+        var pauses = 0
+        var resumes = 0
+        var playing = false
+        func film() {
+            interaction.quietAudio {
+                guard playing else { return nil }
+                playing = false
+                pauses += 1
+                return { resumes += 1 }
+            }
+        }
+        film()
+        interaction.resumeAudio()
+        XCTAssertEqual([pauses, resumes], [0, 0])
+        playing = true
+        film()
+        film()
+        interaction.resumeAudio()
+        interaction.resumeAudio()
+        XCTAssertEqual([pauses, resumes], [1, 1])
+    }
+
+    func testSwitchingTheSoundOnBringsBackTheLevelFromBefore() {
+        let keys = ["kStoryVolumeRate", "kStoryMuted"]
+        let saved = keys.map { UserDefaults.settings.object(forKey: $0) }
+        defer { zip(keys, saved).forEach { UserDefaults.settings.set($1, forKey: $0) } }
+        let first = StoryInteraction()
+        first.setVolume(0.3)
+        first.keepVolume(0.3)
+        first.toggleMuted()
+        let next = StoryInteraction()
+        XCTAssertTrue(next.presentation.isMuted)
+        next.toggleMuted()
+        XCTAssertEqual(next.presentation.volume, 0.3)
+        next.setVolume(0.1)
+        next.setVolume(0)
+        next.keepVolume(0)
+        XCTAssertTrue(StoryInteraction().presentation.isMuted)
+        next.toggleMuted()
+        XCTAssertEqual(next.presentation.volume, 0.3)
+        UserDefaults.settings.set(Float(0), forKey: keys[0])
+        UserDefaults.settings.set(true, forKey: keys[1])
+        let old = StoryInteraction()
+        old.toggleMuted()
+        XCTAssertEqual(old.presentation.volume, 0.8)
+    }
+
+    func testTheShownVolumeSliderReachesTheStory() throws {
+        var amounts: [Float] = [], kept: [Float] = []
+        let presenter = LoomMenuPresenter(entries: [], style: .init(backdrop: .veil, dark: false, fill: .init(gray: 1, alpha: 1))) { _ in preconditionFailure() }
+        StoryVolumeLoomMenu.listen(presenter, keep: { kept.append($0) }) { amounts.append($0) }
+        let forwarded = try XCTUnwrap(presenter.onEvent)
+        XCTAssertFalse(forwarded("change", [LoomCore.Value.double(0.3)]))
+        XCTAssertFalse(forwarded("keep", [LoomCore.Value.double(0.3)]))
+        XCTAssertEqual(amounts, [0.3])
+        XCTAssertEqual(kept, [0.3])
+    }
+
     private func author(_ id: Int64) -> EnginePeer {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
         return .user(TelegramUser(id: peerId, accessHash: .personal(id), firstName: "Author", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
@@ -102,10 +165,16 @@ final class StoryInteractionTests: XCTestCase {
         XCTAssertTrue(oneShot())
         XCTAssertFalse(oneShot())
 
+        interaction.update { $0.lock = true; $0.messageStarPrice = 50 }
+        interaction.update { $0.canViewStats = true }
+        XCTAssertEqual(interaction.presentation.messageStarPrice, 50)
+
         interaction.update(animated: false) { current in
             current.focusedStoryId = StoryId(peerId: peerId, id: 2)
         }
         XCTAssertFalse(validity())
+        XCTAssertFalse(interaction.presentation.lock)
+        XCTAssertNil(interaction.presentation.messageStarPrice)
 
         interaction.update(animated: false) { current in
             current.lock = true

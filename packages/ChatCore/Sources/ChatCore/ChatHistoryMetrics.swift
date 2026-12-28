@@ -376,16 +376,6 @@ public struct ChatBubbleFonts: Equatable {
 
     public static var current: ChatBubbleFonts { bundled.styled(MessageBubbleStyle.current, nameWeight: ChatHistoryMetrics.current.nameFontWeight) }
 
-    public init(name: CGFloat, nameWeight: CGFloat, forward: CGFloat, comments: CGFloat, commentsCount: CGFloat, meta: CGFloat, rank: CGFloat) {
-        self.name = name
-        self.nameWeight = nameWeight
-        self.forward = forward
-        self.comments = comments
-        self.commentsCount = commentsCount
-        self.meta = meta
-        self.rank = rank
-    }
-
     public func styled(_ style: MessageBubbleStyle, nameWeight: CGFloat? = nil) -> ChatBubbleFonts {
         ChatBubbleFonts(name: style.fontSize ?? name, nameWeight: nameWeight ?? self.nameWeight, forward: style.fontSize ?? forward,
                         comments: style.fontSize ?? comments, commentsCount: style.fontSize ?? commentsCount, meta: style.metaFontSize ?? meta,

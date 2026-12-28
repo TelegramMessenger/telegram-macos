@@ -451,20 +451,6 @@ public final class ChatTextInputState: Codable, ValueEquatable {
 
     public static let markdownParsingLimit = 16_384
 
-    public var literalRanges: [NSRange] {
-        var input: [UInt8] = []
-        draftEditsPut(inputText, &input); draftEditsPutMarks(attributes, languages: nil, &input)
-        guard let bytes = telegram_draft_literals(0, input, input.count).bytes, bytes.count >= 8 else { return [] }
-        let count = Int((0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[$1]) << ($1 * 8) })
-        guard bytes.count == 8 + count * 16 else { return [] }
-        return (0 ..< count).map { i in
-            let b = 8 + i * 16
-            let lo = Int((0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[b + $1]) << ($1 * 8) })
-            let hi = Int((0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[b + 8 + $1]) << ($1 * 8) })
-            return NSRange(location: lo, length: max(0, hi - lo))
-        }
-    }
-
     public func expandingEmojiShortcuts(handle: UInt64) -> ChatTextInputState {
         var input: [UInt8] = []
         draftEditsPut(inputText, &input); draftEditsPut(UInt64(max(0, selectionRange.lowerBound)), &input); draftEditsPut(UInt64(max(0, selectionRange.upperBound)), &input); draftEditsPutMarks(attributes, languages: nil, &input)

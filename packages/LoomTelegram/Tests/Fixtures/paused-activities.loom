@@ -1,0 +1,8 @@
+state more = false
+ZStack {
+    ZStack {
+        Rect().background(.accent).frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("typing")
+        if more { Rect().background(.accent).frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("recording") }
+    }.id("activities")
+    Rect().background(.accent).frame(width: 20, height: 20).keyframes(rotation: [0, 360], duration: 1, repeat: true).id("panel")
+}

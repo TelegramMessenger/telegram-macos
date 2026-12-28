@@ -1,5 +1,4 @@
 import FeatureNavigation
-import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -11,8 +10,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
-import TelegramTheme
-import TelegramUtils
 
 private struct GiveawayDraft {
     let mode, starId: String, quantity, months, date: Int32

@@ -107,6 +107,13 @@ The integer keys in `style.tokens` follow these ranges.
 | pickerRowHeight, pickerRowPhoto, pickerRowInset | 32–72, 24–56, 0–24 | Peer picker rows (create group members, choose peers): row height, avatar size and leading inset, 42, 32 and 10 by default |
 | menuIconGap | 4–24 | Space between a menu item's 18 point icon and its title, 6 by default; rows without an icon in a menu with icons indent by 18 plus this gap |
 | walletCardFlight | 0–1 | Use the slide and turn presentation for a profile balance card. Defaults to 0. |
+| walletCardInset | 0–80 | Side margins of the card on the wallet home; 0 uses infoInset. Default 0 |
+| walletCardFold | 0–1 | Fold the card on the wallet home against its lower edge while the page scrolls, for a solid title bar. 0 shrinks it towards its middle. Default 0 |
+| walletActionInset | 0–80 | Side margins of the wallet home's buttons; 0 uses infoInset. Default 0 |
+| walletRowInset | 8–30 | Side margins of a transaction row on the wallet home. Default 14 |
+| walletRowAvatar | 32–48 | Side of a transaction row's picture; above 40 it stands at the top of the row. Default 40 |
+| walletRowText | 12–15 | Size of the lines below a transaction row's title; above 13 the currency mark sits lower with them. Default 13 |
+| walletRowGap | 0–6 | Space below a transaction row's title; the date gets one point more. Default 2 |
 | giftDetailWidth | 0–480 | Collectible gift dialog width with an integrated action button. Zero keeps the standard modal footer. |
 | toastMeasureInWindow | 0–1 | Measure toasts within the window instead of using an unbounded layout. |
 | newsInterestSemibold | 0–1 | Measure the News interest label using semibold (1) or medium (0, default). |
@@ -226,7 +233,7 @@ The integer keys in `style.tokens` follow these ranges.
 | replyLeadingInset, replyTrailingInset, replyVerticalInset, replyMinimumHeight | 4–20, 2–16, 0–8, 30–48 | The reply plate inside a message: the space from its left edge (the bar is part of it) to the sender and the excerpt, the space after them, above and below them, and the plate's least height; 8, 6, 2 and 38 by default (in `chat.history.metrics`) |
 | replyThumbnailSize, replyThumbnailLeft, replyThumbnailTop, replyThumbnailGap, replyThumbnailRadius | 18–36, 4–20, 0–8, 2–12, 0–8 | Square image extent, origin, space to the sender and corner radius. The loading tile and the text cutout share these measurements. |
 | statusGap | 0–12 | Space before each part of a message's status line (the time, the delivery marks, the sending clock, the failed mark, the views eye, the signature, the edited label), 2 by default |
-| statusIconGap, statusViewsGap | 0–12, 0–16 | Space between the views eye and the view count, 2 by default; extra space after the view count and signature before the next status part, 0 by default |
+| statusIconGap, statusViewsGap | 0–12, 0–16 | Space between the views eye and the view count, 2 by default; extra space after the view count and signature before the next status part, 4 by default |
 | statusIconRise | 0–6 | How far the views eye sits above the centre of the status line, 0 by default. The `chat.history.status` document lays out every status line with these tokens, so a skin aligns its icons there instead of shifting them inside an SVG |
 | wideAvatars | 0–2 | Which messages the wide layout gives a userpic beside the bubble: 0 only those that have one in the narrow layout, 1 own messages in groups too, 2 every message, private chats included; 1 by default. Text, media, file, voice, music, round video, sticker, location and card rows all follow it |
 | visibilityIcon, visibilityInset, visibilityGap | 12–22, 0–12, 0–10 | Icon size, side padding and gap in the message visibility label. Defaults are 18, 5 and 1. |

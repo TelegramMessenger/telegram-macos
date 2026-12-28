@@ -67,15 +67,15 @@ on done() {
 }
 on reset() {
     if customized() && saving?.loading != true {
-        title = ""
-        message = ""
-        sticker = ""
-        canSave = draft() != saved
+        let sent = draft()
         saving = ["loading": true]
         try {
             await business.setIntro("", "", "")
-            saved = draft()
-            canSave = false
+            if title == sent.title { title = "" }
+            if message == sent.message { message = "" }
+            if sticker == sent.sticker { sticker = "" }
+            saved = ["title": "", "message": "", "sticker": ""]
+            canSave = draft() != saved
             ui.toast(l10n("Business.Updated"))
         } catch e {
             if e != "cancelled" { ui.info(l10n("UnknownError")) }

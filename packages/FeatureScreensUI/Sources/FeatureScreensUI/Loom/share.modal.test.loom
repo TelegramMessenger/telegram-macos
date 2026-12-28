@@ -545,3 +545,14 @@ test "Back from a forum's topics puts the list and the typed search where they w
     expect(element("peer:8").frame.y == 187)
     expect(searchText == "Ch" && query == "Ch")
 }
+
+test "copying a link shows the notice only after the host reports that the link was copied" {
+    set(hasLink: true)
+    handle("shareMenu", args: ["copy"])
+    expectCall("ui.toast", count: 0)
+    expectCall("share.copyLink", args: ["linkCopied"], count: 1)
+    handle("linkCopied", args: [false])
+    expectCall("ui.toast", count: 0)
+    handle("linkCopied", args: [true])
+    expectCall("ui.toast", args: ["Copied to Clipboard"], count: 1)
+}

@@ -6,7 +6,6 @@ import LoomUI
 #if DEBUG
 import LoomTools
 #endif
-import PlatformServices
 import SettingsUI
 
 private let appStamp: AppStamp = {

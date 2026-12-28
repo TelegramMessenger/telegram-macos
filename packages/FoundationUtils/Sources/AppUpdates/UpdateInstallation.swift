@@ -25,6 +25,7 @@ public final class UpdateInstallation {
     private var kept: URL { work.appendingPathComponent("old", isDirectory: true) }
     var unpacked: URL { work.appendingPathComponent("new", isDirectory: true) }
     var archive: URL { work.appendingPathComponent("archive") }
+    private var partFile: URL { work.appendingPathComponent("part") }
     private var journalFile: URL { work.appendingPathComponent("journal.json") }
     private var installedFile: URL { work.appendingPathComponent("installed.json") }
     private var startedFile: URL { work.appendingPathComponent("started") }
@@ -75,6 +76,24 @@ public final class UpdateInstallation {
         discard()
         try? manager.removeItem(at: kept)
         return journal != nil
+    }
+
+    func partLength(of item: UpdateItem) -> Int64 {
+        guard (try? Data(contentsOf: partFile)) == item.signature, let length = ((try? manager.attributesOfItem(atPath: archive.path))?[.size] as? NSNumber)?.int64Value else { return 0 }
+        return length < item.length ? length : 0
+    }
+
+    func beginPart(of item: UpdateItem) throws {
+        guard manager.createFile(atPath: archive.path, contents: nil) else { throw UpdateFailure.notWritable }
+        try item.signature.write(to: partFile)
+    }
+
+    func endPart() { try? manager.removeItem(at: partFile) }
+
+    func discardPart() {
+        guard manager.fileExists(atPath: partFile.path) else { return }
+        try? manager.removeItem(at: archive)
+        endPart()
     }
 
     func discard() {

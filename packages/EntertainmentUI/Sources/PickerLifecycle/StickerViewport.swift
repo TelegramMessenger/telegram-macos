@@ -7,12 +7,12 @@ package final class StickerViewport {
         case anchor(offset: Double)
     }
 
-    private let runtime: LoomRuntime?
+    private let runtime: LoomRule?
     private var applying = 0
     private lazy var choosing = value("planScrollActivity", [], "scrollActivityMask")?.asInt ?? 0
 
     package init(document: Document?) {
-        runtime = document.map { LoomRuntime(document: $0, trust: .app) }
+        runtime = document.map { LoomRule(document: $0, trust: .app) }
     }
 
     package func contentChanges(settle: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
@@ -39,7 +39,6 @@ package final class StickerViewport {
     }
 
     private func value(_ event: String, _ arguments: [Value], _ name: String) -> Value? {
-        guard let runtime, runtime.handle(event, arguments) else { return nil }
-        return runtime.value(of: name)
+        runtime?.run(event, arguments, reading: name)
     }
 }

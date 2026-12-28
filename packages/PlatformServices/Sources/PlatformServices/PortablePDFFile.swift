@@ -28,13 +28,6 @@ struct PortablePDFFile {
         return Data(bytes)
     }
 
-    static func deflated(_ bytes: [UInt8], stores: Bool) -> [UInt8] {
-        var deflate = PlatformDeflate(stores: stores)
-        deflate.write(bytes)
-        deflate.finish()
-        return deflate.takeOutput()
-    }
-
     static func number(_ value: CGFloat) -> String {
         guard value.isFinite else { return "0" }
         let hundredths = Int((min(max(value, -1_000_000), 1_000_000) * 100).rounded())

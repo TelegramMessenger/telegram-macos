@@ -11,9 +11,7 @@ final class ZIndexTests: XCTestCase {
     }
 
     private func layer(_ view: LoomView, _ id: String) throws -> CALayer {
-        var found: Element?
-        view.runtime.root.forEachDescendant { e in if e.style.id == id { found = e } }
-        return try XCTUnwrap(try XCTUnwrap(found).renderObject as? CALayer)
+        try XCTUnwrap(view.attachmentLayer(id: id), id)
     }
 
     func testZIndexRaisesTheViewAboveItsLaterSiblingsAndDropsBack() throws {
@@ -50,7 +48,7 @@ final class ZIndexTests: XCTestCase {
         } } }
         """)
         XCTAssertEqual(try layer(view, "r2").zPosition, 1)
-        XCTAssertNotNil(try layer(view, "k1").animation(forKey: "loom.kf.opacity"))
-        XCTAssertNotNil(try layer(view, "k3").animation(forKey: "loom.kf.opacity"))
+        XCTAssertNotNil(try layer(view, "k1").animation(forKey: "opacity"))
+        XCTAssertNotNil(try layer(view, "k3").animation(forKey: "opacity"))
     }
 }

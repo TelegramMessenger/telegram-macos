@@ -1,8 +1,10 @@
+import TelegramUtils
+import TelegramTheme
+import TelegramContext
 import Strings
 import MapKit
 import PlatformServices; import PlatformMac
 import AppAnalytics
-import CallsUI
 import EntertainmentUI
 import DataUsageUI
 import QrStudioUI
@@ -25,20 +27,15 @@ import UniqueGiftBackground
 import LoomUI
 import Foundation
 import OnDeviceSpeech
-import PeerInfoUI
 import Postbox
 import SettingsUI
 import StarsUI
-import StatisticsUI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
-import TelegramTheme
 import WalletUI
 import WebAppUI
-import TelegramUtils
 
 extension AccountContext {
     func telegramReadLibraries(grants: Set<TelegramReadPermission> = []) -> LoomLibraries {
@@ -46,7 +43,7 @@ extension AccountContext {
     }
 }
 
-extension AccountContext: LoomUIContextProviding, LoomBackendContext {
+extension AccountContext: LoomUIContextProviding {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
     var loomImages: LoomImageSource? { pageImages { $0.register("map:", loader: loomMapSnapshot) } }
 }

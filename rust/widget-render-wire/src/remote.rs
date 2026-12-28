@@ -139,10 +139,59 @@ pub enum Category {
     Other,
 }
 
+fn clean_ascii_title(text: &[u8], output: &mut [u8]) -> usize {
+    let prefix = &text[..text.len().min(output.len())];
+    let printable = |b: &u8| (b' '..=b'~').contains(b);
+    if prefix.iter().all(printable) {
+        output[..prefix.len()].copy_from_slice(prefix);
+        return prefix.len();
+    }
+    let mut count = 0;
+    for &byte in text.iter().filter(|b| printable(b)).take(output.len()) {
+        output[count] = byte;
+        count += 1;
+    }
+    count
+}
+
+pub fn ascii_menu_title_wire(count: u64, mut input: &[u8], output: &mut [u8]) -> bool {
+    let Ok(count) = usize::try_from(count) else {
+        return false;
+    };
+    if !(1..=256).contains(&count) || output.len() != count * 258 {
+        return false;
+    }
+    for record in output.chunks_exact_mut(258) {
+        let Some((length, rest)) = input.split_first_chunk::<2>() else {
+            return false;
+        };
+        let length = usize::from(u16::from_le_bytes(*length));
+        if length > 4096 {
+            return false;
+        }
+        let Some((title, rest)) = rest.split_at_checked(length) else {
+            return false;
+        };
+        if !title.is_ascii() {
+            return false;
+        }
+        input = rest;
+        let (header, bytes) = record.split_first_chunk_mut::<2>().unwrap();
+        let n = clean_ascii_title(title, bytes);
+        *header = (n as u16).to_le_bytes();
+    }
+    input.is_empty()
+}
+
 fn clean_title(text: &str, category: &impl Fn(char) -> Category) -> String {
     const MAX_UNITS: usize = 256;
     if text.len() <= MAX_UNITS && text.bytes().all(|b| (b' '..=b'~').contains(&b)) {
         return text.to_owned();
+    }
+    if text.is_ascii() {
+        let mut bytes = [0; MAX_UNITS];
+        let count = clean_ascii_title(text.as_bytes(), &mut bytes);
+        return String::from_utf8_lossy(&bytes[..count]).into_owned();
     }
     let mut title = String::new();
     let mut units = 0;

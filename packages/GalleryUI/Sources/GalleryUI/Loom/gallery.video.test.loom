@@ -475,6 +475,12 @@ test "scrubbing asks for frames in seconds and hover moves the preview" {
     handle("sliderScrub", args: ["progress", "move", 0.5])
     expectCall("ui.publish", args: [["scrub", 60.0, true]])
     expect(data.previewFraction == 0.25)
+    handle("sliderScrub", args: ["progress", "move", 0.75])
+    expect(currentTimeText() == "01:30" && remainingText() == "00:30" && position() == 60)
+    handle("sliderScrub", args: ["progress", "end", nil])
+    expect(currentTimeText() == "01:00")
+    handle("sliderChange", args: ["progress", 0.75])
+    expect(currentTimeText() == "01:30")
 }
 
 test "dragging the controls clamps both axes and resizing restores the default position" {

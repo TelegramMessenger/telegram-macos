@@ -1,0 +1,29 @@
+state on = true
+state picked = 1
+state locked = false
+Screen {
+    Header(text: "GENERAL")
+    Card {
+        LinkRow(title: "Language", id: "lang", value: "English")
+        RowSeparator()
+        SwitchRow(title: "Sounds", on: on, id: "sounds")
+        RowSeparator()
+        SwitchRow(title: "Locked", on: false, id: "locked", enabled: locked)
+        RowSeparator()
+        Row(id: "desc", height: 48) { RowTitleDesc(title: "Archive", desc: "Keep chats"); Spacer(); RowValue(text: "On"); RowNext() }
+    }
+    Header(text: "MODE")
+    Card {
+        Row(id: "a") { RowTitle(text: "Language"); Spacer(); RowCheck(on: picked == 0) }
+        RowSeparator()
+        Row(id: "b") { RowTitle(text: "Other"); Spacer(); RowCheck(on: picked == 1) }
+        RowSeparator()
+        SelectorRow(title: "Theme", value: "Day", id: "theme")
+        RowSeparator()
+        Row(id: "custom") { RowTitle(text: "Custom") }.accessibility("Spoken", value: "Value")
+        RowSeparator()
+        Row(id: "hidden") { RowTitle(text: "Hidden") }.accessibility(role: "none")
+    }
+    Footer(text: "[Learn more](https://telegram.org)")
+    Footer(text: "Read [this](a) and [that](b).")
+}

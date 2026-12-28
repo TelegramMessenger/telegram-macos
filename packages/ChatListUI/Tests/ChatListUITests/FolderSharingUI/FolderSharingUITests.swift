@@ -20,9 +20,9 @@ final class FolderSharingUITests: XCTestCase {
 
     func testMetadataEligibilityJoinRemoveAndJoinedChannels() {
         let value = filter()
-        XCTAssertEqual(value.folderSharingId, 10); XCTAssertEqual(value.title, "QA")
+        XCTAssertEqual(value.folderId, 10); XCTAssertEqual(value.title, "QA")
         XCTAssertEqual(value.entities, [.init(range: 0..<2, type: .Bold)]); XCTAssertTrue(value.data!.isShared)
-        XCTAssertEqual(ChatListFilter.allChats.folderSharingId, -1); XCTAssertEqual(ChatListFilter.allChats.id, 0); XCTAssertNil(ChatListFilter.allChats.data)
+        XCTAssertEqual(ChatListFilter.allChats.folderId, -1); XCTAssertEqual(ChatListFilter.allChats.id, 0); XCTAssertNil(ChatListFilter.allChats.data)
 
         for (peer, ok) in [(group(1) as Peer, true), (group(1, creator: false), false), (channel(1, username: "public"), true), (channel(1), false), (channel(1, flags: [.isCreator]), true), (channel(1, username: "public", flags: [.isCreator, .requestToJoin]), false)] {
             XCTAssertEqual(peerCanBeSharedInFolder(peer), ok)

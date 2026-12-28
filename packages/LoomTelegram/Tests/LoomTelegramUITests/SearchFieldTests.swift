@@ -133,7 +133,7 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertEqual(s.frame.width, 300)
         XCTAssertEqual(s.style.background, LoomTheme.light.colors["surface"])
         XCTAssertTrue(s.host === view)
-        XCTAssertTrue(s.layer.superlayer === view.element(id: "q")?.renderObject as? CALayer)
+        XCTAssertTrue(try s.layer.superlayer === XCTUnwrap(view.rustPage?.inputLayer(XCTUnwrap(view.element(id: "q")))))
         w.close()
     }
 

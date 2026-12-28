@@ -22,7 +22,7 @@ final class ChatSearchView {
     let startTextInset: CGFloat = 25
     var searchInteractions: SearchInteractions?
     private weak var handlersWindow: HandlerWindow?
-    private var policyRuntime: LoomRuntime?
+    private var policyRuntime: LoomRule?
     private(set) var tokens = Value.list([])
     private var tokensWidth: CGFloat = 0
     private var pendingWords: String?
@@ -113,10 +113,9 @@ final class ChatSearchView {
         let shouldReload = policyRuntime == nil
         #endif
         if shouldReload, let document = try? LoomScreenSource.bundled(id: "chat.header.search-policy", bundle: ChatCoreBundle.bundle).bundledDocument(), policyRuntime?.document != document {
-            policyRuntime = LoomRuntime(document: document, libraries: .standard, trust: .app)
+            policyRuntime = LoomRule(document: document, libraries: .standard, trust: .app)
         }
-        guard let policyRuntime, policyRuntime.handle(event, arguments) else { return nil }
-        return policyRuntime.value(of: "output")
+        return policyRuntime?.run(event, arguments, reading: "output")
     }
 
     private var tokenMode: String {

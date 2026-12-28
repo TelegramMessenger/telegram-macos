@@ -23,15 +23,13 @@ func closeTestWindow(_ window: TestWindow, detach: Bool = false) {
 
 func makeNativeInputContext() -> LoomUIContext { RichInputRowTests.context { _ in } }
 
-enum OffscreenWindow {
-    case hidden, orderedFront
-}
+enum OffscreenWindow { case hidden, orderedFront }
 
-func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false, offscreen: OffscreenWindow? = nil, adoptingBacking: Bool = false) -> LoomView {
+func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false, space: NSColorSpace? = nil, offscreen: OffscreenWindow? = nil, adoptingBacking: Bool = false) -> LoomView {
     let frame = offscreen == nil ? view.frame : CGRect(origin: CGPoint(x: -12000, y: -12000), size: view.bounds.size)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: offscreen == nil && !adoptingBacking)
     window.isReleasedWhenClosed = false
-    if sRGB { window.colorSpace = .sRGB }
+    if let colorSpace = sRGB ? .sRGB : space { window.colorSpace = colorSpace }
     if adoptingBacking { view.adoptBacking(of: window) }
     window.contentView = view
     if offscreen == .orderedFront { window.orderFrontRegardless() }
@@ -41,8 +39,16 @@ func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = fal
 }
 
 func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-    try XCTUnwrap(view.glassLayer(id: id) ?? view.attachmentLayer(id: id) as? LoomLayer, id)
+    try XCTUnwrap(view.glassLayer(id: id) ?? view.attachmentLayers(id: id).lazy.compactMap(\.rustGlassLayer).first ?? view.attachmentLayer(id: id) as? LoomLayer, id)
 }
+
+func glyphs(_ view: LoomView) -> [CALayer] {
+    var result: [CALayer] = []
+    view.runtime.root.forEachDescendant { if $0.kind == .text { result += displayLayers(view, $0) } }
+    return result
+}
+
+func displayLayers(_ view: LoomView, _ element: Element) -> [CALayer] { view.rustPage?.layers(of: [element])[ObjectIdentifier(element)] ?? [] }
 
 func paintLayers(_ view: LoomView, _ id: String, includingMasks: Bool = false) -> [CALayer] {
     let roots = view.showsRustRows ? view.attachmentLayers(id: id) : [view.attachmentLayer(id: id)].compactMap { $0 }
@@ -58,7 +64,7 @@ func renderedGradient(_ view: LoomView, _ id: String) throws -> CAGradientLayer 
 }
 
 func chartLayer(_ view: LoomView, _ id: String, _ kind: NodeKind) -> CALayer? {
-    guard view.pageElement(id: id)?.kind == kind else { return nil }
+    guard view.element(id: id)?.kind == kind else { return nil }
     return paintLayers(view, id).first
 }
 
@@ -80,9 +86,7 @@ func drawnSelection(_ view: LoomView, _ element: Element) throws -> NSRange? {
     return selected.range
 }
 
-func makeWindowedView(_ source: String) throws -> (LoomView, NSWindow) {
-    try makeWindowedView(testView(source))
-}
+func makeWindowedView(_ source: String) throws -> (LoomView, NSWindow) { try makeWindowedView(testView(source)) }
 
 func makeWindowedView(_ view: LoomView) -> (LoomView, NSWindow) {
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)

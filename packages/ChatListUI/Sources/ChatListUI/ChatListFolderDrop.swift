@@ -79,7 +79,7 @@ final class ChatListFolderDragSource {
 
     func isEligible(for filter: ChatListFilter) -> Bool {
         guard let membership else { return false }
-        let current: ChatListFilter? = filter == .allChats ? .allChats : membership.filters.first { $0.folderSharingId == filter.folderSharingId }
+        let current: ChatListFilter? = filter == .allChats ? .allChats : membership.filters.first { $0.folderId == filter.folderId }
         guard let current else { return false }
         return chatListFolderDropIsEligible(current, peer: membership.peer, state: membership.folders)
     }
@@ -161,7 +161,7 @@ enum ChatListFolderDrop {
             })
             return true
         }
-        let filterId = filter.folderSharingId
+        let filterId = filter.folderId
         _ = (searchPeerContextMenuSnapshot(peer: source.peer, context: context, canPin: false)
         |> take(1)
         |> deliverOnMainQueue

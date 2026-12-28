@@ -99,9 +99,7 @@ extension ChatController {
         if case let .record(sidebar)? = chrome?["sidebar"] {
             updateForumSidebar(value)
             let restored = genericView.updateMonoforumState(state: value.monoforumState, items: value.monoforumTopics, threadId: value.chatLocation.threadId, sidebarMode: sidebar["mode"]?.isTruthy == true, saved: sidebar["saved"]?.isTruthy == true, wasSaved: sidebar["wasSaved"]?.isTruthy == true, inherited: inheritedSidebarOpen, available: forumSidebarController != nil, animated: animated)
-            if restored {
-                inheritedSidebarOpen = false
-            }
+            if restored { inheritedSidebarOpen = false }
             if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
         }
 
@@ -187,6 +185,7 @@ extension ChatController {
         cancel(.selection)
         cancel(.selectedMessages)
         if let selectionState = value.selectionState {
+            selectManager.removeAll()
             var seen = Set<MessageId>()
             run(.selectedMessages, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: selectionState.selectedIds)) |> deliverOnMainQueue).start(next: { [weak self] found in
                 let gone = seen.subtracting(found.keys)

@@ -62,7 +62,7 @@ extension StoryStagePlacement {
 }
 
 final class StoryListView {
-    private lazy var stageLayout = StoryStagePlacement.document.map { LoomRuntime(document: $0, trust: .app) }
+    private lazy var stageLayout = StoryStagePlacement.document.map { LoomRule(document: $0, trust: .app) }
     var motionHost: (() -> LoomView?)?
 
     fileprivate let ready: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)
@@ -296,8 +296,9 @@ final class StoryListView {
         case "mute": arguments?.interaction.toggleMuted()
         case "noSound": arguments?.actions?.showTooltipText(L.story.controlsVideoNoSound, "menu_speaker_muted")
         case "volume":
-            if let event = chrome?.currentEvent, let anchor = chrome?.headerAnchor(values.first) {
-                let menu = StoryVolumeLoomMenu.make(volume: FastSettings.volumeStoryRate) { [weak self] in self?.arguments?.interaction.setVolume($0) }
+            if let event = chrome?.currentEvent, let anchor = chrome?.headerAnchor(values.first), let interaction = arguments?.interaction {
+                let menu = StoryVolumeLoomMenu.make(volume: interaction.presentation.isMuted ? 0 : interaction.presentation.volume,
+                    keep: { [weak interaction] in interaction?.keepVolume($0) }) { [weak interaction] in interaction?.setVolume($0) }
                 LoomMenuHost.present(menu, event: event, for: anchor)
             }
         case "more":
@@ -342,7 +343,10 @@ final class StoryListView {
             isPaused = true
         }
         if value.closed { chrome?.captionHover.closed = true }
-        if oldValue.isMuted != value.isMuted { value.isMuted ? current?.mute() : current?.unmute() }
+        if oldValue.isMuted != value.isMuted {
+            value.isMuted ? current?.mute() : current?.unmute()
+            if let story, current?.mediaId == value.focusedStoryId { arguments?.quietAudioPlayer(under: story.storyItem) }
+        }
         if oldValue.volume != value.volume { current?.setVolume(value.volume) }
         syncChromeMute(isMuted: value.isMuted, volume: value.volume)
         if value.inputRecording != oldValue.inputRecording { updateLayout(animated: animated) }
@@ -581,6 +585,7 @@ final class StoryListView {
         current.onLoading = { [weak self] in self?.chrome?.setLoading($0) }
         chrome?.setLoading(current.loading)
         current.appear(isMuted: arguments.interaction.presentation.isMuted, volume: arguments.interaction.presentation.volume)
+        arguments.quietAudioPlayer(under: entry.item.storyItem)
         updateStoryState(current.state)
         inputView?.update(entry.item, animated: false)
         updateText(entry.item.storyItem, revealed: false, animated: false)

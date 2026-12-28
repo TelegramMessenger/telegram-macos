@@ -34,6 +34,7 @@ final class ResourceRegistrationTests: XCTestCase {
             (LocalFileGifMediaResource(randomId: 2, path: "/sample.gif"), "lgif-2"),
             (LottieSoundMediaResource(decoder: PostboxDecoder(buffer: MemoryBuffer())), "lottie-sound-0"),
             (LocalFileArchiveMediaResource(randomId: 4, path: "/sample.zip"), "larchive-4"),
+            (LocalFileArchiveMediaResource(randomId: 5, path: "/staging", isStagingDirectory: true), "larchive-5"),
             (ExternalMusicAlbumArtResource(title: "A/B", performer: "C/D", isThumbnail: true), "ext-album-art-thump-A_B-C_D"),
             (LocalBundleResource(name: "sample", ext: "png", resize: false), "local-bundle-sample-png-nr"),
         ]
@@ -46,6 +47,7 @@ final class ResourceRegistrationTests: XCTestCase {
             let decoded = try XCTUnwrap(decoder.decodeRootObject() as? any TelegramMediaResource)
             XCTAssertEqual(String(reflecting: type(of: decoded)), String(reflecting: type(of: resource)))
             XCTAssertEqual(decoded.id, resource.id)
+            XCTAssertEqual((decoded as? LocalFileArchiveMediaResource)?.isStagingDirectory, (resource as? LocalFileArchiveMediaResource)?.isStagingDirectory)
         }
     }
 

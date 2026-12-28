@@ -81,6 +81,10 @@ let keySymbols = [
     "KeypadDivide": "Num/", "KeypadMinus": "Num-", "KeypadEquals": "Num=", "KeypadClear": "⌧"
 ]
 
+export func touchOnly() = keyLabel("(⌘)") == ""
+
+export func keyHint(text) = touchOnly() ? "" : keyLabel(text)
+
 export func shortcutLabel(text) {
     let symbols = map(split(text, "+"), part => modifierSymbols[part] ?? keySymbols[part] ?? part)
     return keyLabel(join(symbols, ""))

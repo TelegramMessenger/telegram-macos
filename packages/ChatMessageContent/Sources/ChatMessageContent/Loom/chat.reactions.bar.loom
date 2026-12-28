@@ -58,6 +58,7 @@ state opening = nil
 state tailStart = -1
 state revealStarts = []
 state collapsing = false
+state artworkReady = [:]
 state previewSprings = [:]
 state collapseMs = 0 from time.frame(0, nil, collapsing, true)
 
@@ -241,6 +242,7 @@ func menu(item) {
     }
 }
 
+on artworkLoaded(key) { artworkReady[key] = true }
 on previewSpring(key) { previewSprings[key] = (previewSprings[key] ?? 0) + 1 }
 on pickQuick(id) { if id == "quick" { emit("quick", menuKey) } }
 
@@ -259,6 +261,12 @@ component GlassBar(b, t, motion) {
 component ReactionArtwork(item, index) {
     if item.stars {
         StarSparkles(width: compact ? 26 : item.selected ? 25 : cellWidth(), height: compact ? 26 : item.selected ? 24 : 30).id("stars-sparkles-\(index)")
+    }
+    let fallback = item.custom ? item.alt : item.emoji
+    if fallback && !artworkReady[item.key] {
+        ZStack {
+            Label(text: fallback, role: .emoji)
+        }.frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("fallback-" + item.key)
     }
     Media("reactions:item:" + item.key).frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("media-\(index)")
 }

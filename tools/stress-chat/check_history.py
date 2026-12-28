@@ -10,8 +10,7 @@ import measure
 
 def traverse(rate):
     args = SimpleNamespace(app=None, action="measure", count=300, only=[], without=[], hard=False, night=False, channel=False)
-    try:
-        launcher.launch(args, int(rate))
+    with launcher.session(args, int(rate)):
         measure.fling(settle=5000, mode="stress-rest")
         run = {}
         for direction in ("up", "down"):
@@ -25,18 +24,24 @@ def traverse(rate):
             run[direction] = dict(endpoint_seen=reached, min_id=min(ids), max_id=max(ids))
             print(rate, direction, attempt + 1, run[direction], flush=True)
         return run
-    finally:
-        launcher.stop()
 
 
 class UpdatingHistory(unittest.TestCase):
+    def check_run(self, run):
+        self.assertTrue(run["up"]["endpoint_seen"], f"Stopped at #{run['up']['min_id']}")
+        self.assertTrue(run["down"]["endpoint_seen"], "Did not return to the live edge")
+        self.assertGreater(run["down"]["max_id"], 300, "Never saw an arrival")
+
     def test_arrivals_keep_both_ends_reachable(self):
         for rate in ("10", "100"):
             with self.subTest(rate=rate):
-                run = traverse(rate) if self.live else self.runs[rate]
-                self.assertTrue(run["up"]["endpoint_seen"], f"Stopped at #{run['up']['min_id']}")
-                self.assertTrue(run["down"]["endpoint_seen"], "Did not return to the live edge")
-                self.assertGreater(run["down"]["max_id"], 300, "Never saw an arrival")
+                if self.live:
+                    self.check_run(traverse(rate))
+                    continue
+                self.assertIn(rate, self.runs, f"No measurement for rate {rate}")
+                for path, run in self.runs[rate]:
+                    with self.subTest(report=path):
+                        self.check_run(run)
 
 
 if __name__ == "__main__":
@@ -46,5 +51,6 @@ if __name__ == "__main__":
         report = json.loads(Path(path).read_text())
         if report["count"] != 300:
             sys.exit("This test needs the 300-message history")
-        UpdatingHistory.runs.update(report["runs"])
+        for rate, run in report["runs"].items():
+            UpdatingHistory.runs.setdefault(rate, []).append((path, run))
     unittest.main(argv=sys.argv[:1])

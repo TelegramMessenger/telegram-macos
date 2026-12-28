@@ -18,7 +18,7 @@ import LoomCore; import LoomUI
 public func canTranscribeMessage(_ message: Message, context: any AccountContextProtocol) -> Bool {
     guard message.id.namespace == Namespaces.Message.Cloud,
           message.id.peerId.namespace != Namespaces.Peer.SecretChat,
-          message.autoclearTimeout == nil,
+          message.autoclearTimeout == nil, message.voiceOrRoundVideoCaption == nil,
           let file = message.media.first as? TelegramMediaFile else { return false }
     if context.isPremium || (file.isVoice && message.audioTranscription != nil) {
         return true

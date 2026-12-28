@@ -295,15 +295,41 @@ def desktop_environment(skin, screen):
     return env
 
 
+def loom_scenarios(text):
+    parser = coverage["Parser"](text)
+    names = {}
+    while parser.tok[0] != "eof":
+        if not parser.ident_at(value="scenario"):
+            parser.fail("expected scenario")
+        parser.next()
+        kind, name, start = parser.tok
+        if kind != "str" or text[start] != '"':
+            parser.fail("expected a quoted name")
+        if text.startswith('"""', start):
+            name = name.removeprefix("\n")
+        else:
+            name = re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m[1], m[1]), name)
+        if not name:
+            parser.fail("expected a quoted name")
+        if name in names:
+            parser.fail(f"duplicate scenario {name}")
+        names[name] = None
+        parser.next()
+        if not parser.sym("{"):
+            parser.fail("expected '{'")
+        parser.skip_group()
+    return ["default", *[name for name in names if name != "default"]]
+
+
 def mock_scenarios(file):
     mock_loom = file.with_suffix(".mock.loom")
     if mock_loom.is_file():
+        text = mock_loom.read_text(encoding="utf-8-sig")
         try:
-            text = mock_loom.read_text(encoding="utf-8")
-        except OSError:
-            return ["default"]
-        names = list(dict.fromkeys(re.findall(r'^\s*scenario\s+"([^"]+)"', text, re.MULTILINE)))
-        return ["default", *[name for name in names if name != "default"]]
+            return loom_scenarios(text)
+        except coverage["LoomSyntaxError"] as error:
+            line = text.count("\n", 0, error.offset) + 1
+            raise ValueError(f"{mock_loom}:{line}: {error}") from error
     mock_json = file.with_suffix(".mock.json")
     if mock_json.is_file():
         try:
@@ -369,7 +395,10 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     prelude = desktop_prelude(file, profiles, root)
     strings = desktop_strings(root)
     failures = []
-    scenarios = mock_scenarios(file)
+    try:
+        scenarios = mock_scenarios(file)
+    except (OSError, ValueError) as error:
+        return [f"{skin}/{screen}: {error}"]
     stems = [f"{screen}-{scenario}{suffix}" for scenario in scenarios for suffix in ("", "-dark")]
     if len(stems) != len(set(stems)):
         return [f"{skin}/{screen}: conflicting scenario shot names"]

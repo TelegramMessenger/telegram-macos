@@ -1,6 +1,34 @@
 mod line;
 
 #[test]
+fn a_closed_multiple_choice_poll_allows_viewing_votes_without_a_pick() {
+    use telegram_poll_rules::{Poll, Rules, Tap, Vote};
+
+    let mut poll = Poll {
+        id: 9,
+        options: &[b"a", b"b"],
+        voters: &[],
+        total_voters: Some(2),
+        deadline_timeout: None,
+        is_quiz: false,
+        is_multiple: true,
+        is_closed: false,
+        is_public: true,
+        hides_results_until_close: false,
+        shuffles_answers: false,
+        takes_open_answers: false,
+        is_from_the_cloud: true,
+    };
+    let vote = Vote::default();
+    assert!(!Rules::new(&poll, &vote).is_button_enabled());
+    poll.is_closed = true;
+    let rules = Rules::new(&poll, &vote);
+    assert!(rules.is_button_enabled());
+    assert_eq!(rules.button(), Tap::Results(None));
+    assert!(!Rules::new(&poll, &Vote { is_pending: true, ..vote }).is_button_enabled());
+}
+
+#[test]
 fn every_recorded_answer_of_swift() {
     let recorded = include_str!("swift.txt");
     for case in recorded.lines() {

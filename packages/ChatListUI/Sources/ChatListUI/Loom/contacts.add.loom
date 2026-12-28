@@ -45,8 +45,11 @@ on input(id, raw, list) {
         note = submitted.note
         return
     }
-    if id == "phone" { phone = app.formatPhone(phoneInput(raw)) }
-    if id == "note" { noteEntities = list } else { phoneError = "" }
+    if id == "phone" {
+        phone = app.formatPhone(phoneInput(raw))
+        phoneError = ""
+    }
+    if id == "note" { noteEntities = list }
 }
 
 on submit(id) { emit("primary") }

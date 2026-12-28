@@ -2,15 +2,15 @@ import InputDataUI
 import LoomCore
 
 enum PeerInfoStructure {
-    static func makeRuntime(document: String = "peer.info.structure", environment: LoomEnvironment? = nil, libraries: LoomLibraries = .standard) throws -> LoomRuntime {
+    static func makeRuntime(document: String = "peer.info.structure", environment: LoomEnvironment? = nil, libraries: LoomLibraries = .standard) throws -> LoomRule {
         let source = LoomScreenSource.bundled(id: document, bundle: .module)
-        return LoomRuntime(document: try source.bundledDocument(), environment: environment, libraries: libraries, trust: .app)
+        return LoomRule(document: try source.bundledDocument(), environment: environment, libraries: libraries, trust: .app)
     }
 
     static func resolve(_ handler: String, _ input: Value, document: String = "peer.info.structure", environment: LoomEnvironment? = nil, libraries: LoomLibraries = .standard) -> Value {
         do {
             let runtime = try makeRuntime(document: document, environment: environment, libraries: libraries)
-            guard runtime.handle(handler, [input]), let result = runtime.value(of: "result") else {
+            guard let result = runtime.run(handler, [input], reading: "result") else {
                 assertionFailure("Missing profile handler \(handler)")
                 return .null
             }

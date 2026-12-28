@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 import launcher
 import measure
@@ -23,6 +24,7 @@ class Row:
     video: bool = False
     x: float = 0
     width: float = 0
+    style: Optional[str] = None
 
 
 @dataclass
@@ -36,12 +38,37 @@ class Frame:
     paced: bool = True
     pixels: bytes = b""
     bounds: tuple = ()
+    gesture: str = ""
+    offset: Optional[float] = None
 
 
 def difference(a, b):
     if not a or not b or len(a) != len(b):
         return 0
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+@dataclass
+class RowGap:
+    row: Row
+    top_from_bottom: float
+    before: str
+    during: str
+    time: float
+    gesture: str
+
+    def empty_in(self, frame):
+        top = frame.height + frame.offset - self.top_from_bottom
+        bottom = top + self.row.height
+        if not 0 < top < bottom < frame.height:
+            return False
+        return all(min(bottom, row.y + row.height) - max(top, row.y) < 1 for row in frame.rows.values())
+
+    def restored_in(self, frame):
+        row = frame.rows[self.row.id]
+        return (0 < row.y < frame.height - row.height
+                and abs(frame.height + frame.offset - row.y - self.top_from_bottom) < 4
+                and abs(row.height - self.row.height) < 1)
 
 
 def bubble_follows(a, b, n, pin_motion, anchor_motion):
@@ -76,6 +103,29 @@ class Detector:
         self.reported = {}
         self.direction = 0
         self.empty = set()
+        self.gaps = {}
+
+    def check_gaps(self, a, b, c, flag):
+        if None in (a.offset, b.offset, c.offset):
+            self.gaps.clear()
+            for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
+                before, after = a.rows[n], c.rows[n]
+                if (min(before.y, after.y) > 0 and max(before.y, after.y) + before.height < b.height
+                        and abs(before.y - after.y) < 4):
+                    flag("blank row", before)
+            return
+        for n in sorted(a.rows.keys() - b.rows.keys()):
+            row = a.rows[n]
+            if 0 < row.y < a.height - row.height:
+                top = a.height + a.offset - row.y
+                self.gaps[n] = RowGap(row, top, a.image, b.image, b.time, b.gesture)
+        for n, gap in list(self.gaps.items()):
+            if not gap.empty_in(b):
+                del self.gaps[n]
+            elif n in c.rows:
+                if gap.restored_in(c):
+                    flag("blank row", gap.row, gap)
+                del self.gaps[n]
 
     def add(self, frame):
         self.frames.append(frame)
@@ -87,24 +137,24 @@ class Detector:
             return
         central = min((b.rows or a.rows).values(), key=lambda row: abs(row.y + row.height / 2 - b.height / 2))
 
-        def flag(name, row=central):
+        def flag(name, row=central, gap=None):
             key = (name, row.id)
-            if b.time - self.reported.get(key, -10) < 0.3:
+            time = gap.time if gap else b.time
+            if time - self.reported.get(key, -10) < 0.3:
                 return
-            self.reported[key] = b.time
-            self.findings.append(dict(fault=name, time=round(b.time, 4), id=row.id, kind=row.kind,
-                                      images=[a.image, b.image, c.image]))
+            self.reported[key] = time
+            self.findings.append(dict(fault=name, time=round(time, 4), id=row.id, kind=row.kind,
+                                      gesture=gap.gesture if gap else b.gesture,
+                                      images=[gap.before, gap.during, c.image] if gap else [a.image, b.image, c.image]))
 
         if not b.rows:
             flag("blank history")
             self.motion.clear()
+            self.gaps.clear()
             return
         if b.paced and b.time - a.time > 0.025:
             flag("late frame")
-        for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
-            previous, later = a.rows[n], c.rows[n]
-            if min(previous.y, later.y) > 0 and max(previous.y, later.y) + previous.height < b.height and abs(previous.y - later.y) < 4:
-                flag("blank row", previous)
+        self.check_gaps(a, b, c, flag)
         common = sorted(a.rows.keys() & b.rows.keys())
         shifts = {}
         growth = 0
@@ -120,7 +170,9 @@ class Detector:
                 for n, dy in shifts.items():
                     if abs(dy - middle) > 6:
                         flag("row jump", b.rows[n])
-            if abs(middle) > 2:
+            if a.gesture != b.gesture or b.gesture != c.gesture:
+                self.direction = 0
+            elif abs(middle) > 2:
                 if self.direction * middle < -4:
                     flag("reverse")
                 self.direction = 1 if middle > 0 else -1
@@ -162,7 +214,8 @@ class Detector:
             change = difference(old, now)
             if later and later.patch and change > 42 and difference(now, later.patch) > 42 and difference(old, later.patch) < 8:
                 flag("flash", row)
-            if (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
+            static_sticker = row.kind == "stickers" and row.style == "static"
+            if static_sticker or (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
                 self.motion.pop(n, None)
                 continue
             start, initial, last, changes, stopped = self.motion.get(n, (a.time, old, a.time, 0, False))
@@ -203,17 +256,27 @@ def decode(samples, folder, plan):
         def feed():
             with proc.stdin:
                 for sample in samples:
-                    proc.stdin.write((folder / sample[8]["image"]).read_bytes())
+                    name = sample[8]["image"]
+                    data = (folder / name).read_bytes()
+                    if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                        raise ValueError(f"Incomplete JPEG frame: {name}")
+                    proc.stdin.write(data)
         with ThreadPoolExecutor(max_workers=1) as pool:
             writer = pool.submit(feed)
             try:
                 for sample in samples:
                     pixels = proc.stdout.read(WIDTH * HEIGHT)
                     if len(pixels) != WIDTH * HEIGHT:
+                        if writer.done():
+                            writer.result()
                         raise ValueError("ffmpeg did not decode every captured frame")
                     meta = sample[8]
-                    rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],
-                                        patch(pixels, meta["bounds"], row), x=row[3], width=row[5]) for row in meta["rows"]}
+                    rows = {}
+                    for row in meta["rows"]:
+                        message = row[0]
+                        recipe = plan[(message - 1) % len(plan)]
+                        rows[message] = Row(message, recipe["kind"], row[1], row[2], patch(pixels, meta["bounds"], row),
+                                            x=row[3], width=row[5], style=recipe.get("style"))
                     pins = {key: (n, y, anchor) for key, n, y, anchor in meta.get("pins", [])}
                     tiles = {}
                     for row in meta.get("tiles", []):
@@ -223,8 +286,11 @@ def decode(samples, folder, plan):
                         recipe = plan[(message - 1) % len(plan)]
                         key = (message, sum(n == message for n, _ in tiles))
                         tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
-                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
-                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta, pixels, tuple(meta["bounds"]))
+                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False), style=recipe.get("style"))
+                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta,
+                                pixels, tuple(meta["bounds"]), offset=meta.get("offset"))
+                if proc.stdout.read(1):
+                    raise ValueError("ffmpeg decoded more frames than the trace contains")
                 writer.result()
             except BaseException:
                 # The writer can block on a pipe that nobody drains, and the pool would wait for it.
@@ -280,23 +346,34 @@ def analyze(folder, trace):
         check_resize(folder, name, samples)
     findings = []
     total = 0
-    previous = None
+    detector = Detector()
     for name, samples in trace["groups"]:
-        detector = Detector()
-        if previous and not samples[0][8]["rows"]:
-            detector.add(previous)
+        pending_blank = None
+        if detector.frames:
+            previous = detector.frames[-1]
+            if previous.gesture != "turn-up" or name != "turn-down":
+                if not previous.rows:
+                    pending_blank = detector
+                detector = Detector()
+                if not samples[0][8]["rows"]:
+                    detector.add(previous)
         for frame in decode(samples, folder / "frames", trace["plan"]):
             total += 1
+            frame.gesture = name
+            if pending_blank is not None:
+                pending_blank.add(frame)
+                findings.extend(pending_blank.findings)
+                pending_blank = None
             detector.add(frame)
-            previous = frame
-        for hit in detector.findings:
-            item = folder / f"{len(findings) + 1:04}-{name}-{hit['id']}"
-            item.mkdir(exist_ok=True)
-            for label, image in zip(("before", "during", "after"), hit["images"]):
-                shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
-            hit.update(gesture=name, folder=item.name)
-            (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
-            findings.append(hit)
+        findings.extend(detector.findings)
+        detector.findings.clear()
+    for index, hit in enumerate(findings, 1):
+        item = folder / f"{index:04}-{hit['gesture']}-{hit['id']}"
+        item.mkdir(exist_ok=True)
+        for label, image in zip(("before", "during", "after"), hit["images"]):
+            shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
+        hit["folder"] = item.name
+        (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
     report = {"frames": total, "source": trace["source"], "findings": findings,
               "gestures": {name: len(items) for name, items in trace["groups"]}}
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -309,7 +386,7 @@ def run(args):
     if args.replay:
         analyze(args.replay, json.loads((args.replay / "trace.json").read_text()))
         return
-    if not launcher.MAC or "gpui" in launcher.application(args.app).name.lower():
+    if not launcher.MAC or "gpui" in launcher.application(args.app, sampling=True).name.lower():
         raise ValueError("This build has no live tgdev frame capture. Analyze a copied capture with glitches --replay FOLDER")
     if {"selfdestruct", "purchased"}.intersection(args.only):
         raise ValueError("Protected pictures cannot be recorded. Inspect these cases with open")
@@ -322,8 +399,7 @@ def run(args):
     frames.mkdir()
     args.frames = frames
     trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": 100 if args.hard else 10 if args.rate is None else args.rate}
-    try:
-        launcher.launch(args, trace["rate"])
+    with launcher.session(args, trace["rate"]):
         trace["plan"] = json.loads((launcher.SEED / "stress.json").read_text())["rows"]
         time.sleep(2)
         for name, result in gestures():
@@ -334,6 +410,4 @@ def run(args):
             trace["groups"].append((name, samples))
             (folder / "trace.json").write_text(json.dumps(trace))
             check_resize(folder, name, samples)
-    finally:
-        launcher.stop()
     analyze(folder, trace)

@@ -104,7 +104,7 @@ public final class ScreenSections {
         guard let document = try? LoomScreenSource.bundled(id: "ui.section-lifecycle", bundle: .module).bundledDocument() else { preconditionFailure("Missing section lifecycle") }
         return document
     }()
-    private let plan = LoomRuntime(document: ScreenSections.document, trust: .app)
+    private let plan = LoomRule(document: ScreenSections.document, trust: .app)
     private let readiness = MetaDisposable()
     private let reuse: Bool
     private var insets = NSEdgeInsets()
@@ -149,7 +149,7 @@ public final class ScreenSections {
     }
 
     private func run(_ handler: String, _ args: [Value], _ items: [LoomScreenHost] = []) {
-        guard plan.handle(handler, args), case let .record(result)? = plan.value(of: "plan") else { return }
+        guard case let .record(result)? = plan.run(handler, args, reading: "plan") else { return }
         for case let .record(step) in result["steps"]?.asList ?? [] {
             guard let i = step["page"]?.asInt else { continue }
             let animated = step["animated"]?.isTruthy == true
@@ -190,12 +190,12 @@ public final class ScreenSections {
         }
     }
 
-    public func appear(_ animated: Bool, on page: LoomScreenHost?) {
+    public func appear(_ animated: Bool, on page: LoomScreenHost?, onTab: ((Bool, Int) -> Void)? = nil) {
         send("visible", nil, animated)
         window = pager.view.window as? HandlerWindow
         window?.set(.Tab, nil, with: pager.view, priority: .high) { [weak self, weak page] event in
             guard let self, let window, LoomModals.recordsKey(event, for: pager.view), page.map({ window.hasFocus(in: $0.view) }) == true || !window.hasTextResponder && window.contentHost.map(window.hasFocus(in:)) != true else { return .rejected }
-            send("tab", nil, true); return .invoked
+            onTab?(event.modifiers.intersection([.shift, .control, .option, .command]) == .shift, pager.selectedIndex) ?? send("tab", nil, true); return .invoked
         }
         window?.set(.scroll, with: pager.view, priority: .modal) { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }
     }

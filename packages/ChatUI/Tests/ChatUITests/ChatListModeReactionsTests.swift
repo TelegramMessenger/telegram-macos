@@ -154,3 +154,46 @@ extension ChatHistoryMediaModeTests {
         }
     }
 }
+
+extension ChatHistoryMediaModeTests {
+    func testListModeKeyboardStandsBelowReactions() throws {
+        let context = try sharedCardAccount()
+        context.reactions.installAvailable(testAvailableReactions())
+        let previousTheme = theme
+        defer { telegramUpdateTheme(previousTheme, animated: false) }
+        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), animated: false)
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)), name: "Friend")
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
+        let button = ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com"), style: nil)
+        let attributes: [MessageAttribute] = [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], recentPeers: [], topPeers: []),
+                                              ReplyMarkupMessageAttribute(rows: [.init(buttons: [button])], flags: [.inline], placeholder: nil)]
+        let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 8), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 480, height: 320), resource: LocalFileMediaResource(fileId: 8), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let entries: [ChatHistoryEntry] = [("Text", [Media]()), ("", [image]), ("Caption", [image])].enumerated().map { i, spec in
+            let m = makeChatTestMessage(stableId: UInt32(80 + i), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(80 + i)), timestamp: 1_800_000_000 + Int32(i), flags: [.Incoming], author: peer, text: spec.0, attributes: attributes, media: spec.1, peers: SimpleDictionary([peer.id: peer]))
+            return .MessageEntry(m, m.index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+        }
+        let rows = prepareRows(entries, interaction: interaction)
+        let frame = CGRect(x: 0, y: 0, width: 520, height: 1800)
+        let window = UITestBootstrap.window(size: frame.size, deferred: false)
+        defer { window.close() }
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        window.mount(list.view)
+        list.set(newestFirst: Array(rows.reversed()), animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+        window.showChanges()
+        var checked = 0
+        for item in rows {
+            guard item is ChatCompactTextItem || item is ChatCompactMediaItem else { continue }
+            let key = list.key(for: item), row = try XCTUnwrap(list.realizedRowElement(key: key))
+            var reactions: CGRect?, buttons: CGRect?
+            row.forEachDescendant { el in
+                guard list.view.isRendered(el) else { return }
+                if el.style.id.hasPrefix("reaction-") { reactions = list.view.rect(of: el) }
+                if el.style.id.hasSuffix("mk0_0") { buttons = list.view.rect(of: el) }
+            }
+            let below = try XCTUnwrap(reactions), keyboard = try XCTUnwrap(buttons)
+            XCTAssertGreaterThanOrEqual(keyboard.minY, below.maxY, "\(type(of: item)) \(checked)")
+            checked += 1
+        }
+        XCTAssertEqual(checked, entries.count)
+    }
+}

@@ -45,6 +45,15 @@ test "a day when the sun does not rise or does not set shows no times" {
     expect(contains(sunText(), "Sunset: 19:42") && contains(sunText(), "Sunrise: 19:42"))
 }
 
+test "equator and prime meridian coordinates show both sunrise and sunset times" {
+    set(night: ["ready": true, "schedule": ["kind": "sunrise", "latitude": 0, "longitude": 37, "geo": "Equator"], "system": false, "sun": ["sunset": 1765810000, "sunrise": 1765850000]])
+    expect(!contains(sunText(), "N/A") && contains(sunText(), "Sunset: 19:42") && contains(sunText(), "Sunrise: 19:42"))
+    set(night: ["ready": true, "schedule": ["kind": "sunrise", "latitude": 51.48, "longitude": 0, "geo": "Greenwich"], "system": false, "sun": ["sunset": 1765810000, "sunrise": 1765850000]])
+    expect(!contains(sunText(), "N/A") && contains(sunText(), "Sunset: 19:42") && contains(sunText(), "Sunrise: 19:42"))
+    set(night: ["ready": true, "schedule": ["kind": "sunrise", "latitude": 0, "longitude": 0, "geo": "Unknown"], "system": false, "sun": ["sunset": 1765810000, "sunrise": 1765850000]])
+    expect(contains(sunText(), "Sunset: N/A") && contains(sunText(), "Sunrise: N/A"))
+}
+
 test "following the system hides the schedule and keeps the themes" {
     scenario("system")
     expect(!scheduled() && !element("sunrise").exists && element("nightAccent").exists)

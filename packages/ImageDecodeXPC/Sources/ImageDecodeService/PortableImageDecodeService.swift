@@ -10,21 +10,24 @@ import ImageDecodeHEIFTiles
 #endif
 import ImageDecodeTIFF
 import ImageDecodeTransport
+import IsolatedProcess
 import PlatformServices
 import Svg
 
 extension ImageDecodeTransport.ImageDecodeOptions: ImageDecodeCore.ImageDecodeSessionOptions {}
 
+@_cdecl("isolated_helper_main")
+public func runImageDecodeHelper() {
+    PortableFonts.prepare()
+    #if os(Windows)
+    document_windows_pdf_prepare()
+    #endif
+    ProcessIsolatedHelper.run(.imageDecode, work: PortableImageDecodeService.answer)
+}
+
 enum PortableImageDecodeService {
     private static let pool = ImageDecodeSessionPool(memory: ImageDecodeWorkingSet.sharedBudget, maximumBytes: 384 * 1024 * 1024, expiryQueue: DispatchQueue(label: "ImageDecode.session-expiry", qos: .utility))
     private static let sessions = ImageDecodeSourceSessions { ImageDecodeSourceSession<AnimatedPicture, ImageDecodeOptions>(pool: pool, clock: { ProcessInfo.processInfo.systemUptime }) { data, _ in try AnimatedPicture(data) } }
-
-    static func prepare() {
-        PortableFonts.prepare()
-        #if os(Windows)
-        document_windows_pdf_prepare()
-        #endif
-    }
 
     static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
         if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }

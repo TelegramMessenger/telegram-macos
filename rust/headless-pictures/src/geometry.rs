@@ -112,3 +112,38 @@ pub fn integral(area: Rect) -> Rect {
     let (x, y) = (area.x.floor(), area.y.floor());
     Rect::new(x, y, area.max_x().ceil() - x, area.max_y().ceil() - y)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rectangle_operations_preserve_missing_and_unbounded_areas() {
+        let reversed = Rect::new(4.0, 3.0, -4.0, -3.0);
+        let areas = [
+            missing(),
+            unbounded(),
+            Rect::new(0.0, 0.0, 0.0, 0.0),
+            Rect::new(0.0, f64::INFINITY, 4.0, 3.0),
+            reversed,
+            Rect::new(-1.0, 0.0, 1.0, 2.0),
+            Rect::new(2.25, -1.0, 2.0, 3.0),
+            Rect::new(7.0, 7.0, 1.0, 1.0),
+        ];
+        for area in areas {
+            assert!(clipped(area, missing()).is_missing() && clipped(missing(), area).is_missing());
+            assert_eq!(combined(missing(), area), area);
+            assert_eq!(combined(area, missing()), if area.is_missing() { missing() } else { area });
+        }
+        for area in [areas[2], areas[5], areas[6], areas[7]] {
+            assert_eq!([clipped(area, unbounded()), clipped(unbounded(), area)], [area, area]);
+            assert!(is_unbounded(combined(area, unbounded())) && is_unbounded(combined(unbounded(), area)));
+        }
+        assert!(unbounded().covers(20.0, 5.0));
+        assert_eq!(clipped(reversed, areas[5]), Rect::new(0.0, 0.0, 0.0, 2.0));
+        assert_eq!(clipped(reversed, areas[6]), Rect::new(2.25, 0.0, 1.75, 2.0));
+        assert!(clipped(reversed, areas[7]).is_missing());
+        assert_eq!(combined(reversed, areas[5]), Rect::new(-1.0, 0.0, 5.0, 3.0));
+        assert_eq!(combined(reversed, areas[7]), Rect::new(0.0, 0.0, 8.0, 8.0));
+    }
+}

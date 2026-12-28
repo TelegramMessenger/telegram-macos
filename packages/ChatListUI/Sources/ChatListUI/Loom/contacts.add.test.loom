@@ -17,10 +17,23 @@ test "a new contact with only a last name is saved" {
     expectCall("contacts.import", args: [["firstName": "Kovalenko", "lastName": "", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
 }
 
+test "editing the last name keeps the missing number warning" {
+    set(firstName: "Anna", phone: "")
+    handle("primary")
+    type("lastName", "Marley")
+    expect(phoneError == "Contacts.PhoneNumber.Invalid")
+    type("phone", "1")
+    expect(phoneError == "")
+}
+
 test "a number without Telegram gives the button back with the field error" {
     scenario("notFound")
     expect(state("button").loading == false)
     expect(state("phoneError") == "Contacts.PhoneNumber.NotRegistred")
+    type("firstName", " Jane")
+    expect(phoneError == "Contacts.PhoneNumber.NotRegistred")
+    type("phone", "1")
+    expect(phoneError == "")
 }
 
 test "an imported contact opens the chat and keeps the spinner" {

@@ -1,4 +1,4 @@
-import AppUpdates
+@testable import AppUpdates
 import AppWiring
 import FeatureScreensUI
 import Foundation
@@ -30,9 +30,8 @@ final class StartUpdatesTests: XCTestCase {
     }
 
     func testABuildWithoutAFeedOpensTheSiteForTheDownload() {
-        let previous = Platform.current, workspace = StartNotificationsTests.LockedWorkspace(), window = PortableWindow(size: CGSize(width: 1, height: 1)), updates = StartUpdates([:]) {}
-        Platform.install(Platform.headless(workspace: workspace))
-        defer { Platform.install(previous) }
+        let workspace = StartNotificationsTests.LockedWorkspace(), window = PortableWindow(size: CGSize(width: 1, height: 1)), updates = StartUpdates([:]) {}
+        install(Platform.headless(workspace: workspace))
         installLinks(AppLinks(window: { window }))
         updates.perform(.checkUpdate)
         XCTAssertEqual(workspace.opened, [])
@@ -45,6 +44,16 @@ final class StartUpdatesTests: XCTestCase {
         XCTAssertEqual(StartUpdates.shown(.upToDate).status, "uptodate")
         let failed = StartUpdates.shown(.failed("no network"))
         XCTAssertEqual([failed.status, failed.error], ["failed", "no network"])
+    }
+
+    func testTheWindowAfterACrashNamesTheUpdateAndWithoutAnUpdaterTheSite() throws {
+        let enclosure = ["sparkle:version": "280000", "sparkle:shortVersionString": "12.4", "sparkle:os": "windows-x64", "url": "https://example.org/new.zip", "length": "4000", "sparkle:edSignature": Data(count: 64).base64EncodedString()]
+        let item = try XCTUnwrap(UpdateItem(enclosure, notes: "", minimumSystem: ""))
+        XCTAssertEqual([AppUpdater.State.checking, .upToDate, .downloading(item, received: 1000), .preparing(item), .ready(item), .failed("no network")].map(StartUpdates.recovery),
+                       [.checking, .upToDate, .downloading(version: "12.4", current: 1000, total: 4000), .preparing(version: "12.4"), .readyToInstall(version: "12.4"), .failed])
+        let updates = StartUpdates([:]) {}
+        updates.start()
+        guard case .website = updates.recovery else { return XCTFail("the window waits for an updater that does not run") }
     }
 
     func testInstallWithNotesWaitsForTheAccountsAndPlainInstallDoesNot() {

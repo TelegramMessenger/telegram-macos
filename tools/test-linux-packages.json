@@ -102,6 +102,26 @@
     "WebAppUI"
   ],
   "partial": {
+    "ChatModeTypes": {
+      "targets": [
+        "ChatModeTypes",
+        "ChatModeTypesTests",
+        "ChatPermissions",
+        "ChatPermissionsTests",
+        "MessageTypes",
+        "MessageTypesTests"
+      ],
+      "skips": "the chat types, message types, permissions and their tests need TELEGRAM_ENGINE"
+    },
+    "InstantPageUI": {
+      "targets": [
+        "InstantPageDocument",
+        "InstantPageDocumentTests",
+        "InstantPageUI",
+        "InstantPageUITests"
+      ],
+      "skips": "the article document, its screen and their tests need TELEGRAM_ENGINE"
+    },
     "MediaDecodeXPC": {
       "targets": [
         "MediaDecodeService",
@@ -110,6 +130,27 @@
         "MediaDecodeSessionTests"
       ],
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
+    },
+    "PeerModerationUI": {
+      "targets": [
+        "PeerModerationUI",
+        "PeerModerationUITests"
+      ],
+      "skips": "the moderation screens and their tests need TELEGRAM_ENGINE"
+    },
+    "PollResultsUI": {
+      "targets": [
+        "PollResultsUI",
+        "PollResultsUITests"
+      ],
+      "skips": "the poll results screen and its tests need TELEGRAM_ENGINE"
+    },
+    "RichTextEditorViews": {
+      "targets": [
+        "RichTextEditorViews",
+        "RichTextEditorViewsTests"
+      ],
+      "skips": "the editor views and their tests need TELEGRAM_ENGINE"
     },
     "TelegramXPC": {
       "targets": [

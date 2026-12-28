@@ -690,10 +690,10 @@ private final class ChatPreviewBackdrop {
 
 private enum ChatPreviewRowPlan {
     static let document = ChatLoomAvatar.document
-    private static let runtime = document.map { LoomRuntime(document: $0, trust: .app) }
+    private static let runtime = document.map { LoomRule(document: $0, trust: .app) }
 
     private static func output(_ handler: String, _ arguments: [Value]) -> LoomRecord? {
-        guard let runtime, runtime.handle(handler, arguments), case let .record(plan)? = runtime.value(of: "output") else { return nil }
+        guard case let .record(plan)? = runtime?.run(handler, arguments, reading: "output") else { return nil }
         return plan
     }
 
@@ -1045,7 +1045,7 @@ final class ChatPreviewParagraph {
             if case .codeCopy = $0.kind { return true }
             return false
         }
-        let dates = formattedDates(text)
+        let dates = text.value.dateRuns
         let actions = codeCopies.enumerated().map { LoomHostTextAction(rect: $1.frame, id: "code", payload: .int($0)) }
             + dates.enumerated().map { LoomHostTextAction(range: $1.range, id: "date", payload: .int($0)) }
         let layout = rightToLeftQuoteGeometry(host).map(host.withSelectionGeometry) ?? host
@@ -1064,10 +1064,6 @@ final class ChatPreviewParagraph {
         return .init(paintX: { _, origin in origin.x },
                      dragX: { origins[$0].x + (quoted[$0] ? rightToLeftQuoteInset : 0) },
                      constrainsLeadingEdge: { _ in true })
-    }
-
-    private static func formattedDates(_ text: ChatDrawnSelectableText) -> [(range: NSRange, data: TextViewFormattedDateData)] {
-        text.value.dateRuns
     }
 
     private static func linkTargets(_ text: ChatDrawnSelectableText) -> ([(range: NSRange, target: String)], [String: ChatLoomTextBubble.Link]) {

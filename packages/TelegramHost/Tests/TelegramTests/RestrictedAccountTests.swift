@@ -16,8 +16,6 @@ import XCTest
 final class RestrictedAccountTests: OfflineAccountsTestCase {
     private static var start: StartApp!
 
-    private let usual = Platform.current
-
     private var page: LoomScreenController? { shown("sessions.restricted") }
     private var chats: Account? {
         guard let context = StartContext.current, context.panes?.columns.split.view.window === Self.start.window else { return nil }
@@ -25,7 +23,7 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
     }
 
     override func setUpWithError() throws {
-        Platform.install(Platform.headless())
+        install(Platform.headless())
         LoomPictureBackends.current = BlankInkBackend()
         let opened = try StartFolder(folder, warn: { _ in })
         Self.start = StartApp(opened, encryption: try XCTUnwrap(opened.encryption), window: PortableWindow(size: TelegramStart.size), scale: .single(1),
@@ -38,10 +36,7 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
         Self.start.start(first: "settings.litemode")
     }
 
-    override func tearDownWithError() throws {
-        Platform.install(usual)
-        try? FileManager.default.removeItem(at: folder)
-    }
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     private func saved(isRestricted: Bool, warning: Bool = false) -> PreferencesEntry? {
         struct Saved: Codable {

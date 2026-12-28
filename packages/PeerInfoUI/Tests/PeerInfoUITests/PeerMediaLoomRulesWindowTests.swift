@@ -12,12 +12,7 @@ import TelegramLinks
 import XCTest
 @testable import PeerInfoUI
 
-final class PeerMediaLoomRulesWindowTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class PeerMediaLoomRulesWindowTests: PeerInfoInstalledTestCase {
     func testProfilePageFrameHeaderEdgeAndAttachedViews() throws {
         let bar = PeerMediaLoomTabsBar(inContent: true, isProfileIntended: true)
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: 64, width: 380, height: 692))

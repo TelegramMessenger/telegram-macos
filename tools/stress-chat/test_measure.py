@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +9,38 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import measure
+
+
+class HistoryReportTests(unittest.TestCase):
+    def setUp(self):
+        self.good = {"up": {"endpoint_seen": True, "min_id": 1}, "down": {"endpoint_seen": True, "max_id": 312}}
+
+    def check_history(self, *reports):
+        script = Path(__file__).with_name("check_history.py")
+        with tempfile.TemporaryDirectory() as folder:
+            paths = []
+            for name, runs in reports:
+                path = Path(folder) / name
+                path.write_text(json.dumps({"count": 300, "runs": runs}))
+                paths.append(path)
+            return subprocess.run([sys.executable, "-B", script, *paths], capture_output=True, text=True, timeout=30)
+
+    def test_passing_report_cannot_hide_a_failed_traversal(self):
+        complete = ("good.json", {"10": self.good, "100": self.good})
+        stopped = ("stopped.json", {"10": dict(self.good, up={"endpoint_seen": False, "min_id": 12})})
+        for reports in ((stopped, complete), (complete, stopped)):
+            with self.subTest(first=reports[0][0]):
+                result = self.check_history(*reports)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Stopped at #12", result.stderr)
+                self.assertIn("stopped.json", result.stderr)
+
+    def test_both_rates_are_required_but_can_come_from_different_reports(self):
+        low, high = ("low.json", {"10": self.good}), ("high.json", {"100": self.good})
+        self.assertEqual(self.check_history(low, high).returncode, 0)
+        missing = self.check_history(low)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("No measurement for rate 100", missing.stderr)
 
 
 class MeasurementTests(unittest.TestCase):
@@ -51,6 +86,21 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Window size changed"):
             measure.summarize([self.window_group(), self.window_group(height=450)])
 
+    def test_output_cannot_overwrite_the_baseline_through_another_name(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(measure.launcher, "CACHE", Path(folder)):
+            baseline = Path(folder) / "old.json"
+            baseline.write_text("{}")
+            default = Path(folder) / "measure.json"
+            fallback = Path(folder) / "comparison.json"
+            self.assertEqual(measure.report_path(None, baseline), default)
+            os.link(baseline, default)
+            with self.assertRaisesRegex(ValueError, "separate file"):
+                measure.report_path(default, baseline)
+            self.assertEqual(measure.report_path(None, baseline), fallback)
+            os.link(baseline, fallback)
+            with self.assertRaisesRegex(ValueError, "separate file"):
+                measure.report_path(None, baseline)
+
     def test_compare_rejects_interrupted_report_before_launch(self):
         history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
         with tempfile.TemporaryDirectory() as folder:
@@ -73,6 +123,18 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(numbers["intervals"], 1)
         self.assertEqual(numbers["dropped_120hz"], 1)
 
+    def test_each_fling_needs_a_fresh_interval(self):
+        good = self.window_group(step=0.01)
+        stalled = self.window_group(step=0.1)
+        for sample in stalled["samples"][1:]:
+            sample[6] = 1
+        for groups in ([good, stalled], [stalled, good]):
+            with self.subTest(stalled_first=groups[0] is stalled), self.assertRaisesRegex(ValueError, "fresh"):
+                measure.summarize(groups)
+        stalled["samples"][-1][6] = 0
+        numbers = measure.summarize([good, stalled])
+        self.assertEqual((numbers["intervals"], numbers["p95_ms"]), (3, 200))
+
     def test_rust_draws(self):
         result = measure.rust_draws(["9.rows,chromeHover,ix\tscroll\t1.0\t2.0", "1.data,pane\tupdate\t1.0\t5",
                                      "9.rows,chromeHover,ix\tmotion\t1.0\t1.7"])
@@ -85,6 +147,17 @@ class MeasurementTests(unittest.TestCase):
         with patch.object(measure.launcher, "dev", side_effect=ValueError("device unavailable")):
             with self.assertRaisesRegex(ValueError, "device unavailable"):
                 measure.fling()
+
+    def test_interrupted_gesture_with_samples_is_not_a_completed_run(self):
+        for mode in ("stress-rest", "stress-measure", "stress-turn"):
+            reply = dict(self.window_group(step=0.01), ok=True, interrupted=True)
+            with self.subTest(mode=mode), patch.object(measure.launcher, "dev", return_value=reply) as dev:
+                with self.assertRaisesRegex(ValueError, "interrupted"):
+                    measure.fling(mode=mode)
+                dev.assert_called_once()
+        complete = dict(self.window_group(step=0.01), ok=True, interrupted=False)
+        with patch.object(measure.launcher, "dev", return_value=complete):
+            self.assertEqual(measure.fling()["samples"], complete["samples"])
 
     def test_endpoints_without_capture_geometry(self):
         meta = {"rows": [[291, 300], [301, 301]], "offset": 0}

@@ -261,6 +261,7 @@ OtherHooks.run = run"""}
                 self.assertEqual(pages.answer(program.results["a", "More"]), "menu")
                 self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "copied")
                 self.assertEqual(program.facts, {"actions": [], "start": []})
+                self.assertTrue(program.interrupted.is_set())
 
     def test_a_batch_stops_if_page_end_arrives_without_progress(self):
         requests = [{"id": "a"}, {"id": "b"}]
@@ -318,6 +319,19 @@ OtherHooks.run = run"""}
             with self.assertRaisesRegex(SystemExit, "closed its output without exiting"):
                 pages.Program("Telegram", "day", [{"id": "a"}], 30).follow(process, Pipe("startup output"), [{"id": "a"}])
         self.assertGreater(wait.call_args.kwargs["timeout"], 0)
+
+    def test_a_worker_that_closes_stderr_between_pages_gets_only_the_remaining_time(self):
+        requests = [{"id": "a"}, {"id": "b"}]
+        program = pages.Program("Telegram", "day", requests, 30)
+        process = SimpleNamespace(wait=lambda: 0)
+        pipe = Pipe("page-opens a", "page-closed a")
+        with patch.object(pages.time, "monotonic", side_effect=lambda: 29 if pipe.empty() else 0), \
+                patch.object(process, "wait", side_effect=pages.subprocess.TimeoutExpired("Telegram", 1)) as wait, \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(program.follow(process, pipe, requests), 1)
+        self.assertTrue(program.interrupted.is_set())
+        wait.assert_called_once_with(timeout=1)
+        self.assertEqual(program.results["a"]["end"], "opened")
 
     def test_a_page_without_an_answer_hangs(self):
         program, opened = self.follow("page-opens a", ends=False, limit=0.01)
@@ -813,6 +827,32 @@ final class Host {
         self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
         self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
 
+    def test_voice_chat_pages_share_the_sample_group(self):
+        invitation = pages.request({"id": "calls.joinvoicechat"}, 'state peerId = ""\nstate peer = nil from peers.peer(peerId)')
+        self.assertEqual(invitation["peer"], pages.GROUP)
+        self.assertEqual(invitation["state"]["peerId"], pages.GROUP)
+        for name in ("calls.displayas", "calls.rtmpstart"):
+            with self.subTest(page=name):
+                state = pages.request({"id": name}, "state peerId = 0")["state"]
+                self.assertEqual(state["peerId"], pages.GROUP)
+                self.assertEqual(state["fromPeerId"], pages.USER)
+        self.assertEqual(pages.request({"id": "calls.recent"}, "")["state"]["peerId"], pages.USER)
+
+    def test_statistics_pages_use_the_peer_from_their_section(self):
+        for name, peer in (("statistics.groups", pages.GROUP), ("channel.statistics", pages.CHANNEL),
+                           ("monetization.stars", pages.CHANNEL), ("monetization.withdraw", pages.CHANNEL),
+                           ("monetization.promo", pages.USER)):
+            with self.subTest(page=name):
+                state = pages.request({"id": name}, 'state peerId = ""')["state"]
+                self.assertEqual(state["peerId"], peer)
+                self.assertNotIn("revenuePeerId", state)
+
+    def test_channel_revenue_gets_the_channel_in_its_own_slot(self):
+        header = {"id": "monetization.revenue", "requires": ["account"]}
+        state = pages.request(header, 'state revenuePeerId = ""')["state"]
+        self.assertEqual(state.get("revenuePeerId"), str(pages.CHANNEL))
+        self.assertEqual(state["peerId"], pages.CHANNEL)
+
     def test_the_survey_supplies_a_channel_post_and_a_venue_only_to_their_pages(self):
         post = pages.request({"id": "statistics.message", "requires": ["account", "postId"]}, 'state peerId = ""')
         self.assertEqual(post["state"]["peerId"], pages.CHANNEL)
@@ -823,6 +863,20 @@ final class Host {
         self.assertEqual(plain["state"]["peerId"], pages.USER)
         self.assertNotIn("postId", plain["state"])
         self.assertNotIn("venue", plain["state"])
+
+    def test_poll_results_uses_the_voted_poll_in_message_lab(self):
+        poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')
+        self.assertEqual(poll["state"]["peerId"], (1 << 32) + 7770300)
+        self.assertEqual(poll["state"]["messageId"], 11)
+        receipt = pages.request({"id": "payments.receipt"}, "state messageId = 0")
+        self.assertNotIn("messageId", receipt["state"])
+        with patch.dict(pages.os.environ, {"TG_OFFLINE_SEED_MESSAGES": "0"}), patch.object(pages.subprocess, "Popen") as launch:
+            launch.return_value.stderr = []
+            for batch, expected in (([receipt, poll], "1"), ([receipt], "0")):
+                program = pages.Program("Telegram", "day", batch, 30)
+                with patch.object(program, "follow", return_value=0):
+                    program.start(batch)
+                self.assertEqual(launch.call_args.kwargs["env"]["TG_OFFLINE_SEED_MESSAGES"], expected)
 
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
@@ -856,10 +910,20 @@ final class Host {
             with self.subTest(page=name):
                 self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
 
+    def test_failed_invitation_has_a_channel_and_a_recipient(self):
+        header = {"id": "invite.privacyLimited", "requires": ["account", "peerId"]}
+        state = pages.request(header, 'state peerId = ""\nstate ids = []')["state"]
+        self.assertEqual(state["peerId"], pages.CHANNEL)
+        self.assertEqual(state["ids"], [pages.USER])
+
     def test_other_invite_pages_and_admin_inputs_keep_their_samples(self):
-        self.assertEqual(pages.request({"id": "invite.privacyLimited"}, "")["state"]["peerId"], pages.USER)
+        preview = pages.request({"id": "invite.joinPreview"}, "")["state"]
+        self.assertEqual(preview["peerId"], pages.USER)
+        self.assertNotIn("ids", preview)
         header = {"id": "channel.admin", "requires": ["account", "peerId", "adminId"]}
-        self.assertEqual(pages.request(header, "")["state"]["adminId"], pages.USER)
+        admin = pages.request(header, "")["state"]
+        self.assertEqual(admin["adminId"], pages.USER)
+        self.assertNotIn("ids", admin)
 
     def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
         sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")

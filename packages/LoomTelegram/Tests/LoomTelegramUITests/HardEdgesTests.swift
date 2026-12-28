@@ -12,8 +12,8 @@ final class HardEdgesTests: XCTestCase {
         view.runtime.root.forEachDescendant { e in
             if e.style.hardEdges { hard = e } else if e.kind == .rect { soft = e }
         }
-        let h = try XCTUnwrap(try XCTUnwrap(hard).renderObject as? CALayer)
-        let s = try XCTUnwrap(try XCTUnwrap(soft).renderObject as? CALayer)
+        let h = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(hard)))
+        let s = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(soft)))
         XCTAssertEqual(h.edgeAntialiasingMask, [])
         XCTAssertEqual(s.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
         XCTAssertFalse(Flattener.isFlattenable(try XCTUnwrap(hard)))
@@ -25,27 +25,22 @@ final class HardEdgesTests: XCTestCase {
         state on = false
         VStack {
             if show {
-                Image("star.fill").frame(width: 36, height: 36).animation(duration: 0.2)
-                Checkbox(selected: on).animation(duration: 0.2)
+                Image("star.fill").id("image").frame(width: 36, height: 36).animation(duration: 0.2)
+                Checkbox(selected: on).id("check").animation(duration: 0.2)
             }
-            Rect().background(.accent).frame(width: 40, height: 20).animation(duration: 0.2)
+            Rect().background(.accent).frame(width: 40, height: 20).animation(duration: 0.2).id("box")
         }
         """, 200, 200)
-        func layers() -> [CALayer] {
-            view.updateNow()
-            var out: [CALayer] = []
-            view.runtime.root.forEachDescendant { if let l = $0.renderObject as? CALayer { out.append(l) } }
-            return out
-        }
         for pass in 0..<2 {
-            let all = layers()
-            let images = all.filter { $0 is ImageLayer || $0 is CheckboxLayer }
-            XCTAssertEqual(images.filter { $0 is ImageLayer }.count, 1, "pass \(pass)")
-            XCTAssertEqual(images.filter { $0 is CheckboxLayer }.count, 1, "pass \(pass)")
-            for l in images { XCTAssertEqual(l.edgeAntialiasingMask, [], "\(type(of: l)) pass \(pass)") }
-            XCTAssertTrue(all.contains { !($0 is ImageLayer || $0 is CheckboxLayer) && $0.edgeAntialiasingMask == [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge] })
+            view.updateNow()
+            let images = view.attachmentLayers(id: "image"), checks = view.attachmentLayers(id: "check")
+            XCTAssertEqual(images.count, 1, "pass \(pass)")
+            XCTAssertEqual(checks.count, 1, "pass \(pass)")
+            for l in images + checks { XCTAssertEqual(l.edgeAntialiasingMask, [], "\(type(of: l)) pass \(pass)") }
+            XCTAssertTrue(view.attachmentLayers(id: "box").contains { $0.edgeAntialiasingMask == [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge] })
             view.runtime.set("show", .bool(false))
-            _ = layers()
+            view.updateNow()
+            XCTAssertTrue(view.attachmentLayers(id: "image").isEmpty && view.attachmentLayers(id: "check").isEmpty)
             view.runtime.set("show", .bool(true))
         }
     }

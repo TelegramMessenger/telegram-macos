@@ -1,5 +1,5 @@
 mod cases;
-use telegram_png_writer::{encode, encode_with_workers};
+use telegram_png_writer::{compress, encode, encode_with_workers};
 
 #[test]
 fn worker_counts_preserve_the_stream() {
@@ -16,6 +16,25 @@ fn worker_counts_preserve_the_stream() {
 
 fn digest(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |value, &v| (value ^ u64::from(v)).wrapping_mul(0x100_0000_01b3))
+}
+
+#[test]
+fn swift_deflate_block_boundaries() {
+    let bytes: Vec<_> = (0..131071).map(|i| ((i % 32768) * 37 + i % 127) as u8).collect();
+    for (n, compressed, stored) in [
+        (0, 0x7b0d1697cc314eec, 0x7b0d1697cc314eec),
+        (1, 0x40042be179c56ffd, 0x40042be179c56ffd),
+        (65535, 0x854c74ff245b9178, 0xc40b1806fa56493e),
+        (65536, 0x4876e4717a78da5e, 0x7e55755dfe96f6d1),
+        (131070, 0xa7e1a77af83fc1f9, 0xf27b421e46716b0b),
+        (131071, 0x879aad09a0b1e830, 0x9e95f8128549c2b8),
+    ] {
+        for (stores, expected) in [(false, compressed), (true, stored)] {
+            let zlib = compress(&bytes[..n], stores, false).unwrap();
+            assert_eq!(digest(&zlib), expected, "size {n}, stored {stores}");
+            assert_eq!(compress(&bytes[..n], stores, true).unwrap(), &zlib[2..zlib.len() - 4]);
+        }
+    }
 }
 
 #[test]

@@ -15,23 +15,14 @@ import TelegramHelpers
 import HostedRows
 import FoundationUtils
 
-final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
-    private final class CounterLanguage: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ arguments: [Value]) -> String? {
-            guard key == "Stats.GroupTopPosterMessages_other", let count = arguments.first?.asInt else { return nil }
-            return L.stats.groupTopPosterMessages(count)
-        }
-    }
-
+final class ChatLoomDrawnDateHover {
     private static let document = try? LoomScreenSource.bundled(id: "chat.history.date-hover", bundle: .module).bundledDocument()
 
-    static func makePolicy() -> LoomRuntime? {
-        document.map { LoomRuntime(document: $0, environment: CounterLanguage(), trust: .app) }
+    static func makePolicy() -> LoomRule? {
+        document.map { LoomRule(document: $0, environment: LoomStrings.shared, trust: .app) }
     }
 
-    private var policy: LoomRuntime?
+    private var policy: LoomRule?
     private weak var list: ChatLoomHistoryList?
     private weak var hoveredItem: ChatLoomHistoryDateItem?
     var hovered: Int? { policy?.value(of: "hovered")?.asInt }
@@ -55,7 +46,7 @@ final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
         let item = key.flatMap { list.item(for: $0) as? ChatLoomHistoryDateItem }
         guard key != hovered || list !== self.list || item !== hoveredItem else { return }
         if policy == nil, key != nil, let runtime = Self.makePolicy() {
-            runtime.delegate = self
+            runtime.onEmit = { [weak self] in self?.receive($0, $1) }
             policy = runtime
         }
         self.list = list
@@ -81,7 +72,7 @@ final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
         ])
     }
 
-    private func probe(_ key: Int, runtime: LoomRuntime) {
+    private func probe(_ key: Int, runtime: LoomRule) {
         guard hovered == key, let item = hoveredItem, list?.item(for: key) === item, let interaction = item.chatInteraction,
               let location = item.messageCountLocation else { return }
         let source = Self.cacheSource(for: location)
@@ -119,20 +110,18 @@ final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
         return nil
     }
 
-    func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+    private func receive(_ name: String, _ args: [Value]) {
         switch name {
         case "invalidate":
             invalidateRequest()
         case "probe":
-            if let key = args.first?.asInt { probe(key, runtime: runtime) }
+            if let policy, let key = args.first?.asInt { probe(key, runtime: policy) }
         case "redraw":
             if let key = args.first?.asInt { list?.republishDrawn(keys: [key]) }
         default:
             break
         }
     }
-
-    func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
 }
 
 final class ChatLoomDrawnRowActionsState {

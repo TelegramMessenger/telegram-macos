@@ -53,7 +53,7 @@ final class StatsChartTests: WindowTestCase {
         let next = try XCTUnwrap(view.element(id: "hours#1"))
         let frame = view.rect(of: next)
         let skeleton = try XCTUnwrap(view.element(id: "growth#1"))
-        XCTAssertEqual(skeleton.frame.height, 338)
+        XCTAssertEqual(view.rect(of: skeleton).height, 338)
 
         view.setAndUpdate("charts", .list([chart("growth", revision: 2), chart("hours")]))
         XCTAssertNotNil(chartLayer(view, "growth#2", .chart))

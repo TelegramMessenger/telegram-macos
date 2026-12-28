@@ -7,8 +7,10 @@ state to = nil
 state opening = true
 state generation = 0
 state turned = nil
+state within = nil
 
-on run(source, target, isOpening) {
+on run(source, target, isOpening, area) {
+    within = area
     from = source
     to = target
     opening = isOpening
@@ -38,6 +40,10 @@ func lerp(a, b, p) = a + (b - a) * p
 func centreShift(start, end, size, scaleFrom, scaleTo, origin, p) =
     lerp(start, end, p) + size * lerp(scaleFrom, scaleTo, p) / 2 - origin - size / 2
 
+func shownLength(start, length, low, size) = max(0, min(start + length, low + size) - max(start, low))
+
+func shownShift(start, length, low, size) = (max(start, low) + min(start + length, low + size)) / 2 - start - length / 2
+
 ZStack(alignment: .topLeading) {
     if from != nil && to != nil {
         let duration = 0.25
@@ -59,12 +65,20 @@ ZStack(alignment: .topLeading) {
                        opacity: map(fade, p => opening ? p : 1 - p),
                        duration: duration, curve: "linear", restart: generation)
             .id("galleryMorphPage")
+        let lefts = map(move, p => lerp(from.x, to.x, p))
+        let lows = map(move, p => lerp(from.y, to.y, p))
+        let wides = map(move, p => lerp(from.w, to.w, p))
+        let talls = map(move, p => lerp(from.h, to.h, p))
         Spacer().frame(width: 0, height: 0)
             .keyframes(x: map(move, p => centreShift(from.x, to.x, copyW, copyScaleX[0], copyScaleX[1], from.x, p)),
                        y: map(move, p => -centreShift(from.y, to.y, copyH, copyScaleY[0], copyScaleY[1], from.y, p)),
                        scaleX: map(move, p => lerp(copyScaleX[0], copyScaleX[1], p)),
                        scaleY: map(move, p => lerp(copyScaleY[0], copyScaleY[1], p)),
                        opacity: map(move, p => opening ? 1 - p : p),
+                       maskWidth: map(range(frames), i => shownLength(lefts[i], wides[i], within.x, within.w) * copyW / wides[i]),
+                       maskHeight: map(range(frames), i => shownLength(lows[i], talls[i], within.y, within.h) * copyH / talls[i]),
+                       maskX: map(range(frames), i => shownShift(lefts[i], wides[i], within.x, within.w) * copyW / wides[i]),
+                       maskY: map(range(frames), i => -shownShift(lows[i], talls[i], within.y, within.h) * copyH / talls[i]),
                        duration: duration, curve: "linear", restart: generation)
             .id("galleryMorphCopy")
     }

@@ -459,7 +459,7 @@ final class ChatExportHtmlWriter {
         case let .phone(i, phone): out.append(0x6E); encodeRichText(i, to: &out); ExportWire.appendString(phone, to: &out)
         case let .textAutoPhone(i): out.append(0x4E); encodeRichText(i, to: &out)
         case let .anchor(i, _), let .textBankCard(i), let .textTonAddress(i), let .textBotCommand(i),
-             let .textCashtag(i), let .textHashtag(i), let .textMention(i), let .textMentionName(i, _), let .textDate(i, _, _):
+             let .textCashtag(i), let .textHashtag(i), let .textMention(i), let .textMentionName(i, _), let .textDate(i, _, _), let .textCustom(i, _):
             encodeRichText(i, to: &out)
         case let .textButton(button): encodeRichText(button.text, to: &out)
         default: out.append(0x30)

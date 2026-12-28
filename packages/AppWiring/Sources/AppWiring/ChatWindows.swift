@@ -1,11 +1,8 @@
 import ChatHistoryModel
-import ChatListUI
 import ChatModeTypes
 import ChatUI
 import EntertainmentUI
-import FeatureNavigation
 import Foundation
-import GroupCallScreenUI
 import HiddenChats
 import InputDataUI
 import LockdownDialogs
@@ -124,12 +121,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
             guard let chat = self?.windows[key], !chat.context.sharedContext.lockState.isLocked else { self?.close(key); return true }
-            let boxes = LoomModals.controllers(in: chat.context.window)
-            if let top = boxes.last, let draft = boxes.first(where: { ($0 as? LoomScreenModal)?.screen.meta["holdsInput"]?.isTruthy == true }) {
-                top.close()
-                if top !== draft || top.modal?.isClosing == false { return true }
-            }
-            chat.navigation.replacing(under: boxes) { self?.close(key) }
+            if !chat.navigation.asksBeforeClosing(chat.context.window, then: { self?.close(key) }) { self?.close(key) }
             return true
         }
         window.set(shortcut: "global_search", with: chat.navigation) { event in

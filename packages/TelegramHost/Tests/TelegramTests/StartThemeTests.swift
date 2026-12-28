@@ -95,8 +95,7 @@ final class StartThemeTests: XCTestCase {
 
     func testTheSignInPageDissolvesOnceTheAccountIsShown() throws {
         guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testTheSignInPageDissolvesOnceTheAccountIsShown") }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try newFolder()
         Platform.install(Platform.headless())
         LoomView.makeSurface = { EmptySurface($0) }
         LoomPictureBackends.current = BlankInkBackend()

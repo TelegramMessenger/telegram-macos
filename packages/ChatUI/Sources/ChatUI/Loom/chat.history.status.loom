@@ -7,7 +7,7 @@ import "./chat.history.poll-layout.loom"
 import "./chat.history.text-layout.loom"
 
 state plan = nil
-state statusBuiltIn = ["statusGap": 2, "statusIconGap": 2, "statusViewsGap": 0, "statusIconRise": 0,
+state statusBuiltIn = ["statusGap": 2, "statusIconGap": 2, "statusViewsGap": 4, "statusIconRise": 0,
     "visibilityIcon": 18, "visibilityInset": 5, "visibilityGap": 1, "visibilityHeight": 20,
     "visibilityBottom": 10, "visibilityFont": 12, "visibilityWeight": 500]
 

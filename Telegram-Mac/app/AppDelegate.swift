@@ -29,7 +29,6 @@ import HTMLBubbles
 import LocalAgent
 import LockdownDialogs
 import ChatHistoryModel
-import LocalAnimations
 
 import TelegramCallsCore
 import TelegramTheme

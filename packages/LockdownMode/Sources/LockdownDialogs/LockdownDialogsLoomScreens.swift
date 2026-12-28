@@ -23,11 +23,42 @@ struct LockdownPreviousPrivacy: Codable {
     static func clear(account: EnginePeer.Id) { UserDefaults.settings.removeObject(forKey: key(account)) }
 }
 
+extension LockdownPreviousPrivacy {
+    init(_ now: AccountPrivacySettings, earlier: Self?, limitsMessages: Bool) {
+        func opens(_ rule: SelectivePrivacySettings, _ before: Bool?) -> Bool { rule.limited != rule || before == true && rule.opened != rule }
+        var messages = now.globalSettings.nonContactChatsPrivacy
+        if messages == .requirePremium, earlier?.nonContactChats == .everybody { messages = .everybody } else if messages == .everybody, !limitsMessages { messages = .requirePremium }
+        self.init(callsEveryone: opens(now.voiceCalls, earlier?.callsEveryone), invitesEveryone: opens(now.groupInvitations, earlier?.invitesEveryone),
+                  nonContactChats: messages)
+    }
+
+    func applied(_ limit: Bool, to now: AccountPrivacySettings) -> AccountPrivacySettings {
+        var next = now
+        if callsEveryone { next.voiceCalls = limit ? now.voiceCalls.limited : now.voiceCalls.opened }
+        if invitesEveryone { next.groupInvitations = limit ? now.groupInvitations.limited : now.groupInvitations.opened }
+        if nonContactChats == .everybody, now.globalSettings.nonContactChatsPrivacy == (limit ? .everybody : .requirePremium) {
+            next.globalSettings.nonContactChatsPrivacy = limit ? .requirePremium : .everybody
+        }
+        return next
+    }
+}
+
+private extension SelectivePrivacySettings {
+    var limited: Self {
+        guard case let .enableEveryone(disableFor) = self else { return self }
+        return .enableContacts(enableFor: [:], disableFor: disableFor, enableForPremium: false, enableForBots: false)
+    }
+    var opened: Self {
+        guard case let .enableContacts(enableFor, disableFor, false, false) = self, enableFor.isEmpty else { return self }
+        return .enableEveryone(disableFor: disableFor)
+    }
+}
+
 final class LockdownPage: LoomAppDataHost, LoomBoundLibrary {
     private let context: (any AccountContextProtocol)?
     private weak var screen: LoomScreenController?
     private let updates = ValuePromise<AccountPrivacySettings?>(nil)
-    private var current: AccountPrivacySettings?
+    private static var changes: [AccountRecordId: Signal<Void, NoError>] = [:]
     var restrict = LockdownDialogsLoomScreens.applyImageRestriction
 
     init?(_ arguments: LoomScreenArguments) { context = arguments.context }
@@ -51,8 +82,8 @@ final class LockdownPage: LoomAppDataHost, LoomBoundLibrary {
             return { NotificationCenter.default.removeObserver(observer) }
         case let .lockdownPrivacy(load):
             guard load == true, let engine = context?.engine else { update(.null); return {} }
-            let shown = updates.get().start(next: { update(Self.privacyRecord($0)) })
-            let loading = (engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { [weak self] in self?.publish($0) })
+            let shown = (combineLatest(updates.get(), Self.limitsMessages(engine)) |> deliverOnMainQueue).start(next: { update(Self.privacyRecord($0, limitsMessages: $1)) })
+            let loading = (Self.earlier(engine) |> mapToSignal { engine.privacy.requestAccountPrivacySettings() } |> take(1) |> deliverOnMainQueue).start(next: { [updates] in updates.set($0) })
             return { shown.dispose(); loading.dispose() }
         default: return {}
         }
@@ -76,14 +107,42 @@ final class LockdownPage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     func write(_ request: LoomWriteRequest, call: LoomCall) {
-        guard case let .setContactsOnly(on) = request.fields, let engine = context?.engine, let privacy = current else { return call.reply(.null) }
-        let currentlyContactsOnly = !Self.isEveryone(privacy.voiceCalls) && !Self.isEveryone(privacy.groupInvitations) && privacy.globalSettings.nonContactChatsPrivacy != .everybody
-        guard on != currentlyContactsOnly else { return call.reply(.null) }
-        guard let update = apply(on, privacy: privacy, engine: engine) else { return call.fail(.string("nothingToRestore")) }
-        call.complete(update |> deliverOnMainQueue |> map { [weak self] updated in
-            self?.publish(updated)
-            return updated
-        })
+        guard case let .setContactsOnly(on) = request.fields, let engine = context?.engine else { return call.reply(.null) }
+        call.waiveTimeout()
+        let finished = Promise<Void>(), turn = Self.earlier(engine) |> castError(String.self) |> mapToSignal { Self.limit(on, engine) |> timeout(30, queue: .mainQueue(), alternate: .fail("failed")) } |> deliverOnMainQueue
+        Self.changes[engine.account.id] = finished.get() |> take(1)
+        _ = turn.startStandalone(next: { [updates] in updates.set($0) }, error: { finished.set(.single(())); call.fail(.string($0)) }, completed: { finished.set(.single(())); call.reply(.null) })
+    }
+
+    private static func earlier(_ engine: TelegramEngine) -> Signal<Void, NoError> { changes[engine.account.id] ?? .single(()) }
+
+    private static func limit(_ on: Bool, _ engine: TelegramEngine) -> Signal<AccountPrivacySettings, String> {
+        let account = engine.account.peerId, privacy = engine.privacy, asked = privacy.requestAccountPrivacySettings() |> castError(String.self)
+        return combineLatest(asked |> then(.fail("failed")), limitsMessages(engine) |> castError(String.self)) |> take(1) |> deliverOnMainQueue |> mapToSignal { now, limitsMessages in
+            let earlier = LockdownPreviousPrivacy.load(account: account), previous = on ? LockdownPreviousPrivacy(now, earlier: earlier, limitsMessages: limitsMessages) : earlier
+            if on { previous?.save(account: account) }
+            guard let wanted = previous?.applied(on, to: now), wanted != now else {
+                if !on { LockdownPreviousPrivacy.clear(account: account) }
+                return !on && isLimited(now, limitsMessages) ? .fail("nothingToRestore") : .single(now)
+            }
+            var sent: [Signal<Void, NoError>] = []
+            if wanted.voiceCalls != now.voiceCalls { sent.append(privacy.updateSelectiveAccountPrivacySettings(type: .voiceCalls, settings: wanted.voiceCalls)) }
+            if wanted.groupInvitations != now.groupInvitations { sent.append(privacy.updateSelectiveAccountPrivacySettings(type: .groupInvitations, settings: wanted.groupInvitations)) }
+            let messages = wanted.globalSettings.nonContactChatsPrivacy
+            if messages != now.globalSettings.nonContactChatsPrivacy { sent.append(privacy.updateNonContactChatsPrivacy(value: messages) |> map { _ in }) }
+            let saved = combineLatest(sent) |> ignoreValues |> afterCompleted { if !on { LockdownPreviousPrivacy.clear(account: account) } }
+            return saved |> castError(String.self) |> map { _ in now } |> then(asked |> then(.single(wanted)) |> take(1))
+        }
+    }
+
+    private static func isLimited(_ privacy: AccountPrivacySettings, _ limitsMessages: Bool) -> Bool {
+        !isEveryone(privacy.voiceCalls) && !isEveryone(privacy.groupInvitations) && (!limitsMessages || privacy.globalSettings.nonContactChatsPrivacy != .everybody)
+    }
+
+    private static func limitsMessages(_ engine: TelegramEngine) -> Signal<Bool, NoError> {
+        engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId), TelegramEngine.EngineData.Item.Configuration.App()) |> map { me, app in
+            me?.isPremium == true || app.getBoolValue("new_noncontact_peers_require_premium_without_ownpremium", orElse: false)
+        } |> distinctUntilChanged
     }
 
     private static func isEveryone(_ settings: SelectivePrivacySettings) -> Bool {
@@ -91,40 +150,10 @@ final class LockdownPage: LoomAppDataHost, LoomBoundLibrary {
         return false
     }
 
-    private static func privacyRecord(_ privacy: AccountPrivacySettings?) -> Value {
+    private static func privacyRecord(_ privacy: AccountPrivacySettings?, limitsMessages: Bool) -> Value {
         guard let privacy else { return .null }
+        let messages = privacy.globalSettings.nonContactChatsPrivacy == .everybody
         return .record(["voiceCallsEveryone": .bool(isEveryone(privacy.voiceCalls)), "groupInvitationsEveryone": .bool(isEveryone(privacy.groupInvitations)),
-            "nonContactChatsEverybody": .bool(privacy.globalSettings.nonContactChatsPrivacy == .everybody)])
-    }
-
-    private func publish(_ privacy: AccountPrivacySettings) {
-        current = privacy
-        updates.set(privacy)
-    }
-
-    private func apply(_ enable: Bool, privacy: AccountPrivacySettings, engine: TelegramEngine) -> Signal<AccountPrivacySettings, NoError>? {
-        let calls: SelectivePrivacySettings, invites: SelectivePrivacySettings, nonContact: GlobalPrivacySettings.NonContactChatsPrivacy
-        if enable {
-            LockdownPreviousPrivacy(callsEveryone: Self.isEveryone(privacy.voiceCalls), invitesEveryone: Self.isEveryone(privacy.groupInvitations), nonContactChats: privacy.globalSettings.nonContactChatsPrivacy).save(account: engine.account.peerId)
-            let restrict: (SelectivePrivacySettings) -> SelectivePrivacySettings = {
-                if case let .enableEveryone(disableFor) = $0 { return .enableContacts(enableFor: [:], disableFor: disableFor, enableForPremium: false, enableForBots: false) }
-                return $0
-            }
-            (calls, invites) = (restrict(privacy.voiceCalls), restrict(privacy.groupInvitations))
-            nonContact = privacy.globalSettings.nonContactChatsPrivacy == .everybody ? .requirePremium : privacy.globalSettings.nonContactChatsPrivacy
-        } else {
-            guard let previous = LockdownPreviousPrivacy.load(account: engine.account.peerId) else { return nil }
-            let restore: (SelectivePrivacySettings, Bool) -> SelectivePrivacySettings = { settings, wasEveryone in
-                guard wasEveryone, case let .enableContacts(_, disableFor, _, _) = settings else { return settings }
-                return .enableEveryone(disableFor: disableFor)
-            }
-            (calls, invites) = (restore(privacy.voiceCalls, previous.callsEveryone), restore(privacy.groupInvitations, previous.invitesEveryone))
-            nonContact = previous.nonContactChats
-            LockdownPreviousPrivacy.clear(account: engine.account.peerId)
-        }
-        return combineLatest(engine.privacy.updateSelectiveAccountPrivacySettings(type: .voiceCalls, settings: calls),
-            engine.privacy.updateSelectiveAccountPrivacySettings(type: .groupInvitations, settings: invites),
-            engine.privacy.updateNonContactChatsPrivacy(value: nonContact) |> map { _ in } |> then(.single(Void()))
-        ) |> take(1) |> mapToSignal { _ in engine.privacy.requestAccountPrivacySettings() |> take(1) }
+            "nonContactChatsEverybody": .bool(messages), "nonContactChatsNeedPremium": .bool(messages && !limitsMessages)])
     }
 }

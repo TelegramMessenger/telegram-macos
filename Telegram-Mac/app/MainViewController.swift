@@ -15,7 +15,6 @@ import InputDataUI
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import TelegramUtils
 
 #if APP_STORE
 let storeUpdateDismissed = ValuePipe<Bool>()
@@ -254,5 +253,4 @@ final class MainShellSession: AppShell<AccountContext> {
 
 extension AccountContextBindings {
     var mainViewController: MainShellSession? { MainShellSession.binding(mainController()) }
-    var entertainmentViewController: LoomScreenHost { entertainment() as! LoomScreenHost }
 }

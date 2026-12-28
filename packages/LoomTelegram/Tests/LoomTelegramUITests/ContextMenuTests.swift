@@ -7,15 +7,7 @@ import XCTest
 import LoomTelegram
 
 final class ContextMenuTests: XCTestCase {
-    let source = """
-    state on = false
-    Screen {
-        Card { LinkRow(title: "Link", id: "link", value: "v"); RowSeparator(); SwitchRow(title: "Switch", on: on, id: "switch") }
-        Footer(text: "Footer")
-    }
-    """
-
-    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
+    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(uiFixture("context-menu-rows")) }
 
     func row(_ view: LoomView, _ id: String) throws -> Element {
         try XCTUnwrap(view.element(id: id), id)
@@ -105,8 +97,13 @@ final class ContextMenuTests: XCTestCase {
 
     func testFrameInRootMatchesTheLayerFrame() throws {
         let (view, window) = try makeView()
+        let page = try XCTUnwrap(view.rustPage)
         for id in ["link", "switch"] {
+            let item = try XCTUnwrap(page.lendRow([.string(id)]), id)
+            let held = try XCTUnwrap(page.heldLayer(of: item, starts: true), id)
+            defer { page.releaseRow(item) }
             let layer = try XCTUnwrap(view.attachmentLayer(id: id), id)
+            XCTAssertTrue(layer === held)
             XCTAssertEqual(view.pageRect(id: id), layer.convert(layer.bounds, to: view.layer))
         }
         _ = window

@@ -11,3 +11,10 @@ package func nextChatListPageRequest(direction: ScrollDirection, view: EngineCha
         return (nil, true)
     }
 }
+
+package func chatListPageDirection(view: EngineChatList, offset: Double, remaining: Double) -> ScrollDirection {
+    let top = view.hasLater && offset < 1200
+    let bottom = view.hasEarlier && remaining < 1200
+    if top && (!bottom || offset <= max(0, remaining)) { return .top }
+    return bottom ? .bottom : .none
+}

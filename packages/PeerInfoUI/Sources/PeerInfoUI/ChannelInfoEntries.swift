@@ -94,11 +94,6 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         })
     }
 
-    func report() {
-        guard let peer else { return }
-        AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle)))
-    }
-
     func join_channel() {
         let context = self.context, peerId = self.peerId
         if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {

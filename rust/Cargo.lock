@@ -46,6 +46,7 @@ dependencies = [
  "loom-aseprite-import",
  "loom-asset-values",
  "loom-audio-mixer",
+ "loom-audio-payload",
  "loom-charts",
  "loom-code-editor",
  "loom-compiler",
@@ -430,6 +431,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-canvas-strokes"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-caption-offsets"
 version = "0.1.0"
 
 [[package]]
@@ -1036,10 +1041,12 @@ dependencies = [
  "telegram-assistant-motion",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
+ "telegram-caption-offsets",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-pictures",
+ "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
  "telegram-document-records",
@@ -1048,6 +1055,7 @@ dependencies = [
  "telegram-draft-edits",
  "telegram-draft-format",
  "telegram-draft-marks",
+ "telegram-drawn-effects",
  "telegram-drop-target",
  "telegram-duck-wire",
  "telegram-emoji-glyphs",
@@ -1065,6 +1073,7 @@ dependencies = [
  "telegram-html-preview",
  "telegram-image-blur",
  "telegram-images",
+ "telegram-installed-fonts",
  "telegram-jpeg-writer",
  "telegram-language-model",
  "telegram-linux-mime",
@@ -1088,6 +1097,7 @@ dependencies = [
  "telegram-palette-file",
  "telegram-particles",
  "telegram-passcode-strength",
+ "telegram-password-key",
  "telegram-pdf",
  "telegram-photo-editing",
  "telegram-picture-compression",
@@ -1118,7 +1128,9 @@ dependencies = [
  "telegram-sticker-colors",
  "telegram-sticker-frames",
  "telegram-sticker-outline",
+ "telegram-storage-usage",
  "telegram-story-reveal",
+ "telegram-studio-lookup",
  "telegram-studio-snapshot",
  "telegram-subject-cutout",
  "telegram-svg",
@@ -1131,7 +1143,9 @@ dependencies = [
  "telegram-update-feed",
  "telegram-video-thumbnail",
  "telegram-video-trim",
+ "telegram-wav-pcm",
  "telegram-webp-writer",
+ "telegram-widget-render-wire",
  "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",

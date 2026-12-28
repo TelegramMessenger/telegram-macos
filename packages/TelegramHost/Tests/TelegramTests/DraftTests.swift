@@ -41,12 +41,8 @@ final class DraftTests: XCTestCase {
     private func end() { NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil) }
 
     func testTheChatIsSavedWhenTheAppEndsAndWhenTheAccountGoes() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        let usual = Platform.current
-        addTeardownBlock { Platform.install(usual) }
-        Platform.install(Platform.headless(input: WindowInput.start()))
+        let folder = try newFolder()
+        install(Platform.headless(input: WindowInput.start()))
         _ = try LoomHostProgram(["--shot", folder.appendingPathComponent("shot.png").path], size: TelegramStart.size)
         let start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size) { _ in }
         Self.usedLater = (start, .shared)

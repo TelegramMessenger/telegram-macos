@@ -1,4 +1,3 @@
-import FeatureNavigation; import PlatformServices
 import AppAnalytics
 import ChatCore
 import ChatInputPanel
@@ -11,7 +10,6 @@ import InstantPageRendering
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import FoundationUtils
 import OnDeviceSpeech
 import Postbox
 import RichTextEditorCore

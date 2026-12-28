@@ -4,7 +4,6 @@ import FoundationUtils
 import ImageCanvasUI
 import InputDataUI
 import LoomCore
-import LoomUI
 import PreviewSenderUI
 import SwiftSignalKit
 

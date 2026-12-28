@@ -17,6 +17,33 @@ Scroll in the message pane with the wheel or trackpad. Each start resets the pro
 
 Paid items start locked. Use `open --only purchased` or `open --only selfdestruct` to exercise capture protection separately. The renderer can refuse to draw these items in a captured window.
 
+## Live checks
+
+Use a Debug Xcode app or a Debug TelegramHost executable built with the sample account and GPUI capture support. On a Mac farm slot set `LOOM_HEADLESS=1`. The command opens a fresh offline profile, exercises both seeded histories in one process and stops it on exit. It uses the same cache as `open`, so finish any interactive lab in that cache first.
+
+```sh
+tools/stress-chat/stress-chat check
+tools/stress-chat/stress-chat check --only delete-many
+tools/stress-chat/stress-chat check --only photo,video --night --app PATH --output FOLDER
+```
+
+The scenarios in [checks.py](../tools/stress-chat/checks.py) use a fixed 131-message plan. Only `arrivals` releases the update timer while a draft is in progress. Use `--only` for a single check or a comma-separated subset. The launcher runs the subset in suite order. Counts, filters and rates from the load lab do not apply.
+
+| Checks | Required observations |
+| --- | --- |
+| `open`, `scroll` | The last probe ends above the field, visible rows have content and adjoin, and successive wheel events reveal older probes before returning to the end. |
+| `hosted` | The field has a separate editor, each tab has an icon slot, and the expected rows contain the animated sticker and a status emoji beside its sender. |
+| `photo`, `video` | Opening an attachment shows its own caption in the gallery. Closing it restores the same history. |
+| `menu`, `grow` | The Reply item highlights under the pointer. A wrapping draft expands the field, then clearing it restores its height. |
+| `forward`, `delete`, `delete-many` | Forwarded text appears in Saved Messages. Cancel preserves the target messages and any selection. Delete removes the exact targets and leaves neighboring probes intact. |
+| `resize`, `theme`, `switch` | History changes width, its dark appearance reverses, and rapid chat changes show the right title, controls and last probe. |
+| `arrivals` | An incoming probe appears between two typing events and both parts of the draft arrive in one message. |
+| `reply`, `text`, `send-photo`, `sticker` | A single matching row lands at the end and stays there. A reply includes its target. Native Mac also requires the new row's live flight keyframes to run from the field toward zero. |
+
+[The drivers](../tools/stress-chat/live.py) use Dev Inspector on native Mac and the TelegramHost Debug event queue on desktop. Presses resolve visible elements, then send down, a short drag and up. The desktop command file is confined to the isolated sample root. Each check has a 17-second action budget with up to two more seconds for failure evidence. The suite stops issuing actions at 175 seconds.
+
+The command exits nonzero on failure. Look in the printed directory for `checks.json` with timings, visible probes and errors. A failure also requests a PNG of the Mac window or relevant desktop Loom page. Screenshots are evidence only. Use `python3 -B -m unittest discover tools/stress-chat` to run the tool's unit tests.
+
 ## Capture and compare
 
 Use the Xcode Debug app for live Dev Inspector commands. Keep the window visible. Use the same window size, theme, count, filters and rates between runs.
@@ -35,6 +62,6 @@ On a Mac without a display, prefix the command with `LOOM_HEADLESS=1`. This meas
 
 Measurement samples at rest, then toward the oldest and newest messages at rates 0, 10 and 100. Use `--rate` for one run. Times are milliseconds between fresh samples. Drops estimate missed 120 Hz slots. CPU is process CPU time divided by elapsed time. Main-thread time comes from the first thread in macOS ps. RSS is peak sampled resident memory. `rust_batches` counts Loom redraws flushed during each phase, with about one second of delay. A direction stops after reaching its end or about 24 seconds. Comparison skips incomplete traversals. Confirm performance claims in Release.
 
-Run `python3 -B tools/stress-chat/check_history.py` to test pagination separately from speed. Each 300-message run allows up to 20 flings per direction and must reach message 1, return to the newest edge and show an arrival at rates 10 and 100. Pass a measurement JSON file to check the same endpoints under the measurement time limit.
+Run `python3 -B tools/stress-chat/check_history.py` to test pagination separately from speed. Each 300-message run allows up to 20 flings per direction and must reach message 1, return to the newest edge and show an arrival at rates 10 and 100. Pass one or more measurement JSON files to check the same endpoints under the measurement time limit. Together the files must cover both rates. If a rate appears in several files, every run at that rate must pass.
 
 In a pull request include both revisions, OS, hardware, refresh rate, build configuration, exact command, report JSON, whether both ends were reached and the relevant three-frame folders. Mention any other work running on the machine.

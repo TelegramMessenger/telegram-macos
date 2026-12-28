@@ -26,6 +26,14 @@ def target(name, *dependencies, kind="regular"):
 
 
 class NativeBashTests(unittest.TestCase):
+    def test_prefix_quoting_keeps_native_windows_paths_and_posix_escapes(self):
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertEqual(tool.split_prefix(r'"C:\Program Files\wrapper.exe" C:\project\one --flag'),
+                             [r"C:\Program Files\wrapper.exe", r"C:\project\one", "--flag"])
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertEqual(tool.split_prefix(r'/usr/bin/wrapper path\ with\ spaces "quoted path"'),
+                             ["/usr/bin/wrapper", "path with spaces", "quoted path"])
+
     def test_windows_parser_build_uses_git_bash_instead_of_wsl(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -267,6 +275,28 @@ class SuiteTests(unittest.TestCase):
 
 
 class SubmoduleTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows command paths")
+    def test_windows_prefix_preserves_backslashes(self):
+        with tempfile.TemporaryDirectory(prefix="source tree ") as folder:
+            root = Path(folder)
+            nested = root / "nested"
+            nested.mkdir()
+            (nested / "runner.py").write_text('print("Tool version 1")\n', encoding="utf-8")
+            prefix = f'"{sys.executable}" nested\\runner.py'
+            args = ["test-linux-parsers", "--prefix", prefix, "ContentDigestTests"]
+            def suite(entry, scratch, command):
+                self.assertEqual(command, [sys.executable, r"nested\runner.py"])
+                self.assertEqual(subprocess.check_output([*command, "swift", "--version"], text=True).strip(), "Tool version 1")
+                return [], 1, "passed"
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                with mock.patch("sys.argv", args), mock.patch.multiple(tool, ROOT=root, run=suite), \
+                        mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}):
+                    self.assertEqual(tool.main(), 0)
+            finally:
+                os.chdir(previous)
+
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
         cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
                  (["AlbumGeometryTests"], True), (["DraftSavesTests"], False),

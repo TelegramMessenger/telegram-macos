@@ -12,6 +12,10 @@ public final class ChecklistScreen: LoomBoundLibrary {
     private let interaction: any PollChatInteraction
     private let original: LoomRecord?, messageId: MessageId?, opened: Set<Int32>, appends: Bool
     private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
+    struct Draft: Hashable {
+        let account: PeerId, message: MessageId, appends: Bool
+    }
+    private static var refused: [Draft: (fields: LoomRecord, opened: Set<Int32>)] = [:]
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let interaction: any PollChatInteraction = arguments.native("interaction"), let source: ChatTodoSource = arguments.native("source") else { return nil }
@@ -31,6 +35,10 @@ public final class ChecklistScreen: LoomBoundLibrary {
                 "othersCanAdd": .bool(media.flags.contains(.othersCanAppend))
             ]
             if case let .edit(_, taskId?) = source { draft["focusedTaskId"] = .int(Int(taskId)) }
+            let key = Draft(account: interaction.interactionContext.peerId, message: message.id, appends: appends)
+            if let kept = Self.refused.removeValue(forKey: key) {
+                draft = Self.restored(draft, kept: kept.fields, opened: kept.opened, appends: appends)
+            }
             (original, messageId, opened) = (draft, message.id, Set(media.items.map(\.id)))
         }
     }
@@ -64,10 +72,25 @@ public final class ChecklistScreen: LoomBoundLibrary {
         _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
             guard let message = result?._asMessage(), let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
             let items = Self.items(tasks, opened: opened, current: current.items, appends: appends)
-            if appends { interaction.interactionContext.sayIfRefused(engine.messages.appendTodoMessageItems(messageId: messageId, items: items)) } else {
-                engine.account.pendingUpdateMessageManager.add(messageId: messageId, text: "", media: .update(.message(message: MessageReference(message), media: checklist(title, items, fields))), entities: nil, richText: nil, inlineStickers: [:])
+            let context = interaction.interactionContext
+            let key = Draft(account: context.peerId, message: messageId, appends: appends), kept = (fields: fields, opened: opened)
+            let answered: (Bool) -> Void = { saved in Self.refused[key] = saved ? nil : kept }
+            if appends { context.sayIfRefused(engine.messages.appendTodoMessageItems(messageId: messageId, items: items), answered: answered) } else {
+                context.editChecklist(message, to: checklist(title, items, fields), answered: answered)
             }
         })
+    }
+
+    static func restored(_ draft: LoomRecord, kept: LoomRecord, opened: Set<Int32>, appends: Bool) -> LoomRecord {
+        var draft = draft
+        for key in ["title", "titleEntities", "othersCanComplete", "othersCanAdd"] { draft[key] = kept[key] }
+        let current = draft["tasks"]?.asList ?? []
+        let addedMeanwhile = current.filter { task in
+            guard case let .record(item) = task, let id = item["taskId"]?.asInt.flatMap(Int32.init(exactly:)) else { return false }
+            return !opened.contains(id)
+        }
+        draft["tasks"] = .list((appends ? current : []) + (kept["tasks"]?.asList ?? []) + (appends ? [] : addedMeanwhile))
+        return draft
     }
 
     static func items(_ tasks: [Value], opened: Set<Int32>, current: [TelegramMediaTodo.Item], appends: Bool) -> [TelegramMediaTodo.Item] {

@@ -1,5 +1,6 @@
 import Foundation; import Colors
 import PlatformServices
+import SwiftSignalKit
 
 import Postbox
 import TelegramCore
@@ -94,6 +95,29 @@ public final class LocalFileGifMediaResource: LocalPathMediaResource {
 public final class LocalFileArchiveMediaResource: LocalPathMediaResource {
     override class var prefix: String { "larchive" }
     public override var headerSize: Int32 { 32 * 1024 }
+    private let stagingStamp: Atomic<String?>?
+    public var isStagingDirectory: Bool { stagingStamp != nil }
+
+    public init(randomId: Int64, path: String, isStagingDirectory: Bool = false) {
+        stagingStamp = isStagingDirectory ? Atomic(value: nil) : nil
+        super.init(randomId: randomId, path: path)
+    }
+
+    public required init(decoder: PostboxDecoder) {
+        stagingStamp = decoder.decodeOptionalStringForKey("s").map { Atomic(value: $0) }
+        super.init(decoder: decoder)
+    }
+
+    public override func encode(_ encoder: PostboxEncoder) {
+        super.encode(encoder)
+        if let stagingStamp { encoder.encodeString(stagingStamp.with { $0 } ?? "", forKey: "s") }
+    }
+
+    public func matchesStagingDirectory(bind: Bool = false) -> Bool {
+        guard let stagingStamp, PlatformFiles.kind(URL(fileURLWithPath: path)) == .directory,
+              let stamp = Platform.current.regularFiles.version(ofFile: path)?.stamp else { return false }
+        return stagingStamp.modify { $0 ?? (bind ? stamp : nil) } == stamp
+    }
 }
 
 public final class LocalFileVideoMediaResource: LocalPathMediaResource {

@@ -18,9 +18,10 @@ if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
     exit 1
 fi
 
+CRATE_TYPE=staticlib
 case "$(uname -s)" in
     Linux) LIBRARY=libtlottie.a ;;
-    MINGW* | MSYS*) LIBRARY=tlottie.lib ;;
+    MINGW* | MSYS*) LIBRARY=tlottie.dll; CRATE_TYPE=cdylib ;;
     *) LIBRARY= ;;
 esac
 
@@ -54,9 +55,10 @@ if [ -n "$LIBRARY" ]; then
         --release \
         --locked \
         --features c-api \
-        --crate-type staticlib \
+        --crate-type "$CRATE_TYPE" \
         --config 'profile.release.lto=false'
     cp "$ARTIFACTS/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+    [ "$CRATE_TYPE" = staticlib ] || cp "$ARTIFACTS/release/$LIBRARY.lib" "$BUILD_DIR/${LIBRARY%.dll}.lib"
     exit 0
 fi
 

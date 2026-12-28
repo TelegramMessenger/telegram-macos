@@ -9,6 +9,7 @@ test "Volume tracks the initial value and snaps only pointer changes" {
     expect(state("volume") == 1)
     handle("release")
     expectEvent("change", args: [1], count: 2)
+    expectEvent("keep", args: [1], count: 1)
     handle("step", args: [-1])
     expect(state("volume") == 0.95)
     handle("step", args: [1])

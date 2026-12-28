@@ -145,7 +145,7 @@ mod tests {
     use loom_bridge::LoomBridgeAnswer;
 
     fn is_done(answer: LoomBridgeAnswer) -> bool {
-        format!("{answer:?}").ends_with("state: 0 }")
+        answer.state == 0
     }
 
     fn opened(width: u64, height: u64) -> u64 {

@@ -103,7 +103,7 @@ public final class TelegramStart {
         }
         if folder.previousCrash?.isInstantCrash == true {
             StartLock.connect(window, isDark: isDark)
-            recovery = CrashRecoveryWindowController(in: window) { choice in
+            recovery = CrashRecoveryWindowController(in: window, update: updates.recovery) { choice in
                 guard choice == .resetLocalData else { return resume() }
                 if folder.erase() { return AppLock.startOver() }
                 warn("The local data in \(folder.url.path) can't be reset")

@@ -7,69 +7,69 @@ import LoomCoreAnimation
 import LoomTelegram
 
 final class VoiceBlobTests: XCTestCase {
-    func view(_ source: String) throws -> LoomView {
-        try drawnTestView(source, 200, 200)
+    private func voice(_ v: LoomView) throws -> (bands: [(low: Double, high: Double, alpha: Double, circle: Bool, path: Bool, level: Bool, cycle: (start: Double, duration: Double)?)], spring: (start: Double, damping: Double, end: Double)?) {
+        var data = try XCTUnwrap(v.rustPage?.observe([.string("voicePlayback"), .string("blob")]))
+        func number() throws -> Double { try XCTUnwrap(data.double()) }
+        func flag() throws -> Bool { try XCTUnwrap(data.byte()) == 1 }
+        let bands = try (0..<XCTUnwrap(data.count())).map { _ in
+            try (number(), number(), number(), flag(), flag(), flag(), flag() ? (number(), number()) : nil)
+        }
+        return try (bands, data.isAtEnd ? nil : (number(), number(), number()))
     }
 
-    func blobLayer(_ v: LoomView) throws -> VoiceBlobLayer {
-        let e = try XCTUnwrap(v.element(id: "blob"))
-        return try XCTUnwrap(e.renderObject as? VoiceBlobLayer)
-    }
+    private func view(_ source: String) throws -> LoomView { try drawnTestView(source, 200, 200) }
+    private let source = """
+    state level = 0
+    state on = false
+    VStack { VoiceBlob(level: level, max: 0.3, animated: on).frame(width: 48, height: 48).color("#ff0000").id("blob") }
+    """
 
     func testVoiceBlobBuildsThreeShapesWithLegacyColoursAndScales() throws {
-        let v = try view("""
-        state level = 0
-        state on = false
-        VStack { VoiceBlob(level: level, max: 0.3, animated: on).frame(width: 48, height: 48).color("#ff0000").id("blob") }
-        """)
-        let l = try blobLayer(v)
-        XCTAssertEqual(l.blobs.count, 3)
-        XCTAssertEqual(l.blobs[2].config.isCircle, true)
-        XCTAssertEqual(l.blobs[1].config.minScale, 0.7)
-        XCTAssertEqual(l.blobs[0].config.maxScale, 0.9)
-        XCTAssertEqual(l.blobs[2].shape.fillColor?.alpha, 1)
-        XCTAssertEqual(l.blobs[1].shape.fillColor?.alpha ?? 0, 0.3, accuracy: 0.001)
-        XCTAssertEqual(l.blobs[0].shape.fillColor?.alpha ?? 0, 0.15, accuracy: 0.001)
-        XCTAssertNil(l.blobs[0].shape.path)
-        XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey))
+        let v = try view(source)
+        let bands = try voice(v).bands
+        XCTAssertEqual(bands.count, 3)
+        XCTAssertEqual(bands[2].circle, true)
+        XCTAssertEqual(bands[1].low, 0.7)
+        XCTAssertEqual(bands[0].high, 0.9)
+        XCTAssertEqual(bands[2].alpha, 1)
+        XCTAssertEqual(bands[1].alpha, 0.3, accuracy: 0.001)
+        XCTAssertEqual(bands[0].alpha, 0.15, accuracy: 0.001)
+        XCTAssertFalse(bands[0].path)
+        XCTAssertNil(bands[0].cycle)
     }
 
     func testStartMorphsWithOneKeyframeAnimationPerCycleAndStopFreezesTheShape() throws {
-        let random = VoiceBlobShape.random
-        VoiceBlobShape.random = LoomVoiceBlobRandom(seed: 7)
-        defer { VoiceBlobShape.random = random }
-        let v = try view("""
-        state level = 0
-        state on = false
-        VStack { VoiceBlob(level: level, max: 0.3, animated: on).frame(width: 48, height: 48).id("blob") }
-        """)
-        let window = NSWindow(contentRect: v.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = v
-        defer { window.contentView = nil; window.close() }
+        let v = try view(source)
+        let window = makeTestWindow(showing: v)
+        defer { closeTestWindow(window, detach: true) }
+        let page = try XCTUnwrap(v.rustPage), start = Date().timeIntervalSince1970
+        page.clock = { start }
         v.runtime.set("level", .double(0.15))
         v.setAndUpdate("on", .bool(true))
-        let l = try blobLayer(v)
-        XCTAssertNotNil(l.waves.animation(forKey: "transform") as? CASpringAnimation)
-        XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey))
-        let deadline = Date().addingTimeInterval(5)
-        while l.playback.isPending && Date() < deadline {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.005))
-        }
-        XCTAssertFalse(l.playback.isPending)
-        XCTAssertTrue(l.playback.isActive)
-        let morph = try XCTUnwrap(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey) as? CAKeyframeAnimation)
+        let initial = try voice(v)
+        XCTAssertNotNil(initial.spring)
+        let shape = try XCTUnwrap(paintLayers(v, "blob").compactMap { $0 as? CAShapeLayer }.first)
+        XCTAssertNil(shape.animation(forKey: "path"))
+        let path = try XCTUnwrap(shape.path)
+        page.clock = { start + 0.1 }
+        page.sync(.motion); page.flushPendingSync()
+        let running = try voice(v)
+        XCTAssertNotEqual(try XCTUnwrap(shape.path), path)
+        XCTAssertTrue(running.bands[0].path)
+        let morph = try XCTUnwrap(running.bands[0].cycle)
+        XCTAssertEqual(morph.start, try XCTUnwrap(initial.bands[0].cycle).start)
         XCTAssertEqual(morph.duration, 1 / (1.5 + 5.5 * 0.5), accuracy: 0.0001)
-        XCTAssertNotNil(l.waves.animation(forKey: "transform") as? CASpringAnimation)
-        XCTAssertNotNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.levelKey))
-        XCTAssertNil(l.blobs[2].shape.animation(forKey: VoiceBlobShape.levelKey))
+        XCTAssertNotNil(running.spring)
+        XCTAssertTrue(running.bands[0].level)
+        XCTAssertFalse(running.bands[2].level)
         v.setAndUpdate("on", .bool(false))
-        XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey))
-        XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.levelKey))
-        XCTAssertNotNil(l.blobs[0].shape.path)
-        let spring = try XCTUnwrap(l.waves.animation(forKey: "transform") as? CASpringAnimation)
+        let stopped = try voice(v)
+        XCTAssertNil(stopped.bands[0].cycle)
+        XCTAssertFalse(stopped.bands[0].level)
+        XCTAssertNotNil(shape.path)
+        let spring = try XCTUnwrap(stopped.spring)
         XCTAssertEqual(spring.damping, 500)
-        XCTAssertFalse(spring.isRemovedOnCompletion)
+        XCTAssertEqual(spring.end, 0.1, accuracy: 1e-6)
     }
 
     func testBlobPathMatchesTheLegacySmoothCurveShape() {
@@ -86,20 +86,17 @@ final class VoiceBlobTests: XCTestCase {
 
     func testVoiceBlobIsFreedWithTheView() throws {
         weak var weakView: LoomView?
-        weak var weakLayer: VoiceBlobLayer?
+        weak var weakLayer: CALayer?
         try autoreleasepool {
             let v = try view("""
             state on = true
             VStack { VoiceBlob(level: 0.2, max: 0.3, animated: on).frame(width: 48, height: 48).id("blob") }
             """)
-            let window = NSWindow(contentRect: v.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = v
+            let window = makeTestWindow(showing: v)
             v.updateNow()
             weakView = v
-            weakLayer = try blobLayer(v)
-            window.contentView = nil
-            window.close()
+            weakLayer = try XCTUnwrap(v.attachmentLayers(id: "blob").first)
+            closeTestWindow(window, detach: true)
         }
         let deadline = Date().addingTimeInterval(5)
         while (weakView != nil || weakLayer != nil) && Date() < deadline {
@@ -132,10 +129,10 @@ final class VoiceBlobOffscreenTests: XCTestCase {
         VStack { VoiceBlob(level: 0.2, max: 0.3, animated: on).frame(width: 48, height: 48).id("blob") }
         """, 200, 200)
         v.setAndUpdate("on", .bool(true))
-        let l = try XCTUnwrap(v.element(id: "blob")?.renderObject as? VoiceBlobLayer)
+        let l = try XCTUnwrap(paintLayers(v, "blob").compactMap { $0 as? CAShapeLayer }.first)
         let outlines = Set((0 ..< 30).compactMap { _ -> CGPath? in
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            return l.blobs[0].shape.path
+            return l.path
         })
         XCTAssertTrue((1 ... 2).contains(outlines.count), "\(outlines.count)")
     }

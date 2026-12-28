@@ -19,7 +19,7 @@ enum ChatCompactThinkingLine {
     private static var tracks: [AnyHashable: ChatCompactThinkingTrack] = [:]
     private static let scrambleDuration = 0.3
     private static let planner = (try? LoomScreenSource.bundled(id: "chat.activity.thinking", bundle: .module).bundledDocument())
-        .map { LoomRuntime(document: $0, trust: .app) }
+        .map { LoomRule(document: $0, trust: .app) }
 
     private static func makeTrack(_ key: AnyHashable, now: Double) -> ChatCompactThinkingTrack {
         if let current = tracks[key] { return current }
@@ -40,8 +40,7 @@ enum ChatCompactThinkingLine {
         let now = PlatformClock.now
         let track = tracks[key]
         track?.lastSeen = now
-        guard let planner, planner.handle("tick", [track?.plan ?? .null, .string(status), .double(now)]) else { return status }
-        return planner.value(of: "tickValue")?.asString ?? status
+        return planner?.run("tick", [track?.plan ?? .null, .string(status), .double(now)], reading: "tickValue")?.asString ?? status
     }
 
     private static func layout(_ string: String, font: LoomFont, color: PlatformColor) -> ChatHostSelectableText? {

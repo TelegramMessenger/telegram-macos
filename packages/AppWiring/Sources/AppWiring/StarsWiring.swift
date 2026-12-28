@@ -1,4 +1,3 @@
-import FeatureNavigation
 import PremiumUI
 import StarsUI
 import TelegramContext

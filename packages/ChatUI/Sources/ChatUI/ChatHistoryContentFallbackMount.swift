@@ -85,7 +85,7 @@ final class ChatHistoryContentFallbackMount {
     private let keyboardOwner = DrawnRowLease()
     private weak var keyWindow: HandlerWindow?
     private weak var keyboardView: LoomView?
-    private var selectionRuntime: LoomRuntime?
+    private var selectionRuntime: LoomRule?
     private var selecting = false
     private var overrideLabels = LoomWeakSet<OverrideLabel>()
     private var publishedTrust = LoomTrust.app
@@ -370,9 +370,8 @@ final class ChatHistoryContentFallbackMount {
     }
 
     private func reduceSelection(_ action: String, _ values: [Value]) -> Value? {
-        if selectionRuntime == nil, let document = Self.labelDocument { selectionRuntime = LoomRuntime(document: document, trust: .app) }
-        guard let selectionRuntime, selectionRuntime.handle(action, values) else { return nil }
-        return selectionRuntime.value(of: "cursor")
+        if selectionRuntime == nil, let document = Self.labelDocument { selectionRuntime = LoomRule(document: document, trust: .app) }
+        return selectionRuntime?.run(action, values, reading: "cursor")
     }
 
     private func moveSelection(forward: Bool, in canvas: LoomView) -> Bool {

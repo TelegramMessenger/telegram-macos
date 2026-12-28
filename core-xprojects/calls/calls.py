@@ -227,7 +227,8 @@ def check(arch: str, names: tuple[str, ...] = tuple(RECIPES)) -> None:
     missing = {
         tool: package
         for tool, package in TOOLS.items()
-        if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None
+        if ("tde2e" in names or tool in FFMPEG_TOOLS)
+        and (tool != "nasm" or arch == "x64") and shutil.which(tool) is None
     }
     emulator = f"qemu-{MACHINES[arch]}-static"
     if "tde2e" in names and not native(arch) and shutil.which(emulator) is None:
@@ -343,6 +344,14 @@ def ffmpeg_licences(output: Path, codecs) -> dict[str, bytes]:
         sys.exit(f"Cannot read the licences for the FFmpeg cache at {output}: {error}; rebuild FFmpeg")
 
 
+def ffmpeg_licences_present(output: Path) -> bool:
+    try:
+        ffmpeg_licences(output, FFMPEG)
+    except SystemExit:
+        return False
+    return True
+
+
 def build_calls(output, known, environment):
     folder = output / "build/calls"
     run("cmake", *shlex.split(known["toolchain"]), "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output}", env=environment)
@@ -401,7 +410,8 @@ def main():
     environment = clean_environment(output, known)
     pkg_config = {name: environment[name] for name in PKG_CONFIG_VARIABLES if name in environment}
     built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, known["formats"], pkg_config)
-    complete = libraries_present(output) and (not options.ffmpeg or ffmpeg_headers_present(output))
+    complete = libraries_present(output) and (not options.ffmpeg or
+                                               ffmpeg_headers_present(output) and ffmpeg_licences_present(output))
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
     if "#" in str(output):

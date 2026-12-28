@@ -13,9 +13,8 @@ enum RichEditorLoom {
 
     static func evaluate<Output: LoomArgument>(_ name: String, _ handler: String, _ arguments: [any LoomValueConvertible], output: String) -> Output? {
         let storage = Thread.current.threadDictionary, key = "RichTextEditor.\(name)"
-        let runtime = storage[key] as? LoomRuntime ?? LoomRuntime(document: requiredDocument(name), trust: .app)
+        let runtime = storage[key] as? LoomRule ?? LoomRule(document: requiredDocument(name), trust: .app)
         storage[key] = runtime
-        guard runtime.handle(handler, arguments.map(\.loomValue)) else { return nil }
-        return runtime.value(of: output).flatMap(Output.init(loomArgument:))
+        return runtime.run(handler, arguments.map(\.loomValue), reading: output).flatMap(Output.init(loomArgument:))
     }
 }

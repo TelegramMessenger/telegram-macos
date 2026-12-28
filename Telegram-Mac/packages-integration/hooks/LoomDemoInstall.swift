@@ -1,3 +1,4 @@
+import TelegramTheme
 import Foundation
 import Colors
 import ChatListUI
@@ -13,7 +14,6 @@ import Postbox
 import SettingsUI
 import SwiftSignalKit
 import TelegramCore
-import TelegramTheme
 
 enum LoomDemoBrowser {
     static var extendConfiguration: ((inout LoomEditorConfiguration) -> Void)?
