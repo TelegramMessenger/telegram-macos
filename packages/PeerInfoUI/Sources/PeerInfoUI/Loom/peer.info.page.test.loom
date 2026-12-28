@@ -1556,6 +1556,14 @@ test "Manage positions the name field, emoji button and optional description bes
     expect(!state("photoHovered"))
 }
 
+test "The appearance of a group has no sample of a channel name" {
+    set(title: "Lab", header: ["management": true, "media": "h"], rows: [["id": 1, "media": "row", "height": 84, "x": 0, "edit": ["key": "g/", "width": 364, "cards": [
+        ["id": 1, "peerKind": "group", "fields": [["id": "title"]]],
+        ["id": 2, "rows": [["id": "a", "kind": "action", "editor": "color", "height": 42, "enabled": true, "name": "Appearance", "role": ["swatches": [["main": "accent"]]]]]]
+    ]]]])
+    expect(element("g/action-title:a").exists && !element("g/action-sample:a").exists)
+}
+
 test "Manage samples use the channel title and a locked switch without a level badge" {
     expect(manageActionLayout(["editor": "color", "sampleName": "Demo", "swatches": [["main": "accent"]], "boostLevel": 1, "name": "Appearance", "layoutWidth": 364, "height": 42]).sample.text == "Demo")
     expect(manageActionLayout(["editor": "autotranslate", "toggle": ["on": false, "enabled": false], "boostLevel": 3, "name": "Translate", "layoutWidth": 364, "height": 42]).locked)
