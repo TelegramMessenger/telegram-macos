@@ -824,6 +824,20 @@ final class Host {
         page = {"end": "refused", "log": pages.PageLog()}
         self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
 
+    def test_invitation_management_uses_the_group_without_an_admin_filter(self):
+        header = {"id": "invite.links", "requires": ["account", "peerId"]}
+        state = pages.request(header, 'state adminId = ""')["state"]
+        self.assertNotIn("adminId", state)
+        self.assertEqual(state["peerId"], pages.GROUP)
+        for name in ("invite.edit", "invite.details", "invitelinks.joinrequests"):
+            with self.subTest(page=name):
+                self.assertEqual(pages.request({"id": name}, 'state peerId = ""')["state"]["peerId"], pages.GROUP)
+
+    def test_other_invite_pages_and_admin_inputs_keep_their_samples(self):
+        self.assertEqual(pages.request({"id": "invite.privacyLimited"}, "")["state"]["peerId"], pages.USER)
+        header = {"id": "channel.admin", "requires": ["account", "peerId", "adminId"]}
+        self.assertEqual(pages.request(header, "")["state"]["adminId"], pages.USER)
+
     def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
         sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")
         self.assertEqual(sample["peer"], pages.USER)
