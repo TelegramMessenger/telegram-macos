@@ -43,6 +43,7 @@ state buying = false
 state canSubmit = false
 state closable = true
 state button = ["loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
 func starOption() = find(stars, option => option.id == selectedStars)
 func defaultWinner(option) = find(option.winners, w => w.default) ?? first(option.winners)
@@ -61,6 +62,7 @@ func durationOptions() = map(unique(map(premium.options, "months")), value => du
 func durationTitle(value) = value == 12 ? l10n("Giveaway.PaymentOptions.Year") : l10n("Giveaway.PaymentOptions.Months", value)
 func countryText() = count(countries) == 0 ? l10n("Giveaway.ReceiverType.Countries_ZeroValueHolder") : l10n("Giveaway.ReceiverType.Countries_other", count(countries))
 func canAddChannel() = count(channels) < setup.peerLimit
+func hasDraft() = setup.ready && (count(recipients) + count(countries) > 0 || count(channels) > 1 || endDate != setup.date || (additionalPrizes && trim(prize) != ""))
 func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
     "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
@@ -180,9 +182,6 @@ on primary() {
     }
 }
 on reduceQuantity() { quantity = 25 }
-on closeButton() {
-    if closable { ui.done() }
-}
 on launch() {
     if !buying {
         buying = true
