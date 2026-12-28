@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -27,7 +26,7 @@ public func resolveBundledNotificationSound(_ sound: PeerMessageSound, savedSoun
     }
 }
 
-public func fileNameForNotificationSound(postbox: Postbox, sound: PeerMessageSound, list: [NotificationSoundList.NotificationSound]? = nil) -> Signal<TelegramMediaResource?, NoError> {
+public func fileNameForNotificationSound(engine: TelegramEngine, sound: PeerMessageSound, list: [NotificationSoundList.NotificationSound]? = nil) -> Signal<TelegramMediaResource?, NoError> {
     switch resolveBundledNotificationSound(sound, savedSounds: list) {
     case .none:
         return .single(nil)
@@ -40,8 +39,8 @@ public func fileNameForNotificationSound(postbox: Postbox, sound: PeerMessageSou
     case let .cloud(fileId):
         if let list = list {
             if let file = list.first(where: { $0.file.fileId.id == fileId})?.file {
-                _ = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: .other, userContentType: .other, reference: .standalone(resource: file.resource), ranges: nil, statsCategory: .audio, reportResultStatus: true).start()
-                return postbox.mediaBox.resourceData(id: file.resource.id) |> filter { $0.complete } |> take(1) |> map { _ in
+                _ = engine.resources.fetch(reference: .standalone(resource: file.resource), userLocation: .other, userContentType: .other, ranges: nil, statsCategory: .audio, reportResultStatus: true).start()
+                return engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1) |> map { _ in
                     return file.resource
                 }
             }

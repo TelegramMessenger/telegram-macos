@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 
 public extension TelegramMediaFile {
     var customEmojiText:String? {

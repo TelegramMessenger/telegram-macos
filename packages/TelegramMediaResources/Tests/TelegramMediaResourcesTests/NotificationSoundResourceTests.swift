@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -30,7 +29,7 @@ final class NotificationSoundResourceTests: XCTestCase {
             return XCTFail("Expected a cloud file ID for the stored bundled tone")
         }
         let file = TelegramMediaFile(
-            fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: fileId),
+            fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId),
             partialReference: nil,
             resource: LocalFileReferenceMediaResource(localFilePath: "/sample.m4a", randomId: 0),
             previewRepresentations: [],
