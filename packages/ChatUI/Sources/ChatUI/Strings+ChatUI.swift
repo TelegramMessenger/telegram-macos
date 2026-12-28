@@ -262,6 +262,10 @@ enum L {
         static var errorNotExist: String { Localization.translate(key: "Story.Error.NotExist", hash: 0x7db027312392f5b6) }
     }
 
+    enum textView {
+        static var transformSpoiler: String { Localization.translate(key: "TextView.Transform.Spoiler", hash: 0xab4fe9d5d8f6e3b5) }
+    }
+
     enum unscoped {
         static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
     }

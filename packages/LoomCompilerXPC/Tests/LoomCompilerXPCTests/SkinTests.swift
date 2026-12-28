@@ -1185,10 +1185,6 @@ extension LoomCompilerXPCTests {
         ["Switch", "Checkbox", "BoxCheckbox", "Radio", "TextButtonFrame", "IconButtonFrame"]
     }
 
-    private var feedbackContracts: [String] {
-        ["Avatar", "TitleBadge", "Counter", "ProgressMeter"]
-    }
-
     private var rowContracts: [String] {
         ["ListRowFrame", "RowAccessory", "PeerRow", "TextSeparator"]
     }

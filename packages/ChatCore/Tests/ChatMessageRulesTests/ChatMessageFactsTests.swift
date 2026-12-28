@@ -42,6 +42,15 @@ final class ChatMessageFactsTests: XCTestCase {
         XCTAssertEqual(field(facts(message("Call at noon", media: [photo], attributes: [marks])), "caption"), text)
     }
 
+    func testTextUnderASpoilerIsNotRead() {
+        let marks = TextEntitiesMessageAttribute(entities: [.init(range: 8 ..< 13, type: .Spoiler), .init(range: 10 ..< 11, type: .Spoiler)])
+        let spoilered = message("Winner: Alice!", media: [file([.FileName(fileName: "a")])], attributes: [marks])
+        XCTAssertEqual(field(facts(spoilered), "caption"), "Winner: \u{FFFC}!")
+        XCTAssertEqual(field(field(facts(message("Winner: Alice!", attributes: [marks])), "kind"), "text"), "Winner: \u{FFFC}!")
+        guard case let .text(text) = ChatMessageAccessibility.kind(for: message("Winner: Alice!", attributes: [marks]), revealed: true) else { return XCTFail() }
+        XCTAssertEqual(text, "Winner: Alice!")
+    }
+
     func testAMessageIsNamedAfterItsMedia() {
         let size = PixelDimensions(width: 640, height: 480)
         let cases: [([Media], String, String, Value)] = [

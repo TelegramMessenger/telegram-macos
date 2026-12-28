@@ -1667,7 +1667,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     private func accessibility(details: Bool) -> ChatMessageAccessibility? {
         guard let message else { return nil }
         let incoming = message.effectivelyIncoming(context.peerId)
-        let kind = ChatMessageAccessibility.kind(for: message)
+        let kind = ChatMessageAccessibility.kind(for: message, revealed: hiddenSpoiler == nil)
         let forward = ChatCompactForward.accessibility(message, accountPeerId: context.peerId)
         guard details else {
             return ChatMessageAccessibility(kind: kind, isIncoming: incoming, authorName: message.author?.displayTitle, announceAuthor: false, caption: nil, timestamp: nil, status: .none, forward: forward)
@@ -1675,7 +1675,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         let status: ChatMessageAccessibility.Status = incoming ? .none : isFailed ? .failed : sending ? .sending : .sent(read: isRead, played: nil)
         let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(message.id) }
         return ChatMessageAccessibility(kind: kind, isIncoming: incoming, authorName: message.author?.displayTitle, announceAuthor: false,
-                                        caption: ChatMessageAccessibility.caption(for: message, kind: kind), timestamp: message.timestamp, status: status, forward: forward, isSelected: selected)
+                                        caption: ChatMessageAccessibility.caption(for: message, kind: kind, revealed: hiddenSpoiler == nil), timestamp: message.timestamp, status: status, forward: forward, isSelected: selected)
     }
 
     override var accessibilityLabel: String? { isLoadingStory ? L.messages.replyLoadingLoading : accessibility(details: false)?.spoken.label }
@@ -1692,9 +1692,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
-        guard ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId) else { return [] }
-        guard chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return [] }
-        return [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
+        guard ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId),
+              chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return spoilerActions }
+        return spoilerActions + [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
             self?.replyAction() ?? false
         })]
     }

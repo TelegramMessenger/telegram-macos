@@ -1517,7 +1517,7 @@ final class ChatLoomDrawnRowNative {
         var result: [PlatformAccessibilityAction] = []
         var seen: Set<String> = []
         let label = item.accessibilityLabel
-        for (range, value) in layout.value.linkRuns where range.length > 0 {
+        for (range, value) in layout.value.linkRuns where range.length > 0 && (item.hiddenSpoiler == nil || !layout.value.spoilerRanges.contains(where: { NSIntersectionRange($0, range).length > 0 })) {
             guard let text = layout.value.substring(range), text != label, !seen.contains(text) else { continue }
             seen.insert(text)
             result.append(PlatformAccessibilityAction(text, perform: { [weak layout] in
