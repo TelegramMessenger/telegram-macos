@@ -1119,6 +1119,7 @@ dependencies = [
  "telegram-sticker-frames",
  "telegram-sticker-outline",
  "telegram-story-reveal",
+ "telegram-studio-lookup",
  "telegram-studio-snapshot",
  "telegram-subject-cutout",
  "telegram-svg",

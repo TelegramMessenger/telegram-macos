@@ -4,6 +4,7 @@ import LoomCompilerXPC
 import LoomCore
 import LoomPlugins
 import LoomTelegramAPI
+import TelegramRust
 
 enum StudioLookup {
     enum Bucket: Int, CaseIterable {
@@ -98,14 +99,6 @@ enum StudioLookup {
         return counts
     }()
 
-    static func boosted(_ candidate: (entry: Entry, parts: [Double], total: Double), _ needed: [String]) -> (entry: Entry, parts: [Double], total: Double) {
-        var bonus = 0.0
-        for id in Set(needed) where candidate.entry.provides.contains(id) {
-            bonus += candidate.total * 1.5 / Double(max(1, providers[id] ?? 1))
-        }
-        return (candidate.entry, candidate.parts, candidate.total + bonus)
-    }
-
     static func neededIds(_ parameters: [TelegramReadParameter]) -> Set<String> {
         var ids: Set<String> = []
         for parameter in parameters where !parameter.omittable && !parameter.nullable {
@@ -140,35 +133,19 @@ enum StudioLookup {
         }
         chosen = Array(chosen.prefix(Bucket.unavailable.limit))
         let best = candidates.map(\.total).max() ?? 0
-        var needed: [String] = []
-        for bucket in Bucket.allCases where bucket != .unavailable {
-            var inBucket = candidates.filter { $0.entry.bucket == bucket }
-            if bucket == .point { inBucket = inBucket.map { boosted($0, needed) } }
-            let bucketBest = inBucket.map(\.total).max() ?? 0
-            var pool = inBucket.filter { $0.total >= bucketBest * 0.35 && $0.total >= best * 0.15 }
-            var strongest = [Double](repeating: 0, count: terms.count)
-            for candidate in pool {
-                for (index, part) in candidate.parts.enumerated() { strongest[index] = max(strongest[index], part) }
-            }
-            var seen = [Int](repeating: 0, count: terms.count)
-            var picked = 0
-            while picked < bucket.limit, !pool.isEmpty {
-                var bestIndex = 0
-                var bestValue = -Double.infinity
-                for (index, candidate) in pool.enumerated() {
-                    var value = candidate.total - candidate.parts.reduce(0, +)
-                    for (term, part) in candidate.parts.enumerated() { value += part * pow(0.5, Double(seen[term])) }
-                    if value > bestValue {
-                        bestValue = value
-                        bestIndex = index
-                    }
-                }
-                let pick = pool[bestIndex]
-                for (term, part) in pick.parts.enumerated() where part >= strongest[term] * 0.5 && part > 0 { seen[term] += 1 }
-                chosen.append((pick.entry, pick.total))
-                if bucket == .data && picked < 2 { needed.append(contentsOf: pick.entry.needs) }
-                pool.remove(at: bestIndex)
-                picked += 1
+        var words: [UInt64] = [UInt64(candidates.count), UInt64(terms.count), UInt64(providers["peerId"] ?? 1), UInt64(providers["messageId"] ?? 1)]
+        func bits(_ ids: Set<String>) -> UInt64 { (ids.contains("peerId") ? 1 : 0) | (ids.contains("messageId") ? 2 : 0) }
+        words.reserveCapacity(4 + candidates.count * (5 + terms.count))
+        for candidate in candidates {
+            words.append(UInt64(candidate.entry.bucket.rawValue)); words.append(bits(candidate.entry.needs)); words.append(bits(candidate.entry.provides))
+            words.append(candidate.total.bitPattern); words.append(UInt64(candidate.parts.count))
+            for part in candidate.parts { words.append(part.bitPattern) }
+        }
+        var result = [UInt64](repeating: 0, count: 23)
+        if telegram_studio_rank_scores(0, words, words.count * 8, &result, result.count * 8) == TELEGRAM_RUST_DONE, result[0] <= 11 {
+            for i in 0..<Int(result[0]) {
+                guard let index = Int(exactly: result[1 + i * 2]), candidates.indices.contains(index) else { continue }
+                chosen.append((candidates[index].entry, Double(bitPattern: result[2 + i * 2])))
             }
         }
         let ranked = chosen.enumerated().sorted { lhs, rhs in

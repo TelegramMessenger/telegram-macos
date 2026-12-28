@@ -394,6 +394,7 @@ TELEGRAM_RUST_RAW_ANSWER(telegram_model_wireframe_build);
 TELEGRAM_RUST_RAW_FILL(telegram_model_wireframe_meta);
 TELEGRAM_RUST_RAW_FILL(telegram_model_wireframe_part);
 uint32_t telegram_shared_links_ranges(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_studio_rank_scores(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_FILL(telegram_agent_markup_encode);
 TELEGRAM_RUST_FILL(telegram_agent_markup_decode);
 TELEGRAM_RUST_RAW_ANSWER(telegram_quote_slices);
