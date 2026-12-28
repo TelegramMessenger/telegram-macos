@@ -52,6 +52,7 @@ final class GalleryVideoPlayback {
     private var captions: VideoCaptionSession?
     private var previewSeq: Int = 0
     private var currentStatus: MediaPlayerStatus?
+    private var continuing = false, deferredTime = false
     var viewportSize = CGSize(width: 640, height: 360) {
         didSet { if viewportSize != oldValue { refreshCaptions() } }
     }
@@ -192,9 +193,7 @@ final class GalleryVideoPlayback {
         }
     }
 
-    var isPipMode: Bool {
-        snapshot["isPipMode"]?.isTruthy == true
-    }
+    var isPipMode: Bool { snapshot["isPipMode"]?.isTruthy == true }
 
     func insideControls(in container: SVideoView, at point: NSPoint) -> Bool {
         if isScrubbing { return true }
@@ -210,25 +209,17 @@ final class GalleryVideoPlayback {
             lastControlsPanelRect = (rect, loomView.bounds.size)
             return rect.contains(local)
         }
-        if let cached = lastControlsPanelRect, cached.viewport == loomView.bounds.size {
-            return cached.rect.contains(local)
-        }
-        return false
+        guard let cached = lastControlsPanelRect, cached.viewport == loomView.bounds.size else { return false }
+        return cached.rect.contains(local)
     }
 
-    enum StyleFlag: String {
-        case isPip, isFullscreen
-    }
+    enum StyleFlag: String { case isPip, isFullscreen }
 
     func setStyle(_ flag: StyleFlag, enabled: Bool) {
-        let key = flag.rawValue
-        let value: Value = .bool(enabled)
-        if snapshot[key] != value {
-            set([key: value])
-            if flag == .isPip {
-                if enabled { stopCaptions() } else { restoreCaptions() }
-            }
-        }
+        guard snapshot[flag.rawValue] != .bool(enabled) else { return }
+        set([flag.rawValue: .bool(enabled)])
+        guard flag == .isPip else { return }
+        if enabled { stopCaptions() } else { restoreCaptions() }
     }
 
     func setPipMode(_ isPipMode: Bool) {
@@ -241,6 +232,20 @@ final class GalleryVideoPlayback {
         currentStatus = status
         if captionFile != nil && captions == nil && (previous?.duration ?? 0) <= 0 && status.duration > 0 { restoreCaptions() }
         if status.status != previous?.status || status.status != .playing && status.timestamp != previous?.timestamp { refreshCaptions() }
+        let wasContinuing = continuing
+        continuing = status.status == .playing && previous?.status == .playing && status.seekId == previous?.seekId
+            && status.baseRate == previous?.baseRate && status.volume == previous?.volume && status.duration == previous?.duration
+            && status.timestamp >= (previous?.timestamp ?? 0) && status.timestamp < status.duration
+            && status.generationTimestamp > 0 && (previous?.generationTimestamp ?? 0) > 0
+        if wasContinuing, continuing, loomView?.runtime.value(of: "controlsHidden") == true, loomView?.runtime.value(of: "seekTarget") == .null {
+            deferredTime = true
+            return
+        }
+        show(status)
+    }
+
+    private func show(_ status: MediaPlayerStatus) {
+        deferredTime = false
         _ = loomView?.handle("playerSample", [PlayerSample(status).loomValue, .record(optionsPatch())])
     }
 
@@ -252,18 +257,14 @@ final class GalleryVideoPlayback {
         set(["bufferingRanges": .list(ranges ?? [])])
     }
 
-    func refreshOptions() {
-        set(optionsPatch())
-    }
+    func refreshOptions() { set(optionsPatch()) }
 
     func updatePreviewFrame(_ image: LoomPixelImage, size: NSSize, quarterTurn: Bool) {
         previewImage = image
         previewSeq += 1
         set(["previewFrame": .record([
-            "sequence": .int(previewSeq),
-            "quarterTurn": .bool(quarterTurn),
-            "width": .double(size.width),
-            "height": .double(size.height),
+            "sequence": .int(previewSeq), "quarterTurn": .bool(quarterTurn),
+            "width": .double(size.width), "height": .double(size.height)
         ])])
     }
 
@@ -320,6 +321,7 @@ final class GalleryVideoPlayback {
 
     func send(_ event: String, _ argument: Value = .null) {
         _ = loomView?.handle(event, [argument])
+        if deferredTime, let currentStatus, loomView?.runtime.value(of: "controlsHidden") == false { show(currentStatus) }
     }
 
     private func optionsPatch() -> [String: Value] {
@@ -435,14 +437,10 @@ final class GalleryVideoPlayback {
         set(changes)
     }
 
-    private func currentWindow() -> PlatformWindow? {
-        windowProvider?() ?? loomView?.hostWindow
-    }
+    private func currentWindow() -> PlatformWindow? { windowProvider?() ?? loomView?.hostWindow }
 
     func set(_ values: [String: Value]) {
-        for (key, value) in values {
-            snapshot[key] = value
-        }
+        snapshot.merge(values) { _, value in value }
         _ = loomView?.handle("playbackChanged", [.record(values)])
     }
 }
