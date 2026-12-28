@@ -77,7 +77,14 @@ public enum AppHooks {
     }
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
+        #if os(Linux)
+        // The fullscreen snapshot and dissolve shader stall the portable renderer
+        // while every Loom layer is recolored. Apply the new palette immediately
+        // on Linux so a theme change does not animate through stale frames.
+        TelegramThemeHooks.prepareChange = { _, _, _, _ in nil }
+        #else
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
+        #endif
         connectPeerMedia()
         connectPeerPicker()
         connectSharing()
