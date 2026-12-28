@@ -565,7 +565,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let shown = (!chat.compact || chat.hidden) && !(railRow(chat) && !peek)
     let fade = peek || unhiding ? hideProgress : 1
     let hasTags = count(chat.tags) > 0
-    let sender = rowFields.sender(chat, tokens)
+    let sender = rowFields.sender(chat, tokens, env.rtl)
     let hasSender = count(sender) > 0
     let basePreview = chat.typing == "" && !chat.topics && !hasTags && !hasSender
     let unread = chat.badge != "" || hasUnreadIcons(chat)

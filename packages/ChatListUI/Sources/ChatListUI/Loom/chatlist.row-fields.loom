@@ -102,9 +102,12 @@ func senderShown(chat, tokens) = (chat.senderName ?? "") != "" && (chat.chatType
 
 func senderAvatarShown(chat, tokens) = (chat.senderAvatar ?? "") != "" && chat.peerKind != "topic" && (tokens.chatRowSenderAvatar ?? 1) != 0
 
-func sender(chat, tokens) = !senderShown(chat, tokens) ? []
-    : senderAvatarShown(chat, tokens) ? [["text": "🤡", "emoji": chat.senderAvatar], ["text": " "], ["text": chat.senderName]]
-    : [["text": chat.senderName]]
+let rightToLeftMark = fromCodepoints([8207])
+
+func sender(chat, tokens, rtl) = !senderShown(chat, tokens) ? []
+    : !senderAvatarShown(chat, tokens) ? [["text": chat.senderName]]
+    : rtl ? [["text": rightToLeftMark], ["text": " ", "size": 1, "kern": -4], ["text": "🤡", "emoji": chat.senderAvatar], ["text": " ", "kern": 6], ["text": chat.senderName]]
+    : [["text": "🤡", "emoji": chat.senderAvatar], ["text": " "], ["text": chat.senderName]]
 
 func iconWidth(name) = (imageSize(name) ?? [0, 0])[0]
 
