@@ -16,12 +16,8 @@ import TelegramContext
 import InputDataUI
 
 func videoData(for media: TelegramMediaFile, resource: EngineMediaResource.ResourceData) -> AVGifData? {
-    if resource.isComplete {
-        return AVGifData.dataFrom(resource.storagePath)
-    } else if let resource = media.resource as? LocalFileReferenceMediaResource {
-        return AVGifData.dataFrom(resource.localFilePath)
-    }
-    return nil
+    if resource.isComplete { return AVGifData.dataFrom(resource.storagePath) }
+    return (media.resource as? LocalFileReferenceMediaResource).flatMap { AVGifData.dataFrom($0.localFilePath) }
 }
 
 func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) {
@@ -36,6 +32,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
             let postbox = context.account.postbox, playing = postbox.mediaBox.keepResource(id: file.resource.id).start()
             resources.set(Signal { subscriber in ActionDisposable(action: resource(subscriber.putNext)) })
             let audio = APSingleResourceController(context: context, wrapper: .init(resource: file.resource, name: "", performer: "", duration: file.duration, id: 0), streamable: false)
+            let resumes = APController.current(context)?.pause() == true
             audio.start()
             audio.onCompletion = { publish(.finished) }
             if let song = audio.currentSong { publish(.ready(song.duration ?? 0)) }
@@ -50,6 +47,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 timing?.dispose()
                 audio.onCompletion = nil
                 audio.stop()
+                if resumes, !MediaPlaybackControlCenter.isLocked { _ = APController.current(context)?.play() }
                 video?.stop()
                 resources.set(.complete())
                 playing.dispose()

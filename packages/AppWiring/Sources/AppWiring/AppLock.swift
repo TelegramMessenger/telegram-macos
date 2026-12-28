@@ -138,7 +138,6 @@ public final class AppLock {
         closePipVideo()
         QuickLookPreview.current.hide()
         shared.closeCallWindowModals()
-        _ = shared.getAudioPlayer()?.pause()
         let unlocks = (host?.windows() ?? []).map { context -> Signal<Bool, NoError> in
             LoomPopovers.closeAll(in: context.window)
             LoomModals.putAway(in: context.window)
@@ -154,6 +153,7 @@ public final class AppLock {
             Self.blockShortcuts(in: context.window, for: screen)
             return unlocked.get()
         }
+        _ = shared.getAudioPlayer()?.pause()
         return .single(!unlocks.isEmpty) |> then(combineLatest(unlocks) |> map { passcodeLockIsActive(unlockedByWindow: $0, loggedOut: false) })
     }
 
