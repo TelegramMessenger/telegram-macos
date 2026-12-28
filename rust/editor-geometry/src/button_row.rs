@@ -145,15 +145,20 @@ pub fn nearest_index(x: f64, y: f64, frames: &[Frame]) -> Option<usize> {
     let mut best = (!frames.is_empty()).then_some(0);
     let mut best_distance = f64::MAX;
     for (index, frame) in frames.iter().enumerate() {
-        let (x, y) = (x - frame.x, y - frame.y);
-        if x >= 0.0 && x < frame.width && y >= 0.0 && y < frame.height {
-            return Some(index);
-        }
         let outside = |near: f64, size: f64| {
             let most = larger(-near, 0.0);
             larger(most, near - size)
         };
-        let (dx, dy) = (outside(x, frame.width), outside(y, frame.height));
+        let y = y - frame.y;
+        let dy = outside(y, frame.height);
+        if dy * dy > best_distance {
+            continue;
+        }
+        let x = x - frame.x;
+        if x >= 0.0 && x < frame.width && y >= 0.0 && y < frame.height {
+            return Some(index);
+        }
+        let dx = outside(x, frame.width);
         let distance = dx * dx + dy * dy;
         if distance < best_distance {
             (best, best_distance) = (Some(index), distance);
