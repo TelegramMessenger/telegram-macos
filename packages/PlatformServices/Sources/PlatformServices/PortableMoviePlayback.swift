@@ -135,6 +135,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         showFirst()
         guard !hasFailed, isOpen else { return }
         addTrack()
+        guard !hasFailed, isOpen else { return }
         let playing = lock.withLock {
             duration = length
             return isPlaying
@@ -264,12 +265,13 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
 
     private func addTrack() {
         guard let format, lock.withLock({ track == nil && !isClosed }) else { return }
-        let added = sound.addSound(format, muted: false, volume: lock.withLock { level }) { [weak self] _ in self?.wake() }
+        guard let added = sound.addSound(format, muted: false, volume: lock.withLock({ level }),
+                                         onRoom: { [weak self] _ in self?.wake() }) else { return fail() }
         let volume = lock.withLock {
             track = added
             return level
         }
-        added?.volume = volume
+        added.volume = volume
     }
 
     private func removeTrack() {
@@ -282,6 +284,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
 
     private func feed() {
         guard let voice, let format, let track = lock.withLock({ track }) else { return }
+        if track.hasFailed { removeTrack(); return fail() }
         while soundEnd == nil, track.hasRoom, isOpen {
             switch voice.read() {
             case let .next(part):

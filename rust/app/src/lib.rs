@@ -22,6 +22,7 @@ mod qr;
 mod encodings;
 mod code_highlight;
 mod sound;
+mod portable_sound_queue;
 mod sound_speed;
 mod svg;
 mod webp_writer;
