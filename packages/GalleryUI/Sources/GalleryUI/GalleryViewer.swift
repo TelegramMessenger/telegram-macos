@@ -791,7 +791,6 @@ public class GalleryViewer {
                 self.showControlsPopoverReady(control, event: event, savedGifs: savedGifs)
             }
         })
-        
     }
     
     private func deleteMessages(_ messages: [Message]) {
@@ -1008,6 +1007,7 @@ public class GalleryViewer {
                 self.observeKeyWindow()
                 self.window.makeKeyAndOrderFront(nil)
             })
+            self.pager.area = { [weak self] in (self?.delegate as? InteractionContentClipping)?.contentInteractionClip(for: $0) }
             self.pager.animateIn(direct: self.direct) { [weak self] in self?.interactionSourceAnchor(for: $0, ignore: ignoreStableId, animateIn: false) }
         }))
     }
