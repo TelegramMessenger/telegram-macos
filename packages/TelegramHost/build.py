@@ -497,7 +497,14 @@ def place(file, output):
 
 def copy_plane(output):
     plane = Path("Assets.xcassets/PlaneLogoPlain.dataset")
-    shutil.copytree(ROOT / "Telegram-Mac" / plane, output / plane, dirs_exist_ok=True)
+    source, target = ROOT / "Telegram-Mac" / plane, output.resolve() / plane
+    if target.parent.is_symlink() or target.is_symlink() or target.resolve() != target:
+        raise OSError(f"Cannot stage {plane} through a linked directory")
+    if source.is_dir() and target.is_dir():
+        if target.samefile(source):
+            raise shutil.SameFileError(source, target)
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
 
 
 def native_builds(engine):

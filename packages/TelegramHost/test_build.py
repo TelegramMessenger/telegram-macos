@@ -1108,6 +1108,57 @@ class ResourceStagingTests(unittest.TestCase):
             build.main()
         return printed.getvalue().splitlines()[-1]
 
+    def test_reused_plane_dataset_matches_the_current_checkout(self):
+        plane = Path("Assets.xcassets/PlaneLogoPlain.dataset")
+        root = self.checkout("checkout", "original")
+        source, target = root / "Telegram-Mac" / plane, self.output / plane
+        with patch.object(build, "ROOT", root):
+            with self.assertRaises(shutil.SameFileError):
+                build.copy_plane(root / "Telegram-Mac")
+            (source / "plane.tgs").write_bytes(b"first")
+            build.copy_plane(self.output)
+            other = target.parent / "other"
+            other.write_text("keep")
+            (source / "plane.tgs").rename(source / "new.tgs")
+            (source / "Contents.json").write_text("updated")
+            build.copy_plane(self.output)
+            self.assertEqual({p.name for p in target.iterdir()}, {"Contents.json", "new.tgs"})
+            self.assertEqual((target / "Contents.json").read_text(), "updated")
+            for name in ("new.tgs", "Contents.json"):
+                (source / name).unlink()
+                build.copy_plane(self.output)
+                self.assertFalse((target / name).exists())
+            self.assertEqual(other.read_text(), "keep")
+
+    def test_missing_plane_source_leaves_the_previous_dataset_intact(self):
+        plane = Path("Assets.xcassets/PlaneLogoPlain.dataset")
+        root = self.checkout("checkout", "original")
+        source, target = root / "Telegram-Mac" / plane, self.output / plane
+        with patch.object(build, "ROOT", root):
+            build.copy_plane(self.output)
+            source.rename(source.with_name("moved.dataset"))
+            with self.assertRaises(FileNotFoundError):
+                build.copy_plane(self.output)
+            self.assertEqual((target / "Contents.json").read_text(), "original")
+            source.touch()
+            with self.assertRaises(NotADirectoryError):
+                build.copy_plane(self.output)
+            self.assertEqual((target / "Contents.json").read_text(), "original")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_plane_staging_refuses_linked_output_directories(self):
+        root = self.checkout("checkout", "source")
+        catalog = Path("Assets.xcassets")
+        for path in (catalog, catalog / "PlaneLogoPlain.dataset"):
+            with self.subTest(path=path), patch.object(build, "ROOT", root):
+                output, outside = self.output / path.name, self.root / path.name
+                outside.mkdir()
+                (output / path).parent.mkdir(parents=True)
+                (output / path).symlink_to(outside, target_is_directory=True)
+                with self.assertRaises(OSError):
+                    build.copy_plane(output)
+                self.assertEqual(list(outside.iterdir()), [])
+
     def check_resources(self, root, text):
         link, texts = self.output / "PhoneCountries.txt", self.output / "en.lproj"
         self.assertTrue(link.is_symlink())
