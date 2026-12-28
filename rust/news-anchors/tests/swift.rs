@@ -44,3 +44,21 @@ fn mode_changes_use_the_last_occurrence_even_when_it_is_not_placed() {
         assert_eq!(find(first), initial);
     }
 }
+
+#[test]
+fn an_explicit_landing_clears_the_parked_anchor() {
+    use telegram_news_anchors::{Parked, Scroll};
+
+    let rows = Rows::new(vec![8, 9], vec![50.0; 2], vec![0.0, 50.0], 100.0).unwrap();
+    let mut parked = Parked::default();
+    for scroll in [Scroll::Top, Scroll::Bottom(9)] {
+        parked.add(scroll, &rows, 55.0, 0.0);
+        parked.add(Scroll::Keep, &rows, 55.0, 0.0);
+        assert_eq!(parked.take(), (2, scroll, None));
+        parked.add(Scroll::Keep, &rows, 55.0, 0.0);
+        parked.add(scroll, &rows, 55.0, 0.0);
+        assert_eq!(parked.take(), (2, scroll, None));
+    }
+    parked.add(Scroll::Keep, &rows, 55.0, 0.0);
+    assert_eq!(parked.take(), (1, Scroll::Keep, Some((9, -5.0))));
+}
