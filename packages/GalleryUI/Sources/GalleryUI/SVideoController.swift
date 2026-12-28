@@ -358,11 +358,9 @@ public final class SVideoController {
             guard let window = self?.window else { return }
             guard intime else { advance?(current); return }
             if context.isPremium {
-                if all {
-                    _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
-                    self?.view.set(adMessage: nil, arguments: nil)
-                }
-                LoomAppUI.toast(L.chat.disableAdTooltip, for: window)
+                let request = all ? context.engine.accountData.updateAdMessagesEnabled(enabled: false) : .complete()
+                _ = (request |> deliverOnMainQueue).startStandalone(error: { _ in LoomAppUI.info(L.unscoped.unknownError, for: window) }, completed: { LoomAppUI.toast(L.chat.disableAdTooltip, for: window) })
+                if all { self?.view.set(adMessage: nil, arguments: nil) }
             } else {
                 context.showPremium(.no_ads, features: true, in: window)
             }

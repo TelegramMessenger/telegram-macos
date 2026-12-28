@@ -68,7 +68,7 @@ private let newsChannelInteractions = NewsChannelInteractions()
 private func newsPostInteraction(_ message: Message, context: any AccountContextProtocol) -> ChatInteraction {
     let interaction = ChatInteraction(chatLocation: .peer(message.id.peerId), context: context, isLogInteraction: true, disableSelectAbility: true)
     interaction.update(animated: false) { $0.updatingHeader { ($0.peer, $0.mainPeer) = (message.peers[message.id.peerId], message.peers[message.id.peerId]) } }
-    interaction.vote = { id, options, _ in _ = context.engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options).startStandalone() }
+    interaction.vote = { id, options, _ in context.sayIfRefused(context.engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options)) }
     return interaction
 }
 

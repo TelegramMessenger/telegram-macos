@@ -574,7 +574,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let peerId = self.peerId
         LoomAppUI.ask(L.userInfo.removeBotFromCommunity, for: context.window) { answer in
             guard answer.ok else { return }
-            _ = context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: .unlink).start()
+            context.sayIfRefused(context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: .unlink))
         }
     }
     func botShare(_ botName: String) {
@@ -915,7 +915,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             let signal = context.engine.contacts.updateContactPhoto(peerId: peerId, resource: nil, videoResource: nil, videoStartTimestamp: nil, markup: nil, mode: .custom, mapResourceToAvatarSizes: { _,_  in
                 return .complete()
             })
-            _ = peerInfoWork(signal, work: pendingWork, window: context.window).start()
+            context.sayIfRefused(peerInfoWork(signal, work: pendingWork, window: context.window))
         }
     }
 
