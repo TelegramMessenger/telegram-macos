@@ -4,7 +4,7 @@ import ChatModeTypes
 import InputDataUI
 import InputView
 import LoomUI
-import MediaRecorder
+@testable import MediaRecorder
 import Postbox
 import SwiftSignalKit
 @testable import TelegramCore
@@ -151,6 +151,8 @@ private extension OpenChat {
         expectField(draft.text)
     }
 }
+
+private final class RoundRecording: ChatRecordingState { override var isRoundVideo: Bool { true } }
 
 extension ChatHistoryMediaModeTests {
     private func openAnna(_ stored: SynchronizeableChatInputState? = nil) throws -> OpenChat {
@@ -631,9 +633,11 @@ extension ChatHistoryMediaModeTests {
         chat.leaveWindow(keeping: "typed on the Mac")
     }
 
-    func testTheDraftOfAGroupGoesOnInItsSupergroup() throws {
+    func testTheDraftAndTheRecordingOfAGroupGoOnInItsSupergroup() throws {
         let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Club", participantCount: 3)
-        for (count, own, text) in [(1, nil, "typed here"), (2, "own", "typed here\nown"), (0, nil, "typed here"), (0, "own", "typed here\nown")] {
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        for (count, own, text) in [(1, nil, "typed here"), (3, nil, "typed here"), (2, "own", "typed here\nown"), (0, nil, "typed here"), (0, "own", "typed here\nown")] {
             let chat = try makeChat(), upgraded = channel(31, .group(TelegramChannelGroupInfo(flags: [])), [])
             chat.seed([group, upgraded], [group.id, upgraded.id].flatMap { id in (1 ... 60).map { message($0, in: id) } })
             chat.open(group)
@@ -641,15 +645,23 @@ extension ChatHistoryMediaModeTests {
             let windows = count == 2 ? [chat, openSecond(chat, group)] : [chat]
             if let own { chat.phone(draft(own, at: longAgo), in: upgraded.id) }
             if count == 0 { chat.close() }
-            let syncs = chat.syncs(in: upgraded.id)
+            let syncs = chat.syncs(in: upgraded.id), recording = [1: ChatRecordingState(autohold: false), 3: RoundRecording(autohold: false)][count]
+            var discard: (() -> Void)?
+            LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in discard = { reply(LoomAsk.answer(button: "ok", checked: false)) } }
+            if let recording { chat.chat.chatInteraction.update { $0.withRecordingState(recording) } }
             chat.update([makeChatTestGroup(id: group.id, title: "Club", participantCount: 3, supergroup: upgraded.id)])
             if count == 0 { chat.open(upgraded) }
+            XCTAssertEqual(chat.reach(within: 1) { discard != nil }, count == 3)
+            if count == 3 { XCTAssertEqual([chat.text, chat.state.recordingState === recording ? "" : "lost"], ["typed here", ""]) }
+            discard?()
             chat.write { $0.updatePeerCachedData(peerIds: [upgraded.id]) { _, _ in CachedChannelData().withUpdatedMigrationReference(.init(maxMessageId: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 60))) } }
             for window in windows {
                 window.click()
                 func shown() -> ChatInteraction? { ChatController<LoomMediaTestContext>.binding(window.navigation.controller)?.chatInteraction }
                 XCTAssertTrue(chat.reach { shown()?.peerId == upgraded.id && shown()?.presentation.interfaceState.inputState.inputText == text }, "\(count) chats, \(own ?? "no") draft: \(shown()?.presentation.interfaceState.inputState.inputText ?? "none")")
                 XCTAssertEqual(shown()?.presentation.interfaceState.inputState.messageTextEntities(), [.init(range: 0 ..< 5, type: .Bold)])
+                XCTAssertTrue(shown()?.presentation.recordingState === (count == 3 ? nil : recording))
+                XCTAssertEqual(recording?.isCancelled ?? false, count == 3)
             }
             chat.pause()
             XCTAssertEqual([chat.stored(in: group.id)?.text, chat.stored(in: upgraded.id)?.text], [nil, text])
