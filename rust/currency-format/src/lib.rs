@@ -6,9 +6,18 @@ mod plural;
 pub use currencies::{Currency, currency};
 pub use plural::{Form, language_hash, plural_form};
 
-pub fn append_grouped_unsigned_integer(value: u64, separator: &str, result: &mut String) {
-    let digits = value.to_string();
-    let mut rest = digits.as_str();
+pub fn append_grouped_unsigned_integer(mut value: u64, separator: &str, result: &mut String) {
+    let mut digits = [0; 20];
+    let mut start = digits.len();
+    loop {
+        start -= 1;
+        digits[start] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    let mut rest = str::from_utf8(&digits[start..]).unwrap();
     if separator.is_empty() || rest.len() <= 3 {
         result.push_str(rest);
         return;
