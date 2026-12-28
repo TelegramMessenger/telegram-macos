@@ -90,14 +90,11 @@ public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
             if let rule = inputSelection, let mode = rule["mode"]?.asString, let price = rule["price"]?.asInt, let nanos = rule["nanos"]?.asInt {
                 selection = mode == "paid" ? .paidMessages(.init(value: Int64(price), nanos: Int32(nanos))) : mode == "contacts" ? .requirePremium : .everybody
             }
-            let store = (call.ownerScreen?.account as? any AccountContextProtocol)?.privacyStore, exceptions = exceptions, privacy = backend.engine.privacy
-            if let selection { backend.privacyChanges.edit("messages") { $0.nonContactChatsPrivacy = selection } }
-            if exceptions.changed { backend.privacyChanges.change("messages") { now in exceptions.settings(over: now.noPaidMessages).map { [privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: $0)] } ?? [] } }
-            store?.updatePrivacySettings {
+            guard selection != nil || exceptions.changed else { break }
+            backend.privacyChanges.change("messages", [(\.noPaidMessages, .noPaidMessages)]) { [exceptions] in
                 if let selection { $0.globalSettings.nonContactChatsPrivacy = selection }
                 if let changed = exceptions.settings(over: $0.noPaidMessages) { $0.noPaidMessages = changed }
             }
-            store?.refreshPrivacy()
         default: return false
         }
         return true

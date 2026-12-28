@@ -141,7 +141,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var storyEditors: [String: StoryEditor] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
-    public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, LoomPrivacyChanges(engine: engine)) }
+    public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, .shared(engine)) }
     public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
     func register<T>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, [String: T]>, _ value: T) -> (key: String, close: () -> Void) {
         let key = UUID().uuidString
@@ -1685,32 +1685,71 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
 
 public final class LoomPrivacyChanges {
     public typealias Edit = (inout GlobalPrivacySettings) -> Void
+    public typealias Change = (inout AccountPrivacySettings) -> Void
+    public typealias Rule = (path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>, type: UpdateSelectiveAccountPrivacySettingsType)
     private let engine: TelegramEngine, item = EngineItem.Configuration.GlobalPrivacy()
     private let requests = DisposableDict<String>(), sending = ValuePromise<[String: Set<String>]>([:])
     private var waiting: [String: Set<String>] = [:] { didSet { sending.set(waiting) } }
-    private var edits: [Edit] = []
+    private var edits: [Edit] = [], changes: [String: [Change]] = [:]
     static let archive: [String: WritableKeyPath<GlobalPrivacySettings, Bool>] = [
         "keepArchivedUnmuted": \.keepArchivedUnmuted, "keepArchivedFolders": \.keepArchivedFolders,
         "automaticallyArchiveAndMuteNonContacts": \.automaticallyArchiveAndMuteNonContacts]
-    public var rows: Signal<Set<String>, NoError> { sending.get() |> map { Set($0.values.joined()) } |> distinctUntilChanged }
-    private var asked: Signal<AccountPrivacySettings, NoError> { engine.privacy.requestAccountPrivacySettings() |> then(.complete() |> delay(5, queue: .mainQueue())) |> restart |> take(1) }
-    init(engine: TelegramEngine) { self.engine = engine }
+    public var updates: Signal<Set<String>, NoError> { sending.get() |> map { Set($0.values.joined()) } }
+    public var rows: Signal<Set<String>, NoError> { updates |> distinctUntilChanged }
+    public var asked: Signal<AccountPrivacySettings, NoError> { engine.privacy.requestAccountPrivacySettings() |> then(.complete() |> delay(5, queue: .mainQueue())) |> restart |> take(1) }
+    private static var open: [AccountRecordId: Weak<LoomPrivacyChanges>] = [:]
+    static func shared(_ engine: TelegramEngine) -> LoomPrivacyChanges {
+        if let known = open[engine.account.id]?.value, known.engine.account === engine.account { return known }
+        let changes = LoomPrivacyChanges(engine: engine)
+        open[engine.account.id] = Weak(changes)
+        return changes
+    }
+    private init(engine: TelegramEngine) { self.engine = engine }
 
     public func send<T>(_ change: Signal<T, NoError>, as name: String, for rows: Set<String>) {
         waiting[name, default: []].formUnion(rows)
         requests.set((change |> deliverOnMainQueue).start(completed: { [weak self] in self?.waiting[name] = nil }), forKey: name)
     }
-    public func change(_ row: String, _ requests: @escaping (AccountPrivacySettings) -> [Signal<Void, NoError>]) {
-        let earlier = Set(waiting.filter { $0.value.contains(row) }.keys)
-        let turn = sending.get() |> filter { earlier.isDisjoint(with: $0.keys) } |> take(1) |> mapToSignal { [asked] _ in asked } |> deliverOnMainQueue
-        send(turn |> mapToSignal { combineLatest(requests($0)) }, as: UUID().uuidString, for: [row])
+    public func change(_ row: String, _ rules: [Rule], _ change: @escaping Change) {
+        let earlier = Set(waiting.filter { $0.value.contains(row) }.keys), changes = (earlier.isEmpty ? [] : self.changes[row] ?? []) + [change]
+        self.changes[row] = changes
+        let answered = sending.get() |> filter { earlier.isDisjoint(with: $0.keys) } |> map { _ in } |> take(1)
+        let turn = answered |> timeout(3, queue: .mainQueue(), alternate: .single(())) |> deliverOnMainQueue |> mapToSignal { [weak self, asked] _ in
+            for name in earlier.subtracting(["global"]) {
+                self?.requests.set(nil, forKey: name)
+                self?.waiting[name] = nil
+            }
+            return asked
+        }
+        send(turn |> deliverOnMainQueue |> mapToSignal { [weak self, privacy = engine.privacy] now in
+            let steps = changes.reduce(into: [now]) { steps, change in
+                var next = steps[steps.count - 1]
+                change(&next)
+                steps.append(next)
+            }
+            func changed<T: Equatable>(_ path: KeyPath<AccountPrivacySettings, T>) -> T? { steps.contains { $0[keyPath: path] != now[keyPath: path] } ? steps[steps.count - 1][keyPath: path] : nil }
+            if let self, changed(\.globalSettings) != nil || waiting["global"]?.contains(row) == true {
+                edit(row, over: now) { global in
+                    var settings = now
+                    settings.globalSettings = global
+                    global = changes.reduce(into: settings) { $1(&$0) }.globalSettings
+                }
+            }
+            return combineLatest(rules.compactMap { rule in changed(rule.path).map { privacy.updateSelectiveAccountPrivacySettings(type: rule.type, settings: $0) } }
+                + (changed(\.phoneDiscoveryEnabled).map { [privacy.updatePhoneNumberDiscovery(value: $0)] } ?? []))
+        }, as: UUID().uuidString, for: [row])
     }
     public func edit(_ row: String, over now: AccountPrivacySettings? = nil, _ change: @escaping Edit) {
         edits = (waiting["global"] == nil ? [] : edits) + [change]
-        send((now.map(Signal.single) ?? asked) |> deliverOnMainQueue |> mapToSignal { [engine, edits] now -> Signal<Never, NoError> in
+        send((now.map(Signal.single) ?? asked) |> deliverOnMainQueue |> mapToSignal { [engine, edits, decided = now != nil || edits.count > 1] now -> Signal<Never, NoError> in
             let merged = edits.reduce(into: now.globalSettings) { $1(&$0) }
-            return merged == now.globalSettings ? .complete() : engine.privacy.updateGlobalPrivacySettings(settings: merged)
+            return !decided && merged == now.globalSettings ? .complete() : engine.privacy.updateGlobalPrivacySettings(settings: merged)
         }, as: "global", for: [row])
+    }
+    public func laid(over now: AccountPrivacySettings) -> AccountPrivacySettings {
+        var settings = changes.filter { change in waiting.values.contains { $0.contains(change.key) } }.values.joined().reduce(into: now) { $1(&$0) }
+        if waiting["global"] != nil { settings.globalSettings = edits.reduce(into: settings.globalSettings) { $1(&$0) } }
+        return settings
     }
     func archiveUpdates() -> AppDataSignal {
         if waiting["global"] == nil {
