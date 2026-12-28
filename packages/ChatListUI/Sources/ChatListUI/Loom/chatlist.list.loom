@@ -74,23 +74,32 @@ on rowMenu(m, key) {
 }
 on rowMenuPick(id) {
     if id[0] == "selectChats" {
-        marked = [:]
-        marked[id[1]] = id[2]
+        let chat = first(filter(rows.pinned + rows.rest, row => row.id == id[1]))
+        if chat != nil {
+            marked = [:]
+            mark(chat, id[2])
+        }
     } else { app.rowMenuChoice(id, false) }
 }
 
 func markedKeys() = filter(keys(marked), key => marked[key] != nil)
+
+func markedCan(action) = all(markedKeys(), key => marked[key].action == action)
+
+func mark(chat, canArchive) {
+    marked[chat.id] = ["peer": chat.peerId, "action": chat.archived ? "unarchive" : canArchive ? "archive" : ""]
+}
 
 on markChat(chat) {
     if chat.peerKind == "topic" || chat.swipe.topic || chat.peerId == nil || chat.dateContext.sponsored || chat.dateContext.psaType != nil { return }
     if marked[chat.id] != nil {
         marked[chat.id] = nil
         if count(markedKeys()) == 0 { marked = nil }
-    } else { marked[chat.id] = chat.swipe != nil && !chat.archived }
+    } else { mark(chat, chat.swipe != nil) }
 }
 
 on chatInputSelectionTap(name) {
-    if name != "cancel" { emit("applyToChats", name, markedKeys()) }
+    if name != "cancel" { emit("applyToChats", name, map(markedKeys(), key => marked[key].peer)) }
     marked = nil
 }
 
@@ -1398,11 +1407,12 @@ func selectionButton(name, title, label, n, enabled) {
 component ChatListSelection() {
     let ids = markedKeys()
     let read = l10n("Notification.MarkAsRead")
-    let archive = l10n("ChatList.Swiping.Archive")
+    let action = markedCan("unarchive") ? "unarchive" : "archive"
+    let archive = l10n(action == "unarchive" ? "ChatList.Swiping.Unarchive" : "ChatList.Swiping.Archive")
     let cancel = l10n("Navigation.Cancel")
     let countText = l10n("News.Settings.FoldersCount", str(count(ids)))
     let actions = [selectionButton("read", bannerViewport() < 310 ? l10n("ChatList.Swiping.Read") : read, read + ", " + countText, count(ids), true),
-        selectionButton("archive", archive, archive, 0, all(ids, key => marked[key]))]
+        selectionButton(action, archive, archive, 0, markedCan(action))]
     Surface(role: .card) {
         ChatSelectionActions(key: "chats", actions: actions, cancel: selectionButton("cancel", cancel, cancel, 0, true), width: bannerViewport(), height: 44, label: countText)
     }.fillWidth()
