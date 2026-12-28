@@ -9,6 +9,7 @@ ENGLISH_CATALOG = Path("Telegram-Mac/en.lproj/Localizable.strings")
 TRIVIA = re.compile(r"(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)*")
 QUOTED = re.compile(r'"(?:[^"\\]|\\[\s\S])*"')
 ESCAPE = re.compile(r"\\(?:U[\da-fA-F]{4}|[0-7]{1,3}|[\s\S])")
+BARE_KEY = re.compile(r"[A-Za-z0-9_$/:.\-]+")
 PLACEHOLDER = re.compile(r"%%|%(?:(\d+)\$)?([@df])|%[0-9.$+*#-]*[A-Za-z@]")
 ANNOTATION = re.compile(r"\bl10n-(params|accessor):[ \t]*([^\n*]+)")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -65,8 +66,8 @@ class CatalogError(ValueError):
     pass
 
 
-def quoted_entry(source, start):
-    key = QUOTED.match(source, start)
+def quoted_entry(source, start, bare_keys=False):
+    key = QUOTED.match(source, start) or (BARE_KEY.match(source, start) if bare_keys else None)
     if not key:
         return None
     equals = TRIVIA.match(source, key.end()).end()
@@ -81,9 +82,9 @@ def quoted_entry(source, start):
     return key[0], value[0], semicolon + 1
 
 
-def read_catalog(path):
+def read_catalog(path, bare_keys=False):
     try:
-        source = path.read_text(encoding="utf-16")
+        source = path.read_bytes().decode("utf-16") if bare_keys else path.read_text(encoding="utf-16")
     except UnicodeError as error:
         raise CatalogError(f"{path}:1: expected a UTF-16 localization catalog with a BOM") from error
     result = {}
@@ -95,12 +96,12 @@ def read_catalog(path):
         offset = trivia.end()
         if offset == len(source):
             break
-        entry = quoted_entry(source, offset)
+        entry = quoted_entry(source, offset, bare_keys)
         if entry is None:
             raise CatalogError(f"{path}:{line}: expected a quoted localization key and value")
         raw_key, raw_value, end = entry
         try:
-            key, value = (decode_string(group[1:-1]) for group in (raw_key, raw_value))
+            key, value = (decode_string(group[1:-1] if group.startswith('"') else group) for group in (raw_key, raw_value))
         except UnicodeDecodeError as error:
             raise CatalogError(f"{path}:{line}: unpaired UTF-16 surrogate in localization entry") from error
         annotations = dict((name, value.strip()) for name, value in ANNOTATION.findall(trivia.group()))
