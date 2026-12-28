@@ -36,6 +36,7 @@ state openEditor = false
 state sent = false
 state closing = false
 state pendingSend = nil
+state beforeArchive = nil
 state dropCount = nil
 state dropTargeted = false
 
@@ -105,7 +106,7 @@ func effectiveSort() = session.mode == "media" && session.captionAbove ? "up" : 
 func eligibleAttachments() = session.spoilerAttachments ?? []
 func spoilerItem(id) = first(filter(eligibleAttachments(), item => item.id == id))
 func sessionCanReorderRows() = count(session.rows) > 1 && count(session.rows) == session.totalCount && !(session.mode == "media" && session.isCollage)
-func sessionCanCollage() = canCollageState(session.isAppFile, session.mode, session.urlsCanCollage, session.mediaOnlyOptions)
+func sessionCanCollage(mode) = canCollageState(session.isAppFile, mode, session.urlsCanCollage, session.mediaOnlyOptions)
 func sessionCanSpoiler() = canSpoilerState(session.isAppFile, session.canMedia, session.mode, session.isSecretChat, session.payAmount != nil, count(eligibleAttachments()))
 func sessionIsSpoiler() = isSpoilerState(count(eligibleAttachments()), count(filter(eligibleAttachments(), item => item.spoiler)))
 func sessionCanHaveCaption() = canHaveCaptionState(session.isAppFile, session.mediaCount, session.firstCanHaveCaption, session.isCollage)
@@ -114,7 +115,8 @@ func sessionHasVideoCover() = hasVideoCoverState(session.isAppFile, session.tota
 func sessionCanMakePaid() = canMakePaidState(session.isChannel, session.paidMediaAllowed)
 func sessionCanUseSendMenu() = canUseSendMenuState(session.hasPeer, session.slowModeLocked, session.isNormalState)
 func sessionCanSendSilent() = canSendSilentState(session.hasPeer, session.isSelfChat)
-func sessionHasMessageEffectsPanel() = hasMessageEffectsPanelState(session.isUserPeer, session.isSelfChat)
+func sessionHasMessageEffectsPanel() = !session.isAppFile && hasMessageEffectsPanelState(session.isUserPeer, session.isSelfChat)
+func sessionEffectId() = session.isAppFile ? "" : (session.effectId ?? "")
 func sessionSendsSeparateComment() = !sessionCanHaveCaption() && !session.isCollage && session.mediaCount > 0 && session.captionLength > 0
 func sessionMessageCount() = session.mediaCount + (sessionSendsSeparateComment() ? (session.paidCommentParts ?? 1) : 0)
 func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, sessionMessageCount())
@@ -125,7 +127,7 @@ func paymentConfirmationText(messages, stars) {
 }
 func sessionSinglePhoto() = isSinglePhotoState(session.chatComposer, session.mode, session.totalCount, count(session.rows), session.firstIsImage)
 
-func offerGrouping() = mediaSendDialog == 1 && session.totalCount > 1 && !session.slowModeActive && sessionCanCollage()
+func offerGrouping() = mediaSendDialog == 1 && session.totalCount > 1 && !session.slowModeActive && sessionCanCollage(session.mode)
 func offerDocument() = mediaSendDialog == 1 && session.canMedia == true && !session.isAppFile && session.mode != "archive" && session.payAmount == nil && (!session.slowModeActive || session.totalCount == 1)
 func showEditHint() = mediaSendDialog == 1 && session.mode == "media" && session.totalCount == 1 && session.firstIsImage == true
 func dialogControlsHeight() = (showEditHint() ? 32 : 0) + (offerGrouping() ? 42 : 0) + (offerDocument() ? 42 : 0)
@@ -157,7 +159,7 @@ func mediaOptionSection() {
 func optionMenuItems() = (session.canMedia ? [["id": "media", "title": l10n("PreviewSender.SendAsMedia"), "icon": session.mode == "media" ? "menu_check_selected" : ""]] : [])
     + (session.payAmount == nil ? [["id": "file", "title": l10n("PreviewSender.SendAsFile"), "icon": session.mode == "file" ? "menu_check_selected" : ""]] : [])
     + (session.totalCount > 1 && session.payAmount == nil ? [["id": "archive", "title": l10n("PreviewSender.Archive"), "icon": session.mode == "archive" ? "menu_check_selected" : ""]] : [])
-    + (sessionCanCollage() && session.totalCount > 1 ? [
+    + (sessionCanCollage(session.mode) && session.totalCount > 1 ? [
         ["separator": true],
         ["id": "grouped", "title": l10n("PreviewSender.Grouped"), "icon": session.isCollage ? "menu_check_selected" : ""],
         ["id": "ungrouped", "title": l10n("PreviewSender.Ungrouped"), "icon": !session.isCollage ? "menu_check_selected" : ""]
@@ -184,7 +186,7 @@ func dialogMediaItems() = (session.mode == "media" && count(filter(session.rows,
 
 func dialogMenuItems(header) {
     let archive = header && !session.isPreparing && session.totalCount > 0 && session.payAmount == nil ? (session.mode == "archive"
-        ? [["id": session.canMedia ? "media" : "file", "title": l10n("PreviewSender.Dialog.Unpack"), "icon": "menu_unarchive"]]
+        ? [["id": session.canMedia && beforeArchive?.mode != "file" ? "media" : "file", "title": l10n("PreviewSender.Dialog.Unpack"), "icon": "menu_unarchive"]]
         : [["id": "archive", "title": l10n("PreviewSender.Dialog.Pack"), "icon": "menu_archive"]]) : []
     let send = dialogSendItems()
     let media = dialogMediaItems()
@@ -213,7 +215,7 @@ on effectLanded(id) {
 
 on change(name) {
     if name == "session" {
-        let next = session.effectId ?? ""
+        let next = sessionEffectId()
         if next != selectedEffect {
             selectedEffect = next
             flyingEffect = session.effectOrigin ? next : ""
@@ -267,11 +269,14 @@ on openOptions() {
 }
 
 on optionPicked(choice) {
-    if choice == "media" {
-        app.setAttachmentMode("media")
-    } else if choice == "file" {
-        app.setAttachmentMode("file")
-    } else if choice == "archive" {
+    if choice == "media" || choice == "file" {
+        app.setAttachmentMode(choice)
+        if beforeArchive?.grouped && sessionCanCollage(choice) {
+            app.groupAttachments(true)
+        }
+        beforeArchive = nil
+    } else if choice == "archive" && session.mode != "archive" {
+        beforeArchive = ["mode": session.mode, "grouped": session.isCollage]
         app.setAttachmentMode("archive")
     } else if choice == "grouped" || choice == "ungrouped" {
         let grouped = choice == "grouped"
@@ -745,7 +750,7 @@ ScreenFill(fill: .card) {
         }
             .animation(duration: 0.2, curve: "easeOut")
 
-        if session.effectId != "" {
+        if sessionEffectId() != "" {
             MessageEffectPreview(key: "previewSender.effect:" + session.effectId, width: 16, height: 16)
                 .opacity(flyingEffect == session.effectId ? 0 : 1)
                 .frame(width: 16, height: 16)
