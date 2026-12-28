@@ -151,6 +151,13 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("The title names the friend") { made[0].title == "Ada Lovelace" + account }
         waitUntil("The title names the saved messages") { made[1].title == _NSLocalizedString("Peer.SavedMessages") + account }
         XCTAssertEqual(chatWindowTitle(chat: EnginePeer(people[1]), account: EnginePeer(people[0]), isSavedMessages: false, isLocked: true), appName + account)
+        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
+        defer {
+            hidden.leavePrivate()
+            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
+        }
+        hidden.enterPrivate(slot: slot)
+        waitUntil("A private space keeps the name out of the title") { made[0].title == appName + account }
     }
 
     func testTheMainWindowNamesTheOpenChatUnlessItIsHidden() throws {

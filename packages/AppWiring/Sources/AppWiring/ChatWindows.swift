@@ -111,8 +111,9 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         let shown = context.globalPeerHandler.get() |> map { $0?.peerId ?? key.peerId } |> distinctUntilChanged |> mapToSignal { [engine = context.engine, own = context.peerId] id in
             engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.Peer(id: own)) |> map { ($0.0, $0.1, id == own) }
         }
-        chat.subscriptions.add(combineLatest(queue: .mainQueue(), shown, context.sharedContext.isPasscodeLocked).start(next: { [weak window] shown, isLocked in
-            window?.setTitle(chatWindowTitle(chat: shown.0, account: shown.1, isSavedMessages: shown.2, isLocked: isLocked))
+        let hidden = HiddenChatsContext.context(for: context.account).visibility
+        chat.subscriptions.add(combineLatest(queue: .mainQueue(), shown, context.sharedContext.isPasscodeLocked, hidden).start(next: { [weak window] shown, isLocked, hidden in
+            window?.setTitle(chatWindowTitle(chat: shown.0, account: shown.1, isSavedMessages: shown.2, isLocked: isLocked || shown.0.map { hidden.conceals($0.id) } == true))
         }))
         bind(chat, key)
         windows[key] = chat
@@ -201,9 +202,13 @@ public func mainWindowTitle(_ context: any AppAccountContext) -> Signal<String, 
     let account = combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)), shared.activeAccounts) |> map { $1.accounts.count > 1 ? $0 : nil }
     let hidden = HiddenChatsContext.context(for: context.account).visibility
     return combineLatest(queue: .mainQueue(), chat, account, shared.isPasscodeLocked, hidden) |> map { [own = context.peerId] chat, account, isLocked, hidden in
-        guard let chat, !isLocked, !hidden.isPrivate, !hidden.hiddenPeerIds.contains(chat.id) else { return appName }
+        guard let chat, !isLocked, !hidden.conceals(chat.id) else { return appName }
         return chatWindowTitle(chat: chat, account: account, isSavedMessages: chat.id == own, isLocked: false)
     } |> distinctUntilChanged
+}
+
+private extension HiddenChatsVisibility {
+    func conceals(_ id: PeerId) -> Bool { isPrivate || hiddenPeerIds.contains(id) }
 }
 
 func chatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, isLocked: Bool) -> String {
