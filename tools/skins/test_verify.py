@@ -152,6 +152,16 @@ VStack { rows.Body() Cell() labels.Cell() }''')
         with self.assertRaisesRegex(ValueError, "unresolved import telegram:absent"):
             self.screens()
 
+    def test_changed_paths_from_a_subdirectory_reach_the_screen(self):
+        page = self.screen("account", "Page()")
+        self.screen("other", "Page()")
+        screens, modules = verify.matrix()
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root / "packages")
+        local = page.relative_to(Path.cwd())
+        for path in (local, page.relative_to(self.root), local.with_suffix(".test.loom")):
+            self.assertEqual(verify.reached_screens(screens, modules, [path]), [page])
+
     def test_changed_host_module_reaches_direct_and_transitive_importers(self):
         folder = self.root / verify.coverage["HOST_MODULES"]
         dates = self.screen("dates", "component Stamp() { Icon() }", folder)

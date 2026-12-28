@@ -169,11 +169,15 @@ def reached_screens(screens, modules, changed):
             pending.extend(modules[current].modules if current in modules else [])
     reached = set()
     for path in changed:
-        target = (ROOT / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
+        target = (ROOT / path).resolve()
         suffix = next((suffix for suffix in SCREEN_SUFFIXES if target.name.endswith(suffix)), None)
         if suffix is None:
             return list(screens)
         document = target.with_name(target.name[:-len(suffix)] + ".loom")
+        if document not in modules and not target.exists() and not Path(path).is_absolute():
+            local = Path(path).with_name(document.name).resolve()
+            if local in modules:
+                document = local
         if document not in modules and ("Loom" not in target.parts or target.exists()):
             return list(screens)
         reached |= owners.get(document, set())
