@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import fixtures
@@ -22,6 +23,7 @@ STATE = CACHE / "running.json"
 SEED = CACHE / "seed"
 REDRAWS = CACHE / "rust-draws.tsv"
 MAC = sys.platform == "darwin"
+_owner = ContextVar("stress_chat_session", default=None)
 
 
 def application(given, *, sampling=False):
@@ -136,23 +138,35 @@ def _stop_locked(session=None):
     return True
 
 
-def dev(*args):
+def _inspector(owner):
     info = None
     if CACHE.is_dir():
         with _session_lock():
             if STATE.exists():
                 info = json.loads(STATE.read_text())
+    if owner is not None and (info is None or info["session"] != owner):
+        raise ValueError("Stress chat was stopped or replaced during sampling")
     if info is None:
         raise ValueError("Start a lab with stress-chat open first")
     if not info["native"]:
         raise ValueError("Live inspection needs a Mac Xcode Debug app")
+    return info
+
+
+def dev(*args):
+    owner = _owner.get()
+    info = _inspector(owner)
+    env = os.environ.copy()
     if FARM:
         cmd = ["fw", "app", "dev", "--json"]
-        env = os.environ
     else:
         cmd = [sys.executable, "-B", str(ROOT / "tools/tgdev/tgdev"), "--json"]
-        env = dict(os.environ, TGDEV_INFO=info["inspector"])
+        env["TGDEV_INFO"] = info["inspector"]
+    if owner is not None:
+        env["TGDEV_EXPECT_PID"] = str(info["pid"])
     response = subprocess.run([*cmd, *map(str, args)], capture_output=True, text=True, env=env, timeout=130)
+    if owner is not None:
+        _inspector(owner)
     if response.returncode:
         raise ValueError((response.stdout + response.stderr).strip())
     return json.loads(response.stdout)
@@ -263,7 +277,9 @@ def launch(args, rate):
 @contextmanager
 def session(args, rate):
     profile = _new_profile()
+    token = _owner.set(profile)
     try:
         yield _launch(args, rate, profile)
     finally:
+        _owner.reset(token)
         stop(profile)
