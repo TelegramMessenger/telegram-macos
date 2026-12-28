@@ -1,6 +1,5 @@
 import InputDataUI
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
@@ -9,21 +8,21 @@ final class WelcomeMessageEditor: QueuedChatEditor {
     let history = QueuedChatHistory()
     private let queue: Queue
     private let context: any AccountContextProtocol
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let messageLimit: Int
     private var reservedMessageCount = 0
 
     private var historyViewDisposable: Disposable?
     private var refreshDisposable: Disposable?
 
-    static func chat(context: any AccountContextProtocol, peerId: PeerId) -> any ChatCustomContentsProtocol {
+    static func chat(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> any ChatCustomContentsProtocol {
         let messageLimit = max(0, Int(context.appConfiguration.getGeneralValue("ephemeral_welcome_messages_max", orElse: 5)))
         return QueuedChatContents(kind: .welcomeMessages, messageLimit: messageLimit) {
             WelcomeMessageEditor(queue: $0, context: context, peerId: peerId, messageLimit: messageLimit)
         }
     }
 
-    private init(queue: Queue, context: any AccountContextProtocol, peerId: PeerId, messageLimit: Int) {
+    private init(queue: Queue, context: any AccountContextProtocol, peerId: EnginePeer.Id, messageLimit: Int) {
         self.queue = queue
         self.context = context
         self.peerId = peerId
@@ -49,7 +48,7 @@ final class WelcomeMessageEditor: QueuedChatEditor {
         self.refreshDisposable?.dispose()
     }
 
-    func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> {
         let availableCount = max(0, self.messageLimit - (self.history.view?.entries.count ?? 0) - self.reservedMessageCount)
         let acceptedMessages = Array(messages.prefix(availableCount))
         let rejectedCount = messages.count - acceptedMessages.count
@@ -73,7 +72,7 @@ final class WelcomeMessageEditor: QueuedChatEditor {
         }
     }
 
-    func deleteMessages(_ ids: [MessageId]) {
+    func deleteMessages(_ ids: [EngineMessage.Id]) {
         let _ = (self.context.engine.messages.deleteMessagesInteractively(messageIds: ids, type: .forEveryone)
         |> then(self.context.engine.messages.refreshWelcomeMessages(peerId: self.peerId))).startStandalone()
     }

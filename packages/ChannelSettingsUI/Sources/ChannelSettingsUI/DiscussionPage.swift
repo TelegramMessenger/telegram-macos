@@ -2,7 +2,6 @@ import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -53,8 +52,8 @@ final class DiscussionPage: LoomBoundLibrary, LoomPageBackend {
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setDiscussionLink(key, groupKey, makesHistoryVisible) = write.fields, let channel = backend.peerId(key) else { return false }
         let peers = backend.engine.peers, group = backend.peerId(groupKey), signal: Signal<Bool, Value>
-        func failure(_ reason: Value, _ group: PeerId?) -> Value { ["reason": reason, "group": .string(group.map { String($0.toInt64()) } ?? "")] }
-        func link(_ group: PeerId?) -> Signal<Bool, Value> {
+        func failure(_ reason: Value, _ group: EnginePeer.Id?) -> Value { ["reason": reason, "group": .string(group.map { String($0.toInt64()) } ?? "")] }
+        func link(_ group: EnginePeer.Id?) -> Signal<Bool, Value> {
             peers.updateGroupDiscussionForChannel(channelId: channel, groupId: group) |> mapError { error in
                 switch error {
                 case .groupHistoryIsCurrentlyPrivate: return failure("privateHistory", group)

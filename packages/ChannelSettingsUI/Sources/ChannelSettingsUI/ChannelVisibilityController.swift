@@ -26,7 +26,7 @@ final class ChannelVisibilitySession: LoomBoundLibrary, LoomPageBackend {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.libraries = LoomTelegramLibraries.requests { [weak self] command, args, call in
-            if command == "revokeLink", let self, let id = args.first.flatMap({ Int64($0.text) }) { return call.complete(self.context.engine.peers.revokePersistentPeerExportedInvitation(peerId: PeerId(id))) }
+            if command == "revokeLink", let self, let id = args.first.flatMap({ Int64($0.text) }) { return call.complete(self.context.engine.peers.revokePersistentPeerExportedInvitation(peerId: EnginePeer.Id(id))) }
             self?.handle(command, args: args)
             call.reply(.null)
         }
@@ -82,8 +82,8 @@ final class ChannelVisibilitySession: LoomBoundLibrary, LoomPageBackend {
         if let who = fields["joinToSend"]?.asString { changes.append(peers.toggleChannelJoinToSend(peerId: id, enabled: who == "members") |> mapError { _ in .generic }) }
         if case let .bool(on)? = fields["approve"] { changes.append(peers.toggleChannelJoinRequest(peerId: id, enabled: on) |> mapError { _ in .generic }) }
         let others = combineLatest(changes) |> then(.single([])) |> take(1), address = fields["address"]?.asString
-        let upgrade: Signal<PeerId?, ConvertGroupToSupergroupError> = address != nil && id.namespace == Namespaces.Peer.CloudGroup ? peers.convertGroupToSupergroup(peerId: id) |> map(Optional.some) : .single(nil)
-        let rename = upgrade |> mapToSignal { upgraded -> Signal<PeerId?, ConvertGroupToSupergroupError> in
+        let upgrade: Signal<EnginePeer.Id?, ConvertGroupToSupergroupError> = address != nil && id.namespace == Namespaces.Peer.CloudGroup ? peers.convertGroupToSupergroup(peerId: id) |> map(Optional.some) : .single(nil)
+        let rename = upgrade |> mapToSignal { upgraded -> Signal<EnginePeer.Id?, ConvertGroupToSupergroupError> in
             guard let address else { return .single(nil) }
             return peers.updateAddressName(domain: .peer(upgraded ?? id), name: address.isEmpty ? nil : address) |> mapError { _ in .generic } |> map { _ in upgraded }
         }
