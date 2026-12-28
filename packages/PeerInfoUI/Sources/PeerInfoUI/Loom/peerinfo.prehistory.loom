@@ -16,6 +16,7 @@ state group = false
 state selection = nil
 state saving = false
 state bar = ["loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
 on open(id) {
     if !saving {
@@ -29,7 +30,7 @@ on open(id) {
 
 on done() {
     if !saving {
-        if selection == nil || selection == historyVisible() {
+        if !hasDraft() {
             ui.done()
         } else {
             saving = true
@@ -68,6 +69,7 @@ on done() {
 }
 
 func historyVisible() = history.visible == true
+func hasDraft() = selection != nil && selection != historyVisible()
 func shown() = selection ?? historyVisible()
 
 SettingsPage(sections: [
