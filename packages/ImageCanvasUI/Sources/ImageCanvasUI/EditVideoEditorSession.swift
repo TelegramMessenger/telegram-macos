@@ -257,7 +257,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func openPaint() {
-        open("media.image_canvas", context: context, state: { _ in ["alone": true] }) {
+        open("media.image_canvas", context: context, state: { _ in ["alone": true, "overClosing": true] }) {
             EditImageCanvasSession(image: $0, actions: data.paintings, entities: data.entities, context: context, updatedImage: { [weak self] paintings, entities in
                 self?.data.paintings = paintings
                 self?.data.entities = entities

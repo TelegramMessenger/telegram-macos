@@ -9,6 +9,7 @@ meta background = "clear"
 meta backdrop = "blur"
 meta single = true
 meta analytics = "media_editor.image"
+meta holdsInput = !avatar && !story
 meta ready = "data"
 meta returnKey = "done"
 meta structuralAnimation = 0
@@ -17,6 +18,8 @@ requires account
 import ui
 import imageCanvas
 
+state avatar = false
+state story = false
 state data = [
     "ready": false,
     "elementsHidden": false,

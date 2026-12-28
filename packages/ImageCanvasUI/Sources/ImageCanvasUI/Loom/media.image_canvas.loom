@@ -5,6 +5,7 @@ meta header = false
 meta modalBackground = "clear"
 meta background = "clear"
 meta analytics = "media_editor.drawing"
+meta holdsInput = !embedded && !overClosing
 meta returnKey = "returnKey"
 meta structuralAnimation = 0
 meta widthState = "width"
@@ -17,6 +18,7 @@ import shades from "telegram:colors"
 
 state embedded = false
 state alone = false
+state overClosing = false
 state width = 720
 state modalSize = nil
 state toolDragStartSize = -1
