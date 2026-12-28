@@ -1855,7 +1855,7 @@ public extension TelegramEngine {
     func confirmed<T>(_ request: Signal<T, NoError>, in peerId: PeerId, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
         let read = peers.fetchAndUpdateCachedPeerData(peerId: peerId) |> mapToSignal { [data] _ in
             data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
-        } |> map { peer, cached in holds(peer?._asPeer(), cached) }
+        } |> map { peer, cached in holds(peer?._asPeer(), cached) } |> take(1)
         return request |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
     }
 }
