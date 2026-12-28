@@ -204,3 +204,48 @@ fn markers_filtered_text_and_todhri_compositions_match_swift() {
         (&[0, 0, 255, 255][..], &[0, 0, 255, 255][..], &[0, 0, 0, 255][..], &[0, 0, 0, 255, 0, 0, 0, 255][..],)
     );
 }
+
+#[test]
+fn text_intrinsic_filter_fallback_and_deep_stacks_match_swift() {
+    let cases = [
+        (
+            r#"font-size="2""#,
+            r#"<text x="2" y="3">abc</text>"#,
+            [0xf2e831c36e4431e5, 0xab854bee725cd76a, 0x479274f5687b1103, 0x568f8bd4715eb1c9],
+        ),
+        (
+            r#"viewBox="0 0 6 4""#,
+            r#"<filter id="f"><feTurbulence baseFrequency=".1"/><feComposite in2="SourceGraphic" operator="in"/></filter><rect width="2" height="4" fill="red" filter="url(#f)"/>"#,
+            [0xdabf771840f74210, 0xa41cf0e837d247b7, 0x5923d93228abef06, 0x1724ffbe3c85aff4],
+        ),
+    ];
+    for (frame, body, exp) in cases {
+        let doc = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {frame}>{body}</svg>"#);
+        let p = ColorPicture::read(doc.into_bytes()).unwrap();
+        let sized = p.with_readers(Some(&BlockFonts), None).unwrap();
+        let m = f64::from(sized.size[0].max(sized.size[1]));
+        assert_eq!([64.0 / m, 256.0 / m, 1024.0 / m, 1.25].map(|s| fnv(&sized.image(s).unwrap())), exp, "{body}");
+    }
+    let deep = format!(
+        r#"<svg viewBox="0 0 6 4">{}<rect width="6" height="4" fill="red"/>{}</svg>"#,
+        r#"<svg width="6" height="4" style="mix-blend-mode:multiply;clip-path:circle(9px)" filter="drop-shadow(0 0 red)">"#
+            .repeat(60),
+        "</svg>".repeat(60)
+    );
+    let ok = std::thread::Builder::new()
+        .stack_size(1 << 19)
+        .spawn(move || {
+            ColorPicture::read(deep.into_bytes())
+                .unwrap()
+                .with_readers(Some(&BlockFonts), None)
+                .unwrap()
+                .image(1.0)
+                .unwrap()
+                .pixels[0..4]
+                == [0, 0, 255, 255]
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(ok);
+}

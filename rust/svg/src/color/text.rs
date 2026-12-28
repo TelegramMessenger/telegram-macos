@@ -148,6 +148,14 @@ pub trait FontFace {
 
 pub trait FontReader {
     fn fonts(&self, style: FontStyle) -> Vec<Box<dyn FontFace + '_>>;
+
+    fn is_ready_for_outlines(&self) -> bool {
+        true
+    }
+
+    fn stop_for_missing(&self) -> bool {
+        false
+    }
 }
 
 struct KeptOutline {
@@ -171,6 +179,14 @@ impl<'a> TypeCase<'a> {
 
     pub fn has_reader(&self) -> bool {
         self.reader.is_some()
+    }
+
+    pub fn is_ready_for_outlines(&self) -> bool {
+        self.reader.is_none_or(FontReader::is_ready_for_outlines)
+    }
+
+    pub fn stop_for_missing(&self) -> bool {
+        self.reader.is_some_and(FontReader::stop_for_missing)
     }
 
     pub(super) fn note_text(&mut self) {
@@ -412,7 +428,7 @@ impl<'a> Painter<'a> {
     fn gather_text(&mut self, root: usize, spot: &Spot<'a>, line: &mut Line) {
         let mut open = Vec::new();
         let mut dashes = KeptDashMap::new();
-        let root_look = spot.look.clone();
+        let root_look = (*spot.look).clone();
         if let Some(first) = self.open_span(root, root_look, 1.0, None, spot.depth, None, false, &mut dashes, line) {
             open.push(first);
         }
@@ -782,16 +798,20 @@ impl<'a> Painter<'a> {
         Some(if is_finite { around } else { Rect::EVERYTHING })
     }
 
+    #[inline(never)]
     pub(super) fn paint_letters(&mut self, part: &Part<'a>) {
         let Some(line) = part.line.as_deref() else {
             return;
         };
         self.kept.paints_aside = true;
+        if !self.fonts.is_ready_for_outlines() {
+            return;
+        }
         let mut next = 0;
-        while next < line.letters.len() && self.canvas.budget.has_room_aside() {
+        while next < line.letters.len() && self.canvas.budget.has_room_aside() && !self.fonts.stop_for_missing() {
             let own = line.letters[next].look;
             let mut run = part.spot.clone();
-            run.look = line.looks[own].clone();
+            *run.look = line.looks[own].clone();
             if !run.is_clip {
                 run.opacity = part.spot.opacity * line.fades[own];
             }
