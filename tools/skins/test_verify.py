@@ -447,6 +447,19 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in test_errors))
         self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in shot_errors))
 
+    def test_desktop_report_keeps_the_first_failed_assertion_after_runner_output(self):
+        screen = self.screen("plain", "Page()")
+        runner = self.fake_desktop_runner()
+        first = "plain.test.loom:12 Open: expected the menu to be visible"
+        last = "plain.test.loom:99 Close: expected the menu to be hidden"
+        output = "loading assets\n" * 100 + "1 passed, 3 failed\n" + first + "\nplain.test.loom:30 List: " + "x" * 1000 + "\n" + last
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", return_value=(1, output)):
+            problems, _ = verify.check_test(screen, "builtin", None, {})
+        self.assertIn("1 passed, 3 failed", problems[0])
+        self.assertIn(first, problems[0])
+        self.assertIn(last, problems[0])
+        self.assertNotIn("loading assets", problems[0])
+
     def test_desktop_runner_captures_day_night_trees_layout_and_detects_regression_and_missing(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".mock.loom").touch()
