@@ -25,6 +25,7 @@ state editedEnabled = nil
 state editedStars = nil
 state customPrice = nil
 state bar = ["loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
 func maximumStars() = max(1, maximum ?? 10000)
 func loaded() = data != nil && (data.directMessages != true || monoforum != nil)
@@ -32,6 +33,8 @@ func enabled() = editedEnabled ?? (data?.directMessages == true)
 let groupedCharges = accountInfoLayout == 1
 func savedPrice() = clamp(customPrice ?? (data?.directMessages == true ? monoforum?.paidMessageStars ?? 0 : defaultPrice ?? 10), 0, maximumStars())
 func stars() = editedStars ?? (groupedCharges ? savedPrice() : data?.directMessages == true ? monoforum?.paidMessageStars ?? 0 : 500)
+func hasDraft() = !bar.loading && (enabled() != (data?.directMessages == true)
+    || (enabled() && editedStars != nil && editedStars != (monoforum?.paidMessageStars ?? 0)))
 func directAddress() = (data?.username ?? "") == "" ? "" : data.username + "?direct"
 func directLink() = directAddress() == "" ? "" : (prefix == nil || prefix == "" ? "https://t.me/" : str(prefix)) + directAddress()
 func chargeIndex(amount) = amount < 100 ? amount : amount < 1000 ? 100 + (amount - 100) / 10 : 190 + (amount - 1000) / 100
