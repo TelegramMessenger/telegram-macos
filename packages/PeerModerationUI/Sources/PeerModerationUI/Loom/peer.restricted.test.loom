@@ -302,3 +302,31 @@ test "bot presence exclusion and grouped sub-rights work" {
     tap("right_128")
     expect(element("right_4").text == "Send Media 8/10")
 }
+
+test "a changed restriction counts as unsaved until it is applied" {
+    scenario("exception")
+    expect(!hasDraft())
+    handle("toggleRight", args: [32768, false])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    handle("toggleRight", args: [32768, true])
+    expect(editedFlags != nil && !hasDraft())
+    handle("durationPicked", args: [86400])
+    expect(hasDraft())
+    handle("customUntil", args: [1800003600])
+    expect(!hasDraft())
+    handle("durationPicked", args: [2147483647])
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+}
+
+test "a member without an exception starts without anything unsaved" {
+    expect(!hasDraft())
+    handle("durationPicked", args: [2147483647])
+    expect(!hasDraft())
+    handle("toggleRight", args: [4, false])
+    expect(hasDraft())
+    handle("toggleRight", args: [4, true])
+    expect(!hasDraft())
+}

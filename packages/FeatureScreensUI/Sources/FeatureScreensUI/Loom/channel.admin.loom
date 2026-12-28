@@ -37,6 +37,7 @@ state pending = nil
 state loaded = false
 state busy = ""
 state button = ["title": "Modal.Save", "enabled": false, "loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
 func isGroup() = info.kind != "broadcast"
 func minus(list, ids) = filter(list, r => !contains(ids, r))
@@ -45,14 +46,14 @@ func setAll(list, ids, on) = on ? list + filter(ids, r => !contains(list, r)) : 
 func sameSet(a, b) = count(a) == count(b) && all(a, r => contains(b, r))
 func myRights() = info.creator ? info.mask : (info.mine != nil ? within(info.mask, info.mine) : [])
 func unset() = participant.kind == "creator" ? ["addAdmins"] : ["addAdmins", "anonymous"]
-func channelRights() = edits != nil ? edits
-    : participant.kind == "member" && participant.rights != nil ? participant.rights
+func channelRights() = participant.kind == "member" && participant.rights != nil ? participant.rights
     : info.mine != nil ? minus(info.mine, unset())
     : minus(myRights(), unset())
-func groupRights() = edits != nil ? edits
-    : participant.kind == "member" && participant.rights != nil ? minus(participant.rights, ["addAdmins"])
+func groupRights() = participant.kind == "member" && participant.rights != nil ? minus(participant.rights, ["addAdmins"])
     : minus(info.mask, ["addAdmins", "anonymous"])
-func rights() = info.kind == "group" ? groupRights() : channelRights()
+func openedRights() = info.kind == "group" ? groupRights() : channelRights()
+func rights() = edits ?? openedRights()
+func hasDraft() = !updating && editable() && (!sameSet(rights(), openedRights()) || (rank ?? "") != (initialRank ?? ""))
 func canEditRights() = info.kind == "group" ? info.creator
     : info.creator ? true
     : participant.kind == "creator" ? false

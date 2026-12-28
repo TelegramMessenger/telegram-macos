@@ -39,6 +39,7 @@ state mediaExpanded = false
 state durationChoices = profileFieldLayout == 1
 state finished = false
 state now = 0 from time.now(60000)
+state unsaved = false from ui.unsaved(hasDraft())
 
 let forever = 2147483647
 let intervals = [86400, 604800, 2592000, 2147483647]
@@ -49,6 +50,8 @@ func initialUntil() = banUntil ?? forever
 func hasException() = banFlags != nil
 func submitsUnedited(participant, isChannel, banFlags) = participant == "member" ? banFlags == nil : participant == "" && isChannel == true
 func flags() = editedFlags ?? initialFlags()
+func restricted(flags) = unionFlags(completeRights(flags), chat.defaults)
+func hasDraft() = !finished && available() && (restricted(flags()) != restricted(initialFlags()) || (editedUntil != nil && until() != initialUntil()))
 func clock() = max(reference, floor(now + timeDifference))
 func ended(moment) = moment < clock() + 30
 func until() = ended(editedUntil ?? initialUntil()) ? forever : editedUntil ?? initialUntil()

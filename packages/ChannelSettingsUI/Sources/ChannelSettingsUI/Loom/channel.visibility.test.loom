@@ -278,3 +278,55 @@ test "revoking the invite link of a channel speaks of the channel" {
     handle("linkAction", args: ["revoke"])
     expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
 }
+
+test "a typed link and changed settings count as unsaved until they are saved" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
+    ])
+    expect(!hasDraft())
+    tap("public")
+    expect(!hasDraft())
+    handle("typed", args: ["fresh_group"])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    tap("private")
+    expect(!hasDraft())
+    handle("toggle", args: ["forwarding"])
+    expect(hasDraft())
+    handle("toggle", args: ["forwarding"])
+    expect(!hasDraft())
+    handle("toggle", args: ["members"])
+    expect(hasDraft())
+    handle("toggle", args: ["members"])
+    expect(!hasDraft())
+    handle("toggle", args: ["approve"])
+    expect(hasDraft())
+    handle("toggle", args: ["approve"])
+    expect(!hasDraft())
+    handle("toggle", args: ["forwarding"])
+    set(busy: "save")
+    expect(!hasDraft())
+    set(busy: "")
+    handle("done")
+    expectCall("peers.setVisibility", count: 1)
+    expect(state("busy") == "" && !hasDraft())
+}
+
+test "a removed or changed public link counts as unsaved" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
+    ])
+    handle("typed", args: ["old_group"])
+    expect(!hasDraft())
+    handle("typed", args: [""])
+    expect(hasDraft())
+    handle("typed", args: ["old_group"])
+    tap("private")
+    expect(hasDraft())
+}
