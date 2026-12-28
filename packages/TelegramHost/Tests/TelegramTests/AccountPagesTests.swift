@@ -11,6 +11,7 @@ import Foundation
 import HiddenChats
 import InputDataUI
 import LoomCore
+import LoomNavigation
 import LoomUI
 import PlatformServices
 import Postbox
@@ -426,6 +427,24 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertEqual([list, shell.chatList].map(\.pane.searchView.state), [.None, .None])
         }
         XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
+    }
+
+    func testAFolderKeyShowsTheFolderInAWindowOfOneColumnAndKeepsTheChatBesideTheListOfTwo() throws {
+        let context = try context, window = Self.start.window, list = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())).chatList
+        defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
+        finish(context.engine.peers.updateChatListFiltersInteractively { _ in [.allChats, Self.lab] })
+        XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
+        for (width, layout, kept) in [(TelegramStart.size.width, SplitViewState.dual, true), (380, .single, false)] {
+            window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
+            XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout })
+            XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
+            XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+            list.openChat(1)
+            XCTAssertTrue(Self.wait { list.filterValue.filter == Self.lab })
+            XCTAssertFalse(Self.wait(1) { LoomHostMotion.advance(to: LoomHostMotion.now() + 1); return false })
+            XCTAssertEqual(context.globalLocationId?.peerId, kept ? Self.alice : nil, "\(layout)")
+            context.bindings.rootNavigation().close(animated: false)
+        }
     }
 
     func testAFileDroppedOnARowBehindAnOpenWindowGoesNowhereAndANoticeIsNotInItsWay() throws {
