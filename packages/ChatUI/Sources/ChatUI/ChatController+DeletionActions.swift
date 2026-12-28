@@ -26,8 +26,14 @@ extension ChatController {
 
                 
                 if let customChatContents {
-                    customChatContents.deleteMessages(ids: messageIds)
-                    strongSelf.chatInteraction.update({$0.withoutSelectionState()})
+                    LoomAppUI.ask(L.chat.confirmDeleteMessages1(messageIds.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, destructive: true, for: context.window) { [weak strongSelf] answer in
+                        guard answer.ok, let strongSelf else { return }
+                        if let editState = strongSelf.chatInteraction.presentation.interfaceState.editState, messageIds.contains(editState.message.id) {
+                            strongSelf.chatInteraction.cancelEditing(true)
+                        }
+                        customChatContents.deleteMessages(ids: messageIds)
+                        strongSelf.chatInteraction.update({$0.withoutSelectionState()})
+                    }
                     return
                 }
                 

@@ -67,7 +67,8 @@ final class AssistantContents: ChatCustomContentsProtocol {
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
     func isStreaming(_ message: Message) -> Bool { streaming }
     func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { enqueued = messages; return .single([]) }
-    func deleteMessages(ids: [EngineMessage.Id]) {}
+    private(set) var deleted: [EngineMessage.Id] = []
+    func deleteMessages(ids: [EngineMessage.Id]) { deleted += ids }
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> { .single([]) }
     func loadMore() {}
 }
