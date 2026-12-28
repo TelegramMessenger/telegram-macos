@@ -1,4 +1,5 @@
 import os
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -42,3 +43,13 @@ def wrapper_command(script, *args):
             raise ValueError(missing_bash())
         return [bash, str(script), *args]
     return [str(script), *args]
+
+
+def split_prefix(command):
+    if sys.platform != "win32":
+        return shlex.split(command)
+    lexer = shlex.shlex(command, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    lexer.escape = ""
+    return list(lexer)
