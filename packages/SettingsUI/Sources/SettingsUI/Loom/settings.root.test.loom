@@ -349,6 +349,8 @@ test "the row of a section stays selected on the pages inside it" {
     expect(selectedSection() == "filters")
     set(destination: ["screen": "settings.username"])
     expect(selectedSection() == "info")
+    set(destination: ["screen": "settings.selectcolor.parent"])
+    expect(selectedSection() == "info")
     set(destination: ["screen": "hiddenchats.phrase"])
     expect(selectedSection() == "privacy")
     set(destination: ["screen": "wallet.card"])
