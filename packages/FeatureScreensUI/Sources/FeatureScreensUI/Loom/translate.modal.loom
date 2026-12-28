@@ -343,7 +343,6 @@ func chooseStyle(id) {
 
 func removeStyle(id, forAll) {
     translate.deleteStyle(id, forAll)
-    styleRemoved(id)
 }
 
 func styleRemoved(id) {

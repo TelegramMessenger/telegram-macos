@@ -114,8 +114,9 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
             guard case let .custom(style)? = styles[id]?.content else { break }
             let messages = context.engine.messages
             let deletion = forAll && style.isCreator ? messages.deleteAITextStyle(id: style.id, accessHash: style.accessHash) : messages.unsaveAITextStyle(id: style.id, accessHash: style.accessHash)
-            _ = origin.preservingPresentation(deletion).startStandalone()
-            styles[id] = nil
+            context.sayIfRefused(origin.preservingPresentation(deletion)) { [weak self] deleted in
+                if deleted { self?.styles[id] = nil; call.send("styleDeleted", [.string(id)]) }
+            }
         default: return false
         }
         return true
