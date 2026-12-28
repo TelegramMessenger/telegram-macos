@@ -1095,6 +1095,13 @@ class LinuxPackageTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.symlink_to(self.root / target, target_is_directory=(self.root / target).is_dir())
 
+    def test_a_missing_data_link_is_reported_before_copying_any_matches(self):
+        self.put("data/first.res", b"resource")
+        self.link("data/zoneinfo.res", "absent.res")
+        with self.assertRaisesRegex(SystemExit, "points to a missing resource: .*zoneinfo.res"):
+            package.copy_data(self.root, "data/*.res", self.output)
+        self.assertEqual(list(self.output.iterdir()), [])
+
     def test_the_listed_programs_and_real_files_are_collected(self):
         description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings", "data/zoneinfo"],
                        "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}

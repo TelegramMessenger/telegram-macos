@@ -382,8 +382,16 @@ def write_binary_strings(source, target):
     target.write_bytes(plistlib.dumps({key: entry.value for key, entry in entries.items()}, fmt=plistlib.FMT_BINARY))
 
 
+def data_files(tree, pattern):
+    sources = named_files(tree, pattern)
+    for source in sources:
+        if not source.exists():
+            sys.exit(f"{pattern} in package.json points to a missing resource: {source}")
+    return sources
+
+
 def copy_data(tree, pattern, output):
-    for source in named_files(tree, pattern):
+    for source in data_files(tree, pattern):
         folder = output / source.parent.name if source.parent.suffix == ".lproj" else output
         if folder != output and folder.is_symlink():
             folder.unlink()
@@ -929,7 +937,8 @@ class App:
         self.library_licences = description.get("libraries")
         self.rust_crates = description.get("rustCrates", [])
         self.smoke = description["smoke"]
-        self.data = description.get("data", [])
+        self.source_data = description.get("sourceData", [])
+        self.data = [*self.source_data, *description.get("data", [])]
         self.desktop = description.get("desktop")
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
@@ -1019,6 +1028,10 @@ class App:
                 shutil.copytree(path, output / path.name, dirs_exist_ok=True)
             else:
                 shutil.copy2(path, output / path.name)
+
+    def check_source_data(self):
+        for pattern in self.source_data:
+            data_files(self.tree, pattern)
 
     def collect(self, output, products, window):
         symbols = output.with_name(f"{output.name}-symbols")
@@ -1140,6 +1153,7 @@ def main():
         if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
     check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
+    app.check_source_data()
     output.parent.mkdir(parents=True, exist_ok=True)
     unfinished = Path(tempfile.mkdtemp(prefix="unfinished-", dir=output.parent))
     try:

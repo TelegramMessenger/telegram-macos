@@ -2,7 +2,7 @@
   "script": "build.py",
   "engine": "../../tools/engine/stage.py",
   "programs": ["Telegram"],
-  "data": ["../../Telegram-Mac/*.lproj/Localizable.strings", "../Loom/Devkit/desktop/zoneinfo"],
+  "sourceData": ["../../Telegram-Mac/*.lproj/Localizable.strings", "../Loom/Devkit/desktop/zoneinfo"],
   "licenses": {
     "LICENSE.txt": "../../LICENSE",
     "LICENSE-Loom.txt": "../Loom/LICENSE",
