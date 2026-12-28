@@ -409,6 +409,24 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
     }
 
+    func testAFolderKeyShowsTheFolderInAWindowOfOneColumnAndKeepsTheChatBesideTheListOfTwo() throws {
+        let context = try context, window = Self.start.window, list = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())).chatList
+        defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
+        finish(context.engine.peers.updateChatListFiltersInteractively { _ in [.allChats, Self.lab] })
+        XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
+        for (width, layout, kept) in [(TelegramStart.size.width, SplitViewState.dual, true), (380, .single, false)] {
+            window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
+            XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout })
+            XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
+            XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+            list.openChat(1)
+            XCTAssertTrue(Self.wait { list.filterValue.filter == Self.lab })
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+            XCTAssertEqual(context.globalLocationId?.peerId, kept ? Self.alice : nil, "\(layout)")
+            list.updateFilter { $0.withUpdatedFilter(nil) }
+        }
+    }
+
     func testAFileDroppedOnARowBehindAnOpenWindowGoesNowhereAndANoticeIsNotInItsWay() throws {
         let context = try context, window = Self.start.window, file = Self.folder.appendingPathComponent("plan.txt"), row = "cp" + text(Self.group) + "."
         let rows = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.loomRows)
