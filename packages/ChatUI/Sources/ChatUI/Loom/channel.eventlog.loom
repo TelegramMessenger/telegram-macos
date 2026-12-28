@@ -2,6 +2,7 @@ requires account
 meta host = "FeatureScreensUI.ChannelEventLogHost"
 meta analytics = "peer_info.recent_actions"
 meta rightButton = "searchButton"
+meta titleState = "barStatus"
 meta structuralAnimation = 0
 meta accessibilityLinkFrames = true
 
