@@ -165,12 +165,14 @@ def render(cases, prefix, per_test, tolerance):
     lines = {}
     for start in range(0, len(cases), per_test):
         group = cases[start:start + per_test]
+        test_name = f"{prefix} fixtures {start // per_test + 1}"
         body = []
-        for case in group:
+        for offset, case in enumerate(group, 1):
             text = expectation(case, tolerance)
             body.append("    " + text)
             lines.setdefault(text, []).append(case["name"])
-        blocks.append(f'test "{prefix} fixtures {start // per_test + 1}" {{\n' + "\n".join(body) + "\n}\n")
+            lines.setdefault((test_name, offset), []).append(case["name"])
+        blocks.append(f'test "{test_name}" {{\n' + "\n".join(body) + "\n}\n")
     return "\n".join(blocks), lines
 
 
@@ -188,15 +190,28 @@ def write(path, text, prefix):
         handle.write((kept + "\n\n" if kept else "") + text)
 
 
+def parse_report(stdout):
+    decoder = json.JSONDecoder()
+    position = 0
+    while True:
+        start = stdout.find("{", position)
+        if start < 0:
+            return None
+        try:
+            report, end = decoder.raw_decode(stdout, start)
+        except ValueError:
+            position = start + 1
+            continue
+        if isinstance(report, dict) and isinstance(report.get("tests"), list) and not stdout[end:].strip():
+            return report
+        position = start + 1
+
+
 def check(screen, prefix, lines, loom, per_test=50):
     command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
     process = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
-    start = process.stdout.find("{")
-    try:
-        report = json.loads(process.stdout[start:]) if start >= 0 else None
-    except ValueError:
-        report = None
-    if not isinstance(report, dict) or "tests" not in report:
+    report = parse_report(process.stdout)
+    if report is None:
         sys.stderr.write(process.stdout + process.stderr)
         raise FixtureError(f"{' '.join(command)} printed no test report")
     tests = report["tests"]
@@ -205,7 +220,7 @@ def check(screen, prefix, lines, loom, per_test=50):
         raise FixtureError(process.stderr.strip() or f"loom test exited with status {process.returncode}")
     if not tests:
         raise FixtureError(f'no tests matched "{prefix} fixtures" in {screen}')
-    cases = sum(len(names) for names in lines.values())
+    cases = sum(len(names) for key, names in lines.items() if isinstance(key, str))
     if not failed:
         names = {test.get("name") for test in tests}
         for index in range(1, (cases + per_test - 1) // per_test + 1):
@@ -214,6 +229,7 @@ def check(screen, prefix, lines, loom, per_test=50):
                 raise FixtureError(f'loom test did not run "{expected}" in {screen}')
     print(f"{prefix}: {len(tests)} tests, {len(tests) - len(failed)} passed, {len(failed)} failed ({cases} cases)")
     sources = {}
+    header_pattern = re.compile(r'^test "([^"]+)" \{\s*$')
     for test in failed:
         path, line = test.get("file", ""), test.get("line", 0)
         if path not in sources:
@@ -222,8 +238,17 @@ def check(screen, prefix, lines, loom, per_test=50):
                     sources[path] = handle.read().split("\n")
             except OSError:
                 sources[path] = []
-        text = sources[path][line - 1].strip() if 0 < line <= len(sources[path]) else ""
-        names = lines.get(text)
+        file_lines = sources[path]
+        text = file_lines[line - 1].strip() if 0 < line <= len(file_lines) else ""
+        names = None
+        if 0 < line <= len(file_lines):
+            for header_index in range(line - 2, -1, -1):
+                match = header_pattern.match(file_lines[header_index])
+                if match:
+                    names = lines.get((match.group(1), line - 1 - header_index))
+                    break
+        if not names:
+            names = lines.get(text)
         label = ", ".join(names) if names else f'test "{test.get("name")}"'
         print(f"FAIL {label} ({os.path.basename(path)}:{line}): {test.get('error')}")
     if failed:
@@ -252,7 +277,7 @@ def main():
         if not cases:
             raise FixtureError("no cases: each case is a JSON line {\"fn\": \"name\", \"args\": [...], \"result\": ...}")
         prefix = options.name or default_prefix(cases)
-        if '"' in prefix or "\\" in prefix or "\n" in prefix:
+        if '"' in prefix or "\\" in prefix or "\n" in prefix or "\r" in prefix:
             raise FixtureError("--name cannot hold quotes, backslashes or line breaks")
         text, lines = render(cases, prefix, options.per_test, options.tolerance)
         nested = sum(1 for case in cases if has_nested_double(case["result"]) and not isinstance(case["result"], float))
