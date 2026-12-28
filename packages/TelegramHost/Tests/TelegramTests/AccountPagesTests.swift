@@ -421,7 +421,7 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
             list.openChat(1)
             XCTAssertTrue(Self.wait { list.filterValue.filter == Self.lab })
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+            XCTAssertFalse(Self.wait(1) { LoomHostMotion.advance(to: LoomHostMotion.now() + 1); return false })
             XCTAssertEqual(context.globalLocationId?.peerId, kept ? Self.alice : nil, "\(layout)")
             list.updateFilter { $0.withUpdatedFilter(nil) }
         }
