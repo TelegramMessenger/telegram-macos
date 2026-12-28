@@ -378,6 +378,9 @@ on primary() {
         if mode == "quiz" && !hasSelectedQuizOption() {
             ui.reveal(options[0].id, false, false)
             emit("quizHint")
+        } else if preset.isChannel && limitByCountry && count(countries) == 0 {
+            ui.reveal("allowedCountries", false)
+            ui.shake("allowedCountries")
         } else if pendingRewrite != nil {
             messages.cancelPollRewrite()
             pendingRewrite = nil
