@@ -713,6 +713,17 @@ test "each document or audio file keeps its own controls beside the preview" {
     expect(sessionCanReorderRows())
 }
 
+test "the edited chat photo replaces the original preview" {
+    set(session: ["ready": true, "chatComposer": true, "mode": "media", "totalCount": 1, "firstIsImage": true, "canMedia": true, "composerHeight": 40, "rows": [["id": "original", "key": "original", "attachment": ["kind": "photo", "width": 320, "pixelWidth": 640, "pixelHeight": 360, "interactive": true, "image": true]]]])
+    expect(sessionSinglePhoto() && !sessionCanReorderRows())
+    set(session: [...session, "rows": [["id": "turned", "key": "turned", "attachment": [...session.rows[0].attachment, "pixelWidth": 360, "pixelHeight": 640]]]])
+    expect(!element("row.original").exists && element("row.turned").exists)
+    expect(!element("previewSender.photo:original").exists)
+    expect(!includeDialogChrome || element("previewSender.photo:turned").frame.height > element("previewSender.photo:turned").frame.width)
+    tap(includeDialogChrome ? "turnededit" : "row.turned")
+    expectCall("app.editAttachment", args: ["turned"])
+}
+
 test "a single media preview fits the attachment and keeps controls at the upper right" {
     expect(singlePreviewSize(["pixelWidth": 598, "pixelHeight": 538], 308, nil) == ["w": 272, "h": 245, "row": 245])
     expect(singlePreviewSize(["pixelWidth": 1200, "pixelHeight": 600], 308, nil) == ["w": 308, "h": 154, "row": 154])
