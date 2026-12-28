@@ -1,9 +1,18 @@
+import "./chatlist.fold.loom"
+
 func headerComposeKind(s) = s.mini ? "" : s.contacts ? "contacts" :
     s.mode == "plain" ? "compose" : contains(["saved", "archive", "community"], s.mode) ? s.mode : ""
 
 export func folderStripHeight() = 40
 
-export func headerExtent(p, sidebar, offset) = (sidebar > 0 ? p.underButtons : p.navigation)
+export func headerFold(p, width) = p.folded == nil ? 0 : columnFold(width, p.foldedRail)
+
+export func headerExtent(p, sidebar, offset, fold) {
+    let extent = wholeExtent(p, sidebar, offset)
+    return fold > 0 ? extent + (wholeExtent(p.folded, sidebar, 0) - extent) * foldRise(fold) : extent
+}
+
+func wholeExtent(p, sidebar, offset) = (sidebar > 0 ? p.underButtons : p.navigation)
     + (p.storiesBelow && p.folders ? folderStripHeight() : 0)
     + (p.stories && !(p.storiesBelow && p.searching) ? offset : 0)
 
@@ -37,6 +46,7 @@ export func headerPanels(s) {
         forum && !full ? 0 : wide && archiveField ? (folders ? 120 : 90) : archive && bar > 0 ? bar : 50
     let hasStories = !rail && !s.mini && !s.contacts && !topics && (s.otherStories || (s.ownStories && !archive))
     return [
+        "folded": s.mini ? nil : headerPanels([...s, "mini": true]), "foldedRail": topics && !full ? railWidth ?? 70 : 0,
         "hasStories": hasStories, "addStory": s.mode == "plain", "archive": archive,
         "overscroll": expanded && !s.forumPeer, "premium": s.premium && s.mode == "plain" && !s.contacts,
         "paging": folders && expanded && !s.forumPeer && s.multiple,

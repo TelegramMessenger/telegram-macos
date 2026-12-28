@@ -23,6 +23,7 @@ import markdown from "telegram:markdown"
 import marks from "./chatlist.row-marks.loom"
 import rowFields from "./chatlist.row-fields.loom"
 import rowMenus from "./chatlist.row-menu.loom"
+import "./chatlist.fold.loom"
 
 state rows = ["head": [], "pinned": [], "rest": []] from chats.dialogRows()
 state smoothText = false
@@ -41,23 +42,17 @@ state viewportHeight = 0
 state viewportWidth = 0
 state minimised = false
 state narrowForm = false
-state sliding = false
 state fold = 0
-state wideWidth = 300
-state foldJob = nil
+state foldRail = 0
 state filling = false
 state revealUpTo = 99
 state revealJob = nil
 state writeIds = []
 state revealTick = 0
-func followFold(before) {
-    if !minimised && !narrowForm && !sliding { return }
-    foldJob.cancel()
-    if minimised && !before[0] && !sliding { wideWidth = before[1] > 91 ? before[1] : 300 }
-    narrowForm = minimised && viewportWidth < 91
-    sliding = !narrowForm && viewportWidth < wideWidth
-    fold = sliding ? min(1, (wideWidth - viewportWidth) / (wideWidth - 90)) : 0
-    if sliding && !minimised { foldJob = after(0.3) { sliding = false; fold = 0 } }
+func followFold() {
+    narrowForm = minimised
+    if fold == 0 && viewportWidth < 240 { foldRail = savedMessages || topicRows() ? tokens.forumRailWidth ?? 70 : 0 }
+    fold = minimised ? 0 : columnFold(viewportWidth, foldRail)
 }
 on beginFill() { revealUpTo = -1 }
 on revealFill() { writeIds = fillOrder(); revealStart() }
@@ -560,8 +555,8 @@ func topicDate(chat, date) {
 }
 func denseTagged(chat) = count(chat.tags) > 0 && tokens.chatRowTaggedHeight != nil && !chat.topics && chat.topicIcon == ""
 func foldingShift(side) = (35 - side / 2) * fold
-func foldedPlate() = sliding ? 4 + wideWidth - viewportWidth + 19 * fold : 4
-func foldingWidth() = sliding ? wideWidth : nil
+func foldedPlate() = 4 + 169 * fold
+func foldingWidth() = fold > 0 ? foldedSpan(viewportWidth, fold) : nil
 func rowNarrow(row) = narrowForm || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
 func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "swipe": nil, "forum": false, "collapsed": false]
@@ -600,7 +595,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let namedActions = topicAction == "" ? (communityAction == "" ? [] : [communityAction])
         : (communityAction == "" ? [topicAction] : [topicAction, communityAction])
     let rowHeight = chatRowHeight(chat)
-    let slides = sliding && !chat.hidden
+    let slides = fold > 0 && !chat.hidden
     let miniApp = full ? chat.miniAppButton : nil
     ZStack(alignment: .topLeading) {
         ChatListRowContent(compact: rowNarrow(chat), height: rowHeight) {
@@ -648,7 +643,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                             ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 0, y: 0, size: side, selecting: selecting)
                         }
                         ChatAvatarHold(chat: chat, size: side, tap: storyTap ? "story" : "open", selecting: selecting)
-                        if sliding && chat.badge != "" {
+                        if fold > 0 && chat.badge != "" {
                             ZStack(alignment: .bottomTrailing) {
                                 UnreadCount(variant: .avatar, text: chat.badge, state: rowFields.badgeState(chat, active))
                             }.frame(width: side, height: side).opacity(fold).zIndex(1)
@@ -1400,7 +1395,7 @@ component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
                     if prefill(fill) { }
                     else if ring != "" { ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !rowNarrow(row)) }
                     else { ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").disabled(true).accessibility(role: "none") }
-                    if (peek || unhiding || sliding) && badge != "" {
+                    if (peek || unhiding || fold > 0) && badge != "" {
                         marks.AvatarUnreadBadge(text: badge, state: .muted).margin(leading: 3, top: 3).opacity(1 - fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
                     }
                     ChatRowSummary(inset: 70, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
@@ -1470,6 +1465,6 @@ ZStack(alignment: .topLeading) {
                 AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
             }.rowHeight(row.height)
         }
-    }.frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).offset(x: tokens.chatRowHeight == nil ? 10 * fold : 0).onAppear { followFold([false, 0]) }.onChange(of: [minimised, min(300, viewportWidth)]) { followFold(oldValue) }
+    }.frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).offset(x: tokens.chatRowHeight == nil ? 10 * fold : 0).onAppear { followFold() }.onChange(of: [minimised, savedMessages, min(240, viewportWidth)]) { followFold() }
     if marked != nil { ChatListSelection().margin(top: spaceHeight) }
 }.fillWidth().fillHeight()

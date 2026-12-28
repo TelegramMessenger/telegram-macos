@@ -1,3 +1,4 @@
+import "./chatlist.fold.loom"
 import "./chatlist.shared.loom"
 import ui
 import previews from "telegram:preview"
@@ -18,7 +19,9 @@ state preview = -1
 state pageFades = []
 state pageFadeRun = 0
 
-func capsuleWidth() = max(0, min(500, viewport.width - 40))
+func fold() = columnFold(viewport.width, 0)
+func span() = foldedSpan(viewport.width, fold())
+func capsuleWidth() = max(0, min(500, span() - 40))
 func capsuleTop() = max(0, viewport.height - bottomInset)
 func fadeTop() = max(0, capsuleTop() - 24)
 func fadeHeight() = viewport.height - fadeTop()
@@ -221,7 +224,7 @@ on menuHover(id) {
 
 ZStack(alignment: .top) {
     if !viewport.hidden && !viewport.empty && fadeHeight() > 0 {
-        EdgeScrim(top: fadeTop(), height: fadeHeight(), colors: fadeColors(), stops: fadeStops())
+        EdgeScrim(top: fadeTop(), height: fadeHeight(), colors: fadeColors(), stops: fadeStops()).opacity(foldFade(fold()))
     }
     if !viewport.hidden && count(tabs) > 0 {
         HStack(spacing: 0) {
@@ -259,7 +262,7 @@ ZStack(alignment: .top) {
                 }
             }.id("tabs")
                 .accessibility(l10n("VoiceOver.Common.Tabs"), role: "tabGroup")
-        }.fillWidth().pixelCenter().padding(top: capsuleTop())
+        }.frame(width: span()).pixelCenter().padding(top: capsuleTop()).opacity(foldFade(fold()))
     }
     for fade in pageFades key fade.key {
         ZStack {}.id("tabs.page." + fade.key)

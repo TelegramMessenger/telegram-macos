@@ -87,7 +87,8 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         columns.holdsKeyboard = { [weak self] in self?.window?.hasFocus(in: $0) == true }
         columns.willChange = { [weak self] in
             self?.layoutWillChange?($0.legacy)
-            self?.updateChrome(for: $0.legacy)
+            if $0 == .minimisize { self?.shell.showChatList() }
+            if self?.split.isFolding == false || $0 != .minimisize { self?.updateChrome(for: $0.legacy) }
         }
         columns.didChange = { [weak self, weak context] in
             context?.layout = $0.legacy
