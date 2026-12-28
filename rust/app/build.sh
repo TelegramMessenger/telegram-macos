@@ -7,6 +7,21 @@ PATH="$PATH:$HOME/.cargo/bin"
 
 fail() { echo "error: $1" >&2; exit 1; }
 
+link_with_msvc() {
+    local link folder
+    link="$(command -v link.exe 2>/dev/null)" || return 0
+    [ "$link" -ef /usr/bin/link.exe ] || return 0
+    local -a folders
+    IFS=: read -r -a folders <<< "$PATH"
+    for folder in "${folders[@]}"; do
+        if [ -n "$folder" ] && [ -f "$folder/link.exe" ] && [ -f "$folder/cl.exe" ]; then
+            PATH="$folder:$PATH"
+            return 0
+        fi
+    done
+    return 0
+}
+
 build() {
     local kind="$1"
     shift
@@ -56,7 +71,7 @@ print(archive)
         libraries=("${archive%.a}.functions.a")
         bash "$APP/../../core-xprojects/keep-c-functions.sh" "$archive" "${libraries[0]}" '^(loom|telegram)_'
         ;;
-    *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$APP/build/loom_bridge.lib" ;;
+    *) link_with_msvc; build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$APP/build/loom_bridge.lib" ;;
 esac
 
 mkdir -p "$APP/build"
