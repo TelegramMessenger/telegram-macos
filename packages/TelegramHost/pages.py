@@ -33,7 +33,7 @@ GROUP_PAGES = {
     "statistics.groups",
 }
 CHANNEL_PAGES = {
-    "peer.members", "peer.blocklist", "statistics.message",
+    "peer.members", "peer.blocklist", "statistics.message", "invite.privacyLimited",
     "monetization.revenue", "monetization.stars", "monetization.withdraw",
 }
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
@@ -188,6 +188,8 @@ def request(page, source):
         given["revenuePeerId"] = str(chat)
     if screen == "location.preview":
         given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
+    if screen == "invite.privacyLimited":
+        given["ids"] = [USER]
     if chat == GROUP and "memberId" in given:
         given["memberId"] = GROUP_MEMBER
     if screen == "peerinfo.prehistory":
