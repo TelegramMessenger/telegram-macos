@@ -1,3 +1,33 @@
+test "a new album title counts as unsaved until cleared or submitted" {
+    handle("appear")
+    expect(!hasDraft())
+    type("name", "Summer")
+    expect(hasDraft())
+    set(name: "")
+    expect(!hasDraft())
+    type("name", "Trips")
+    tap("primary")
+    expect(saving && !hasDraft())
+    handle("failed")
+    expect(hasDraft())
+}
+
+test "renaming compares with the title that opened the prompt" {
+    scenario("renaming")
+    handle("appear")
+    expect(!hasDraft())
+    type("name", "!")
+    handle("appear")
+    expect(hasDraft())
+    set(name: "Summer 2026")
+    expect(!hasDraft())
+    set(name: "Winter")
+    tap("primary")
+    expect(saving && !hasDraft())
+    handle("saved")
+    expectCall("ui.done", args: ["Winter"], count: 1)
+}
+
 test "saving freezes the published name until a reply" {
     type("name", "Album")
     tap("primary")
