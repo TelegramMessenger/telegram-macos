@@ -429,6 +429,7 @@ $(SRCROOT)/skins/tdesktop/components/TooltipBubble.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipText.loom
 $(SRCROOT)/skins/tdesktop/components/TopicIconMedia.loom
 $(SRCROOT)/skins/tdesktop/components/TopicPill.loom
+$(SRCROOT)/skins/tdesktop/components/TransactionAmountText.loom
 $(SRCROOT)/skins/tdesktop/components/TranscribeButton.loom
 $(SRCROOT)/skins/tdesktop/components/TypingDots.loom
 $(SRCROOT)/skins/tdesktop/components/TypingIndicator.loom
@@ -441,7 +442,19 @@ $(SRCROOT)/skins/tdesktop/components/VideoPlayerBar.loom
 $(SRCROOT)/skins/tdesktop/components/VoiceRecordingLock.loom
 $(SRCROOT)/skins/tdesktop/components/VoiceWaveform.loom
 $(SRCROOT)/skins/tdesktop/components/VolumeControl.loom
+$(SRCROOT)/skins/tdesktop/components/WalletActionButton.loom
+$(SRCROOT)/skins/tdesktop/components/WalletActionsGlare.loom
 $(SRCROOT)/skins/tdesktop/components/WalletDetailsTableFrame.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeFact.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeList.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeListTitle.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeNote.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeRowText.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeScreen.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeStakingCard.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeTabs.loom
+$(SRCROOT)/skins/tdesktop/components/WalletHomeTop.loom
+$(SRCROOT)/skins/tdesktop/components/WalletTxRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/WallpaperButton.loom
 $(SRCROOT)/skins/tdesktop/components/WallpaperPanel.loom
 $(SRCROOT)/skins/tdesktop/components/WallpaperPill.loom

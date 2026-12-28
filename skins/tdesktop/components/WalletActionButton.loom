@@ -1,0 +1,5 @@
+component WalletActionButton(title, enabled = true, loading = false, darkInk = false) {
+    TextButton(title: title, loading: loading, size: 14, weight: "semibold", color: "#ffffff", background: "#0b85ff|#0a83da", hover: "#0a88f6|#0b8ce1", radius: 20, height: 40, scale: 1)
+        .fillWidth().grow().ripple("#057fe9|#0d91e9").morphRadius(20).margin(bottom: 4).opacity(enabled || loading ? 1 : 0.6)
+        .disabled(!enabled && !loading).busy(loading).accessibility(title, role: "button")
+}

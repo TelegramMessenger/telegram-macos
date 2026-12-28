@@ -1,0 +1,11 @@
+component WalletHomeNote(text, pinned = false) {
+    VStack(spacing: 0) {
+        if pinned {
+            Spacer()
+            Rect().frame(height: 1).fillWidth().background("#00000018|#00081256")
+            TintedLabel(text: text, font: 14, ink: "#999999|#74a2ca").lineLimit(1).frame(height: 44).padding(h: infoInset).fillWidth().background("#f1f1f1|#1a334f").onTap {}.accessibility(role: "staticText")
+        } else {
+            Spacer().frame(height: 45)
+        }
+    }.fillWidth().frame(maxHeight: pinned ? 100000 : 45).hitThrough()
+}

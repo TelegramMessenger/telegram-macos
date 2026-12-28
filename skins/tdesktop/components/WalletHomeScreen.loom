@@ -1,0 +1,3 @@
+component WalletHomeScreen() {
+    ScrollView { content }.background("#ffffff|#0e2438").fillHeight()
+}
