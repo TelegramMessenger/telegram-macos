@@ -169,8 +169,12 @@ extension DocumentEditor {
             }
 
             guard let pos = resolveBox(at: head), let blockBox = pos.box as? BlockBox else {
-                let flat = Self.plainText(of: blocks).replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\t", with: " ")
-                applySelectionReplace(globalFrom: head, globalTo: head, text: flat)
+                var text = Self.plainText(of: blocks)
+                switch leafRegion(containingGlobal: head)?.region.ref {
+                case .code, .pullQuote: break
+                default: text = text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\t", with: " ")
+                }
+                applySelectionReplace(globalFrom: head, globalTo: head, text: text)
                 return
             }
             let (prefix, suffix) = blockBox.currentParagraph().split(at: pos.local, newID: BlockID.generate())
