@@ -232,7 +232,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     func wear(_ option: Gift, _ peer: EnginePeer) {
         guard let unique = option.gift.unique, let file = unique.file else { return }
-        context.reactions.setStatus(file, peer: peer._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: unique)
+        context.sayIfRefused(context.reactions.setStatus(file, peer: peer._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: unique))
     }
 
     func transfer(_ option: Gift, _ folder: ProfileGiftsContext, _ call: LoomCall, _ send: @escaping (Bool, PeerId) -> Signal<Never, TransferStarGiftError>?) {

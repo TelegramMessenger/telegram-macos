@@ -755,7 +755,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         let weared = state.weared
         let owner = state.owner
         if weared, let owner, let file = gift.file {
-            context.reactions.setStatus(file, peer: owner._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: gift)
+            context.sayIfRefused(context.reactions.setStatus(file, peer: owner._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: gift))
         } else if let owner {
             updateState { current in
                 switch current.source {

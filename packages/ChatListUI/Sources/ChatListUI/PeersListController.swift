@@ -422,7 +422,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
         pane.openStatus = { [weak self] view, anchor in
             guard let peer = stateValue.with({ $0.peer?.peer }) as? TelegramUser, self?.statusPopover?.isActive != true else { return }
             let callback: (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void = { file, starGift, timeout, fromRect in
-                (context as? ReactionsContextProviding)?.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
+                guard let reactions = (context as? ReactionsContextProviding)?.reactions else { return }
+                context.sayIfRefused(reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift))
             }
             if let controller = LoomScreens.controller("premium.status", context: context, state: ["mode": .string("status")], native: ["peer": peer, "callback": callback]) as? LoomScreenHost {
                 controller.barHeight = 0

@@ -182,20 +182,20 @@ public final class Reactions {
         _ = self.engine.stickers.updateQuickReaction(reaction: value).start()
     }
     
-    public func setStatus(_ file: TelegramMediaFile, peer: Peer, timestamp: Int32, timeout: Int32?, fromRect: NSRect?, handleInteractive: Bool = true, starGift: StarGift.UniqueGift? = nil) {
+    public func setStatus(_ file: TelegramMediaFile, peer: Peer, timestamp: Int32, timeout: Int32?, fromRect: NSRect?, handleInteractive: Bool = true, starGift: StarGift.UniqueGift? = nil) -> Signal<Never, Void> {
         let emojiStatus: PeerEmojiStatus?
         if let channel = peer as? TelegramChannel {
             emojiStatus = channel.emojiStatus
         } else if let user = peer as? TelegramUser, user.id == self.engine.account.peerId {
             emojiStatus = user.emojiStatus
         } else {
-            return
+            return .complete()
         }
 
         let expiryDate: Int32?
         if let timeout, timeout != 0 {
             guard timeout > 0, let date = Int32(exactly: Int64(timestamp) + Int64(timeout)) else {
-                return
+                return .complete()
             }
             expiryDate = date
         } else {
@@ -218,14 +218,10 @@ public final class Reactions {
         let shouldClear = isClearItem || isSameStatus
 
         if let channel = peer as? TelegramChannel {
-            if shouldClear {
-                _ = engine.peers.updatePeerEmojiStatus(peerId: channel.id, fileId: nil, expirationDate: nil).start()
-            } else if let starGift {
-                _ = engine.peers.updatePeerStarGiftStatus(peerId: channel.id, starGift: starGift, expirationDate: expiryDate).start()
-            } else {
-                _ = engine.peers.updatePeerEmojiStatus(peerId: channel.id, fileId: file.fileId.id, expirationDate: expiryDate).start()
+            if let starGift, !shouldClear {
+                return engine.peers.updatePeerStarGiftStatus(peerId: channel.id, starGift: starGift, expirationDate: expiryDate) |> mapError { _ in }
             }
-            return
+            return engine.peers.updatePeerEmojiStatus(peerId: channel.id, fileId: shouldClear ? nil : file.fileId.id, expirationDate: shouldClear ? nil : expiryDate) |> mapError { _ in }
         }
 
         if handleInteractive {
@@ -239,19 +235,15 @@ public final class Reactions {
                 _ = _interactiveStatus.swap(.init(fileId: file.fileId.id, rect: fromRect))
             }
         }
-        if shouldClear {
-            _ = engine.accountData.setEmojiStatus(file: nil, expirationDate: nil).start()
-        } else if let starGift {
-            _ = engine.accountData.setStarGiftStatus(starGift: starGift, expirationDate: expiryDate).start()
-        } else {
-            _ = engine.accountData.setEmojiStatus(file: file, expirationDate: expiryDate).start()
-        }
         _ = updateSomeSettingsInteractively(postbox: self.engine.account.postbox, { current in
             var current = current
             current.focusIntentStatusFallback = nil
             current.focusIntentStatusEnabled = false
             return current
         }).startStandalone()
+        let request = starGift.flatMap { shouldClear ? nil : engine.accountData.setStarGiftStatusWithResult(starGift: $0, expirationDate: expiryDate) }
+            ?? engine.accountData.setEmojiStatusWithResult(file: shouldClear ? nil : file, expirationDate: shouldClear ? nil : expiryDate)
+        return request |> mapError { [_interactiveStatus] _ in _ = _interactiveStatus.swap(nil) }
     }
 
     deinit {
