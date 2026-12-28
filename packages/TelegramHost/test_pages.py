@@ -261,6 +261,7 @@ OtherHooks.run = run"""}
                 self.assertEqual(pages.answer(program.results["a", "More"]), "menu")
                 self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "copied")
                 self.assertEqual(program.facts, {"actions": [], "start": []})
+                self.assertTrue(program.interrupted.is_set())
 
     def test_a_batch_stops_if_page_end_arrives_without_progress(self):
         requests = [{"id": "a"}, {"id": "b"}]
@@ -318,6 +319,19 @@ OtherHooks.run = run"""}
             with self.assertRaisesRegex(SystemExit, "closed its output without exiting"):
                 pages.Program("Telegram", "day", [{"id": "a"}], 30).follow(process, Pipe("startup output"), [{"id": "a"}])
         self.assertGreater(wait.call_args.kwargs["timeout"], 0)
+
+    def test_a_worker_that_closes_stderr_between_pages_gets_only_the_remaining_time(self):
+        requests = [{"id": "a"}, {"id": "b"}]
+        program = pages.Program("Telegram", "day", requests, 30)
+        process = SimpleNamespace(wait=lambda: 0)
+        pipe = Pipe("page-opens a", "page-closed a")
+        with patch.object(pages.time, "monotonic", side_effect=lambda: 29 if pipe.empty() else 0), \
+                patch.object(process, "wait", side_effect=pages.subprocess.TimeoutExpired("Telegram", 1)) as wait, \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(program.follow(process, pipe, requests), 1)
+        self.assertTrue(program.interrupted.is_set())
+        wait.assert_called_once_with(timeout=1)
+        self.assertEqual(program.results["a"]["end"], "opened")
 
     def test_a_page_without_an_answer_hangs(self):
         program, opened = self.follow("page-opens a", ends=False, limit=0.01)

@@ -285,7 +285,9 @@ class Program:
                     process.kill()
                 process.wait()
 
-    def resume(self, what, page, opened, early):
+    def resume(self, what, page, opened, early, *, failed=True):
+        if failed:
+            self.interrupted.set()
         print("\n".join([f"The program {what} after {page['id']} had closed, the next one goes on from there:", *early]), file=sys.stderr, flush=True)
         return opened
 
@@ -314,12 +316,14 @@ class Program:
                     page["end"] = "crashes"
                     self.interrupted.set()
                     return opened
-                if 0 < opened < len(pages):
-                    return self.resume("ended", pages[opened - 1], opened, early)
                 try:
                     status = process.wait(timeout=max(0, deadline - time.monotonic()))
                 except subprocess.TimeoutExpired:
+                    if 0 < opened < len(pages):
+                        return self.resume("closed its output without exiting", pages[opened - 1], opened, early)
                     sys.exit("The program closed its output without exiting:\n" + "\n".join(early))
+                if 0 < opened < len(pages):
+                    return self.resume(f"ended with {status}", pages[opened - 1], opened, early, failed=status != 0)
                 sys.exit(f"The program ended with {status} between two pages:\n" + "\n".join(early))
             mark = MARK.match(line.strip())
             if mark and not line.endswith("\n"):
@@ -575,7 +579,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4, help="concurrent programs per appearance, or in total with --click")
     parser.add_argument("--only", nargs="+", metavar="PAGE", help="open only these pages")
     parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items by day and night in the sample account")
-    parser.add_argument("--fail-on-crash-or-hang", action="store_true", help="exit with status 1 after the report if any page crashed or hung")
+    parser.add_argument("--fail-on-crash-or-hang", action="store_true", help="exit with status 1 after the report if a page or a worker between pages crashed or hung")
     options = parser.parse_args()
     if options.jobs < 1:
         parser.error("--jobs must be positive")
