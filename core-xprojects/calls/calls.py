@@ -122,6 +122,7 @@ HEADERS = {
     **{name: f"jpeg/{name}" for name in ("jerror.h", "jmorecfg.h", "jpeglib.h")},
     **{name: f"ffmpeg/{name}" for name in ("libavcodec", "libavformat", "libavutil", "libswresample")},
 }
+FFMPEG_HEADER_LIST = "HEADERS"
 STUB = re.compile(r"(\w[\w ]*?[ *]+)(pw_\w+|X\w+)\((.*)\);")
 
 
@@ -268,13 +269,37 @@ def build(name, output, known, environment):
         run("llvm-objcopy-18", "--strip-unneeded", folder / archive, output / "lib" / Path(archive).name)
 
 
-def link_headers(output):
+def publish_headers(output, *, standalone=False):
     for name, target in HEADERS.items():
-        if not (output / "build" / target).exists():
+        source = output / "build" / target
+        if not source.exists():
             continue
         path = output / "include" / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.symlink_to(os.path.relpath(output / "build" / target, path.parent))
+        if not standalone:
+            path.symlink_to(os.path.relpath(source, path.parent))
+        elif source.is_dir():
+            shutil.copytree(source, path, ignore=lambda folder, names: [
+                name for name in names if not name.endswith(".h") and not Path(folder, name).is_dir()
+            ])
+        else:
+            shutil.copy2(source, path)
+    if standalone:
+        (output / FFMPEG_HEADER_LIST).write_text(
+            "".join(f"{name}\n" for name in ffmpeg_header_paths(output / "include")), encoding="utf-8"
+        )
+
+
+def ffmpeg_header_paths(include: Path) -> list[str]:
+    return sorted(path.relative_to(include).as_posix() for path in include.rglob("*.h") if path.is_file())
+
+
+def ffmpeg_headers_present(output: Path) -> bool:
+    try:
+        recorded = (output / FFMPEG_HEADER_LIST).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return False
+    return bool(recorded) and set(recorded).issubset(ffmpeg_header_paths(output / "include"))
 
 
 def build_calls(output, known, environment):
@@ -329,7 +354,7 @@ def main():
     environment = clean_environment(output, known)
     pkg_config = {name: environment[name] for name in PKG_CONFIG_VARIABLES if name in environment}
     built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, known["formats"], pkg_config)
-    complete = libraries_present(output)
+    complete = libraries_present(output) and (not options.ffmpeg or ffmpeg_headers_present(output))
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
     if options.ffmpeg and " " in str(output):
@@ -348,7 +373,7 @@ def main():
     for name in names:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
-    link_headers(output)
+    publish_headers(output, standalone=options.ffmpeg)
     if not options.ffmpeg:
         prepare(output / "sources", environment)
         build_calls(output, known, environment)
