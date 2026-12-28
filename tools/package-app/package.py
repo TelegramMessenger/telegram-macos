@@ -437,6 +437,18 @@ def system_licences(paths):
     return licences
 
 
+def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
+    aliases = {"GPL2": "GPL-2.0-or-later", "LGPL3": "LGPL-3.0-or-later"}
+    match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", identifier)
+    if not match:
+        return []
+    licence, exception = match.groups()
+    files = [common / f"{aliases.get(licence, licence)}.txt"]
+    if exception:
+        files.append(common / "exceptions" / f"{exception}.txt")
+    return files if all(file.is_file() for file in files) else []
+
+
 def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
     pacman = shutil.which("pacman")
     if not pacman:
@@ -463,12 +475,12 @@ def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
     declared = re.search(r"^Licenses[ \t]*:[ \t]*(.+)$", query("-Qi", "--", owner) or "", re.M)
     identifiers = re.split(r"[ \t]{2,}", declared[1].strip()) if declared else []
     common = Path("/usr/share/licenses/spdx")
-    shared = [common / f"{name}.txt" for name in identifiers if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+-]*", name)]
-    shared = [file for file in shared if file.is_file()]
-    if not listed and (not shared or len(shared) != len(identifiers)):
+    groups = [pacman_spdx_files(name, common) for name in identifiers]
+    if not listed and (not groups or not all(groups)):
         return False
+    shared = dict.fromkeys(file for group in groups for file in group)
     destination = folder / "arch" / owner
-    for source in listed + shared:
+    for source in [*listed, *shared]:
         base = package_licenses if source.is_relative_to(package_licenses) else common.parent
         target = destination / source.relative_to(base)
         target.parent.mkdir(parents=True, exist_ok=True)
