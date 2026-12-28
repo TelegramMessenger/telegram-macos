@@ -9,10 +9,12 @@ import LoomTelegramAPI
 import Postbox
 @testable import StoriesUI
 import SwiftSignalKit
+import TelegramApi
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMediaImages
+import TelegramTheme
 import XCTest
 
 private final class OwnStories: StoryListContext {
@@ -61,6 +63,26 @@ final class StoriesWiringTests: WiringTestCase {
         session.perform(try XCTUnwrap(LoomActionRequest(.mediaLoadMore, [])), call: call)
         XCTAssertEqual(stories.loads, 1)
         stops.forEach { $0() }
+    }
+
+    func testStoriesStayHiddenFromWhomAnotherDeviceHid() throws {
+        let server = PendingPageServer("etBlocked"), context = try account(server: server)
+        let people = (1...4).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
+        _ = context.account.postbox.transaction { $0.updatePeersInternal(people, update: { $1 }) }.start()
+        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: .upload(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), EnginePeer(people[0])))
+        defer { post.close() }
+        var replies = 0
+        func write(_ operation: LoomAppDataWrite, _ values: [Value], _ hidden: [Int64]) throws {
+            post.write(try XCTUnwrap(LoomWriteRequest(operation, values)), call: LoomCall(trust: .app, token: LoomCallToken { _ in replies += 1 }) { _, _ in })
+            waitUntil("The page asks who is hidden") { server.pending.with { !$0.isEmpty } }
+            let blocked = Api.contacts.Blocked.blocked(.init(blocked: hidden.map { .peerBlocked(.init(peerId: .peerUser(.init(userId: $0)), date: 0)) }, chats: [], users: []))
+            for request in server.pending.swap([]) { request.completed(.success(NetworkEngineResponse(result: BoxedMessage(blocked), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
+        }
+        try write(.blockedAudience, [], [1, 2])
+        waitUntil("The list is here") { replies == 1 }
+        try write(.saveAudience, ["blocked", ["1", "4"]], [1, 2, 3])
+        let expected = Api.functions.contacts.setBlocked(flags: 1, id: [Int64(1), 3, 4].map { .inputPeerUser(.init(userId: $0, accessHash: $0)) }, limit: 3).1.makeData()
+        waitUntil("Only the own changes are laid over the new list") { server.pending.with { $0.contains { $0.payload == expected } } }
     }
 
     private func makeVideoStoryItem(peerId: PeerId, id: Int32, duration: Double, timestamp: Int32) -> StoryListContextState.Item {
