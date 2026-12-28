@@ -1,5 +1,4 @@
 import ChatCore; import AuthUI
-import FeatureScreensUI
 import Foundation
 import FoundationUtils
 import ImageCanvasUI
@@ -16,7 +15,6 @@ import SettingsUI
 import SwiftSignalKit
 import TelegramEngineBackend
 import TelegramHelpers
-import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import TranslationLanguages
