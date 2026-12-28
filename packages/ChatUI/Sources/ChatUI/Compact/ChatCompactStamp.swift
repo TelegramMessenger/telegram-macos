@@ -39,7 +39,7 @@ extension ChatCompactChrome {
         }
 
         init(_ messages: [Message], entry: ChatHistoryEntry, channel: Channel?, interaction: ChatInteraction, look: ChatHistoryStatus.Look, pins: Bool = true, pays: Bool = true, overlay: Bool = false) {
-            self.init(channel: channel, edit: ChatCompactChrome.edit(messages, interaction: interaction, look: look), paid: pays ? ChatCompactChrome.paid(messages, look: look) : nil,
+            self.init(channel: channel, edit: ChatCompactChrome.edit(messages, interaction: interaction, look: look), paid: pays ? ChatCompactChrome.paid(messages.first?.paidStarsAttribute, count: messages.count, peerId: messages.first?.id.peerId, look: look) : nil,
                       pin: pins && messages.contains { $0.tags.contains(.pinned) } ? look.icon("pinIcon") : nil, overlay: overlay, effect: entry.additionalData.messageEffect)
         }
 
