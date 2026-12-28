@@ -232,10 +232,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
-            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme business.linkname business.quickreplyname calls.groupsettings channel.groupemojipack channel.participant chat.rich_editor.code_language chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
+            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme business.linkname business.quickreplyname calls.groupsettings channel.groupemojipack channel.participant chat.rich_editor.code_language chat.savedtagname community.create input.number input.urlformatter sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
-            "a line beside the main choice": "calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
+            "a line beside the main choice": "calls.groupcall developer.workspace share.modal translate.modal",
         ]
         let field = #"\b(Plain|Rich)?TextInput\(|\bProfileEditorInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []

@@ -22,9 +22,12 @@ state visible = true
 state below = false
 state large = true
 state valid = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func url() = messages.linkAddress(address)
 func loaded() = preview != nil && preview.url == url() && url() != ""
+func hasDraft() = opened != nil && [address, label] != opened
 func link() = ["address": address, "title": label, "visible": visible, "below": below, "large": large]
 func previewLabel(image) = join(filter([image.site, image.headline, image.summary], part => part != ""), ". ")
 
@@ -45,7 +48,10 @@ on renderPreview() {
 
 on rendered(card) { image = card }
 
-on appear() { valid = url() != "" }
+on appear() {
+    valid = url() != ""
+    if opened == nil { opened = [address, label] }
+}
 
 on input(id, text) {
     if id == "address" {
