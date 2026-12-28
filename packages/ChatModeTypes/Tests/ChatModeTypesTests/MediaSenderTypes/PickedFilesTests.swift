@@ -22,4 +22,11 @@ final class PickedFilesTests: XCTestCase {
         XCTAssertEqual(pickedFiles([dropped[0], root.appendingPathComponent("missing"), own], movedInto: moved), [own])
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: moved.path).count, 3)
     }
+    func testAFileOnAShareIsTaken() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), path = "//localhost/" + file.path.replacingOccurrences(of: ":", with: "$")
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(readableFiles([URL(fileURLWithPath: path), URL(fileURLWithPath: path + ".gone")]) { _ in }.map(\.path), [path])
+    }
 }
