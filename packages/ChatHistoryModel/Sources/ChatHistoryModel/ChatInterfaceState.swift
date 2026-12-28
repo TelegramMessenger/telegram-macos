@@ -171,9 +171,8 @@ public final class ChatEditState: ValueEquatable {
         self.editedData = editedData
         self.addedMedia = addedMedia
         self.disableUrlPreview = disableUrlPreview
-        let preview = message.webpagePreviewAttribute
-        self.linkBelowMessage = linkBelowMessage ?? !(preview?.leadingPreview ?? false)
-        self.largeMedia = largeMedia ?? preview?.forceLargeMedia
+        self.linkBelowMessage = linkBelowMessage ?? !(message.webpagePreviewAttribute?.leadingPreview ?? false)
+        self.largeMedia = largeMedia ?? message.webpagePreviewAttribute?.forceLargeMedia
     }
 
     public var hasNewText: Bool { !inputState.inputText.isEmpty && changesText }
