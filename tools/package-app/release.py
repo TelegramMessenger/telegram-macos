@@ -18,6 +18,7 @@ SIGNER = Path(__file__).resolve().parents[2] / "buildbox/ed25519-sign.swift"
 PROGRAMS = {"Telegram.exe": "windows", "Telegram.bin": "linux"}
 PE_MACHINES = {0x8664: "x64", 0xAA64: "arm64"}
 ELF_MACHINES = {62: "x64", 183: "arm64"}
+UNKNOWN_HARDLINK = object()
 FEED = """<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
 <channel>
@@ -43,6 +44,32 @@ def architecture(program, system):
     return None
 
 
+def package_system(files):
+    return next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b""), system))), None)
+
+
+def tar_path(parts):
+    if ".." in parts:
+        return None
+    return tuple(part for part in parts if part not in ("", "."))
+
+
+def linux_entrypoint_problem(archive, entries, root):
+    for name in ("Telegram", "Telegram.bin"):
+        member = entries.get((root, name))
+        if member is UNKNOWN_HARDLINK:
+            continue
+        if member is None:
+            return f"does not contain a regular Linux entry point {name}"
+        if not member.mode & stat.S_IXUSR:
+            return f"contains Linux entry point {name} without owner execute permission"
+        if name == "Telegram" and not member.mode & stat.S_IRUSR:
+            with archive.extractfile(member) as file:
+                if file.read(2) == b"#!":
+                    return f"contains Linux launcher {name} without owner read permission"
+    return None
+
+
 def beginnings(path, wanted):
     found = {}
     roots = set()
@@ -63,24 +90,38 @@ def beginnings(path, wanted):
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
-        return found
+        return found, None
+    entries = {}
     with tarfile.open(path) as archive:
         for member in archive:
             parts = parts_in_root(member.name, member.issym())
+            canonical = tar_path(parts)
+            if canonical is not None:
+                if member.isfile():
+                    entries[canonical] = member
+                elif member.islnk():
+                    target = None if member.linkname.startswith("/") else tar_path(member.linkname.split("/"))
+                    entries[canonical] = entries.get(target, UNKNOWN_HARDLINK)
+                else:
+                    entries[canonical] = None
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
                 found[parts[1]] = archive.extractfile(member).read(1 << 16)
-    return found
+        system = package_system(found)
+        problem = linux_entrypoint_problem(archive, entries, next(iter(roots))) if system and system.startswith("linux-") else None
+    return found, problem
 
 
 def read_package(path):
     try:
-        files = beginnings(path, {"Info.plist", *PROGRAMS})
+        files, entrypoint_problem = beginnings(path, {"Info.plist", *PROGRAMS})
         information = plistlib.loads(files["Info.plist"])
     except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
         sys.exit(f"{path} is not a package of the app")
-    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b""), system))), None)
+    system = package_system(files)
     if system is None:
         sys.exit(f"{path} holds no program for Linux or Windows")
+    if entrypoint_problem:
+        sys.exit(f"{path} {entrypoint_problem}")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
     return {
