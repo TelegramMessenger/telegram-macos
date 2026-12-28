@@ -7,11 +7,21 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parent
-source = (root.parents[1] / "packages/AssistantStudio/Sources/AssistantStudio/StudioLookup.swift").read_text()
+revision = "c0a39f1f72a5c2862e5b8dc2a0fa7d7b20ec2cc7"
+source_path = "packages/AssistantStudio/Sources/AssistantStudio/StudioLookup.swift"
+source = subprocess.check_output(["git", "show", f"{revision}:{source_path}"], cwd=root, encoding="utf-8")
 
 
 def section(start, end):
     return source[source.index(start):source.index(end, source.index(start))]
+
+
+def answers(tool, count):
+    output = subprocess.check_output([*run, tool, str(count)])
+    lines = output.splitlines()
+    if not output.endswith(b"\n") or len(lines) != count or b"" in lines:
+        raise SystemExit(f"{tool}: expected {count} complete answers, got {len(lines)} lines")
+    return lines
 
 
 setup = r'''
@@ -114,11 +124,9 @@ with tempfile.TemporaryDirectory() as tmp:
         for tool in [swift, rust]:
             subprocess.run([*run, tool], check=True)
     else:
-        count = "200000"
-        expected = subprocess.check_output([*run, swift, count]).splitlines()
-        actual = subprocess.check_output([*run, rust, count]).splitlines()
-        assert len(expected) == len(actual) == int(count)
-        errors = [(s,r) for s,r in zip(expected,actual) if s != r]
+        count = 200000
+        expected, actual = answers(swift, count), answers(rust, count)
+        errors = [(s, r) for s, r in zip(expected, actual) if s != r]
         print(len(expected), "cases,", len(errors), "differences")
         for pair in errors[:2]:
             print(pair)
