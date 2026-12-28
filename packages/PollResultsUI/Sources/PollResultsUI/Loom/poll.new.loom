@@ -39,6 +39,7 @@ state explanationEntities = []
 func emptyOption(id) = ["id": id, "text": "", "entities": [], "selected": false]
 state options = [emptyOption("opt_1"), emptyOption("opt_2")]
 state nextOptionId = 3
+state rightAnswer = ""
 
 state mode = "normal"
 state isAnonymous = true
@@ -211,6 +212,7 @@ on attachPicked(choice) {
 }
 
 on selectQuiz(id) {
+    rightAnswer = id
     options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": o.id == id])
     button = buttonFor()
 }
@@ -264,7 +266,7 @@ on quizAnchor(id) {
 
 on toggleQuiz() {
     let wasQuiz = mode == "quiz"
-    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": false])
+    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": !wasQuiz && o.id == rightAnswer])
     mode = wasQuiz ? "normal" : "quiz"
     if !wasQuiz { allowAddingOptions = false }
     button = buttonFor()
@@ -307,9 +309,6 @@ on customDeadlinePicked(seconds) {
 
 on toggleLimitByCountry() {
     limitByCountry = !limitByCountry
-    if !limitByCountry {
-        countries = []
-    }
 }
 
 on countriesPicked(selected) {
