@@ -286,5 +286,5 @@ class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChromeRow {
     override func accessibilityPerformPress() -> Bool {
         chatInteraction.presentation.selectionState != nil ? performSelectionPress() : activateMedia()
     }
-    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions() }
 }
