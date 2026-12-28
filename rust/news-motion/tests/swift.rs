@@ -95,3 +95,24 @@ fn prefetch_checks_each_candidate_once_even_with_overlaps_and_repeated_heights()
     });
     assert_eq!(keys, expected.iter().map(|row| row.key).collect::<Vec<_>>());
 }
+
+#[test]
+fn filling_stubs_keeps_the_order_of_equal_distances() {
+    let mut rows: Vec<_> = (0..100).map(|key| Row { key, top: key as f64, bottom: key as f64 + 1.0 }).collect();
+    for velocity in [5.0, -5.0] {
+        let view = Viewport::new(40.0, 20.0, velocity).unwrap();
+        for shuffled in [false, true] {
+            if shuffled {
+                rows.swap(1, 84);
+            }
+            let mut keys: Vec<_> = rows.iter().map(|row| row.key).filter(|key| key % 7 != 2).collect();
+            keys.sort_by_key(|&key| match key {
+                ..=39 => (39 - key) * if velocity > 0.0 { 4 } else { 1 },
+                60.. => (key - 60) * if velocity < 0.0 { 4 } else { 1 },
+                _ => -1,
+            });
+            assert_eq!(view.fill_order(&[], &rows, |key| key % 7 == 2), keys);
+        }
+        rows.swap(1, 84);
+    }
+}
