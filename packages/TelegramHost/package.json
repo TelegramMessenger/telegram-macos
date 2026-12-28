@@ -42,7 +42,9 @@
     {"cwd": "../Loom/Devkit/gpui", "manifest": "../../rust/window/Cargo.toml"},
     "../Loom/Devkit/media",
     "../Loom/Devkit/webkit",
-    "../../submodules/tlottie"
+    "../../submodules/tlottie",
+    "../../core-xprojects/tinyasr/build/source",
+    {"cwd": "../../core-xprojects/speech-native/build/cargo", "cwdEnv": "TELEGRAM_CARGO_CACHE_PATH", "subdir": "speech-native"}
   ],
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
   "setup": "telegram.iss",
