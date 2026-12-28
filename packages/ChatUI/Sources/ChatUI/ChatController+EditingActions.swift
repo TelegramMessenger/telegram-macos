@@ -123,8 +123,7 @@ extension ChatController {
 
         chatInteraction.editEditingMessagePhoto = { [weak self] media in
             guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState else { return }
-            let messageId = editState.message.id
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
+            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: editState.message.id.peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
             let replacement = self.chatInteraction.beginMediaReplacement(entry: .photoEditor, mode: .media, context: analyticsContext)
