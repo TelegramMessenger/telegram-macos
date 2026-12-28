@@ -127,10 +127,6 @@ public final class LoomPluginInterface {
             self.confirm(heading: "\(plugin.manifest.name): \(title)", detail: message,
                          primary: button, requiresDirectInput: true, complete: completion)
         }
-        runtime.confirmLocalWrite = { [weak self] plugin, fields, completion in
-            guard let self else { completion(false); return }
-            self.presentMutationConfirmation(plugin: plugin.manifest.name, title: self.localize("Plugins.ReviewChanges"), primary: self.localize("Plugins.ApplyChanges"), fields: fields, done: completion)
-        }
         runtime.confirmLocalWriteWithReview = { [weak self] plugin, fields, review, completion in
             guard let self else { completion(false); return }
             self.presentMutationConfirmation(
