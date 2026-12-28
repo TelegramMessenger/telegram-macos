@@ -9,6 +9,54 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+try:
+    from swift_masking import mask_source
+except ImportError:
+    def mask_source(text):
+        out = []
+        i, n = 0, len(text)
+        block_depth = 0
+        while i < n:
+            if block_depth:
+                if text.startswith("/*", i):
+                    block_depth += 1
+                    out.append("  ")
+                    i += 2
+                elif text.startswith("*/", i):
+                    block_depth -= 1
+                    out.append("  ")
+                    i += 2
+                else:
+                    out.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+            elif text.startswith("//", i):
+                while i < n and text[i] != "\n":
+                    out.append(" ")
+                    i += 1
+            elif text.startswith("/*", i):
+                block_depth = 1
+                out.append("  ")
+                i += 2
+            elif text[i] == '"':
+                out.append(" ")
+                i += 1
+                while i < n and text[i] != '"':
+                    if text[i] == "\\" and i + 1 < n:
+                        out.append("\n" if text[i] == "\n" else " ")
+                        out.append("\n" if text[i + 1] == "\n" else " ")
+                        i += 2
+                        continue
+                    out.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+                if i < n:
+                    out.append(" ")
+                    i += 1
+            else:
+                out.append(text[i])
+                i += 1
+        return "".join(out)
+
 BASELINE = ROOT / "tools/lint-skin-branches.baseline.json"
 
 USAGE = """tools/lint-skin-branches: core code must not branch on the active skin (docs/loom/skins/architecture.md).
@@ -23,8 +71,8 @@ switch (LoomSkinHost.chatListButtons, tabBarHidden, classicChrome, deprecatedBox
 
 LOOM = [
     (re.compile(r"\bskin\.(?:header|panels|composer|composerPanels|headerAvatar|layout|modal|tabBar|buttons|glass)\b"), "reads a skin layout choice"),
-    (re.compile(r"\.composerPanels\b"), "reads the composer panel style"),
-    (re.compile(r"^\s*meta\s+boxState\b", re.M), "asks the host for the box flag"),
+    (re.compile(r"(?<!\bskin)\.composerPanels\b"), "reads the composer panel style"),
+    (re.compile(r"^[ \t]*meta\s+boxState\b", re.M), "asks the host for the box flag"),
     (re.compile(r"\bskinHeight\s*!=\s*\d+"), "branches on a skinned row height"),
 ]
 SWIFT = [
@@ -61,6 +109,8 @@ def scan():
             text = (ROOT / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        if patterns is SWIFT:
+            text = mask_source(text)
         hits = []
         for pattern, reason in patterns:
             for match in pattern.finditer(text):
