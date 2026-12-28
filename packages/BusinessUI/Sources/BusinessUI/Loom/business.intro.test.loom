@@ -45,3 +45,40 @@ test "the page waits for the server and keeps a refused change" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a refused reset keeps the edited start page and its saved baseline" {
+    scenario("refused")
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    set(title: "Hello", message: "New message")
+    handle("picked", args: ["sticker:2"])
+    handle("open", args: ["sticker_reset"])
+    handle("reset")
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+    advance(400)
+    expect(title == "Hello" && message == "New message" && sticker == "sticker:2")
+    expect(!saving.loading && canSave && saving.enabled)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    set(title: "Welcome", message: "Original")
+    handle("picked", args: ["sticker:1"])
+    expect(!canSave)
+}
+
+test "text typed and a sticker picked while the reset runs stay after it succeeds" {
+    scenario("slowReset")
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    handle("reset")
+    expect(saving.loading && title == "Welcome")
+    set(message: "Typed meanwhile")
+    handle("input", args: ["message", "Typed meanwhile"])
+    handle("picked", args: ["sticker:2"])
+    advance(400)
+    expect(title == "" && message == "Typed meanwhile" && sticker == "sticker:2")
+    expect(!saving.loading && canSave && saving.enabled)
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+    expectCall("ui.toast", count: 1)
+}
