@@ -58,7 +58,7 @@ component DatabaseUpgradePercent(value, smooth = false) {
     ZStack(alignment: .center) {
         Text("\(value)%").font(size: 12, weight: .medium).monospaced().smoothFonts(smooth).color(.secondary).textAlign(.end).lineLimit(1)
             .frame(width: 44)
-    }.frame(width: 44, height: 4).accessibility(role: "none")
+    }.frame(width: 44, height: 4).alignsOverflow().accessibility(role: "none")
 }
 component RecoveryProgress(value) {
     Progress(value).frame(height: 4).tint("accent").background("secondary@0.2")
