@@ -11,6 +11,7 @@ use super::look::Look;
 use super::marker::{self, Context};
 use super::paint::{Paint, Reference};
 use super::pattern::TileKey;
+use super::picture::{PictureReader, Pictures};
 use super::region::{Rect, Units};
 use super::shade::Shade;
 use super::texture::{Texture, TexturePixels};
@@ -42,6 +43,7 @@ pub struct Painter<'a> {
     tiles: HashMap<TileKey, Rc<TexturePixels>>,
     pub(super) stops: HashMap<usize, KeptStops>,
     pub(super) kept: Kept,
+    pub(super) pictures: Pictures<'a>,
 }
 
 #[derive(Clone)]
@@ -51,7 +53,7 @@ pub struct Spot<'a> {
     pub view: [f32; 2],
     room: [Option<&'a [u8]>; 2],
     pub(super) window: Option<[Point; 4]>,
-    opacity: f32,
+    pub(super) opacity: f32,
     is_clip: bool,
     is_masked: bool,
     pub(super) veil: Option<Rc<Sheet>>,
@@ -103,6 +105,7 @@ pub(super) struct Part<'a> {
     children: Vec<usize>,
     inks: Vec<Ink>,
     has_markers: bool,
+    is_picture: bool,
     count: usize,
     blend: Blend,
     veils: Vec<Rc<Sheet>>,
@@ -122,15 +125,31 @@ impl<'a> Painter<'a> {
         size: [f32; 2],
         scale: f64,
         limits: Limits,
+        reader: Option<&'a dyn PictureReader>,
     ) -> Result<Image, Error> {
         let canvas = Canvas::new(size.map(|side| f64::from(side) * scale), limits)?;
         let mut painter = Self::new(tree, canvas);
+        painter.pictures = Pictures::new(reader);
         let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
         if let Some(frame) = frame {
             painter.fit(&mut spot, frame, size, 0);
         }
         painter.paint(0, &spot);
         painter.canvas.image()
+    }
+
+    pub(super) fn picture_extent(
+        tree: &'a Tree,
+        size: [f32; 2],
+        reader: &'a dyn PictureReader,
+    ) -> Result<Option<Bounds>, Error> {
+        let canvas = Canvas::new([1.0; 2], Limits::PICTURE)?;
+        let mut painter = Self::new(tree, canvas);
+        painter.pictures = Pictures::new(Some(reader));
+        let root = Spot::new(Look::PLAIN, Affine::IDENTITY, size);
+        let bounds = painter.enter(0, &root).and_then(|spot| painter.bounds(&spot));
+        painter.canvas.image()?;
+        Ok(bounds)
     }
 
     fn new(tree: &'a Tree, canvas: Canvas) -> Self {
@@ -145,6 +164,7 @@ impl<'a> Painter<'a> {
             tiles: HashMap::new(),
             stops: HashMap::new(),
             kept: Kept::default(),
+            pictures: Pictures::default(),
         }
     }
 
@@ -176,6 +196,7 @@ impl<'a> Painter<'a> {
         let mut child = Self::new(self.tree, canvas);
         child.path.extend_from_slice(&self.path[..user.depth]);
         child.tiles = std::mem::take(&mut self.tiles);
+        child.pictures = std::mem::take(&mut self.pictures);
         let look = child.inherited(key.owner);
         let spot = Spot { depth: user.depth, ..Spot::new(look, content, view) };
         let drawn = child.enter(key.owner, &spot).is_some_and(|spot| {
@@ -188,6 +209,7 @@ impl<'a> Painter<'a> {
             child.tiles.clear();
         }
         self.tiles = child.tiles;
+        self.pictures = child.pictures;
         let texture = Rc::new(self.canvas.finish_tile(child.canvas, drawn)?);
         self.tiles.insert(key, Rc::clone(&texture));
         Some(texture)
@@ -259,6 +281,7 @@ impl<'a> Painter<'a> {
             children,
             inks: Vec::new(),
             has_markers: false,
+            is_picture: false,
             count: 0,
             blend: Blend::Normal,
             veils: Vec::new(),
@@ -279,7 +302,16 @@ impl<'a> Painter<'a> {
     fn add_inks(&mut self, index: usize, part: &mut Part) {
         let Spot { look, is_clip, .. } = &part.spot;
         let kind = self.kind(index);
-        if kind == Kind::Text || look.is_visible && kind == Kind::Image && !is_clip {
+        if kind == Kind::Image && look.is_visible && !is_clip {
+            if self.pictures.reader.is_some() {
+                part.count = 1;
+                part.is_picture = true;
+            } else {
+                self.canvas.budget.leave_out();
+            }
+            return;
+        }
+        if kind == Kind::Text {
             self.canvas.budget.leave_out();
         }
         if !look.is_visible || !kind.is_shape() {
@@ -340,7 +372,10 @@ impl<'a> Painter<'a> {
         for &child in &part.children {
             self.paint(child, &part.spot);
         }
-        if !part.inks.is_empty() || part.has_markers {
+        if part.is_picture {
+            let index = self.path[part.spot.depth - 1];
+            self.paint_picture(index, &part.spot);
+        } else if !part.inks.is_empty() || part.has_markers {
             self.paint_shape(part);
         }
     }
@@ -356,6 +391,7 @@ impl<'a> Painter<'a> {
         let mut child = Self::new(self.tree, canvas);
         child.path.extend_from_slice(&self.path[..part.spot.depth]);
         child.tiles = std::mem::take(&mut self.tiles);
+        child.pictures = std::mem::take(&mut self.pictures);
         let mut local = part.clone();
         local.veils.clear();
         let spot = &mut local.spot;
@@ -364,6 +400,7 @@ impl<'a> Painter<'a> {
         child.paint_all(&mut local);
         child.release(local);
         self.tiles = child.tiles;
+        self.pictures = child.pictures;
         self.canvas.finish_film(child.canvas, area.low)
     }
 
@@ -373,14 +410,18 @@ impl<'a> Painter<'a> {
         }
         let texture = Rc::new(film.texture(&mut self.canvas.budget)?);
         let top = Affine { origin: film.area.low.map(f64::from), ..Affine::IDENTITY }.followed_by(&matrix);
-        let shade = Shade::Texture(Texture::new(texture, top, spot.opacity, false)?);
+        let shade = Shade::Texture(Texture::new(texture, top, spot.opacity, false, true)?);
         let box_size = film.area.size().map(|side| side as f64);
         let corners = Rect { low: [0.0; 2], high: box_size }.corners();
-        self.pieces.clear();
-        self.pieces.push(corners.map(|point| top.point(point)));
         *started = true;
-        self.canvas.paint(&self.pieces, Rule::NonZero, &shade, spot.veil.as_deref());
+        self.paint_texture(corners.map(|point| top.point(point)), &shade, spot);
         Some(())
+    }
+
+    pub(super) fn paint_texture(&mut self, corners: [Point; 4], shade: &Shade, spot: &Spot) {
+        self.pieces.clear();
+        self.pieces.push(corners);
+        self.canvas.paint(&self.pieces, Rule::NonZero, shade, spot.veil.as_deref());
     }
 
     pub(super) fn filter_bounds(&mut self, spot: &Spot<'a>) -> Option<Rect> {
@@ -501,6 +542,7 @@ impl<'a> Painter<'a> {
             children: Vec::new(),
             inks: Vec::new(),
             has_markers: false,
+            is_picture: false,
             count: 0,
             blend: Blend::Normal,
             veils: Vec::new(),
@@ -584,8 +626,12 @@ impl<'a> Painter<'a> {
     }
 
     fn bounds(&mut self, spot: &Spot<'a>) -> Option<Bounds> {
-        let kind = self.kind(self.path[spot.depth - 1]);
-        if matches!(kind, Kind::Image | Kind::Text) {
+        let index = self.path[spot.depth - 1];
+        let kind = self.kind(index);
+        if kind == Kind::Image {
+            return self.picture_bounds(index, spot);
+        }
+        if kind == Kind::Text {
             self.canvas.budget.leave_out();
             return None;
         }
