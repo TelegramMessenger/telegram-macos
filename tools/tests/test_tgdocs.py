@@ -1271,6 +1271,30 @@ class TgdocsShowPathTests(unittest.TestCase):
         self.assertIn(f"Unknown id {target!r}.", result.stderr)
 
 
+class TgdocsLintTests(unittest.TestCase):
+    def test_lint_respects_nested_markdown_fence_markers(self):
+        sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+        import tgdocs_lint
+        doc = "~~~~\n```\n[in](missing1.md)\n~~~~\n[out](missing2.md)\n"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.md"
+            path.write_text(doc, encoding="utf-8")
+            problems = tgdocs_lint.lint(folder, ["sample.md"])
+        self.assertEqual([(p["line"], p["message"]) for p in problems], [(5, "broken link: missing2.md")])
+
+    def test_ignored_uses_nul_delimited_git_check_ignore_for_unicode(self):
+        sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+        import tgdocs_lint
+        from unittest.mock import patch
+        unicode_path = "docs/тест/.DS_Store"
+        fake = subprocess.CompletedProcess(["git"], 0, stdout=unicode_path.encode("utf-8") + b"\0")
+        with patch("subprocess.run", return_value=fake) as run:
+            found = tgdocs_lint.ignored(str(ROOT), [unicode_path])
+        self.assertIn("-z", run.call_args.args[0])
+        self.assertEqual(run.call_args.kwargs["input"], unicode_path.encode("utf-8") + b"\0")
+        self.assertEqual(found, {unicode_path})
+
+
 if __name__ == "__main__":
     if "--report" in sys.argv:
         rows = evaluate()

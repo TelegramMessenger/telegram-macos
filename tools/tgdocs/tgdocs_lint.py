@@ -1,6 +1,8 @@
 import os
 import re
 
+from tgdocs_core import next_fence
+
 PATH_ROOTS = ("packages/", "docs/", "tools/", "Telegram-Mac/", "buildbox/", "scripts/", "TelegramShare/", "third-party/", "submodules/")
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
@@ -22,11 +24,11 @@ def ignored(root, paths):
         return set()
     import subprocess
     try:
-        result = subprocess.run(["git", "-C", root, "check-ignore", "--no-index", "--stdin"], input="\n".join(paths).encode(),
+        result = subprocess.run(["git", "-C", root, "check-ignore", "--no-index", "--stdin", "-z"], input=b"\0".join(p.encode("utf-8") for p in paths) + b"\0",
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return set()
-    return set(result.stdout.decode().split("\n"))
+    return {item.decode("utf-8", errors="surrogateescape") for item in result.stdout.split(b"\0") if item}
 
 
 def candidate_paths(span):
@@ -64,10 +66,11 @@ def lint(root, doc_paths):
         except OSError:
             continue
         base_dir = os.path.dirname(full)
-        fence = False
+        fence = ""
         for number, line in enumerate(lines, 1):
-            if line.lstrip().startswith(("```", "~~~")):
-                fence = not fence
+            updated = next_fence(line, fence)
+            if updated != fence:
+                fence = updated
                 continue
             if "macosswift/" in line and "github.com/macosswift/telegram" not in line and "macosswift/sparkle" not in line and "macosswift/tg_owt" not in line:
                 problems.append({"path": path, "line": number, "message": "repo name: the submodules live under TelegramMessenger, not macosswift"})
