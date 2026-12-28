@@ -135,9 +135,13 @@ def _stop_locked(session=None):
 
 
 def dev(*args):
-    if not STATE.exists():
+    info = None
+    if CACHE.is_dir():
+        with _session_lock():
+            if STATE.exists():
+                info = json.loads(STATE.read_text())
+    if info is None:
         raise ValueError("Start a lab with stress-chat open first")
-    info = json.loads(STATE.read_text())
     if not info["native"]:
         raise ValueError("Live inspection needs a Mac Xcode Debug app")
     if FARM:
@@ -222,17 +226,18 @@ def _launch(args, rate, profile):
     with _session_lock():
         home, native, peer, pid, marker, log = _start_locked(args, rate, profile)
     for attempt in range(240):
-        try:
-            if native:
+        if native:
+            try:
                 text = log.read_text(errors="replace")
-                ready = "StressChat: seeded" in text and f"StressChat: opened {peer}" in text
-            else:
-                ready = opened(home / profile, peer)
-        except FileNotFoundError:
-            ready = False  # Another command can remove the profile while we poll.
+            except FileNotFoundError:
+                text = ""
+            ready = "StressChat: seeded" in text and f"StressChat: opened {peer}" in text
         with _session_lock():
             if not STATE.exists() or json.loads(STATE.read_text())["session"] != profile:
                 raise ValueError("Stress chat was stopped or replaced while opening")
+            if not native:
+                # Close the marker before a competing stop removes the profile on Windows.
+                ready = opened(home / profile, peer)
         if ready:
             print(f"Stress {'Channel' if args.channel else 'Lab'} · {args.count} messages · rate {rate} · PID {pid} · {log}", flush=True)
             return pid
