@@ -395,6 +395,8 @@ def main():
     complete = libraries_present(output) and (not options.ffmpeg or ffmpeg_headers_present(output))
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
+    if "#" in str(output):
+        sys.exit("choose an output folder without '#', FFmpeg's Makefiles treat it as a comment")
     if options.ffmpeg and " " in str(output):
         sys.exit("choose an output folder without spaces, the FFmpeg codec builds can't hold them")
     check(options.arch, names)
