@@ -59,15 +59,11 @@ public struct EditImageCanvasStickerAnimation: Equatable, Codable {
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(kind, forKey: .kind)
-        guard let data = MediaBoxContent.read(path: path) else {
-            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path])
-        }
+        guard let data = MediaBoxContent.read(path: path) else { throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path]) }
         try values.encode(data, forKey: .data)
     }
 
-    public static func == (lhs: Self, rhs: Self) -> Bool {
-        return lhs.kind == rhs.kind && lhs.path == rhs.path
-    }
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.kind == rhs.kind && lhs.path == rhs.path }
 }
 
 let editImageCanvasAnimationFps: Int = 30
@@ -79,49 +75,33 @@ final class EditImageCanvasStickerFrameSource {
     init?(animation: EditImageCanvasStickerAnimation, size: CGSize) {
         switch animation.kind {
         case .lottie:
-            guard let data = MediaBoxContent.read(path: animation.path) else {
-                return nil
-            }
+            guard let data = MediaBoxContent.read(path: animation.path) else { return nil }
             let lottie = LottieAnimation(compressed: data, key: .init(key: .bundle("edit_canvas_\(animation.path)"), size: size, backingScale: 1), type: .lottie, cachePurpose: .none)
-            guard let container = lottie.initialize(), container.endFrame > container.startFrame, container.mainFps > 0 else {
-                return nil
-            }
-            let startFrame = container.startFrame
-            let endFrame = container.endFrame
-            let fps = Double(container.mainFps)
+            guard let container = lottie.initialize(), container.endFrame > container.startFrame, container.mainFps > 0 else { return nil }
+            let startFrame = container.startFrame, endFrame = container.endFrame, fps = Double(container.mainFps)
             self.frameCount = max(1, Int(Double(endFrame - startFrame) / fps * Double(editImageCanvasAnimationFps)))
             self.render = { index in
                 let frame = min(endFrame - 1, startFrame + Int32(Double(index) * fps / Double(editImageCanvasAnimationFps)))
                 return container.renderWaiting(at: frame, timeout: 5.0)?.image
             }
         case .webm:
-            guard let reader = EditImageCanvasWebmReader(path: animation.path) else {
-                return nil
-            }
+            guard let reader = EditImageCanvasWebmReader(path: animation.path) else { return nil }
             self.frameCount = reader.frameCount
             self.render = reader.image(at:)
         case .video:
-            guard let reader = Platform.current.videoMedia?.makeFrameReader(path: animation.path, pathExtension: "mp4", targetFps: editImageCanvasAnimationFps, openByteSource: editImageCanvasVideoByteSource(path: animation.path)) else {
-                return nil
-            }
+            guard let reader = Platform.current.videoMedia?.makeFrameReader(path: animation.path, pathExtension: "mp4", targetFps: editImageCanvasAnimationFps, openByteSource: editImageCanvasVideoByteSource(path: animation.path)) else { return nil }
             self.frameCount = reader.frameCount
-            self.render = { index in
-                reader.image(at: index)?.cgImage
-            }
+            self.render = { reader.image(at: $0)?.cgImage }
         }
     }
 
-    func image(at index: Int) -> LoomPixelImage? {
-        return render(index % frameCount)
-    }
+    func image(at index: Int) -> LoomPixelImage? { render(index % frameCount) }
 }
 
 private final class EditImageCanvasWebmReader {
     private let source: IsolatedVideoSource
-    private let available = DispatchSemaphore(value: 0)
-    private let fps: Double
-    private var position = -1
-    private var reachedEnd = false
+    private let available = DispatchSemaphore(value: 0), fps: Double
+    private var position = -1, reachedEnd = false
     private var current: LoomPixelImage?
     let frameCount: Int
 
@@ -181,9 +161,7 @@ private final class EditImageCanvasWebmReader {
 }
 
 private func editImageCanvasVideoByteSource(path: String) -> (() -> PlatformVideoByteSource?)? {
-    if !URL(fileURLWithPath: path).pathExtension.isEmpty, !MediaBoxContent.isProtected(path: path) {
-        return nil
-    }
+    if !URL(fileURLWithPath: path).pathExtension.isEmpty, !MediaBoxContent.isProtected(path: path) { return nil }
     return {
         MediaBoxContent.reader(path: path).map { reader in
             PlatformVideoByteSource(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
@@ -227,14 +205,10 @@ final class EditImageCanvasStickerAnimator {
                 items[entity.id] = Item(animation: animation, size: editImageCanvasStickerRenderSize(sticker, side: 512))
             }
         }
-        guard items != self.items else {
-            return
-        }
+        guard items != self.items else { return }
         self.items = items
         updateTimer()
-        if items.isEmpty {
-            updated?([:])
-        }
+        if items.isEmpty { updated?([:]) }
     }
 
     private func updateTimer() {
@@ -253,9 +227,7 @@ final class EditImageCanvasStickerAnimator {
     }
 
     private func tick() {
-        guard !rendering else {
-            return
-        }
+        guard !rendering else { return }
         rendering = true
         let items = self.items
         let index = Int((ProcessInfo.processInfo.systemUptime - startTime) * Double(editImageCanvasAnimationFps))
@@ -271,32 +243,22 @@ final class EditImageCanvasStickerAnimator {
                     source = EditImageCanvasStickerFrameSource(animation: item.animation, size: item.size)
                     sources.values[id] = (item, source)
                 }
-                if let image = source?.image(at: index) {
-                    images[id] = image
-                }
+                if let image = source?.image(at: index) { images[id] = image }
             }
             Queue.mainQueue().async {
-                guard let self else {
-                    return
-                }
+                guard let self else { return }
                 self.rendering = false
-                if self.items == items {
-                    self.updated?(images)
-                }
+                if self.items == items { self.updated?(images) }
             }
         }
     }
 
-    deinit {
-        timer?.invalidate()
-    }
+    deinit { timer?.invalidate() }
 }
 
 func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled: () -> Bool, prepare: (Range<Int>) -> [Frame], render: (Frame) -> LoomPixelImage?) -> URL? {
     let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_\(UUID().uuidString).mp4")
-    guard frameCount > 0, let writer = Platform.current.videoMedia?.makeFrameWriter(url: url, size: size, fps: editImageCanvasAnimationFps) else {
-        return nil
-    }
+    guard frameCount > 0, let writer = Platform.current.videoMedia?.makeFrameWriter(url: url, size: size, fps: editImageCanvasAnimationFps) else { return nil }
 
     let fail: () -> URL? = {
         writer.cancel()
@@ -306,9 +268,7 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
 
     let batchSize = max(1, min(8, ProcessInfo.processInfo.activeProcessorCount))
     for batchStart in stride(from: 0, to: frameCount, by: batchSize) {
-        if isCancelled() {
-            return fail()
-        }
+        if isCancelled() { return fail() }
         let range = batchStart ..< min(frameCount, batchStart + batchSize)
         let frames = prepare(range)
         var images: [LoomPixelImage?] = Array(repeating: nil, count: range.count)
@@ -323,14 +283,10 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
         }
         for (offset, index) in range.enumerated() {
             let appended: Bool = autoreleasepool {
-                guard let image = images[offset], let platformImage = Platform.current.image(image) else {
-                    return false
-                }
+                guard let image = images[offset], let platformImage = Platform.current.image(image) else { return false }
                 return writer.append(platformImage, atFrame: index)
             }
-            if !appended {
-                return fail()
-            }
+            if !appended { return fail() }
         }
     }
     guard writer.finish(frameCount: frameCount) else {

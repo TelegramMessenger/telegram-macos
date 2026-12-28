@@ -185,9 +185,7 @@ public struct EditedImageData : Equatable {
     private static let videoQueue = Queue(name: "EditImageCanvasVideo")
 
     private static func makeVideo(_ image: LoomPixelImage, data: EditedImageData, selectedRect: NSRect, isCancelled: @escaping () -> Bool) -> URL? {
-        guard data.hasAnimatedStickers, selectedRect.width >= 2, selectedRect.height >= 2 else {
-            return nil
-        }
+        guard data.hasAnimatedStickers, selectedRect.width >= 2, selectedRect.height >= 2 else { return nil }
         let scale = min(1, 1920 / max(selectedRect.width, selectedRect.height))
         var data = data
         var source = image
@@ -223,9 +221,7 @@ public struct EditedImageData : Equatable {
             }
             return range.indices.map { offset in
                 var images: [Int64: LoomPixelImage] = [:]
-                for (index, item) in sourceList.enumerated() {
-                    images[item.key] = perSource[index][offset - range.lowerBound]
-                }
+                for (index, item) in sourceList.enumerated() { images[item.key] = perSource[index][offset - range.lowerBound] }
                 return images
             }
         }, render: { images in
@@ -273,9 +269,7 @@ public struct EditedImageData : Equatable {
             let index = Int(max(0, time.isFinite ? time : 0) * Double(editImageCanvasAnimationFps))
             lock.lock()
             defer { lock.unlock() }
-            if index == previousIndex {
-                return previousFrame
-            }
+            if index == previousIndex { return previousFrame }
             let frameEntities = Self.replacingStickerFrames(above) { sources[$0]?.image(at: index) }
             let frame = Self.drawPaint(over: below, size: below.size, paintings: [], entities: frameEntities)
             previousFrame = frame
@@ -319,9 +313,7 @@ public struct EditedImageData : Equatable {
         } |> runOn(exportQueue)
 
         guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
-              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
-            return still
-        }
+              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else { return still }
         let video = renderAnimatedPhoto(data: data) {
             isolatedEditorImage(contentsOf: data.originalUrl)
         } selectedRect: { image in
@@ -351,9 +343,7 @@ public struct EditedImageData : Equatable {
                 let isCancelled = { cancelled.with { $0 } }
                 let url = image().flatMap { self.makeVideo($0, data: exportData?($0) ?? data, selectedRect: selectedRect($0), isCancelled: isCancelled) }
                 if isCancelled() {
-                    if let url {
-                        try? FileManager.default.removeItem(at: url)
-                    }
+                    if let url { try? FileManager.default.removeItem(at: url) }
                     return
                 }
                 subscriber.putNext(url)
