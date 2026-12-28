@@ -279,19 +279,32 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("So it is among all chats") { [#""name": "Saved Messages""#, "Media Lab"].allSatisfy(saved("result.json").contains) }
     }
 
-    func testTheSessionPagesShowWhatChangedAndRefuseAnUnknownSession() throws {
-        let context = try account(), page = try XCTUnwrap(SessionsPage(LoomScreenArguments(account: context))), call = try call(from: context)
-        context.activeSessionsContext.addSession(RecentAccountSession(hash: 0, deviceModel: "iPhone", platform: "iOS", systemVersion: "26", apiId: 1, appName: "Telegram", appVersion: "12",
-                                                                      creationDate: 0, activityDate: 0, ip: "", country: "Latvia", region: "", flags: .acceptsSecretChats))
-        var secret: Value?
-        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.session, ["0"])), call: call) { if case let .record(values) = $0 { secret = values["secret"] } }
-        waitUntil("The session takes secret chats") { secret == true }
+    func testTheSwitchesOfThisDeviceShowWhatTheServerHas() throws {
+        let server = PendingPageServer("uthorization"), context = try account(server: server), call = try call(from: context)
+        let page = try XCTUnwrap(SessionsPage(LoomScreenArguments(account: context))), notifications = try XCTUnwrap(NotificationPage(LoomScreenArguments(account: context)))
+        func listDevices() throws {
+            waitUntil("The devices are asked for") { server.requestCount == 1 }
+            let here = Api.Authorization.authorization(.init(flags: 1, hash: 0, deviceModel: "PC", platform: "Linux", systemVersion: "", apiId: 1, appName: "", appVersion: "", dateCreated: 0, dateActive: 0, ip: "", country: "", region: ""))
+            try server.reply { Api.account.Authorizations.authorizations(.init(authorizationTtlDays: 1, authorizations: [here])).serialize($0, true) }
+        }
+        var takes: [Value?] = [], answers: [Value?] = []
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.session, ["0"])), call: call) { if case let .record(values) = $0 { takes = [values["secret"], values["calls"]] } }
+        defer { stop() }
+        try listDevices()
+        waitUntil("This device takes secret chats and calls") { takes == [true, true] }
+        for key in ["secretChats", "calls"] { notifications.perform(try XCTUnwrap(LoomActionRequest(.toggleNotification, [.string(key)])), call: call) }
+        waitUntil("Both are off at once, and the server is told") { takes == [false, false] && server.requestCount == 2 }
+        let second = server.pending.with { $0[1] }
+        server.refuse("HASH_INVALID")
+        waitUntil("The first refusal is said, the second answer is awaited") { notices == 1 && server.requestCount == 0 }
+        _ = server.pending.modify { _ in [second] }
+        server.refuse("HASH_INVALID")
+        try listDevices()
+        waitUntil("Both are on, as the server has them") { takes == [true, true] && notices == 2 }
         page.write(try XCTUnwrap(LoomWriteRequest(.setAcceptance, ["0", "secret", false])), call: call)
-        waitUntil("The page shows the change at once") { secret == false }
-        var answers: [Value?] = []
+        waitUntil("The page shows the change at once") { takes == [false, true] }
         page.write(try XCTUnwrap(LoomWriteRequest(.terminateSession, ["8"])), call: try self.call(from: context, token: LoomCallToken { answers.append(try? $0.get()) }))
         waitUntil("A session that is not listed is refused") { answers == [nil] }
-        stop()
     }
 
     func testTheGiftsOfAProfileSetTheHeightOfTheirWindow() throws {
