@@ -1,4 +1,9 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import measure
 
@@ -21,6 +26,17 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=True), "up"), "faster")
         self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=True, full_history=False), "down"), "incomplete")
 
+    def test_compare_rejects_interrupted_report_before_launch(self):
+        history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
+        with tempfile.TemporaryDirectory() as folder:
+            baseline = Path(folder) / "old.json"
+            baseline.write_text(json.dumps(dict(history, runs={"10": {"rest": {"p95_ms": 10}}})))
+            args = SimpleNamespace(**history, app=Path(folder), compare=baseline, output=Path(folder) / "new.json", rate=10)
+            with patch.object(measure.launcher, "MAC", True), patch.object(measure.launcher, "stop"), \
+                 patch.object(measure.launcher, "launch", side_effect=AssertionError("unexpected launch")):
+                with self.assertRaisesRegex(ValueError, "rate 10.*up"):
+                    measure.measure(args)
+
     def test_stale_and_headless_are_distinct(self):
         samples = [[i / 120, 0, 0, 0, [], [], int(i == 1), 1, {"headless": True, "loom": {"renders": i}, "rows": []}] for i in range(3)]
         numbers = measure.summarize([{"samples": samples}])
@@ -34,7 +50,6 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(result, dict(all=3, history=2, history_ms=3.7, reasons={"scroll": 1, "motion": 1}))
 
     def test_loading_interval(self):
-        from unittest.mock import patch
         pending = ValueError("tgdev: not_found: Element history not found.")
         with patch.object(measure.launcher, "dev", side_effect=[pending, {"samples": [1]}]), patch.object(measure.time, "sleep"):
             self.assertEqual(measure.fling()["retries"], 1)
