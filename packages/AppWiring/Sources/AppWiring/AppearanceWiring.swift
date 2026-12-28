@@ -34,7 +34,13 @@ extension AppTheme {
         if stored.skin != nil || launch.skinned { TelegramSkins.shared.syncTheme() }
         func display(_ next: TelegramPresentationTheme, settings: ThemePaletteSettings, scale: CGFloat, base: ColorPalette?, switching: Bool) {
             let chat = previous.bubbled != settings.bubbled
+            #if os(Linux)
+            // Recoloring the full portable window already consumes the frame
+            // budget. Avoid scheduling a second appearance transition on top of it.
+            let animated = false
+            #else
             let animated = !switching && settings.changesLook(from: previous)
+            #endif
             previous = settings
             LoomSkinHost.unskinned = base.map(skinBaseColors)
             let assets = Assets(scale: scale)
