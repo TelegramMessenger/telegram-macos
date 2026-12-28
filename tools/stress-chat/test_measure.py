@@ -18,13 +18,38 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(measure.seconds("1:03.45"), 63.45)
 
     def test_compare(self):
-        old = {"p95_ms": 10, "dropped_120hz": 0, "rss_mib": 50}
-        new = {"p95_ms": 9, "dropped_120hz": 5, "rss_mib": 55}
+        old = {"p95_ms": 10, "dropped_120hz": 0, "rss_mib": 50, "window_size": [1440, 900]}
+        new = {"p95_ms": 9, "dropped_120hz": 5, "rss_mib": 55, "window_size": [1440, 900]}
         self.assertEqual(measure.comparison(old, new), {"p95_ms": "-10.0%", "dropped_120hz": "+5.00", "rss_mib": "+10.0%"})
         self.assertEqual(measure.compare_phase(old, new, "rest"), "faster")
         self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=False), "up"), "incomplete")
         self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=True), "up"), "faster")
         self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=True, full_history=False), "down"), "incomplete")
+
+    def window_group(self, width=1440, height=900, left=0, step=0.02):
+        return {"samples": [[i * step, 0, 0, 0, [], [], 0, 1, {
+            "bounds": [left, 20, 600, 400, width, height], "loom": {"renders": i}, "rows": [[1, 1]]
+        }] for i in range(3)]}
+
+    def test_compare_window_size(self):
+        old = measure.summarize([self.window_group()])
+        moved = measure.summarize([self.window_group(left=25, step=0.01)])
+        self.assertEqual(measure.compare_phase(old, moved, "rest"), "faster")
+        for width, height in ((720, 900), (1440, 450)):
+            smaller = measure.summarize([self.window_group(width, height, step=0.01)])
+            with self.assertRaisesRegex(ValueError, "different window sizes"):
+                measure.compare_phase(old, smaller, "rest")
+        self.assertEqual(old.pop("window_size"), [1440, 900])
+        with self.assertRaisesRegex(ValueError, "window size"):
+            measure.compare_phase(old, moved, "rest")
+
+    def test_resize_during_measurement(self):
+        group = self.window_group()
+        group["samples"][1][8]["bounds"][4] = 720
+        with self.assertRaisesRegex(ValueError, "Window size changed"):
+            measure.summarize([group])
+        with self.assertRaisesRegex(ValueError, "Window size changed"):
+            measure.summarize([self.window_group(), self.window_group(height=450)])
 
     def test_compare_rejects_interrupted_report_before_launch(self):
         history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
@@ -35,6 +60,10 @@ class MeasurementTests(unittest.TestCase):
             with patch.object(measure.launcher, "MAC", True), patch.object(measure.launcher, "stop"), \
                  patch.object(measure.launcher, "launch", side_effect=AssertionError("unexpected launch")):
                 with self.assertRaisesRegex(ValueError, "rate 10.*up"):
+                    measure.measure(args)
+                run = {action: {"p95_ms": 10} for action in ("rest", "up", "down")}
+                baseline.write_text(json.dumps(dict(history, runs={"10": run})))
+                with self.assertRaisesRegex(ValueError, "window size"):
                     measure.measure(args)
 
     def test_stale_and_headless_are_distinct(self):

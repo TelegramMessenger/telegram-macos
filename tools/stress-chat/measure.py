@@ -49,6 +49,7 @@ def summarize(groups):
     ticks = []
     redraws = {}
     ids = set()
+    window_size = None
     for group in groups:
         samples = group["samples"]
         if not samples or len(samples[0]) < 9 or not samples[0][8].get("loom"):
@@ -58,7 +59,13 @@ def summarize(groups):
         intervals.extend((b - a) * 1000 for a, b in zip(shown, shown[1:]))
         for name, value in samples[-1][8]["loom"].items():
             redraws[name] = redraws.get(name, 0) + value - samples[0][8]["loom"][name]
-        ids.update(n for sample in samples for n in visible_ids(sample[8]))
+        for sample in samples:
+            meta = sample[8]
+            ids.update(visible_ids(meta))
+            size = meta.get("bounds", [])[4:6]
+            if window_size is not None and size != window_size:
+                raise ValueError("Window size changed during measurement. Keep the same size for the whole run")
+            window_size = size
     if not intervals:
         raise ValueError("No fresh presentation samples. Keep the chat visible during the run")
     intervals.sort()
@@ -67,6 +74,8 @@ def summarize(groups):
                    dropped_120hz=sum(max(0, round(delta * 0.12) - 1) for delta in intervals), intervals=len(intervals),
                    sampler_p95_ms=round(sorted(ticks)[math.ceil(len(ticks) * 0.95) - 1], 2),
                    min_id=min(ids, default=None), max_id=max(ids, default=None), loom=redraws)
+    if len(window_size) == 2:
+        numbers["window_size"] = window_size
     return numbers
 
 
@@ -159,6 +168,10 @@ def comparison(previous, current):
 def compare_phase(previous, current, action):
     if previous.get("source") != current.get("source"):
         raise ValueError("The reports used different frame samplers")
+    if not previous.get("window_size") or not current.get("window_size"):
+        raise ValueError("Missing window size. Measure both reports again with the current tool")
+    if previous["window_size"] != current["window_size"]:
+        raise ValueError("The reports used different window sizes")
     if action != "rest" and not all(item.get("full_history", item.get("endpoint_seen")) for item in (previous, current)):
         return "incomplete"
     if current["p95_ms"] == previous["p95_ms"]:
@@ -190,6 +203,8 @@ def measure(args):
             for action in actions:
                 if "p95_ms" not in run.get(action, {}):
                     raise ValueError(f"The old report is incomplete at rate {rate}: missing {action} measurement")
+            if any(not run[action].get("window_size") for action in actions):
+                raise ValueError(f"Missing window size at rate {rate}. Measure the old report again with the current tool")
     for rate in rates:
         try:
             pid = launcher.launch(args, rate)
