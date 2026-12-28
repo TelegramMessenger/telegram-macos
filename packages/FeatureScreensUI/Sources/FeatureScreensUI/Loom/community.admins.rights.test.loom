@@ -49,6 +49,12 @@ test "a switched right counts as unsaved until it is switched back" {
     expect(!hasDraft())
 }
 
+test "a community admin right stays unsaved while Save is waiting" {
+    handle("toggle", args: ["changeInfo"])
+    set(phase: "updating")
+    expect(hasDraft())
+}
+
 test "saving a community admin with nothing switched writes nothing" {
     handle("primary")
     expectCall("peers.setCommunityAdmin", count: 0)
