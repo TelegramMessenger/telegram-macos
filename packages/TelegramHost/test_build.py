@@ -1732,18 +1732,30 @@ class RecordTests(unittest.TestCase):
 
 
 class FootprintTests(unittest.TestCase):
-    def test_child_directories_use_the_scan_instead_of_reopening_each_path(self):
+    def test_child_directories_are_reopened_only_where_the_scan_lists_old_times(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch).resolve()
             child = root / "Sources"
             child.mkdir()
             (child / "Page.swift").write_text("one")
-            with patch.object(os, "stat", wraps=os.stat) as lookup:
+            with patch.object(os, "stat", wraps=os.stat) as lookup, patch.object(os, "lstat", wraps=os.lstat) as reopened:
                 before = build.unchanged.footprint([root])
             self.assertNotIn(str(child), [call.args[0] for call in lookup.call_args_list])
+            self.assertEqual(os.name == "nt", str(child) in [call.args[0] for call in reopened.call_args_list])
             info = child.stat()
             os.utime(child, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
             self.assertNotEqual(before, build.unchanged.footprint([root]))
+
+    def test_the_run_after_a_build_finds_the_footprint_that_the_build_left(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            products = root / "Products"
+            products.mkdir()
+            info = products.stat()
+            os.utime(products, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
+            (products / "Telegram").write_text("made")
+            left = build.unchanged.footprint([root])
+            self.assertEqual(left, build.unchanged.footprint([root]))
 
     def test_removed_child_during_scan_disables_reuse(self):
         with tempfile.TemporaryDirectory() as scratch:

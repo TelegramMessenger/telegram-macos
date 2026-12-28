@@ -112,7 +112,7 @@ def bash(script, *arguments):
 
 
 def rust_library(script, name, sources, *arguments, inside="", build=True):
-    folder = (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
+    folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
     built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
     if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
