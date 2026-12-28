@@ -164,10 +164,11 @@ extension ChatController {
         chatInteraction.editDisposable.set(nil)
         cancel(.editedMessage)
         guard let messageId, messageId.namespace == Namespaces.Message.Cloud || messageId.namespace == Namespaces.Message.ScheduledCloud else { return }
-        let removed = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> filter { $0 == nil } |> take(1) |> deliverOnMainQueue
-        run(.editedMessage, removed.start(next: { [weak self] _ in
-            guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-            self.chatInteraction.cancelEditing(true)
+        var wasThere = false
+        run(.editedMessage, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).start(next: { [weak self] message in
+            guard message == nil else { return wasThere = true }
+            guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId, self.chatInteraction.leaveEditOfGoneMessage(), wasThere else { return }
+            LoomAppUI.toast(L.chat.openMessageNotExist, title: nil, for: self.context.window)
         }))
     }
 

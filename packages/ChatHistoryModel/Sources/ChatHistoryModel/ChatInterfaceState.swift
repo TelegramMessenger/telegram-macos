@@ -175,6 +175,11 @@ public final class ChatEditState: ValueEquatable {
         self.largeMedia = largeMedia
     }
 
+    public var hasNewText: Bool {
+        let old = ChatEditState(message: message).inputState
+        return !inputState.inputText.isEmpty && (old.inputText != inputState.inputText || old.messageTextEntities() != inputState.messageTextEntities())
+    }
+
     public var canEditMedia: Bool {
         !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
     }
