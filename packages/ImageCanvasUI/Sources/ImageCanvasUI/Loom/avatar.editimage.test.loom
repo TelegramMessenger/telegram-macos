@@ -241,3 +241,52 @@ test "Cut-out returns the transparent file" {
     handle("cutoutApplied", args: ["file:///tmp/cutout.png"])
     expectCall("ui.done", args: ["file:///tmp/cutout.png"], count: 1)
 }
+
+test "Done stays whole when the window is 380 wide" {
+    scenario("window380")
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 58.5) <= 1.5 && element("done").frame.x + element("done").frame.width <= 300)
+    expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 300)
+    expect(element("tool-rotate").frame.y < element("done").frame.y)
+    tap("done")
+    expectCall("imageCanvas.perform", args: ["save"], count: 1)
+    handle("canvasStatus", args: [["elementsHidden": true]])
+    expect(!element("controls").exists && element("controls-backdrop").frame.height == 88)
+}
+
+test "Done stays whole when the window is 400 wide" {
+    scenario("window400")
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 58.5) <= 1.5 && element("done").frame.x + element("done").frame.width <= 320)
+    expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 320)
+    expect(element("tool-rotate").frame.y < element("done").frame.y)
+    tap("done")
+    expectCall("imageCanvas.perform", args: ["save"], count: 1)
+}
+
+test "Done stays whole when the window is 434 wide" {
+    scenario("window434")
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 58.5) <= 1.5 && element("done").frame.x + element("done").frame.width <= 354)
+    expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 354)
+    expect(element("tool-rotate").frame.y < element("done").frame.y)
+    tap("done")
+    expectCall("imageCanvas.perform", args: ["save"], count: 1)
+}
+
+test "A long title stays whole when the window is 380 wide" {
+    scenario("long380")
+    expect(element("cancel").frame.x >= 0 && abs(element("cancel").frame.width - 69) <= 1.5)
+    expect(abs(element("done").frame.width - 134) <= 2.5 && element("done").frame.x + element("done").frame.width <= 300)
+    expect(element("tool-rotate").frame.x >= 0 && element("tool-cutout").frame.x + element("tool-cutout").frame.width <= 300)
+    expect(element("tool-rotate").frame.y < element("done").frame.y)
+    tap("done")
+    expectCall("imageCanvas.perform", args: ["save"], count: 1)
+}
+
+test "A wide window keeps the tools between Cancel and Done" {
+    scenario("window900")
+    expect(abs(element("cancel").frame.width - 69) <= 1.5 && abs(element("done").frame.width - 58.5) <= 1.5)
+    expect(element("cancel").frame.y == element("done").frame.y && element("tool-rotate").frame.y == element("done").frame.y)
+    expect(element("cancel").frame.x < element("tool-rotate").frame.x && element("tool-cutout").frame.x < element("done").frame.x)
+}

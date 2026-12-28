@@ -3,6 +3,11 @@
   "height": 560,
   "scenarios": {
     "ready": {"state": {"data": {"ready": true, "elementsHidden": false, "orientation": 90, "isHorizontalFlipped": false, "paintingCount": 1, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": null}}},
-    "plain": {"state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": false, "doneString": "Set"}}}
+    "plain": {"state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": false, "doneString": "Set"}}},
+    "window380": {"width": 300, "height": 390, "state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": null}}},
+    "window400": {"width": 320, "height": 390, "state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": null}}},
+    "window434": {"width": 354, "height": 390, "state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": null}}},
+    "long380": {"width": 300, "height": 390, "state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": "Сохранить фото"}}},
+    "window900": {"width": 820, "height": 390, "state": {"data": {"ready": true, "elementsHidden": false, "paintingCount": 0, "entityCount": 0, "dimensions": "none", "canCutOut": true, "cutoutAvailable": true, "doneString": null}}}
   }
 }
