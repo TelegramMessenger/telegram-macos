@@ -128,6 +128,7 @@ enum LoomAlertsBackend {
         controller.view.setFrameSize(size)
         let notice = NoticeModal(controller, size: size, clickable: request.button != nil || request.callback != nil); modal = notice
         LoomScreens.present(notice, for: window, style: (LoomSkinHost.toast(screen: "alerts.toast").fadeIn > 0 ? LoomModalStyle.fade : .alert).overlaid)
+        Platform.current.accessibility.announce([request.title, LoomMarkdown.parse(request.text).string, request.button].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
         return { [weak notice] in notice?.close() }
     }
 

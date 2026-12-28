@@ -207,12 +207,7 @@ public struct OpenTypeFont {
             let width = CGFloat(OpenTypeCodec.readF64(out, 0))
             let glyphCount = Int(OpenTypeCodec.readU32(out, 8))
             guard glyphCount <= 4 else { return nil }
-            if glyphCount == 1 { return ([OpenTypeCodec.readU16(out, 12)], width) }
-            if glyphCount == 0 { return ([], width) }
-            var glyphs: [UInt16] = []
-            glyphs.reserveCapacity(glyphCount)
-            for index in 0..<glyphCount { glyphs.append(OpenTypeCodec.readU16(out, 12 + index * 2)) }
-            return (glyphs, width)
+            return ((0..<glyphCount).map { OpenTypeCodec.readU16(out, 12 + $0 * 2) }, width)
         }
         let input = Array(utf8)
         let capacity = 12 + count * 2
@@ -221,10 +216,6 @@ public struct OpenTypeFont {
         let width = CGFloat(OpenTypeCodec.readF64(out, 0))
         let glyphCount = Int(OpenTypeCodec.readU32(out, 8))
         guard 12 + glyphCount * 2 <= capacity else { return nil }
-        if glyphCount == 1 { return ([OpenTypeCodec.readU16(out, 12)], width) }
-        var glyphs: [UInt16] = []
-        glyphs.reserveCapacity(glyphCount)
-        for index in 0..<glyphCount { glyphs.append(OpenTypeCodec.readU16(out, 12 + index * 2)) }
-        return (glyphs, width)
+        return ((0..<glyphCount).map { OpenTypeCodec.readU16(out, 12 + $0 * 2) }, width)
     }
 }
