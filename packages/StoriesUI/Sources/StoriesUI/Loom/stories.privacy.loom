@@ -246,13 +246,19 @@ on send() {
     }
 }
 
-on submitted(result, remaining) {
+on submitted(result, detail) {
     if pending == "submit" {
         pending = ""
         button = ["title": buttonTitle(), "enabled": true]
         if result == "ok" {
             ui.toast(l10n(creating() ? "Story.PrivacyModalController.UploadingStory" : (posting() ? "StoryPrivacy.Save.Repost" : "StoryPrivacy.Save.Privacy")))
             ui.done(creating())
+        } else if result == "same" {
+            ui.done(false)
+        } else if result == "changed" {
+            audiences[detail.base] = detail.peers
+            privacy.selected = detail.base
+            ui.info(l10n("StoryPrivacy.ChangedElsewhere"))
         } else if result == "premium" {
             navigate.premium()
         } else if result == "weekly" {
@@ -262,7 +268,7 @@ on submitted(result, remaining) {
         } else if result == "active" {
             ui.info(l10n("Story.PrivacyModalController.ActiveLimitReached"))
         } else if result == "remaining" {
-            ui.info(l10n("Story.PrivacyModalController.RemainingStories_other", remaining))
+            ui.info(l10n("Story.PrivacyModalController.RemainingStories_other", detail))
         } else if result == "preparation" {
             ui.info(l10n("Story.PrivacyModalController.MediaPreparationFailed"))
         } else {
