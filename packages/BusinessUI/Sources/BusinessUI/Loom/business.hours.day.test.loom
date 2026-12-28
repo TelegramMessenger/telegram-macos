@@ -71,6 +71,16 @@ test "a closing time before the opening time is on the next day" {
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 1080, "to": 1560]]]], count: 1)
 }
 
+test "the same opening and closing time is a whole day" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]])
+    handle("edit", args: [0])
+    handle("picked", args: [0, 0])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 0, "to": 1440]]]], count: 1)
+    handle("edit", args: [0])
+    handle("picked", args: [540, 540])
+    expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1980]]]], count: 1)
+}
+
 test "moving an overnight shift to the day keeps it within the day" {
     set(day: ["open": true, "hours": [["id": 0, "from": 1320, "to": 1560]]])
     handle("edit", args: [0])
