@@ -28,6 +28,13 @@ final class PortableMediaComposition: PlatformVideoComposition {
         self.length = (pictures + sounds).reduce(length) { max($0, $1.end) }
     }
 
+    static func resolve(_ source: PlatformMediaSource, decoder: PlatformMediaDecoding) -> PortableMediaComposition? {
+        switch source {
+        case let .url(url): return PortableMediaComposition(url: url, decoder: decoder)
+        case let .composition(composition): return composition as? PortableMediaComposition
+        }
+    }
+
     convenience init?(url: URL, decoder: PlatformMediaDecoding) {
         guard let contents = decoder.contents(of: url) else { return nil }
         let picture = MediaTimeline(picture: contents, of: url, id: 1)
@@ -78,8 +85,6 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
         return cuts.min { distance($0) < distance($1) }.flatMap { distance($0) <= Self.tick.value ? $0 : nil } ?? requested
     }
 
-    private func source(_ url: URL) -> PortableMediaComposition? { PortableMediaComposition(url: url, decoder: decoder) }
-
     private func open(_ track: Int32?, in timelines: inout [MediaTimeline]) -> Int {
         if let track, let index = timelines.firstIndex(where: { $0.id == track }) { return index }
         let isFree = track.map { track in track > 0 && !(pictures + sounds).contains { $0.id == track } } ?? false
@@ -89,12 +94,8 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
         return timelines.count - 1
     }
 
-    func insertVideo(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        source(url).flatMap { insertVideo(from: $0, range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform) }
-    }
-
-    func insertVideo(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        guard let source = (composition as? PortableMediaComposition)?.pictures.first else { return nil }
+    func insertVideo(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
+        guard let source = PortableMediaComposition.resolve(source, decoder: decoder)?.pictures.first else { return nil }
         let clip = range.map { source.span.clipped(to: MediaSpan($0)) } ?? source.span
         guard clip.duration > .zero else { return nil }
         var pictures = pictures
@@ -106,21 +107,13 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
         return PlatformMediaTrackInfo(trackID: pictures[index].id, preferredTransform: source.transform, naturalSize: source.size, timeRange: clip.range)
     }
 
-    func insertAudio(from url: URL, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        source(url).flatMap { insertAudio(from: $0, range: range, at: destination, intoTrack: trackID) }
+    func insertAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
+        PortableMediaComposition.resolve(source, decoder: decoder)?.sounds.first.flatMap { insert($0, range, at: time(destination), intoTrack: trackID) }
     }
 
-    func insertAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        (composition as? PortableMediaComposition)?.sounds.first.flatMap { insert($0, range, at: time(destination), intoTrack: trackID) }
-    }
-
-    func insertAllAudio(from url: URL, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
-        source(url).map { insertAllAudio(from: $0, range: range, at: destination) } ?? []
-    }
-
-    func insertAllAudio(from composition: PlatformVideoComposition, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
+    func insertAllAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
         let start = time(destination)
-        return (composition as? PortableMediaComposition)?.sounds.compactMap { insert($0, range, at: start, intoTrack: nil) } ?? []
+        return PortableMediaComposition.resolve(source, decoder: decoder)?.sounds.compactMap { insert($0, range, at: start, intoTrack: nil) } ?? []
     }
 
     private func insert(_ source: MediaTimeline, _ range: PlatformMediaRange?, at start: MediaTicks, intoTrack trackID: Int32?) -> Int32? {

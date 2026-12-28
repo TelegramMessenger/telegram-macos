@@ -21,6 +21,15 @@ func storyPicture(_ image: PlatformImage, stretchedTo size: CGSize) -> PlatformP
     storyPicture(image).transformed(by: AffineTransform(scaleByX: size.width / CGFloat(image.width), byY: size.height / CGFloat(image.height)))
 }
 
+extension PlatformMediaEditing {
+    func picture(of source: PlatformMediaSource) -> (size: CGSize, start: Double)? {
+        switch source {
+        case let .url(url): return inspect(url: url).flatMap { $0.hasVideo ? (size: $0.orientedSize, start: $0.videoStart) : nil }
+        case let .composition(composition): return (size: composition.renderSize, start: 0)
+        }
+    }
+}
+
 package struct StoryCreationColorSettings: Codable {
     package enum Tool: String {
         case enhance, brightness, contrast, saturation, warmth, fade, highlights, shadows, grain, vignette
@@ -588,14 +597,7 @@ package enum StoryCreationRendering {
 
     package static func videoComposition(source: PlatformMediaSource, adjustments: StoryCreationDrafts.Adjustments, canvas: (any StoryCanvasEdits)? = nil, timeOffset: Double = 0) -> PlatformVideoComposition? {
         guard let media = Platform.current.mediaEditing else { return nil }
-        let size: CGSize
-        switch source {
-        case let .url(url):
-            guard let info = media.inspect(url: url), info.hasVideo else { return nil }
-            size = info.orientedSize
-        case let .composition(comp):
-            size = comp.renderSize
-        }
+        guard let size = media.picture(of: source)?.size else { return nil }
         guard let processor = videoFrameProcessor(size: size, adjustments: adjustments, canvas: canvas) else { return nil }
         return media.makePictureComposition(of: source, renderSize: processor.size, frameDuration: nil, renderer: nil) {
             processor.render($0, $1 + timeOffset, nil)
@@ -709,22 +711,10 @@ package enum StoryCreationRendering {
         guard let media = Platform.current.mediaEditing else { return nil }
         let builder = media.makeCompositionBuilder()
         let requested = PlatformMediaRange(start: range.lowerBound, end: range.upperBound)
-        let inserted: PlatformMediaTrackInfo?
-        switch base {
-        case let .url(url):
-            inserted = builder.insertVideo(from: url, range: requested, at: 0, intoTrack: nil, preserveTransform: true)
-        case let .composition(comp):
-            inserted = builder.insertVideo(from: comp, range: requested, at: 0, intoTrack: nil, preserveTransform: true)
-        }
+        let inserted = builder.insertVideo(from: base, range: requested, at: 0, intoTrack: nil, preserveTransform: true)
         guard let inserted, inserted.timeRange.duration > 0 else { return nil }
         let clip = inserted.timeRange
-        let originalAudio: [Int32]
-        switch base {
-        case let .url(url):
-            originalAudio = builder.insertAllAudio(from: url, range: clip, at: 0)
-        case let .composition(comp):
-            originalAudio = builder.insertAllAudio(from: comp, range: clip, at: 0)
-        }
+        let originalAudio = builder.insertAllAudio(from: base, range: clip, at: 0)
         let soundtrackLevels = soundtrack.insert(in: builder, storyRange: clip.start...clip.end)
         if let photoFrames {
             let size = inserted.naturalSize
@@ -732,15 +722,8 @@ package enum StoryCreationRendering {
                 photoFrames(time).map { storyPicture($0, stretchedTo: size) } ?? source
             }
         } else {
-            let orientedSize: CGSize
-            switch base {
-            case let .url(url):
-                guard let info = media.inspect(url: url), info.hasVideo else { return nil }
-                orientedSize = info.orientedSize
-            case let .composition(comp):
-                orientedSize = comp.renderSize
-            }
-            guard let processor = videoFrameProcessor(size: orientedSize, adjustments: adjustments, canvas: canvas) else { return nil }
+            guard let orientedSize = media.picture(of: base)?.size,
+                  let processor = videoFrameProcessor(size: orientedSize, adjustments: adjustments, canvas: canvas) else { return nil }
             let timeOffset = clip.start
             builder.applyPictureFilter(renderSize: processor.size, frameDuration: nil, renderer: nil) {
                 processor.render($0, $1 + timeOffset, nil)
