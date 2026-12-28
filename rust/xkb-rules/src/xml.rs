@@ -13,12 +13,12 @@ pub(super) fn read(mut input: &str, reader: &mut RulesReader) -> Result<(), Erro
             continue;
         }
         let closing = tag.strip_prefix('/');
-        let name = closing
-            .unwrap_or(tag)
-            .split(|c| c <= ' ' || c == '/')
-            .next()
-            .filter(|s| !s.is_empty())
-            .ok_or(InvalidXml)?;
+        let name = closing.unwrap_or(tag);
+        let end = name.bytes().position(|c| c <= b' ' || c == b'/').unwrap_or(name.len());
+        if end == 0 {
+            return Err(InvalidXml);
+        }
+        let name = &name[..end];
         if closing.is_some() {
             if path.pop() != Some(name) {
                 return Err(InvalidXml);
