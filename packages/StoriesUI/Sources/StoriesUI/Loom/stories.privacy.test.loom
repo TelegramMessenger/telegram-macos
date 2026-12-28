@@ -125,3 +125,26 @@ test "A story for an empty list of people asks for them, a posted one can be lef
     handle("send")
     expectCall("stories.post", count: 1)
 }
+
+test "An audience that was not touched here closes the window without a word" {
+    scenario("choosing")
+    set(mode: "settings")
+    handle("send")
+    handle("submitted", args: ["same"])
+    expectCall("ui.done", args: [false], count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", count: 0)
+}
+
+test "An audience changed on another device is shown instead of the own one, and the window stays" {
+    scenario("choosing")
+    set(mode: "settings")
+    handle("editAudience", args: ["everyone"])
+    handle("peoplePicked", args: [["alice"]])
+    handle("send")
+    handle("submitted", args: ["changed", ["base": "contacts", "peers": ["bob"]]])
+    expect(state("privacy").selected == "contacts" && state("audiences").contacts == ["bob"] && state("pending") == "")
+    expect(state("button").enabled)
+    expectCall("ui.info", args: ["The audience of this story was changed on another device, so your changes were not saved. Review it and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+}
