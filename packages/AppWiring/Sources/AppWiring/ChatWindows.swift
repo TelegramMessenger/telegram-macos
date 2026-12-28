@@ -101,7 +101,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     private func bringToFront(_ key: Key) -> Bool {
         guard let chat = windows[key] else { return false }
         chat.context.window.makeKeyAndOrderFront(nil)
-        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId { chat.context.openChat(.peer(key.peerId)) }
+        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId, !LoomModals.controllers(in: chat.context.window).contains(where: { $0.modal?.isClosing == false }) { chat.context.openChat(.peer(key.peerId)) }
         return true
     }
 

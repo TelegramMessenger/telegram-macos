@@ -71,6 +71,11 @@ final class ChatWindowsTests: WiringTestCase {
 
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
+    private func addSheet(_ id: String) {
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+        addTeardownBlock { LoomScreenIndex.added[id] = nil }
+    }
+
     func testAChatHasOneWindowThatOwnsItUntilItCloses() throws {
         try open(accounts: 1)
         XCTAssertNil(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
@@ -117,6 +122,11 @@ final class ChatWindowsTests: WiringTestCase {
         defer { AppActions.unregister(.chatOpen) }
         request(friend)
         XCTAssertEqual(asked, [friend])
+        addSheet("shown.box")
+        LoomScreens.open("shown.box", context: contexts[0])
+        request(friend)
+        XCTAssertEqual(asked, [friend], "An open sheet keeps the chat under it")
+        LoomModals.closeAll(in: made[0])
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         contexts[0].globalPeerHandler.set(.single(.peer(other)))
         waitUntil("The title names the chat shown") { made[0].title.hasPrefix("Bob") }
@@ -296,8 +306,7 @@ final class ChatWindowsTests: WiringTestCase {
         contexts[0].bindings.rootNavigation().push(try XCTUnwrap(LoomScreens.controller("chat.screen", context: contexts[0], state: ["peerId": .int(Int(hidden.toInt64()))]) as? LoomScreenController), false)
         waitUntil("The first window shows the hidden chat") { contexts[0].bindings.rootNavigation().controller !== chats[0] }
         let id = "hidden.box"
-        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
-        defer { LoomScreenIndex.added[id] = nil }
+        addSheet(id)
         contexts.forEach { LoomScreens.open(id, context: $0) }
         XCTAssertEqual(made.map { LoomModals.has(in: $0) }, [true, true])
         windows.close(peerIds: [hidden], accountId: account)
