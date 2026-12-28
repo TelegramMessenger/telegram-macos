@@ -329,8 +329,7 @@ def run(args):
     frames.mkdir()
     args.frames = frames
     trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": 100 if args.hard else 10 if args.rate is None else args.rate}
-    try:
-        launcher.launch(args, trace["rate"])
+    with launcher.session(args, trace["rate"]):
         trace["plan"] = json.loads((launcher.SEED / "stress.json").read_text())["rows"]
         time.sleep(2)
         for name, result in gestures():
@@ -341,6 +340,4 @@ def run(args):
             trace["groups"].append((name, samples))
             (folder / "trace.json").write_text(json.dumps(trace))
             check_resize(folder, name, samples)
-    finally:
-        launcher.stop()
     analyze(folder, trace)
