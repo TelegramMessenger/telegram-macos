@@ -357,6 +357,12 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(address=address), self.assertRaisesRegex(SystemExit, "https://"):
                 self.run_script(broken, address=address)
 
+    def test_missing_archive_reports_its_path(self):
+        missing = self.folder / "Telegram-linux-aarch64.tar.gz"
+        with self.assertRaises(SystemExit) as result:
+            release.read_package(missing)
+        self.assertEqual(str(result.exception), f"{missing} does not exist")
+
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")
         with patch.object(release, "signer", side_effect=self.stand_in) as signer, self.assertRaisesRegex(SystemExit, "expect another key"):
