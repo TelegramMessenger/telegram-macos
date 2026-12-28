@@ -82,10 +82,7 @@ final class ChatSearchController {
             query.set(SearchStateQuery(initialString, nil))
         }
 
-        self.chatInteraction.movePeerToInput = { [weak self] peer in
-            self?.inputInteraction.update { $0.peerId = peer.id }
-            self?.searchView.completeToken(peer.compactDisplayTitle)
-        }
+        self.chatInteraction.movePeerToInput = { [weak self] in self?.selectSender($0) }
         self.chatInteraction.focusMessageId = { [weak self] fromId, messageId, state in
             guard let self else { return }
             let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
@@ -105,9 +102,7 @@ final class ChatSearchController {
             self?.applySearchInput(value, previous: oldValue, animated: animated)
         }))
         subscriptions.add((parentInteractions.loadingMessage.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.searchView.isLoading = $0 }))
-        if let initialPeer {
-            self.chatInteraction.movePeerToInput(initialPeer)
-        }
+        if let initialPeer { selectSender(initialPeer) }
         Queue.mainQueue().justDispatch { [weak self] in
             self?.applySearchResponder(false)
         }
@@ -298,6 +293,11 @@ final class ChatSearchController {
         inputContextHelper?.dismiss()
         parentInteractions.loadingMessage.set(.single(false))
         resetResults()
+    }
+
+    func selectSender(_ peer: Peer) {
+        inputInteraction.update { $0.peerId = peer.id }
+        searchView.completeToken(peer.compactDisplayTitle)
     }
 
     func applySearchResponder(_ animated: Bool = false) {
