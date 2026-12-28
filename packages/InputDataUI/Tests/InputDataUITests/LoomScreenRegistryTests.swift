@@ -62,10 +62,13 @@ final class LoomScreenRegistryTests: XCTestCase {
     }
 
     func testADocumentNamesItsSectionPagesAndTheirArguments() throws {
-        try register("test.registry.section", "requires peerId\nstate peerId = \"\"\nScrollView { Text(peerId) }")
+        try register("test.registry.section", "requires peerId\nstate peerId = \"\"\nScrollView { Text(peerId).frame(height: 300) }")
         try register("test.registry.sections", "meta sections = \"tabs\"\nmeta sectionScreens = filter([[\"screen\": \"test.registry.section\", \"peerId\": peerId, \"shown\": true], [\"screen\": \"test.registry.section\", \"peerId\": \"hidden\", \"shown\": false]], page => page.shown)\nstate peerId = \"\"\nstate tabs = [\"titles\": [\"One\"], \"selected\": 0]\nScrollView { Text(peerId) }")
         let screen = try XCTUnwrap(LoomScreens.controller("test.registry.sections", environment: environment, state: ["peerId": "7"]) as? LoomScreenController)
         XCTAssertEqual(screen.sectionControllers.compactMap { ($0 as? LoomScreenController)?.slotValue("peerId") }, ["7"])
+        let window = interface().window, pages = LoomNavigationHost(LoomScreenHost(), window)
+        pages._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); pages.hidesBarChromeAboveRoot = true; window.contentView?.addSubview(pages.view); pages.push(screen, false)
+        XCTAssertGreaterThan(screen.listHeight ?? 0, 300, "a window is as high as the open tab"); XCTAssertTrue(screen.contentSectionsBar?.view.superview === screen.view, "the tabs are in the page when the bar is hidden")
     }
 
     func testPluginTrustCannotOpenAppOnlyScreens() throws {
@@ -179,7 +182,9 @@ final class LoomScreenRegistryTests: XCTestCase {
         XCTAssertNil(released)
     }
 
-    private func interface(in window: Window) -> (LoomLibraries, LoomUIEnvironment) {
+    private func interface() -> (window: Window, libraries: LoomLibraries, environment: LoomUIEnvironment) {
+        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
+        addTeardownBlock { window.close() }
         let libraries = LoomTelegramLibraries.registry()
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }, opens: { id, _ in id == "test.registry.taken" }))
         let environment = LoomUIEnvironment {
@@ -187,13 +192,11 @@ final class LoomScreenRegistryTests: XCTestCase {
             context.libraries = libraries
             return context
         }
-        return (libraries, environment)
+        return (window, libraries, environment)
     }
 
     func testAPageOpensACardWithoutAnAccountAndHearsItsResult() throws {
-        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
-        defer { window.close() }
-        let (libraries, environment) = interface(in: window)
+        let (window, libraries, environment) = interface()
         try register("test.registry.card", "meta presentation = \"modal\"\nimport ui\nstate name = \"\"\non save() { ui.done(name + \"!\") }\nScrollView { Text(name) }", libraries: libraries)
         try register("test.registry.switch", "import ui\nstate answer = \"\"\non open() { ui.open(\"test.registry.card\", [\"name\": \"Laptop\"], \"modal\", \"closed\") }\non closed(result) { answer = result }\nScrollView { Text(answer) }", libraries: libraries)
         let page = try XCTUnwrap(LoomScreens.controller("test.registry.switch", environment: environment) as? LoomScreenController)
@@ -207,9 +210,7 @@ final class LoomScreenRegistryTests: XCTestCase {
     }
 
     func testAPageOpensAModalFromItsRowAndHearsItsResult() throws {
-        let window = UITestBootstrap.window(420, 300, titled: true, key: true)
-        defer { window.close() }
-        let (libraries, environment) = interface(in: window)
+        let (window, libraries, environment) = interface()
         try register("test.registry.details", """
         meta presentation = "modal"
         import app
