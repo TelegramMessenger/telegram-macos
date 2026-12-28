@@ -65,13 +65,13 @@ func groupedGiftNumber(n) {
 }
 func profileGiftTile(g) = giftDirectory() ? directoryGiftTile(g) : displayGift(g, false, false)
 func directoryGiftTile(g) {
-    let card = g.asset == nil ? g : giftCard([...g, "liquid": false], false, false, 59)
+    let card = g.asset == nil ? g : giftCard([...g, "liquid": false], false, false, 54)
     let caption = g.number != nil ? "#" + groupedGiftNumber(g.number) : g.total != nil && g.total < 10000 ? l10n("Star.Transaction.Availability.Of", 1, groupedGiftNumber(g.total)) : nil
     let ribbon = caption == nil || card.ribbon == nil || g.resellStars != nil ? card.ribbon : [...card.ribbon, "text": caption]
     return [...card, "directory": true, "ribbon": ribbon, "avatar": g.senderAvatar ?? card.avatar]
 }
 func stripHeight() = giftDirectory() ? 38 : 40
-func perRow(w) = giftDirectory() || w == 0 || max(380, w) >= 411 ? 3 : 2
+func perRow(w) = w == 0 ? 3 : giftDirectory() ? clamp(floor((w - 12) / 117), 1, 8) : max(380, w) >= 411 ? 3 : 2
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 func filtersGifts() = data.filter != nil && any(keys(data.filter), kind => data.filter[kind] != true)
 func findGift(key) = first(data.gifts, g => g.key == key)
@@ -302,20 +302,20 @@ component EmptyCollection() {
 ZStack(alignment: .bottom) {
     let directory = giftDirectory()
     let n = directory && count(data.gifts) > 0 ? min(count(data.gifts), perRow(width)) : perRow(width)
-    let sideInset = directory ? 12 : data.inProfile ? ceil(width / (count(data.gifts) == 1 ? 1 : n) * 0.015) : 10
-    let gap = directory ? 11 : 10
-    let rowGap = directory ? 9 : 10
+    let sideInset = directory ? 11 : data.inProfile ? ceil(width / (count(data.gifts) == 1 ? 1 : n) * 0.015) : 10
+    let gap = 10
+    let rowGap = directory ? 8 : 10
     let available = width - sideInset * 2
     let fit = !directory && count(data.gifts) == 1
     let tileWidth = max(0, floor((available - gap * (n - 1)) / n))
-    let tile = fit ? max(0, available) : directory ? min(238, tileWidth) : tileWidth
+    let tile = fit ? max(0, available) : directory ? min(214, tileWidth) : tileWidth
     let gridW = fit ? tile : tile * n + gap * (n - 1)
     let leading = directory ? floor((width - gridW) / 2) : sideInset
     let showAddPanel = data.ready && hasAccess() && data.selectedCollection != -1 && count(data.gifts) > 0 && data.count < (collectionGiftsLimit ?? 500)
     ScrollPage(role: directory ? "highlight" : data.inProfile || data.profileCardColor != nil ? "plain" : "page") {
         if data.ready {
             if count(data.collections) == 0 {
-                Spacer().frame(height: 8)
+                Spacer().frame(height: directory ? 24 : 8)
             } else {
                 if !directory { Spacer().frame(height: 1) }
                 CollectionStrip()
@@ -325,17 +325,17 @@ ZStack(alignment: .bottom) {
                 LazyGrid(columns: fit ? 1 : n, spacing: gap, rowSpacing: rowGap) {
                     for g, i in data.gifts key g.id {
                         let card = profileGiftTile(g)
-                        GiftCard(g: card, width: tile, height: directory ? 119 : giftCardHeight(data.gifts[floor(i / n) * n])).transition("bounce")
+                        GiftCard(g: card, width: tile, height: directory ? 108 : giftCardHeight(data.gifts[floor(i / n) * n])).transition("bounce")
                     }
                 }.frame(width: gridW).margin(leading: leading)
                 Spacer().frame(height: 10)
             } else if data.loading == true {
-                let tileH = directory ? 119 : tile
+                let tileH = directory ? 108 : tile
                 let totalH = tileH * 2 + rowGap
                 VStack(spacing: rowGap) {
                     for r in [0, 1] key r {
                         HStack(spacing: gap) {
-                            for c in slice([0, 1, 2], 0, n) key c {
+                            for c in slice([0, 1, 2, 3, 4, 5, 6, 7], 0, n) key c {
                                 ShimmerBlock(radius: 12, within: [gridW, totalH], at: [c * (tile + gap), r * (tileH + rowGap)])
                                     .frame(width: tile, height: tileH)
                             }
