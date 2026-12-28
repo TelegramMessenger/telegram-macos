@@ -165,11 +165,10 @@ final class PrivacyRulesTests: XCTestCase {
         XCTAssertEqual([.everybody, .paidMessages(StarsAmount(value: 25, nanos: 0))].map { (mode: GlobalPrivacySettings.NonContactChatsPrivacy) in mode.loomSelection }, [everyone, paid])
     }
 
-    func testFeeExceptionsAreSentWhenTheyDiffer() {
-        var fees = PrivacyFeeExceptions(contacts(listed(1)))
-        XCTAssertNil(fees.settings)
-        fees.peers = listed(1, 2)
-        XCTAssertEqual(fees.settings, contacts(listed(1, 2)))
-        XCTAssertEqual(PrivacyFeeExceptions(nobody(listed(1))).peers, [:])
+    func testOnlyTheOwnChangesOfTheFeeExceptionsAreSent() {
+        var fees = PrivacyFeeExceptions(contacts(listed(1, 2)))
+        XCTAssertNil(fees.settings(over: contacts(listed(1, 3))))
+        fees.peers = listed(1, 4)
+        XCTAssertEqual([listed(1, 2, 3), listed(1, 4), listed(2)].map { fees.settings(over: contacts($0)) }, [contacts(listed(1, 3, 4)), nil, contacts(listed(4))])
     }
 }
