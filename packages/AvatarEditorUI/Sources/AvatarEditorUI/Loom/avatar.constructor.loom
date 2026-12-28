@@ -296,7 +296,7 @@ component Backgrounds() {
         VStack(spacing: 0, alignment: .leading) {
             Spacer().frame(height: 35)
             Caption(text: l10n("Avatar.Background.PlainGradient"))
-            ScrollView(.horizontal) {
+            ScrollView(.horizontal, wheel: "pass") {
                 HStack(spacing: 10) {
                     for swatch in gradientSwatches() key swatch.id {
                         Swatch(swatch: swatch, selected: swatch.id == color)

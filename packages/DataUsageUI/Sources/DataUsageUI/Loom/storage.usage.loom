@@ -255,7 +255,7 @@ component ChatsAndMediaPane(tabs, height, width) {
     let blockWidth = max(0, min(600, width - 60))
     let pageHeight = max(0, height - 86)
     VStack(spacing: 0) {
-        ScrollView(.horizontal) {
+        ScrollView(.horizontal, wheel: "pass") {
             HStack(spacing: 0) {
                 SegmentPicker(titles: map(tabs, id => ["id": id, "title": tabTitle(id)]), selected: findIndex(tabs, t => t == current), overlapping: true).id("tabs")
             }.justify(.center).padding(h: 8).frame(minWidth: blockWidth, height: 56)

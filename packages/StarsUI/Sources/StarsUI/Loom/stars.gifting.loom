@@ -231,7 +231,7 @@ component FilterTabs() {
     HStack(spacing: 0) {
         ViewThatFits {
             FilterSegments(options: options, titles: titles, id: "filterTabs")
-            ScrollView(.horizontal) {
+            ScrollView(.horizontal, wheel: "pass") {
                 FilterSegments(options: options, titles: titles, id: "filterTabs.scroll")
             }
         }

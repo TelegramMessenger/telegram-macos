@@ -1162,7 +1162,7 @@ component TabStrip(tabs, selected, height = 40, left = 10, right = 10, top = 0, 
     let hi = min(max(movable[1], lo), count(tabs))
     ZStack(alignment: .bottomLeading) {
         Rect().background(border).frame(height: 1).fillWidth()
-        ScrollView(.horizontal, reveal: "tab." + id + "." + selected, justify: .center) {
+        ScrollView(.horizontal, reveal: "tab." + id + "." + selected, justify: .center, wheel: "pass") {
             for t, i in slice(tabs, 0, lo) {
                 TabStripItem(tab: t, index: i, selected: i == selected, height: height, left: left, right: right, top: top, bottom: bottom, size: size, weight: weight, active: active, inactive: inactive, selector: selector, id: id, menu: menu)
             }
