@@ -2006,6 +2006,28 @@ class UnchangedTests(unittest.TestCase):
 
 
 class LinkedSourcesTests(unittest.TestCase):
+    def test_distinct_products_resolve_the_same_dependency_once_per_walk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            calls = []
+
+            class DependencyPath:
+                def __fspath__(self):
+                    calls.append(library)
+                    return str(library)
+
+            app = package("App", [("App", [], ["Reader", "Writer"])], dependencies=["Library"])
+            app["dependencies"][0]["path"] = DependencyPath()
+            packages = {root: app}
+            linked = LinkedSources(describe=packages.__getitem__)
+            for library in (root / "Library", root / "Moved"):
+                library.mkdir()
+                packages[library] = package("Library", [("Reader", [], []), ("Writer", [], [])], ["Reader", "Writer"])
+                calls.clear()
+                _, folders, _ = linked.of(root, "App")
+                self.assertEqual(set(folders), {root / "Sources/App", library / "Sources/Reader", library / "Sources/Writer"})
+                self.assertEqual(calls, [library])
+
     def test_of_resolves_the_root_package_once_for_linked_targets(self):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root)
