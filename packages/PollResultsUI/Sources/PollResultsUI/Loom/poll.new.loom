@@ -405,7 +405,7 @@ on rewriteFinished(replacement) {
 
 on fieldKey(name, id) {
     if name == "delete" && !isAddOption() && count(options) > 1 {
-        let emptyIds = map(filter(options, o => o.text == ""), "id")
+        let emptyIds = map(filter(options, o => o.text == "" && attachments[o.id] == nil), "id")
         let target = contains(emptyIds, id) ? id : ""
         if target != "" {
             let idx = findIndex(options, o => o.id == target)
