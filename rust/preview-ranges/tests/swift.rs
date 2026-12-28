@@ -56,3 +56,15 @@ fn removals_keep_original_units_and_protect_surrogate_pairs() {
     assert!(PreviewEdits::remove(&[1..2], &mut emoji).is_none());
     assert_eq!(emoji, "a😀b");
 }
+
+#[test]
+fn original_fragment_keeps_utf16_slice_boundaries() {
+    use telegram_preview_ranges::PreviewEdits;
+    let input: Vec<_> = "ab\0c👍я".encode_utf16().collect();
+    let edits = PreviewEdits::new(&[(0..1, "z")], &mut input.clone()).unwrap();
+    for a in 0..=input.len() + 1 {
+        for b in 0..=input.len() + 1 {
+            assert_eq!(edits.original(a as i64..b as i64), input.get(a..b).map(String::from_utf16_lossy));
+        }
+    }
+}

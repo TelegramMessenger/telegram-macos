@@ -135,7 +135,11 @@ impl PreviewEdits {
     pub fn original(&self, range: Range<i64>) -> Option<String> {
         let start = usize::try_from(range.start).ok()?;
         let end = usize::try_from(range.end).ok()?;
-        self.source.get(start..end).map(String::from_utf16_lossy)
+        let units = self.source.get(start..end)?;
+        if units.iter().all(|&unit| unit < 128) {
+            return String::from_utf8(units.iter().map(|&unit| unit as u8).collect()).ok();
+        }
+        Some(String::from_utf16_lossy(units))
     }
 
     pub fn remap(&self, range: Range<i64>) -> Option<Range<i64>> {
