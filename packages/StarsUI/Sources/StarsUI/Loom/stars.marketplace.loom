@@ -575,7 +575,7 @@ component Filters(owned = false) {
     let total = sum(chips, chip => chipWidth(chip))
     let spacing = 5
     let inset = max(10, pixels((width - total - spacing * gaps) / 2))
-    ScrollView(.horizontal, wheel: "horizontal") {
+    ScrollView(.horizontal, wheel: "pass") {
         HStack(spacing: spacing) {
             for chip in slice(chips, 0, 5) key chip.id { FilterChip(chip: chip, owned: owned) }
         }.pixelCenter("round").padding(leading: inset, trailing: 10).frame(height: 40)
