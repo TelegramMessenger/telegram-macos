@@ -900,6 +900,18 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(list(self.ready.rglob(file.parent.name))), 1)
         self.assertEqual(self.helpers(), [])
 
+    def test_windows_skips_identical_bundle_files_but_repairs_same_size_edits(self):
+        self.shared_windows_build()
+        asset = self.output / "Photos_PhotoCore.resources/asset.txt"
+        before = asset.stat()
+        asset.write_bytes(b"two")
+        os.utime(asset, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+            build.place_windows_bundles(self.output, self.ready)
+            self.assertEqual(asset.read_bytes(), b"one")
+            build.place_windows_bundles(self.output, self.ready)
+            self.assertEqual([Path(call.args[1]) for call in copy.call_args_list], [asset])
+
     def test_windows_replaces_only_the_helpers_previous_files_in_a_reused_output(self):
         self.shared_windows_build()
         bundle = "Photos_PhotoCore.resources"

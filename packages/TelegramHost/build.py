@@ -347,7 +347,8 @@ def place_windows_bundles(output, ready):
     current = {}
 
     def copy(source, destination):
-        file = Path(shutil.copy2(source, destination))
+        file = Path(destination)
+        place_helper_file(Path(source), file)
         current[file.relative_to(output)] = signature(file)
 
     for bundle in resource_bundles(ready / "bundles"):
@@ -371,7 +372,7 @@ def place_windows_bundles(output, ready):
     pending.replace(record)
 
 
-def place_program(source, target):
+def place_helper_file(source, target):
     if target.is_file() and not target.is_symlink():
         old, new = target.stat(), source.stat()
         if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
@@ -408,8 +409,8 @@ def place_helpers(output, ready):
         place_windows_bundles(output, ready)
     for names in HELPERS.values():
         for name in names:
-            place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
-    place_program(GRAMMARS, output / GRAMMARS.name)
+            place_helper_file(ready / name / PROGRAM(name), output / PROGRAM(name))
+    place_helper_file(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 
