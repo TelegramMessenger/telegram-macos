@@ -18,6 +18,7 @@ state rows = []
 state kind = ""
 state highlightOnly = false
 state selected = ""
+state currentMatch = ""
 state escapedText = nil
 state highlighted = ""
 state pendingTop = false
@@ -251,9 +252,14 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
                     }
                 }
                 if hasExplicitIndex {
-                    if canSelect(row) { nextSelected = row.id }
+                    if appendingSearchResults && currentMatch == row.id && selected != "" {
+                        nextSelected = selected
+                    } else {
+                        if canSelect(row) { nextSelected = row.id }
+                        nextCenter = row.id
+                    }
                     nextHighlighted = ""
-                    if !appendingSearchResults || row.id != selected { nextCenter = row.id }
+                    currentMatch = row.id
                 }
                 if newKind == "emoji" && nextSelected != "" { nextCell = initialEmojiCell(row) }
             }
@@ -319,7 +325,7 @@ on navKey(name, inputText) {
             let step = name == "down" ? 1 : -1
             let edge = name == "down" ? "top" : "bottom"
             let first = step > 0 ? 0 : count(rows) - 1
-            if highlightOnly {
+            if highlightOnly && !(kind == "searchMessages" && selected != "") {
                 let previous = highlighted
                 let start = previous == "" ? first : nextIndex(previous, step)
                 let candidate = nextHighlight(step, start)
