@@ -276,7 +276,7 @@ private enum EditImageCanvasDragMode {
 
 final class EditImageCanvasArea {
     let drawView: EditImageCanvasMedia
-    private let stage = EditImageCanvasStage(playsMedia: false)
+    private let stage = EditImageCanvasStage()
     private let captions = LoomHostedArtwork(playsMedia: false)
     private var surface: LoomLayerHost?
     private var viewport: CanvasViewport
@@ -304,6 +304,7 @@ final class EditImageCanvasArea {
         if let surface { (stage.nativeContent as? LoomPlatformLayer)?.addSublayer(surface.layer) }
         layoutContent()
         stage.resized = { [weak self] size in self?.resize(size) }
+        stage.played = { [drawView] in drawView.animator.isActive = $0 }
     }
 
     func layer(for name: String) -> LoomHostedLayer? {
@@ -332,11 +333,6 @@ final class EditImageCanvasArea {
         guard let host, let rect = hostRect else { return nil }
         let local = host.convert(point, from: nil)
         return rect.contains(local) ? CGPoint(x: local.x - rect.minX, y: local.y - rect.minY) : nil
-    }
-
-    func attach(_ window: LoomHostWindow?) {
-        drawView.animator.isActive = window != nil
-        session?.attachWindow(window as? HandlerWindow)
     }
 
     func resize(_ size: CGSize) {
@@ -917,7 +913,8 @@ final class EditImageCanvasArea {
 }
 
 private final class EditImageCanvasStage: LoomHostedArtwork {
-    var resized: ((CGSize) -> Void)?
+    var resized: ((CGSize) -> Void)?, played: ((Bool) -> Void)?
 
+    override func playbackChanged() { played?(isPlayable) }
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) { resized?(size) }
 }

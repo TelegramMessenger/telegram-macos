@@ -217,13 +217,7 @@ final class EditImageCanvasStickerAnimator {
     private var timer: SwiftSignalKit.Timer?
     private var startTime: Double = ProcessInfo.processInfo.systemUptime
     private var rendering = false
-    var isActive: Bool = false {
-        didSet {
-            if oldValue != isActive {
-                updateTimer()
-            }
-        }
-    }
+    var isActive = false { didSet { if oldValue != isActive { updateTimer() } } }
     var updated: (([Int64: LoomPixelImage]) -> Void)?
 
     func update(entities: [EditImageCanvasEntity]) {

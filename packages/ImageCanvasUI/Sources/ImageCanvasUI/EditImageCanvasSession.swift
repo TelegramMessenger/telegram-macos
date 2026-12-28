@@ -346,9 +346,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
         self.loomView = view
         canvas.host = view
-        canvas.attach(view.window)
+        attachWindow(view.window as? HandlerWindow)
         view.onWindowChange = { [weak self] change in
-            if case let .attachment(window) = change { self?.canvas.attach(window) }
+            if case let .attachment(window) = change { self?.attachWindow(window as? HandlerWindow) }
         }
         view.claimsHitBeforeSubviews = { [weak self] point in
             self?.chromeClaimsHit(at: point) ?? false
