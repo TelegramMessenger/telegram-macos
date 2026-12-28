@@ -331,15 +331,14 @@ final class DataWiringTests: WiringTestCase {
 
     func testClearingAHistoryAsksTheLockdown() throws {
         restoreLockdown(.destructiveActions)
-        let context = try account(), call = try call(from: context)
-        var answers: [Bool] = []
-        LockdownMode.isEnabled = false
-        context.hooks.confirmClearHistory(friend, call) { answers.append($0) }
-        waitUntil("The history may be cleared") { answers == [true] }
-        LockdownMode.isEnabled = true
-        LockdownMode.setRule(.never, for: .destructiveActions)
-        context.hooks.confirmClearHistory(friend, call) { answers.append($0) }
-        waitUntil("The history stays") { answers == [true, false] }
+        let context = try account(), _ = try store([], in: context), write = try XCTUnwrap(LoomWriteRequest(.clearHistory, [.peerKey(friend), false]))
+        let page = try XCTUnwrap(LoomScreens.configuration("settings.chatautodelete", account: context, state: [:])?.hosts.first as? any LoomPageBackend)
+        var results: [String] = []
+        let ask: () throws -> Void = { XCTAssertTrue(page.write(write, try self.call(from: context, token: LoomCallToken { results.append((try? $0.get()) != nil ? "ok" : "denied") }), context.loomAppData)) }
+        LockdownMode.isEnabled = false; try ask()
+        waitUntil("The history may be cleared") { results == ["ok"] }
+        LockdownMode.isEnabled = true; LockdownMode.setRule(.never, for: .destructiveActions); try ask()
+        waitUntil("The history stays") { results == ["ok", "denied"] }
     }
 
     func testTheTimerForExistingChatsAsksWhichOnes() throws {
