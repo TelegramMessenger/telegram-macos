@@ -527,7 +527,14 @@ def build_webkit(output: Path, jobs: int) -> None:
     run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target", target, "--target-dir", folder / "target", cwd=folder)
     program = folder / "target" / target / "release" / "loom-webkit"
     check_executable(program)
-    place(program, output)
+    target = output / program.name
+    if not target.is_symlink() and target.is_file():
+        with tempfile.TemporaryDirectory(dir=output) as scratch:
+            pending = Path(scratch) / program.name
+            pending.symlink_to(program)
+            pending.replace(target)
+    else:
+        place(program, output)
 
 
 def files(engine):
