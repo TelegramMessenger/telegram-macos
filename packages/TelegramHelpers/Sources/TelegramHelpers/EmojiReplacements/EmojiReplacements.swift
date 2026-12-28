@@ -30,25 +30,3 @@ public let emojiShortcutsHandle: UInt64 = {
     for (alias, emoji) in emojiReplacements { putStr(alias, &input); putStr(emoji, &input) }
     return telegram_draft_shortcuts(0, input, input.count).object ?? 0
 }()
-
-public extension String {
-    func emojiShortcutReplacements(skipping literalRanges: [NSRange]) -> [(range: NSRange, emoji: String)] {
-        var input: [UInt8] = []
-        input.reserveCapacity(16 + utf8.count + literalRanges.count * 16)
-        putStr(self, &input); putU64(UInt64(literalRanges.count), &input)
-        for range in literalRanges { putU64(UInt64(max(0, range.location)), &input); putU64(UInt64(max(0, NSMaxRange(range))), &input) }
-        guard let bytes = telegram_draft_find_shortcuts(emojiShortcutsHandle, input, input.count).bytes else { return [] }
-        var i = 0
-        func nextInt() -> Int? {
-            guard bytes.count - i >= 8 else { return nil }
-            let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[i + $1]) << ($1 * 8) }; i += 8; return Int(exactly: v)
-        }
-        guard let count = nextInt() else { return [] }
-        var result: [(range: NSRange, emoji: String)] = []; result.reserveCapacity(count)
-        for _ in 0 ..< count {
-            guard let lo = nextInt(), let hi = nextInt(), let len = nextInt(), len >= 0, len <= bytes.count - i else { return [] }
-            result.append((NSRange(location: lo, length: max(0, hi - lo)), String(decoding: bytes[i ..< i + len], as: UTF8.self))); i += len
-        }
-        return i == bytes.count ? result : []
-    }
-}

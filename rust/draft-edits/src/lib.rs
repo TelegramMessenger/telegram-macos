@@ -6,7 +6,7 @@ mod shortcuts;
 
 pub use marks::{Kind, Mark};
 pub use replacement::{Replacement, replace_selection};
-pub use shortcuts::{Shortcuts, expand_shortcuts, literal_ranges, typing_in_code};
+pub use shortcuts::{Shortcuts, expand_shortcuts, typing_in_code};
 use std::ops::Range;
 use telegram_characters::cluster_end;
 
