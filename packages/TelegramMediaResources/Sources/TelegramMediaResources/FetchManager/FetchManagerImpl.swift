@@ -109,8 +109,9 @@ struct FetchManagerStatus: Equatable {
 }
 
 private final class FetchManagerStatusContext {
-    var disposable: Disposable?
-    var originalStatus: MediaResourceStatus?
+    private let observation = MetaDisposable()
+    private var fileStatus: Signal<MediaResourceStatus, NoError>?
+    private var originalStatus: MediaResourceStatus?
     var subscribers = Bag<(FetchManagerStatus) -> Void>()
 
     private(set) var hasEntry = false
@@ -124,14 +125,36 @@ private final class FetchManagerStatusContext {
         return self.originalStatus.map { FetchManagerStatus(resourceStatus: $0, hasEntry: self.hasEntry, isPaused: self.isPaused) }
     }
 
-    func updateEntry(_ entry: FetchManagerLocationEntry?) {
+    func follow(_ fileStatus: Signal<MediaResourceStatus, NoError>) {
+        guard self.fileStatus == nil || self.originalStatus == .Local else { return }
+        self.fileStatus = fileStatus
+        self.observation.set((fileStatus |> deliverOnMainQueue).start(next: { [weak self] status in
+            self?.update { $0.originalStatus = status }
+        }))
+    }
+
+    func filesRemoved() {
+        self.fileStatus.map(self.follow)
+    }
+
+    func dispose() {
+        self.observation.dispose()
+    }
+
+    func updateEntry(_ entry: FetchManagerLocationEntry?, isCompleted: Bool = false) {
+        if isCompleted { self.observation.set(nil) }
+        self.update {
+            if isCompleted { $0.originalStatus = .Local }
+            $0.hasEntry = entry != nil
+            $0.isPaused = entry?.isPaused ?? false
+        }
+    }
+
+    private func update(_ change: (FetchManagerStatusContext) -> Void) {
         let previousStatus = self.combinedStatus
-        self.hasEntry = entry != nil
-        self.isPaused = entry?.isPaused ?? false
+        change(self)
         if let status = self.combinedStatus, status != previousStatus {
-            for notify in self.subscribers.copyItems() {
-                notify(status)
-            }
+            self.subscribers.copyItems().forEach { $0(status) }
         }
     }
 }
@@ -259,25 +282,9 @@ private final class FetchManagerCategoryContext {
     
     func maybeFindAndActivateNewTopEntry() {
         if self.topEntryIdAndPriority == nil && !self.entries.isEmpty {
-            var topEntryIdAndPriority: (FetchManagerLocationEntryId, FetchManagerPriorityKey)?
-            for (id, entry) in self.entries {
-                if entry.isPaused {
-                    continue
-                }
-                if let entryPriorityKey = entry.priorityKey {
-                    if let (_, topKey) = topEntryIdAndPriority {
-                        if entryPriorityKey < topKey {
-                            topEntryIdAndPriority = (id, entryPriorityKey)
-                        }
-                    } else {
-                        topEntryIdAndPriority = (id, entryPriorityKey)
-                    }
-                } else {
-                    assertionFailure()
-                }
-            }
-            
-            self.topEntryIdAndPriority = topEntryIdAndPriority
+            self.topEntryIdAndPriority = self.entries.values.filter { !$0.isPaused }
+                .compactMap { entry in entry.priorityKey.map { (entry.id, $0) } }
+                .min { $0.1 < $1.1 }
         }
         
         if let topEntryId = self.topEntryIdAndPriority?.0 {
@@ -332,10 +339,7 @@ private final class FetchManagerCategoryContext {
     func cancelEntry(_ entryId: FetchManagerLocationEntryId, isCompleted: Bool) {
         let id = self.resolvedEntryId(entryId)
         if self.entries.removeValue(forKey: id) != nil, let statusContext = self.statusContexts[id], statusContext.hasEntry {
-            if isCompleted {
-                statusContext.originalStatus = .Local
-            }
-            statusContext.updateEntry(nil)
+            statusContext.updateEntry(nil, isCompleted: isCompleted)
         }
         
         if let activeContext = self.activeContexts[id] {
@@ -397,9 +401,13 @@ private final class FetchManagerCategoryContext {
         f(statusContext)
         
         if statusContext.isEmpty {
-            statusContext.disposable?.dispose()
+            statusContext.dispose()
             self.statusContexts.removeValue(forKey: id)
         }
+    }
+
+    func filesRemoved() {
+        self.statusContexts.values.forEach { $0.filesRemoved() }
     }
     
     var isEmpty: Bool {
@@ -467,6 +475,7 @@ public final class FetchManagerImpl: FetchManager {
     private var nextUserInitiatedIndex: Int32 = 0
     
     private var categoryContexts: [FetchManagerCategory: FetchManagerCategoryContext] = [:]
+    private let removals = MetaDisposable()
     
     private let entriesSummaryValue = ValuePromise<[FetchManagerEntrySummary]>([], ignoreRepeated: true)
     public var entriesSummary: Signal<[FetchManagerEntrySummary], NoError> {
@@ -476,8 +485,15 @@ public final class FetchManagerImpl: FetchManager {
     public init(postbox: Postbox, storeManager: DownloadedMediaStoreManager?) {
         self.postbox = postbox
         self.storeManager = storeManager
+        self.removals.set((postbox.mediaBox.didRemoveResources |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.categoryContexts.values.forEach { $0.filesRemoved() }
+        }))
     }
-    
+
+    deinit {
+        self.removals.dispose()
+    }
+
     private func takeNextEpisodeId() -> Int32 {
         let value = self.nextEpisodeId
         self.nextEpisodeId += 1
@@ -499,27 +515,16 @@ public final class FetchManagerImpl: FetchManager {
             let queue = self.queue
             context = FetchManagerCategoryContext(postbox: self.postbox, storeManager: self.storeManager, entryFinished: { [weak self] id, isCompleted in
                 queue.async {
-                    guard let strongSelf = self else {
-                        return
-                    }
-                    strongSelf.withCategoryContext(key, { context in
-                        context.cancelEntry(id, isCompleted: isCompleted)
-                    })
+                    self?.withCategoryContext(key) { $0.cancelEntry(id, isCompleted: isCompleted) }
                 }
             }, activeEntriesUpdated: { [weak self] in
                 queue.async {
                     guard let strongSelf = self else {
                         return
                     }
-                    var activeEntries: [FetchManagerEntrySummary] = []
-                    for (_, context) in strongSelf.categoryContexts {
-                        activeEntries.append(contentsOf: context.getActiveEntries().filter { entry in
-                            return filterDownloadStatsEntry(entry: entry)
-                        }.compactMap { entry -> FetchManagerEntrySummary? in
-                            return FetchManagerEntrySummary(entry: entry)
-                        })
-                    }
-                    
+                    let activeEntries = strongSelf.categoryContexts.values.flatMap { $0.getActiveEntries() }
+                        .filter { filterDownloadStatsEntry(entry: $0) }
+                        .compactMap { FetchManagerEntrySummary(entry: $0) }
                     let sortedEntries = activeEntries.sorted(by: { $0.priority < $1.priority })
                     
                     strongSelf.entriesSummaryValue.set(sortedEntries)
@@ -641,59 +646,26 @@ public final class FetchManagerImpl: FetchManager {
     public func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource, reportExternalFetches: Bool) -> Signal<MediaResourceStatus, NoError> {
         let queue = self.queue
         return Signal { [weak self] subscriber in
-            if let strongSelf = self {
-                var assignedIndex: Int?
-                
-                let entryId = FetchManagerLocationEntryId(location: location, resourceId: resource.id, locationKey: locationKey)
-                strongSelf.withCategoryContext(category, { context in
-                    context.withFetchStatusContext(entryId, { statusContext in
-                        let notify: (FetchManagerStatus) -> Void = { status in
-                            subscriber.putNext(status.mediaResourceStatus(reportExternalFetches: reportExternalFetches))
-                            if case .Local = status.resourceStatus {
-                                subscriber.putCompletion()
-                            }
-                        }
-                        assignedIndex = statusContext.subscribers.add(notify)
-                        if let status = statusContext.combinedStatus {
-                            notify(status)
-                        }
-                        if statusContext.disposable == nil {
-                            statusContext.disposable = strongSelf.postbox.mediaBox.resourceStatus(resource).start(next: { status in
-                                queue.async {
-                                    if let strongSelf = self {
-                                        strongSelf.withCategoryContext(category, { context in
-                                            context.withFetchStatusContext(entryId, { statusContext in
-                                                statusContext.originalStatus = status
-                                                if let combinedStatus = statusContext.combinedStatus {
-                                                    for f in statusContext.subscribers.copyItems() {
-                                                        f(combinedStatus)
-                                                    }
-                                                }
-                                            })
-                                        })
-                                    }
-                                }
-                            })
-                        }
-                    })
-                })
-                
-                return ActionDisposable {
-                    queue.async {
-                        if let strongSelf = self {
-                            strongSelf.withCategoryContext(category, { context in
-                                context.withFetchStatusContext(entryId, { statusContext in
-                                    if let assignedIndex = assignedIndex {
-                                        statusContext.subscribers.remove(assignedIndex)
-                                    }
-                                })
-                            })
+            guard let self else { return EmptyDisposable }
+            let entryId = FetchManagerLocationEntryId(location: location, resourceId: resource.id, locationKey: locationKey)
+            var assignedIndex: Int?
+            self.withCategoryContext(category) { context in
+                context.withFetchStatusContext(entryId) { statusContext in
+                    let notify: (FetchManagerStatus) -> Void = { subscriber.putNext($0.mediaResourceStatus(reportExternalFetches: reportExternalFetches)) }
+                    assignedIndex = statusContext.subscribers.add(notify)
+                    if let status = statusContext.combinedStatus { notify(status) }
+                    statusContext.follow(self.postbox.mediaBox.resourceStatus(resource))
+                }
+            }
+            return ActionDisposable { [weak self] in
+                queue.async {
+                    self?.withCategoryContext(category) { context in
+                        context.withFetchStatusContext(entryId) { statusContext in
+                            if let assignedIndex { statusContext.subscribers.remove(assignedIndex) }
                         }
                     }
                 }
-            } else {
-                return EmptyDisposable
             }
-        } |> runOn(self.queue)
+        } |> runOn(queue)
     }
 }
