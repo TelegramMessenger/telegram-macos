@@ -115,3 +115,10 @@ test "a recorded shortcut is saved with the text the old Swift code stored" {
     handle("shortcutRecorded", args: [["modifier": "", "keys": ["a", "b"], "mouse": []]])
     expectCall("ui.publish", args: [["saveShortcut", "A + B"]], count: 1)
 }
+
+test "a typed title is sent once, when the settings close" {
+    handle("input", args: ["title", "Friday talk"])
+    expectCall("calls.setGroupTitle", count: 0)
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
