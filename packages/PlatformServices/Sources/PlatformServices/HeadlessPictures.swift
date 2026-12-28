@@ -304,7 +304,7 @@ private final class Picture: PlatformPicture {
 
     convenience init(_ image: PlatformImage) {
         let extent = NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height))
-        self.init(extent, image: image, curves: (image, false, { $0 }), untouched: (image, extent, .zero), rawDirect: { space in
+        self.init(extent, image: image, curves: (image, false, { $0 }), untouched: (image, extent, CGPoint(x: 0, y: 0)), rawDirect: { space in
             guard !space.linear, let bitmap = PictureBitmap(image, space: space), bitmap.conversion == .unchanged else { return nil }
             return bitmap.data
         }) { space in
@@ -355,7 +355,7 @@ private final class Picture: PlatformPicture {
         }
         let isShift = transform.m11 == 1 && transform.m12 == 0 && transform.m21 == 0 && transform.m22 == 1
         let isAligned = isShift && inverse.tX == inverse.tX.rounded() && inverse.tY == inverse.tY.rounded()
-        let moved = isAligned && max(abs(transform.tX), abs(transform.tY)) < 1e9 ? untouched.map { Untouched($0.image, $0.shown.offsetBy(dx: transform.tX, dy: transform.tY), CGPoint(x: $0.origin.x + transform.tX, y: $0.origin.y + transform.tY)) } : nil
+        let moved = isAligned && max(abs(transform.tX), abs(transform.tY)) < 1e9 ? untouched.map { Untouched($0.image, NSOffsetRect($0.shown, transform.tX, transform.tY), CGPoint(x: $0.origin.x + transform.tX, y: $0.origin.y + transform.tY)) } : nil
         return Picture(bounds, cost: cost + 1, encoded: isShift ? encoded?.transformed(by: transform) as? Picture : nil, untouched: moved, rawDirect: isAligned ? rawDirect : nil, direct: isAligned ? direct : nil) { [extent, cost, image, prepare] space in
             guard let source = prepare(space).map({ Self.reduced($0, extent, by: transform, cost: cost, image: image, space: space) }) else { return nil }
             let sample = source.sample, row = source.row
@@ -598,10 +598,10 @@ private final class Picture: PlatformPicture {
     private func copied(_ rect: CGRect, _ output: PlatformColorSpace) -> PlatformPixels? {
         guard let (image, shown, origin) = untouched, NSEqualRects(shown.clipped(to: rect), rect), let pixels = image.pixels, pixels.colorSpace == output,
               pixels.premultipliedRGBA.count == image.width * image.height * 4, pixels.isOpaque else { return nil }
-        let bytes = pixels.premultipliedRGBA, stride = image.width * 4, length = Int(rect.width) * 4, height = Int(rect.height)
+        let bytes = pixels.premultipliedRGBA, stride = image.width * 4, length = Int(NSWidth(rect)) * 4, height = Int(NSHeight(rect))
         let start = bytes.startIndex + (image.height - Int(NSMaxY(rect) - origin.y)) * stride + Int(NSMinX(rect) - origin.x) * 4
         let rows = Swift.stride(from: start, to: start + height * stride, by: stride)
-        return height * length == bytes.count ? pixels : PlatformPixels(premultipliedRGBA: rows.reduce(into: Data(capacity: height * length)) { $0 += bytes[$1 ..< $1 + length] }, colorSpace: output)
+        return height * length == bytes.count ? pixels : PlatformPixels(premultipliedRGBA: rows.reduce(into: Data(capacity: height * length)) { $0.append(bytes[$1 ..< $1 + length]) }, colorSpace: output)
     }
 
     func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {
