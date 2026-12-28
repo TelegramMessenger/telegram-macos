@@ -228,7 +228,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
             let changed = cloud.file == nil || original.colors != value.colors || original.wallpaper != value.wallpaper
             let palette = changed ? value.colors.withUpdatedName(title).toString : nil
             let image = changed ? SettingsHooks.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
-            saveCloudTheme(backend: backend, accountManager: context.sharedContext.accountManager, name: title, slug: slug, cloud: cloud, palette: palette, preview: image, call: call) { [cloud, manager = context.sharedContext.accountManager] updated in
+            saveCloudTheme(backend: backend, accountManager: context.sharedContext.accountManager, name: Self.edited(title, since: cloud.title), slug: Self.edited(slug, since: cloud.slug), cloud: cloud, palette: palette, preview: image, call: call) { [cloud, manager = context.sharedContext.accountManager] updated in
                 updateThemeInteractivetly(accountManager: manager) { settings in
                     guard settings.cloudTheme?.id == cloud.id else { return settings }
                     let associated = AssociatedWallpaper(cloud: value.wallpaper.associated?.cloud, wallpaper: value.wallpaper.wallpaper)
@@ -239,6 +239,8 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
         }
         return true
     }
+
+    static func edited(_ value: String, since opened: String) -> String? { value == opened ? nil : value }
 
     private func record(_ status: String) -> Value {
         let value = prepared ?? fallback
@@ -355,7 +357,7 @@ public final class NewThemePage: LoomBoundLibrary, LoomPageBackend {
     }
 }
 
-private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: AccountManager<TelegramAccountManagerTypes>, name: String, slug: String?,
+private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: AccountManager<TelegramAccountManagerTypes>, name: String?, slug: String?,
                             cloud: TelegramTheme?, palette: String?, preview: Data?, call: LoomCall, applied: @escaping (TelegramTheme) -> Signal<Void, NoError>) {
     var resource: MediaResource?, temporary: URL?
     if let palette {
@@ -366,17 +368,19 @@ private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: 
         temporary = file
     }
     let request: Signal<CreateThemeResult, CreateThemeError>
-    if let slug, let cloud {
+    if let cloud, name == nil, slug == nil, resource == nil {
+        request = .single(.result(cloud))
+    } else if let cloud {
         request = updateTheme(account: backend.engine.account, accountManager: accountManager, theme: cloud, title: name, slug: slug, resource: resource, thumbnailData: preview, settings: nil)
     } else {
-        request = TelegramCore.createTheme(account: backend.engine.account, title: name, resource: resource, thumbnailData: preview, settings: nil)
+        request = TelegramCore.createTheme(account: backend.engine.account, title: name ?? "", resource: resource, thumbnailData: preview, settings: nil)
     }
     let signal = request |> mapToSignal { result -> Signal<Void, CreateThemeError> in
         guard case let .result(updated) = result else { return .complete() }
         return applied(updated) |> castError(CreateThemeError.self)
     } |> take(1) |> then(.fail(.generic)) |> afterDisposed { [temporary] in if let temporary { try? FileManager.default.removeItem(at: temporary) } }
-    backend.complete(call, signal, value: { _ in slug == nil ? .null : true }, error: { error in
-        guard slug != nil else { return "failed" }
+    backend.complete(call, signal, value: { _ in cloud == nil ? .null : true }, error: { error in
+        guard cloud != nil else { return "failed" }
         switch error {
         case .slugOccupied: return "taken"
         case .slugInvalid: return "invalid"
