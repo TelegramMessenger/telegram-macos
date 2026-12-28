@@ -108,14 +108,15 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
         defer { removals.undo() }
-        for source in ["meta holdsInput = true\nRect()", "Rect()"] {
+        for source in ["meta holdsInput = true\non close() {}\nRect()", "Rect()"] {
             request(friend)
             let own = try XCTUnwrap(made.last), sheet = try LoomScreenController(.source(source), environment: environment)
             sheet.hasUnsavedInput = source == "Rect()"
             XCTAssertTrue(LoomScreens.present(LoomScreenModal(sheet), for: own, style: .overlay.animated(false)))
             defer { LoomModals.closeAll(in: own) }
+            own.close()
             removals.schedule(peerId: friend, text: "") { .complete() }
-            XCTAssertTrue(own.isVisible, "Undo can still bring the chat back")
+            XCTAssertTrue(own.isVisible, "Neither a close nor a removal that Undo can take back drops the sheet")
             removals.undo()
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
@@ -285,14 +286,12 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         let main = parents[0], own = try XCTUnwrap(windows.contexts.first), page = own.bindings.rootNavigation().controller
         MainPanes<WiredAccount>.installQuickSearch(in: window, context: main, for: self)
-        let id = "quick.switcher"
-        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+        addSheet("quick.switcher")
         var selection: ChatOpening?
         AppActions.register(.chatOpen) { _, opening in selection = opening }
         defer {
             AppActions.unregister(.chatOpen)
             LoomModals.closeAll(in: window)
-            LoomScreenIndex.added[id] = nil
         }
         XCTAssertEqual(made[0].perform(shortcut: "quick_search"), .invoked)
         let switcher = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)

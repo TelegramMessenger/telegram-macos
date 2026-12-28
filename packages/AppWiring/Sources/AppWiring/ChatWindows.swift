@@ -125,7 +125,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         window.closeInterceptor = { [weak self] in
             guard let chat = self?.windows[key], !chat.context.sharedContext.lockState.isLocked else { self?.close(key); return true }
             let boxes = LoomModals.controllers(in: chat.context.window)
-            if let top = boxes.last, let draft = boxes.first(where: { ($0 as? LoomScreenModal)?.screen.meta["holdsInput"]?.isTruthy == true }) {
+            if let top = boxes.last, let draft = boxes.first(where: { $0.holdsInput }) {
                 top.close()
                 if top !== draft || top.modal?.isClosing == false { return true }
             }

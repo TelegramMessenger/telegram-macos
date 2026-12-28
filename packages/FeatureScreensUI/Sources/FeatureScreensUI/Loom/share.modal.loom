@@ -16,6 +16,7 @@ meta buttonEnabled = "canConfirm"
 meta buttonState = "buttonState"
 meta returnKey = "returnPressed"
 meta ready = "ready"
+meta holdsInput = true
 
 import amounts from "telegram:amounts"
 import "./feature.shared.loom"
