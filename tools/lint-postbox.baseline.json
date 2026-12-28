@@ -112,8 +112,6 @@
  "packages/TelegramHelpers:tests": 2,
  "packages/TelegramHost": 11,
  "packages/TelegramHost:tests": 22,
- "packages/TelegramLinks": 3,
- "packages/TelegramLinks:tests": 1,
  "packages/TelegramMedia": 37,
  "packages/TelegramMedia:tests": 20,
  "packages/TelegramMediaImages": 16,
