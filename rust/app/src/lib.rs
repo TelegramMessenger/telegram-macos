@@ -101,6 +101,7 @@ mod frost_mask;
 mod album_grid;
 mod music_beats;
 mod passcode_strength;
+mod password_key;
 mod animation_catalog;
 mod rich_reveal;
 mod theme_design;

@@ -486,6 +486,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_music_beats_append);
 TELEGRAM_RUST_RAW_FILL(telegram_music_beats_sample);
 
 TELEGRAM_RUST_RAW_FILL(telegram_passcode_strength);
+TELEGRAM_RUST_FILL(telegram_password_key_argon2id);
 
 TELEGRAM_RUST_ANSWER(telegram_animation_catalog_read);
 
