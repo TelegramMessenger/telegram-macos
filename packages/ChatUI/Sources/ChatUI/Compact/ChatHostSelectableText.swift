@@ -3,7 +3,7 @@ import LoomCore
 import InlineStickerLayer
 import InputTextView
 import LoomUI
-import Postbox
+import TelegramCore
 import Colors; import TelegramTheme
 import InputView
 import ChatModeTypes
@@ -195,7 +195,7 @@ extension ChatLoomTextBubble {
 }
 
 extension ChatLoomDrawnHostText {
-    static func runs(part: String, layout: ChatDrawnSelectableText, origin: CGPoint, fold: ChatLoomDrawnTextFold?, messageId: MessageId? = nil) -> [ChatLoomDrawnTextRun] {
+    static func runs(part: String, layout: ChatDrawnSelectableText, origin: CGPoint, fold: ChatLoomDrawnTextFold?, messageId: EngineMessage.Id? = nil) -> [ChatLoomDrawnTextRun] {
         switch ChatDrawnTextKind(layout) {
         case let .label(label):
             return runs(part: part, layout: label, origin: origin, fold: fold, messageId: messageId,
