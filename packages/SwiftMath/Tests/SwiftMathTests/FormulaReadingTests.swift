@@ -1,6 +1,6 @@
 import XCTest
 import PlatformServices
-@testable import SwiftMath
+import SwiftMath
 
 final class FormulaReadingTests: XCTestCase {
     func testExtensibleArrowAndMatrixOptionsIgnoreLeadingWhitespace() throws {
@@ -10,31 +10,24 @@ final class FormulaReadingTests: XCTestCase {
 
     func testParserRejectsMalformedOptionsUnicodeNotAndUnclosedGroups() {
         for formula in [#"\cfrac[l{1}{2}"#, #"1\not α=2"#, #"\left({1\right)"#, #"\substack{1\\2"#] {
-            XCTAssertNil(MTMathListBuilder.buildForAuthoring(fromString: formula), formula)
+            XCTAssertNil(MTMathRenderer.renderForAuthoring(latex: formula, fontSize: 20, fonts: FakeFormulaFonts()), formula)
         }
     }
 
     func testSizedDelimitersKeepTheirHeightAndSide() throws {
-        let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\big(\Bigl[\biggm|\Biggr)"#))
-        let delimiters = list.atoms.compactMap { $0 as? MTInner }
-        XCTAssertEqual(delimiters.map { $0.leftBoundary?.nucleus }, ["(", "[", "|", ""])
-        XCTAssertEqual(delimiters.map { $0.rightBoundary?.nucleus }, ["", "", "", ")"])
-        XCTAssertEqual(delimiters.map { $0.delimiterHeight }, [1, 1.4, 1.8, 2.2])
+        let formula = try XCTUnwrap(MTMathRenderer.renderForAuthoring(latex: #"\big(\Bigl[\biggm|\Biggr)"#, fontSize: 20, fonts: Platform.headless().formulaFonts))
+        let signs = formula.drawing.marks.compactMap { mark -> String? in
+            guard case let .glyphs(ids, _, _, _, _) = mark else { return nil }
+            return ids.map(formula.drawing.font.name(of:)).joined()
+        }
+        XCTAssertEqual(signs, ["parenleft.v1", "bracketleft.v3", "divides.v4", "parenright.v6"])
     }
 
-    func testTextAndDelimitersKeepTheirPositionsAndSourceRanges() throws {
-        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
-        let word = MTMathAtom(type: .ordinary, value: "ab")
-        word.fontStyle = .roman
-        let list = MTMathList(atoms: [
-            MTMathAtom(type: .open, value: "("), word, MTMathAtom(type: .close, value: ")"),
-            MTMathAtom(type: .punctuation, value: ","), MTMathAtom(type: .variable, value: "x")
-        ])
-        let line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .text))
-        let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
-        XCTAssertEqual(runs.map(\.text), ["(", "a", "b", ")", ",", "𝑥"])
-        XCTAssertEqual(runs.map(\.position), [0, 10, 20, 30, 40, 50].map { CGPoint(x: $0, y: 0) })
-        XCTAssertEqual(runs.map(\.range), [0, 1, 1, 2, 3, 4].map { NSMakeRange($0, 1) })
+    func testLettersOfATextAndDelimitersKeepTheirPositions() throws {
+        let parts = try texts(#"(\text{ab}),x"#)
+        XCTAssertEqual(parts.map(\.text), ["(", "a", "b", ")", ",", "𝑥"])
+        for (part, x) in zip(parts, [0, 7.78, 17.78, 28.9, 36.68, 42.24]) { XCTAssertEqual(part.x, x, accuracy: 0.001, part.text) }
+        XCTAssertEqual(Set(parts.map(\.y)).count, 1)
     }
 
     func testItalicOverhangExtendsTheDrawingButNotTheAdvance() throws {
@@ -111,18 +104,14 @@ final class FormulaReadingTests: XCTestCase {
     }
 
     func testFractionCommandsPreserveStyleAndAlignment() throws {
-        let cases: [(String, MTLineStyle?, String?)] = [
-            ("frac", nil, nil), ("dfrac", .display, nil), ("tfrac", .text, nil), ("cfrac[r]", nil, "r")
-        ]
-        for (command, style, alignment) in cases {
-            let list = MTMathListBuilder.buildForAuthoring(fromString: "\\\(command){1}2")
-            let fraction = try XCTUnwrap(list?.atoms.first as? MTFraction, command)
-            XCTAssertEqual(fraction.isContinuedFraction, alignment != nil, command)
-            XCTAssertEqual(fraction.alignment, alignment ?? "c", command)
-            XCTAssertEqual((fraction.numerator?.atoms.first as? MTMathStyle)?.style, style, command)
-            XCTAssertEqual((fraction.denominator?.atoms.first as? MTMathStyle)?.style, style, command)
-            XCTAssertEqual(fraction.numerator?.atoms.last?.nucleus, "1", command)
-            XCTAssertEqual(fraction.denominator?.atoms.last?.nucleus, "2", command)
+        for (command, style) in [("dfrac", "displaystyle"), ("tfrac", "textstyle")] {
+            for outer in ["", "\\textstyle"] {
+                try check("\(outer)\\\(command){\\frac12}{3}", drawnAs: "\(outer)\\frac{\\\(style)\\frac12}{\\\(style)3}")
+            }
+        }
+        XCTAssertNotEqual(try marks(#"\dfrac{\frac12}{3}"#), try marks(#"\tfrac{\frac12}{3}"#))
+        for alignment in ["", "[l]", "[c]", "[r]"] {
+            try check("\\cfrac\(alignment){1}{23}", drawnAs: "\\frac{1}{23}")
         }
     }
 
@@ -163,19 +152,14 @@ final class FormulaReadingTests: XCTestCase {
             for rows in [250, 251] {
                 let breaks = String(repeating: #"\cr"#, count: rows - 1)
                 let body = wideFirst ? wide + breaks : breaks + wide + "1"
-                var error: NSError?
-                let table = MTMathListBuilder.build(fromString: body, error: &error)
+                let table = MTMathRenderer.render(latex: body, fontSize: 1, fonts: FakeFormulaFonts())
                 XCTAssertEqual(table != nil, rows == 250)
-                XCTAssertEqual(error?.code, rows == 250 ? nil : MTParseErrors.tableTooLarge.rawValue)
             }
         }
     }
 
     func testRejectsTwoRowBreaksInsideOneCell() {
-        var error: NSError?
-        let input = #"\begin{matrix}{x\\y\\z\end{matrix}"#
-        XCTAssertNil(MTMathListBuilder.build(fromString: input, error: &error))
-        XCTAssertEqual(error?.code, MTParseErrors.invalidTableState.rawValue)
+        XCTAssertNil(MTMathRenderer.render(latex: #"\begin{matrix}{x\\y\\z\end{matrix}"#, fontSize: 20, fonts: FakeFormulaFonts()))
     }
 
     func testSmallMatrixStartsEachCellInScriptStyle() throws {
@@ -210,7 +194,8 @@ final class FormulaReadingTests: XCTestCase {
 
     private func gaps(_ latex: String, around symbol: String) throws -> [CGFloat] {
         let parts = try texts(latex), middle = try XCTUnwrap(parts.first { $0.text == symbol }), last = try XCTUnwrap(parts.last { $0.text == "3" })
-        return [middle.x - 10, last.x - middle.x - CGFloat(symbol.count) * 10].map { ($0 * 100).rounded() / 100 }
+        let width = try XCTUnwrap(MTMathRenderer.render(latex: "\\text{\(symbol)}", fontSize: 20, fonts: FakeFormulaFonts())).width
+        return [middle.x - 10, last.x - middle.x - width].map { ($0 * 100).rounded() / 100 }
     }
 
     func testTextAroundARelationKeepsItsSpaces() throws {
@@ -309,30 +294,24 @@ final class FormulaReadingTests: XCTestCase {
         try check("\\begin{gather*}1\\\\2\\end{gather*}", drawnAs: "\\begin{gather}1\\\\2\\end{gather}")
     }
 
-    func testEveryASCIICharacterHasItsKind() {
-        let kinds: [(MTMathAtomType, String)] = [(.open, "(["), (.close, ")]!?"), (.punctuation, ",;"), (.relation, "=<>:"), (.binaryOperator, "+-*"),
-                                                 (.number, ".0123456789"), (.ordinary, "'\"/@`|")]
-        for code in UInt8(0) ..< 128 {
-            let character = Character(Unicode.Scalar(code))
-            let kind = character.isLetter ? .variable : kinds.first { $0.1.contains(character) }?.0
-            XCTAssertEqual(MTMathAtomFactory.atom(forCharacter: character)?.type, kind, "\(code)")
-        }
-    }
-
     func testOnlyASingleASCIICharacterIsReadAsASCII() throws {
         for skipped in ["\u{212A}", "\u{37E}", "q\u{301}", "+\u{301}", "\r\n", "\u{7F}"] {
             try check("1\(skipped)+2", drawnAs: "1+2")
         }
         XCTAssertEqual(try line("1\u{411}\u{301}+2"), "1\u{411}\u{301}+2")
-        XCTAssertEqual(Array(changeFont("\u{212A}", fontStyle: .roman).unicodeScalars), ["\u{212A}"])
+        XCTAssertEqual(Array(try line("\\text{\u{212A}}").unicodeScalars), ["\u{212A}"])
         try check("\\piq\u{301}+2", drawnAs: "\\pi+2")
     }
 
-    func testEveryStyleOfALatinCharacterIsTheStyledCharacter() {
-        let text = "ABCEFHILMRZabeghoz0189."
-        for style in (0...).lazy.map(MTFontStyle.init(rawValue:)).prefix(while: { $0 != nil }).compactMap({ $0 }) {
-            let styled = String(String.UnicodeScalarView(text.map { Unicode.Scalar(styleCharacter($0, fontStyle: style))! }))
-            XCTAssertEqual(changeFont(text, fontStyle: style), styled, "\(style)")
+    func testEveryStyleOfALatinCharacterIsTheStyledCharacter() throws {
+        for (command, styled) in [
+            ("mathrm", "ABCEFHILMRZabeghoz0189."), ("mathbf", "𝐀𝐁𝐂𝐄𝐅𝐇𝐈𝐋𝐌𝐑𝐙𝐚𝐛𝐞𝐠𝐡𝐨𝐳𝟎𝟏𝟖𝟗."),
+            ("mathcal", "𝒜ℬ𝒞ℰℱℋℐℒℳℛ𝒵𝑎𝑏ℯℊℎℴ𝑧0189."), ("mathtt", "𝙰𝙱𝙲𝙴𝙵𝙷𝙸𝙻𝙼𝚁𝚉𝚊𝚋𝚎𝚐𝚑𝚘𝚣𝟶𝟷𝟾𝟿."),
+            ("mathit", "𝐴𝐵𝐶𝐸𝐹𝐻𝐼𝐿𝑀𝑅𝑍𝑎𝑏𝑒𝑔ℎ𝑜𝑧0189."), ("mathsf", "𝖠𝖡𝖢𝖤𝖥𝖧𝖨𝖫𝖬𝖱𝖹𝖺𝖻𝖾𝗀𝗁𝗈𝗓𝟢𝟣𝟪𝟫."),
+            ("mathfrak", "𝔄𝔅ℭ𝔈𝔉ℌℑ𝔏𝔐ℜℨ𝔞𝔟𝔢𝔤𝔥𝔬𝔷0189."), ("mathbb", "𝔸𝔹ℂ𝔼𝔽ℍ𝕀𝕃𝕄ℝℤ𝕒𝕓𝕖𝕘𝕙𝕠𝕫𝟘𝟙𝟠𝟡."),
+            ("bm", "𝑨𝑩𝑪𝑬𝑭𝑯𝑰𝑳𝑴𝑹𝒁𝒂𝒃𝒆𝒈𝒉𝒐𝒛𝟎𝟏𝟖𝟗."),
+        ] {
+            XCTAssertEqual(try line("\\\(command){ABCEFHILMRZabeghoz0189.}"), styled, command)
         }
     }
 
@@ -348,11 +327,11 @@ final class FormulaReadingTests: XCTestCase {
 
     func testEveryPartOfANestedFormulaKeepsItsPlace() throws {
         let places = [
-            "\\overline{\\overline{1-}^{2-}}_{3-}": "1−@0 2@200 −@301 3@371 −@472",
-            "\\underline{\\hat{1-}^{2-}}_{3-}": "1−@0 2−@200 3−@340",
-            "1^23^4-\\frac{1-}{2-}": "1@0 2@100 3@181 4@281 −@407 1−@551 2−@551",
-            "\\sqrt[3-]{1-}+\\left(-2-\\right)": "1−@304 3−@56 +@549 −2−@816",
-            "\\begin{matrix}-1&2-\\\\3-4&f'\\end{matrix}": "−@94 1@239 2@589 −@733 3@0 −@144 4@289 𝑓'@611",
+            "\\overline{\\overline{1-}^{2-}}_{3-}": "1−@0 2@256 −@357 3@466 −@567",
+            "\\underline{\\hat{1-}^{2-}}_{3-}": "1−@0 2−@256 3−@435",
+            "1^23^4-\\frac{1-}{2-}": "1@0 2@100 3@181 4@281 −@407 1−@607 2−@607",
+            "\\sqrt[3-]{1-}+\\left(-2-\\right)": "1−@367 3−@56 +@667 −2−@967",
+            "\\begin{matrix}-1&2-\\\\3-4&f'\\end{matrix}": "−@94 1@294 2@644 −@789 3@0 −@144 4@344 𝑓'@718",
         ]
         for (latex, expected) in places {
             XCTAssertEqual(try texts(latex).map { "\($0.text)@\(Int(($0.x * 10).rounded()))" }.joined(separator: " "), expected, latex)
@@ -365,22 +344,5 @@ final class FormulaReadingTests: XCTestCase {
 
     func testRedrawingAnAccentDoesNotRepeatLettersInTheRootDegree() throws {
         XCTAssertEqual(try line(#"\hat{\hat{\sqrt[xy]{x}}}^2"#), "𝑥𝑥𝑦2")
-    }
-
-    func testFinalizingANestedFormulaTakesTimeInProportionToItsDepth() {
-        func time(depth: Int) -> UInt64 {
-            return (0 ..< 7).map { _ in
-                let formula = (0 ..< depth).reduce(MTMathList(atom: MTMathAtom(type: .number, value: "1"))) { inner, _ in
-                    let fraction = MTFraction()
-                    fraction.numerator = inner
-                    return MTMathList(atom: fraction)
-                }
-                let start = DispatchTime.now().uptimeNanoseconds
-                formula.finalize()
-                XCTAssertEqual(formula.atoms.count, 1)
-                return DispatchTime.now().uptimeNanoseconds - start
-            }.min()!
-        }
-        XCTAssertLessThan(time(depth: 400), 20 * time(depth: 50))
     }
 }

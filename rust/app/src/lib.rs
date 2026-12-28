@@ -15,6 +15,7 @@ mod encodings;
 mod export_archive;
 mod export_text;
 mod folder_badges;
+mod formulas;
 mod frame_pixels;
 mod gift_pattern;
 mod html_preview;
@@ -320,4 +321,6 @@ loom_bridge::border! {
     answer telegram_images_heif_canvas_draw = heif_canvas::draw;
     answer telegram_images_heif_canvas_pixels = heif_canvas::pixels;
     answer telegram_sticker_key_paths = sticker::key_paths;
+    answer telegram_formula_font = formulas::font;
+    answer telegram_formula_draw = formulas::draw;
 }

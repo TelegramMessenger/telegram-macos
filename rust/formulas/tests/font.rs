@@ -99,6 +99,22 @@ fn numbers_of_glyphs_are_checked() {
 }
 
 #[test]
+fn constants_cut_short_are_refused() {
+    let whole = table(&file(), b"MATH").1;
+    let cut = |length: usize| {
+        refused(|bytes| {
+            let record = bytes.windows(4).position(|tag| tag == b"MATH").unwrap();
+            let start = table(bytes, b"MATH").0;
+            let moved = (bytes.len() as u32).to_be_bytes();
+            bytes[record + 8..record + 12].copy_from_slice(&moved);
+            bytes.extend_from_within(start..start + length);
+        })
+    };
+    assert_eq!([10, 14, 222].map(cut), [Some("MATH"); 3]);
+    assert_eq!(cut(whole), None);
+}
+
+#[test]
 fn a_file_that_is_too_large_is_refused() {
     let mut bytes = file();
     bytes.resize(MAXIMUM_FONT_BYTES, 0);

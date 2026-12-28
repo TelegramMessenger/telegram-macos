@@ -31,6 +31,7 @@ final class MacFormulaFont: PlatformFormulaFont {
     }
 
     var unitsPerEm: Int { Int(outlines.unitsPerEm) }
+    let measuresControlPoints = true
 
     func glyph(named name: String) -> UInt16 { outlines.getGlyphWithGlyphName(name: name as CFString) }
 

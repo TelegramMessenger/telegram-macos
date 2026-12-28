@@ -357,6 +357,8 @@
   "UniqueGiftRenderer -> PlatformServices": "Backgrounds and pattern glyphs are kept in the shared MemoryCache instead of a cache of their own",
   "UniqueGiftBackground -> PlatformGiftMac": "Draw gift backgrounds through CoreGraphics on macOS only; other platforms use the portable renderer",
   "Svg -> PlatformRasterMac": "Draw SVG pictures through CoreGraphics on macOS only; other platforms use the portable canvas",
+  "SwiftMath -> small package": "Articles, the editor and the document service draw formulas through it, and it carries the font and its licences",
+  "SwiftMath -> TelegramRust": "Formulas are read and laid out by the formulas crate in the one Rust library of the app",
   "SwiftMath -> PlatformServices": "Lay out formulas through the platform formula fonts without CoreText or CoreGraphics",
   "DocumentServer -> PlatformDocumentMac": "AppKit and PDFKit open pictures, PDF pages and rich text, and Vision reads text, QR codes and photo subjects, in the sandboxed document helper, which has no platform provider",
   "DocumentServer -> PlatformFormulaMac": "Load and draw formulas in the sandboxed document helper, which has no platform provider",

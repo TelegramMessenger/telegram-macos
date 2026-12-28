@@ -10,6 +10,9 @@ mod table;
 mod tall;
 mod text;
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -53,6 +56,12 @@ pub enum Shape {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextPlace {
+    pub list: Point,
+    pub in_list: Point,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextSize {
     pub advance: f64,
     pub bounds: Bounds,
@@ -71,6 +80,7 @@ pub struct Drawing {
     pub descent: f64,
     pub canvas: [f64; 2],
     pub shapes: Vec<Shape>,
+    pub text_places: Vec<TextPlace>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -154,7 +164,12 @@ impl<'a> Typesetter<'a> {
     fn metrics(&self, glyph: u16, size: f64) -> (f64, Bounds) {
         let unit = size / self.font.units_per_em;
         let glyph = self.font.glyph(glyph);
-        (f64::from(glyph.advance) * unit, glyph.bounds.scaled(unit))
+        let bounds = if self.font.has_control_boxes {
+            glyph.bounds.scaled_by_edges(unit).scaled(1.0)
+        } else {
+            glyph.bounds.scaled(unit)
+        };
+        (f64::from(glyph.advance) * unit, bounds)
     }
 
     fn scaled(&self, size: f64, style: LineStyle) -> f64 {
