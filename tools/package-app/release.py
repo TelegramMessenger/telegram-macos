@@ -191,6 +191,20 @@ def download_folder(value: str) -> str:
     sys.exit("--address must name an https:// folder with a host and without a query or fragment")
 
 
+def output_path(path, packages):
+    output = path.resolve()
+    if any(output == package.resolve() for package in packages):
+        sys.exit("the feed output must not replace a package")
+    if not output.parent.is_dir():
+        sys.exit(f"the feed output directory {output.parent} does not exist or is not a directory")
+    if output.exists():
+        if not output.is_file():
+            sys.exit(f"{path} is not a regular file")
+        if not os.access(output, os.W_OK):
+            sys.exit(f"{path} is not writable")
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sign the packages of one build and write the feed that updates the app on Linux and Windows. It uploads nothing")
     parser.add_argument("packages", type=Path, nargs="+", help="the archives from package.py --feed, one for each system")
@@ -202,19 +216,12 @@ def main():
     address = download_folder(options.address)
     packages = [read_package(path) for path in options.packages]
     check(packages)
-    output = options.output.resolve()
-    if any(output == path.resolve() for path in options.packages):
-        sys.exit("the feed output must not replace a package")
+    output = output_path(options.output, options.packages)
     if signer("public", options.key) != packages[0]["key"]:
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
     text = feed(packages, address, options.notes.read_text("utf-8") if options.notes else "")
-    if output.exists():
-        if not output.is_file():
-            sys.exit(f"{options.output} is not a regular file")
-        if not os.access(output, os.W_OK):
-            sys.exit(f"{options.output} is not writable")
     with tempfile.TemporaryDirectory(prefix=".appcast-", dir=output.parent) as folder:
         staged = Path(folder) / output.name
         staged.write_text(text, "utf-8", newline="\n")
