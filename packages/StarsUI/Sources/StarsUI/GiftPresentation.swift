@@ -853,7 +853,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     func authorMenu(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ call: LoomCall) {
         guard let screen = resolveScreen(call) else { return }
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
-        screen.showMenu(giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak self] in
+        screen.loomView?.showMenu(giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak self] in
             self?.openPeer(peer, toChat: true)
         })
     }

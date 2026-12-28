@@ -381,11 +381,11 @@ public extension LoomView {
         let session = LoomDocumentMenuSession(view: self, leaves: [])
         let (entries, leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         session.leaves = leaves
-        let own = LoomScreenController.owner(of: self)?.overridden(context) ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
+        let own = LoomScreenController.owner(of: self).map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { document, context, state in
-            LoomView(document: document, context: context, initialState: state, images: options?.images, media: media, layers: options?.layers, trust: .app)
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images] document, context, state in
+            LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, layers: options?.layers, trust: .app)
         }
         var trigger = presentation.event
         if case let .record(position) = placement, let id = position["trailingAnchor"]?.asString, let button = element(id: id), let window = window as? HandlerWindow {
@@ -450,10 +450,6 @@ public extension LoomView {
         session.update(LoomMenuDocument.skinned(entries), in: presenter)
         return true
     }
-}
-
-public extension LoomScreenController {
-    func showMenu(_ items: [ContextMenuItem]) { loomView?.showMenu(items) }
 }
 
 public extension PlatformHost {

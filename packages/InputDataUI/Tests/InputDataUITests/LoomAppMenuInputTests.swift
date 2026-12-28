@@ -152,20 +152,22 @@ final class LoomAppMenuInputTests: XCTestCase {
         XCTAssertEqual(selections, ["quick"])
         XCTAssertEqual([child?.isClosed, parent?.isClosed], [true, true])
     }
-    func testTheMenuOfADarkPageIsDarkInALightApp() throws {
+    func testTheMenuOfADarkPageIsDarkInALightAppAndShowsItsPictures() throws {
         let previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         addTeardownBlock { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         InputDataUIHooks.install(mainWindow: previous.0) { theme in LoomUIEnvironment { LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 }) } }
         for (theme, look) in [(LoomTheme.light, nil), (.light, darkAppearance), (.dark, nil)] {
             let window = menuWindow().0, context = LoomUIContext(theme: theme, localize: { $0 })
             let page = try LoomScreenController(.binary(LoomCompiler.compile("Text(\"Page\")").encoded()), environment: LoomUIEnvironment { context })
-            page.presentationOverride = look
+            (page.images, page.presentationOverride) = (LoomImagePipeline(), look)
             page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 420, height: 300))
             let view = try XCTUnwrap(page.loomView), event = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
             window.contentView?.addSubview(view)
-            let menu = try XCTUnwrap(view.showMenu([LoomMenuItem(title: "Remove", reply: .int(1))], context: context, media: nil, hasIcon: { _ in false }, event: event) { _ in })
-            XCTAssertEqual(menu.style.dark, look != nil || theme.isDark)
-            menu.close()
+            var menu: LoomMenuPresenter?, images: LoomImageSource?
+            menu = view.showMenu([LoomMenuItem(title: "Remove", reply: .int(1))], context: LoomUIContext(theme: .light, localize: { $0 }), media: nil, hasIcon: { _ in false }, event: event) { _ in images = menu?.pickedRow?.content.images }
+            XCTAssertEqual(menu?.style.dark, look != nil || theme.isDark)
+            for (key, text) in [(KeyboardKey.DownArrow, "\u{f701}"), (.Return, "\r")] { XCTAssertEqual(menu?.handleKeyDown(UITestBootstrap.event(.keyDown, in: window, key: key, text)), true) }
+            XCTAssertTrue(images != nil && images === page.images)
         }
     }
     func testAnimatedAccessoryMountsDirectlyInTheLoomMenu() throws {
