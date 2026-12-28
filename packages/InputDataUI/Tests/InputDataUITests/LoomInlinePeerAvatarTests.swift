@@ -3,7 +3,6 @@ import ImageDecodeTransport
 import ImageDecodeXPC
 import InputDataUI
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -78,7 +77,7 @@ final class LoomInlinePeerAvatarTests: XCTestCase {
         XCTAssertNotEqual(pixel(avatar.contents, 0.5, 0.5), [0, 0, 255, 255])
     }
 
-    private func inline(_ peer: Peer) throws -> LoomInlineMedia {
+    private func inline(_ peer: TelegramUser) throws -> LoomInlineMedia {
         try XCTUnwrap(LoomPeerAvatars.inline(account: account, peer: peer, side: 18))
     }
 
@@ -102,7 +101,7 @@ final class LoomInlinePeerAvatarTests: XCTestCase {
 
     private func user(_ id: Int64, resource: LocalFileMediaResource?) -> TelegramUser {
         let photo = resource.map { [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 80, height: 80), resource: $0, progressiveSizes: [], immediateThumbnailData: nil)] }
-        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Ann", lastName: "Lee", username: nil, phone: nil, photo: photo ?? [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        return TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Ann", lastName: "Lee", username: nil, phone: nil, photo: photo ?? [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func wait(_ what: String, _ done: () -> Bool) {
@@ -116,7 +115,7 @@ final class LoomInlinePeerAvatarTests: XCTestCase {
         let arrivals = self.network, cancelled = self.cancelled
         let methods = AccountAuxiliaryMethods(fetchResource: { _, resource, _, _ in
             guard let file = (resource as? LocalFileMediaResource)?.fileId else { return nil }
-            return arrivals.get() |> filter { $0.0 == file } |> castError(MediaResourceDataFetchError.self)
+            return arrivals.get() |> filter { $0.0 == file } |> castError(EngineMediaResourceDataFetchError.self)
                 |> map { .dataPart(resourceOffset: 0, data: $0.1, range: 0 ..< Int64($0.1.count), complete: true) }
                 |> afterDisposed { _ = cancelled.modify { $0 + [file] } }
         }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })

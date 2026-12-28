@@ -1,5 +1,4 @@
 import LoomCore
-import Postbox
 import TelegramCore
 
 public enum LoomInputRichText {

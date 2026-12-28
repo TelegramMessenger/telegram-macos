@@ -2,7 +2,6 @@ import AccountTestSupport
 import InputDataUI
 import Localization
 import LoomCompiler
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -36,7 +35,7 @@ final class LoomScreenLanguageTests: XCTestCase {
         }
         for (settings, texts) in [(Self.settings("ru", ["Настройки", "чата", "чаты"]), ["Настройки", "чата"]), (Self.settings("ar", ["الإعدادات", "قليل", "آخر"]), ["الإعدادات", "قليل"]),
                                   (Self.settings("en", ["Settings", "", "chats"]), ["Settings", "chats"])] {
-            _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(settings) } }.start()
+            _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in EnginePreferencesEntry(settings) } }.start()
             shows(texts)
         }
     }
