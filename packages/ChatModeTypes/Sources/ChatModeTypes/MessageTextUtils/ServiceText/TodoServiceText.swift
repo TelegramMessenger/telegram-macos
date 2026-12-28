@@ -1,9 +1,6 @@
 import Foundation
 import TelegramCore
 import Postbox
-import SwiftSignalKit
-import TelegramTheme
-import TelegramUtils
 
 func todoServiceInputs(
     _ action: TelegramMediaActionType, message: Message, authoredByAccount: Bool

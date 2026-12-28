@@ -1,10 +1,7 @@
-import Foundation
 import TelegramCore
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import TelegramMediaImages
 import ChatPermissions
 import TelegramTheme
 

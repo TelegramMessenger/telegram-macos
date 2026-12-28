@@ -3,7 +3,6 @@ import UITestSupport
 #if os(macOS)
 import AppKit
 #endif
-import Colors
 import LoomCore
 import LoomSignalBridge
 import LoomUI
@@ -28,6 +27,8 @@ func testPixels(_ side: Int) -> LoomPixelImage {
 }
 
 func testPeerId(_ ns: PeerId.Namespace, _ raw: Int64) -> PeerId { PeerId(namespace: ns, id: ._internalFromInt64Value(raw)) }
+
+func words(_ values: Int32...) -> Data { Data(values.flatMap { value in (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }) }
 
 func testUser(_ raw: Int64, accessHash: TelegramPeerAccessHash? = nil, first: String? = "User", last: String? = nil, phone: String? = nil, botFlags: BotUserInfoFlags? = nil, flags: UserInfoFlags = []) -> TelegramUser {
     TelegramUser(id: testPeerId(Namespaces.Peer.CloudUser, raw), accessHash: accessHash, firstName: first, lastName: last, username: nil, phone: phone, photo: [], botInfo: botFlags.map { BotUserInfo(flags: $0, inlinePlaceholder: nil) }, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)

@@ -1,5 +1,4 @@
 import TelegramCore
-import TelegramTheme
 import TelegramUtils
 
 extension ServiceTextContext {

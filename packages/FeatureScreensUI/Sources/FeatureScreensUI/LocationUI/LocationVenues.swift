@@ -1,5 +1,4 @@
 import TelegramUtils
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices

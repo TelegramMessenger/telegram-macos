@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramUtils
 
 final class CalendarPage: LoomBoundLibrary, LoomPageBackend {
     private typealias Range = (min: Int32, max: Int32, days: Int)
