@@ -66,6 +66,8 @@ esac
 mkdir -p "$output_dir"
 made="$(mktemp "$output.XXXXXX")"
 trap 'rm -f "$made"' EXIT
-if [ "${#libraries[@]}" = 1 ]; then cp "${libraries[0]}" "$made"; else lipo -create "${libraries[@]}" -output "$made"; fi
+if [ "${#libraries[@]}" != 1 ]; then lipo -create "${libraries[@]}" -output "$made"
+elif [ "${output##*.}" = lib ]; then LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_tr/g' "${libraries[0]}" > "$made"
+else cp "${libraries[0]}" "$made"; fi
 chmod 755 "$made"
 cmp -s "$made" "$output" || mv "$made" "$output"
