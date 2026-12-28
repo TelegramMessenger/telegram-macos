@@ -1,16 +1,15 @@
-import Postbox
 import TelegramCore
 
 public enum PeerListMode : Equatable {
     case plain
     case folder(EngineChatList.Group)
     case filter(Int32)
-    case forum(PeerId, Bool, Bool)
-    case savedMessagesChats(peerId: PeerId)
-    case community(PeerId)
+    case forum(EnginePeer.Id, Bool, Bool)
+    case savedMessagesChats(peerId: EnginePeer.Id)
+    case community(EnginePeer.Id)
 
     public var isCommunity: Bool { communityId != nil }
-    public var communityId: PeerId? {
+    public var communityId: EnginePeer.Id? {
         if case let .community(id) = self { return id }
         return nil
     }

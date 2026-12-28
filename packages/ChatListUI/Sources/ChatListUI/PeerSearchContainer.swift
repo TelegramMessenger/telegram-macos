@@ -1,11 +1,11 @@
 import Foundation
 import SwiftSignalKit
-import Postbox
+import TelegramCore
 import TelegramContext
 import InputDataUI
 import LoomUI
 
-func forumSearchTopicIconIDs(context: any AccountContextProtocol, peerId: PeerId) -> Signal<[Int64], NoError> {
+func forumSearchTopicIconIDs(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> Signal<[Int64], NoError> {
     context.engine.messages.requestForumTopics(peerId: peerId, limit: 20)
     |> map { $0.topIconEmojiIds ?? [] }
     |> `catch` { _ -> Signal<[Int64], NoError> in .single([]) }

@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI; import FoundationUtils
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -62,11 +61,11 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
 
 final class CreationPhoto: LoomBoundLibrary {
     let context: any AccountContextProtocol
-    private let media: LoomMediaImages, complete: ((PeerId) -> Void)?, publish: ((Value) -> Void)?
+    private let media: LoomMediaImages, complete: ((EnginePeer.Id) -> Void)?, publish: ((Value) -> Void)?
     private let loading = MetaDisposable()
     private var selection: (key: String, data: Data)?
     private var picking = false
-    var missing: [(PeerId, AddChannelMemberError)] = []
+    var missing: [(EnginePeer.Id, AddChannelMemberError)] = []
     private weak var page: LoomScreenController?
 
     init?(_ arguments: LoomScreenArguments) {
@@ -84,7 +83,7 @@ final class CreationPhoto: LoomBoundLibrary {
 
     func finish(_ result: Value) {
         guard let complete, let raw = Int64(result.text) else { return }
-        DispatchQueue.main.async { complete(PeerId(raw)) }
+        DispatchQueue.main.async { complete(EnginePeer.Id(raw)) }
     }
 
     private func discard() {
@@ -148,16 +147,16 @@ final class CreationPhoto: LoomBoundLibrary {
             default:
                 if case let .list(items) = value, items.count == 2, let raw = Int64(items[0].text),
                    let selection, items[1].text == LoomMediaImages.name(selection.key) {
-                    uploadAvatar(selection.data, context: context, peerId: PeerId(raw))
+                    uploadAvatar(selection.data, context: context, peerId: EnginePeer.Id(raw))
                 }
                 publish?(value)
-                if case let .list(items) = value, let raw = items.first.flatMap({ Int64($0.text) }) { context.openPrivacyLimited(PeerId(raw), missing) }
+                if case let .list(items) = value, let raw = items.first.flatMap({ Int64($0.text) }) { context.openPrivacyLimited(EnginePeer.Id(raw), missing) }
             }
         }
     }
 }
 
-private func uploadAvatar(_ data: Data, context: any AccountContextProtocol, peerId: PeerId) {
+private func uploadAvatar(_ data: Data, context: any AccountContextProtocol, peerId: EnginePeer.Id) {
     let engine = context.engine
     let path = NSTemporaryDirectory() + "tg_avatar_" + String(arc4random64()) + ".jpg"
     guard (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil else { return }

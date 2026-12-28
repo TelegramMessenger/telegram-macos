@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -6,7 +5,7 @@ import XCTest
 
 final class CommunityActivitiesTests: XCTestCase {
     func testOnlyTypingInTheCommunityUpdatesIt() {
-        let chats = ValuePromise<Set<PeerId>>([peer(1), peer(2)]), activities = ValuePromise(typing([]))
+        let chats = ValuePromise<Set<EnginePeer.Id>>([peer(1), peer(2)]), activities = ValuePromise(typing([]))
         var received: [PeerListState.InputActivities] = []
         let disposable = activitiesInChats(chats.get(), activities.get()).start(next: { received.append($0) })
         defer { disposable.dispose() }
@@ -24,7 +23,7 @@ final class CommunityActivitiesTests: XCTestCase {
     }
 
     func testTypingInAChatAddedToTheCommunityAppears() {
-        let chats = ValuePromise<Set<PeerId>>([peer(1)]), activities = ValuePromise(typing([peer(2)]))
+        let chats = ValuePromise<Set<EnginePeer.Id>>([peer(1)]), activities = ValuePromise(typing([peer(2)]))
         var received: [PeerListState.InputActivities] = []
         let disposable = activitiesInChats(chats.get(), activities.get()).start(next: { received.append($0) })
         defer { disposable.dispose() }
@@ -41,9 +40,9 @@ final class CommunityActivitiesTests: XCTestCase {
         }
     }
 
-    private func peer(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
+    private func peer(_ id: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
 
-    private func typing(_ peers: [PeerId]) -> PeerListState.InputActivities {
+    private func typing(_ peers: [EnginePeer.Id]) -> PeerListState.InputActivities {
         .init(activities: Dictionary(uniqueKeysWithValues: peers.map { (PeerActivitySpace(peerId: $0, category: .global), []) }))
     }
 }

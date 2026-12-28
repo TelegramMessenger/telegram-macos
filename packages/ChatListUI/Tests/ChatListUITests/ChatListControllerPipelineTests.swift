@@ -1,7 +1,6 @@
 import XCTest
 import LoomUI; import Colors
 import TelegramTheme
-import Postbox
 import TelegramCore
 @testable import ChatListUI
 

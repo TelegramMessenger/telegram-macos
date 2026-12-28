@@ -1,7 +1,6 @@
 import XCTest
 import LoomUI; import FoundationUtils; import Colors
 import Localization
-import Postbox
 import TelegramCore
 import TelegramUtils
 @testable import ChatListUI
@@ -13,14 +12,14 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
     }
 
     private func folderPeer(_ id: Int64 = 100) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Peer", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Peer", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func folderState(groupId: PeerGroupId? = .root, muted: Bool = false, unread: Bool = false, contact: Bool = false, mention: Bool = false) -> SearchPeerFolderState {
+    private func folderState(groupId: EnginePeerGroupId? = .root, muted: Bool = false, unread: Bool = false, contact: Bool = false, mention: Bool = false) -> SearchPeerFolderState {
         SearchPeerFolderState(groupId: groupId, isMuted: muted, isUnread: unread, isContact: contact, hasUnreadMention: mention, communityCategories: [:])
     }
 
-    private func folder(categories: ChatListFilterPeerCategories = [], included: [PeerId] = [], excluded: [PeerId] = [], pinned: [PeerId] = [], excludeMuted: Bool = false, excludeRead: Bool = false, excludeArchived: Bool = false, shared: Bool = false) -> ChatListFilter {
+    private func folder(categories: ChatListFilterPeerCategories = [], included: [EnginePeer.Id] = [], excluded: [EnginePeer.Id] = [], pinned: [EnginePeer.Id] = [], excludeMuted: Bool = false, excludeRead: Bool = false, excludeArchived: Bool = false, shared: Bool = false) -> ChatListFilter {
         var peers = ChatListFilterIncludePeers(); peers.setPeers(included)
         for id in pinned { _ = peers.addPinnedPeer(id) }
         return .filter(id: 12, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: false), emoticon: nil,
@@ -28,11 +27,11 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
     }
 
     func testNotificationIdentityAndSponsoredClickCounting() {
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(10))
-        let messagesId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(11))
+        let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(10))
+        let messagesId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(11))
         let messages = TelegramChannel(id: messagesId, accessHash: nil, title: "Messages", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(TelegramChannelGroupInfo(flags: [])), flags: [.isMonoforum], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: channelId)
         XCTAssertEqual(searchPeerNotificationPeerId(messages), messagesId)
-        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(20)), creationDate: 0, regularPeerId: folderPeer(21).id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+        let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(20)), creationDate: 0, regularPeerId: folderPeer(21).id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         XCTAssertEqual(searchPeerNotificationPeerId(secret), folderPeer(21).id)
 
         let peer = folderPeer(42)

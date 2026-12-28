@@ -2,7 +2,6 @@ import PlatformServices; import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -116,7 +115,7 @@ final class ChatListStoriesStrip {
         }), false, item.isArchive)
     }
 
-    private func sourceView(_ peerId: PeerId) -> PlatformHost? {
+    private func sourceView(_ peerId: EnginePeer.Id) -> PlatformHost? {
         guard let entry = entries.first(where: { $0.story.peer.id == peerId }) else { return nil }
         screen.handle("bringIntoView", [.string(entry.id)])
         view.updateNow()
@@ -175,6 +174,6 @@ private final class StoryStripImages: LoomImageSource {
         let fields = name.split(separator: ":")
         guard fields.count == 3, fields[0] == "story-strip-avatar", let side = Int(fields[1]), let id = Int64(fields[2]) else { return nil }
         let size = CGSize(width: side, height: side)
-        return avatars.loadImage(LoomPeerAvatars.name(PeerId(id)), size: size, scale: scale, update: update)
+        return avatars.loadImage(LoomPeerAvatars.name(EnginePeer.Id(id)), size: size, scale: scale, update: update)
     }
 }
