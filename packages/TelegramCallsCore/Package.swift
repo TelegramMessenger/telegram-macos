@@ -124,7 +124,7 @@ let linkedTests: [Target] = portableOnly && (withoutEngine || callsLibrary.isEmp
         linkerSettings: portableOnly ? [] : engineLinks),
 ]
 let macTests: [Target] = portableOnly ? [] : [
-    .testTarget(name: "CallEngineTests", dependencies: ["CallEngine"], linkerSettings: engineLinks),
+    .testTarget(name: "CallEngineTests", dependencies: ["CallEngine", .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: engineLinks),
     .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine", .product(name: "CCallParts", package: "CallsMediaIsolation"), .product(name: "PartSamples", package: "CallsMediaIsolation")],
         cxxSettings: [.headerSearchPath("../../Sources/CCallEngine")] + engineSettings, linkerSettings: engineLinks),
 ]

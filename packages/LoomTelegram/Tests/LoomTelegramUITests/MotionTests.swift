@@ -33,18 +33,7 @@ final class MotionTests: XCTestCase {
         let zero = LoomCurve.parse(.record(["stiffness": 1000, "springDuration": 0.5, "duration": 0]))
         XCTAssertTrue(zero.0 == 0 && zero.1 == nil)
 
-        let view = try makeView("""
-        state on = true
-        state wide = false
-        VStack {
-            Rect().frame(width: 40, height: 40).opacity(on ? 1 : 0.5).animation(spring: 0.4, bounce: 0.2).id("s")
-            Rect().frame(width: wide ? 80 : 40, height: 40).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.2).id("p")
-            Rect().frame(width: wide ? 80 : 40, height: 40).animation(.easeOut).id("e")
-            Rect().frame(width: wide ? 80 : 40, height: 40).animation(duration: 0.4, curve: cubicBezier(0.2, 0, 0, 1)).id("b")
-            Rect().frame(width: 30, height: 30).keyframes(x: [0, 100, 60], curves: ["easeOut", cubicBezier(0.3, 1.4, 0.6, 1)], duration: 1).id("k")
-            Rect().frame(width: 30, height: 30).keyframes(y: [0, 10], curve: "cubic-bezier(0.1, 0.2, 0.3, 0.4)", duration: 1).id("css")
-        }
-        """)
+        let view = try makeView(uiFixture("AnimationCurves"))
         let sl = try XCTUnwrap(layer(view, "s"))
         XCTAssertNil(sl.animation(forKey: "opacity"))
         view.runtime.set("on", .bool(false)); view.runtime.set("wide", .bool(true)); view.updateNow()
@@ -67,20 +56,7 @@ final class MotionTests: XCTestCase {
     }
 
     func testKeyframesMatchedGeometryDragAndRestart() throws {
-        let kf = try makeView("""
-        state pulse = true
-        state big = 1.2
-        state run = 0
-        state other = 0
-        VStack {
-            Rect().frame(width: 40, height: 40).keyframes(scale: pulse ? [1, big, 1] : [], opacity: [1, 0.5], duration: 0.6, repeat: pulse).id("box")
-            Rect().frame(width: 40, height: 40).opacity(other > 0 ? 0.9 : 1).keyframes(width: [0, 40], duration: 1, restart: run).id("r")
-            ZStack(alignment: .leading) { Rect().frame(width: 100, height: 8).fill(.accent).keyframes(width: [0, 100], height: [4, 8], background: ["#ff0000", "#00ff00"], scaleX: [1, 2], scaleY: [1, 0.5], duration: 1).id("bar") }
-            Rect().frame(width: 100, height: 8).anchor(.trailing).keyframes(width: [0, 100], duration: 1).id("a")
-            Circle().frame(width: 20, height: 20).keyframes(foreground: [.accent, "#000000"], duration: 1).id("c")
-            Path("M0 0 L10 0 L5 8 Z").frame(width: 20, height: 16).fill(.accent).keyframes(color: ["#ff0000", "#0000ff"], duration: 1).id("p")
-        }
-        """)
+        let kf = try makeView(uiFixture("AnimationKeyframes"))
         let box = try XCTUnwrap(layer(kf, "box"))
         let scale = try XCTUnwrap(box.animation(forKey: "loom.kf.scale") as? CAKeyframeAnimation)
         XCTAssertTrue(scale.keyPath == "transform.scale" && scale.repeatCount == .infinity)
@@ -103,13 +79,7 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual((layer(kf, "c")?.animation(forKey: "loom.kf.foreground") as? CAKeyframeAnimation)?.keyPath, "backgroundColor")
         XCTAssertEqual((try XCTUnwrap(layer(kf, "p")?.sublayers?.first { $0 is CAShapeLayer }).animation(forKey: "loom.kf.foreground") as? CAKeyframeAnimation)?.keyPath, "fillColor")
 
-        let mg = try makeView("""
-        state a = true
-        VStack(spacing: 0, alignment: .leading) {
-            Button("go") { withAnimation(0.3) { a.toggle() } }.id("go")
-            if a { Rect().frame(width: 20, height: 20).matched("m").id("small") } else { Rect().frame(width: 80, height: 40).padding(leading: 100).matched("m").id("large") }
-        }
-        """)
+        let mg = try makeView(uiFixture("MatchedGeometry"))
         let small = try XCTUnwrap(layer(mg, "small"))
         mg.activate(try XCTUnwrap(mg.element(id: "go"))); mg.updateNow()
         let large = try XCTUnwrap(layer(mg, "large"))

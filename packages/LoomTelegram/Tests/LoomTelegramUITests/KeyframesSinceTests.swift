@@ -6,10 +6,8 @@ import XCTest
 import LoomTelegram
 
 final class KeyframesSinceTests: XCTestCase {
-    private func spin(_ view: LoomView) throws -> CALayer {
-        var found: Element?
-        view.runtime.root.forEachDescendant { e in if e.style.id == "spin" { found = e } }
-        return try XCTUnwrap(try XCTUnwrap(found).renderObject as? CALayer)
+    private func spin(_ view: LoomView, _ key: String = "transform.rotation.z") throws -> CALayer {
+        try XCTUnwrap(paintLayers(view, "spin").first { $0.animation(forKey: key) != nil })
     }
 
     func testSinceAnchorsTheTimelineAtAHostMediaTimeAndARealisedViewJoinsIt() throws {
@@ -23,18 +21,18 @@ final class KeyframesSinceTests: XCTestCase {
         let start = CACurrentMediaTime() - 0.6
         view.setAndUpdate("t0", .double(start))
         let first = try spin(view)
-        let a = try XCTUnwrap(first.animation(forKey: "loom.kf.rotation"))
+        let a = try XCTUnwrap(first.animation(forKey: "transform.rotation.z"))
         XCTAssertEqual(a.beginTime, first.convertTime(start, from: nil), accuracy: 1e-9)
         XCTAssertEqual(a.fillMode, .backwards)
         view.setAndUpdate("on", .bool(false))
         view.setAndUpdate("on", .bool(true))
         let again = try spin(view)
-        XCTAssertEqual(try XCTUnwrap(again.animation(forKey: "loom.kf.rotation")).beginTime, again.convertTime(start, from: nil), accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(again.animation(forKey: "transform.rotation.z")).beginTime, again.convertTime(start, from: nil), accuracy: 1e-9)
     }
 
     func testWithoutSinceTheTimelineStillStartsAtTheCommit() throws {
         let view = try drawnTestView("ZStack { Rect().frame(width: 10, height: 2).keyframes(opacity: [0, 1], duration: 1).id(\"spin\") }", 40, 40)
-        let a = try XCTUnwrap(try spin(view).animation(forKey: "loom.kf.opacity"))
+        let a = try XCTUnwrap(try spin(view, "opacity").animation(forKey: "opacity"))
         XCTAssertEqual(a.beginTime, 0)
         XCTAssertNil(LoomKeyframes.parse(Value.record(["opacity": Value.list([.int(0), .int(1)]), "since": Value.int(0)] as [String: Value]))?.since)
     }

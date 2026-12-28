@@ -18,14 +18,6 @@ extension ChatServiceContent {
         let byAccount = Value.bool(authorId == context.peerId)
         let font = LoomFont.normal(theme.fontSize)
         switch action {
-        case let .groupCreated(title):
-            let plan = ChatServicePresentation.record("groupCreated", ["title": .string(title), "author": author, "channel": channel])
-            guard let text = plan?["text"]?.asString else { return }
-            if plan?["linkAuthor"]?.isTruthy == true {
-                appendLinkingAuthor(text, color: grayTextColor, font: font)
-            } else {
-                composer.append(string: text, color: grayTextColor, font: font)
-            }
         case let .photoUpdated(image):
             guard let text = ChatServicePresentation.text("photo", [
                 "author": author, "channel": channel,

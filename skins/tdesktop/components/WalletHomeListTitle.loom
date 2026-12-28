@@ -1,0 +1,3 @@
+component WalletHomeListTitle(text) {
+    TintedLabel(text: text, font: 14, ink: "#0479e6|#179bff", weight: "semibold").lineLimit(1).frame(height: 40).padding(h: infoInset).fillWidth()
+}

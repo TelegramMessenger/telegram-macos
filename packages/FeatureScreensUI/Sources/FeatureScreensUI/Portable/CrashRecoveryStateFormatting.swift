@@ -4,7 +4,7 @@ public enum CrashRecoveryUpdateKind: String, Equatable, Sendable {
     case updater
 }
 
-public enum CrashRecoveryStatusSnapshot: Equatable, Sendable {
+public enum CrashRecoveryUpdateState: Equatable, Sendable {
     case checking
     case downloading(version: String, current: Int, total: Int)
     case preparing(version: String)
@@ -16,27 +16,11 @@ public enum CrashRecoveryStatusSnapshot: Equatable, Sendable {
 
 public struct CrashRecoveryStatusFields: Equatable, Sendable {
     public let kind: String
-    public let version: String?
-    public let current: Int?
-    public let total: Int?
-    public let currentSize: String?
-    public let totalSize: String?
-
-    public init(
-        kind: String,
-        version: String? = nil,
-        current: Int? = nil,
-        total: Int? = nil,
-        currentSize: String? = nil,
-        totalSize: String? = nil
-    ) {
-        self.kind = kind
-        self.version = version
-        self.current = current
-        self.total = total
-        self.currentSize = currentSize
-        self.totalSize = totalSize
-    }
+    public var version: String?
+    public var current: Int?
+    public var total: Int?
+    public var currentSize: String?
+    public var totalSize: String?
 }
 
 public enum CrashRecoveryStateFormatting {
@@ -45,7 +29,7 @@ public enum CrashRecoveryStateFormatting {
     }
 
     public static func statusFields(
-        _ status: CrashRecoveryStatusSnapshot,
+        _ status: CrashRecoveryUpdateState,
         formatBytes: (Int64) -> String
     ) -> CrashRecoveryStatusFields {
         switch status {

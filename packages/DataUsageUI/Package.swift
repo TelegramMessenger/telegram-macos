@@ -35,7 +35,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"), ("TelegramRust", "../TelegramRust"),
 ]
 
 package = Package(

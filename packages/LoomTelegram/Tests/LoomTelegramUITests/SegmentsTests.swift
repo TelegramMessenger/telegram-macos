@@ -14,7 +14,7 @@ extension SegmentsTests {
         """)
         let e = try XCTUnwrap(v.element(id: "s"))
         XCTAssertEqual(e.frame.size, CGSize(width: 210, height: 30))
-        let labels = v.showsRustRows ? paintLayers(v, "s").filter { $0.contents != nil } : try XCTUnwrap(v.attachmentLayer(for: e) as? SegmentsLayer).labelLayers
+        let labels = paintLayers(v, "s").filter { $0.contents != nil }
         XCTAssertEqual(labels.count, 3)
         let slots = v.segmentFrames(id: "s"), strip = try strip(v, e)
         XCTAssertEqual(slots.count, 3)
@@ -47,15 +47,27 @@ extension SegmentsTests {
     }
 
     private func strip(_ v: LoomView, _ e: Element) throws -> CGRect {
-        let layer = try XCTUnwrap(v.showsRustRows ? paintLayers(v, e.style.id).first { $0 is LoomGlassLayer } : v.attachmentLayer(for: e))
+        let layer = try XCTUnwrap(paintLayers(v, e.style.id).first { $0 is LoomGlassLayer })
         return layer.convert(layer.bounds, to: v.layer)
     }
 
-    private func selected(_ v: LoomView, _ e: Element) throws -> Int? {
-        guard let page = v.rustPage, page.isLive else { return try XCTUnwrap(v.attachmentLayer(for: e) as? SegmentsLayer).selectedIndex }
-        var state = try XCTUnwrap(page.observe([.string("segmentSelection"), .string(e.style.id)]))
+    private func interaction(_ v: LoomView) throws -> (tracking: Bool, lifted: Bool, offset: Double, limit: Double) {
+        v.rustPage?.flushPendingSync()
+        var r = try XCTUnwrap(v.rustPage?.observe([.string("segmentInteraction"), .string("s")]))
+        return try (XCTUnwrap(r.byte()) != 0, XCTUnwrap(r.byte()) != 0, XCTUnwrap(r.double()), XCTUnwrap(r.double()))
+    }
+
+    private func selection(_ v: LoomView) throws -> (index: Int?, moving: Bool) {
+        var state = try XCTUnwrap(v.rustPage?.observe([.string("segmentSelection"), .string("s")]))
         let index = try XCTUnwrap(state.count())
-        return index == 0 ? nil : index - 1
+        return (index == 0 ? nil : index - 1, try XCTUnwrap(state.byte()) != 0)
+    }
+
+    private func pill(_ v: LoomView) -> CALayer? { paintLayers(v, "s").first { $0.backgroundColor != nil && $0.cornerRadius > 0 && $0.bounds.height < 40 } }
+
+    private func selectionFrame(_ v: LoomView, _ e: Element) throws -> CGRect {
+        let layer = try XCTUnwrap(pill(v)), bounds = try strip(v, e)
+        return layer.convert(layer.bounds, to: v.layer).offsetBy(dx: -bounds.minX, dy: -bounds.minY)
     }
 
     private func click(_ v: LoomView, _ e: Element, _ point: CGPoint, window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws {
@@ -73,8 +85,9 @@ extension SegmentsTests {
     }
 
     func hosted(_ source: String, width: CGFloat = 640) throws -> (LoomView, NSWindow) {
-        let v = try view(source, width: width)
-        return (v, makeTestWindow(showing: v))
+        let v = try view(source, width: width), window = makeTestWindow(showing: v)
+        addTeardownBlock { window.close() }
+        return (v, window)
     }
 
     static let three = """
@@ -92,7 +105,6 @@ extension SegmentsTests {
             Segments(titles: ["Chats", "Media"], selected: selected, overlapping: \(overlapping))
                 .onChange { selected = newValue }.onTap { taps = taps + 1 }.id("tabs")
             """)
-            defer { window.close() }
             let element = try XCTUnwrap(view.element(id: "tabs"))
             let point = CGPoint(x: try XCTUnwrap(view.segmentFrames(id: "tabs").dropFirst().first).midX, y: 20)
             for _ in 0..<2 {
@@ -106,21 +118,19 @@ extension SegmentsTests {
 
     func testDragMovesTheSelectionAndReleaseSelectsTheNearest() throws {
         let (v, window) = try hosted(Self.three)
-        let e = try XCTUnwrap(v.element(id: "s")), l = try XCTUnwrap(v.attachmentLayer(for: e) as? SegmentsLayer)
-        let slots = l.slotFrames
+        let e = try XCTUnwrap(v.element(id: "s")), slots = v.segmentFrames(id: "s")
         try mouse(v, .leftMouseDown, e, CGPoint(x: slots[0].midX, y: 20), window: window)
-        XCTAssertTrue(l.isTracking)
+        XCTAssertTrue(try interaction(v).tracking)
         try mouse(v, .leftMouseDragged, e, CGPoint(x: slots[0].midX + 60, y: 20), window: window)
-        XCTAssertEqual(l.selectionLayer.frame.minX, slots[0].minX + 60, accuracy: 0.5)
+        XCTAssertEqual(try selectionFrame(v, e).minX, slots[0].minX + 60, accuracy: 0.5)
         try mouse(v, .leftMouseDragged, e, CGPoint(x: slots[2].midX + 10, y: 20), window: window)
         try mouse(v, .leftMouseUp, e, CGPoint(x: slots[2].midX + 10, y: 60), window: window)
         v.updateNow()
-        XCTAssertFalse(l.isTracking)
+        XCTAssertFalse(try interaction(v).tracking)
         XCTAssertEqual(v.value(of: "picked"), .int(2))
         XCTAssertEqual(v.value(of: "changes"), .int(1))
         XCTAssertEqual(v.value(of: "taps"), .int(1))
-        XCTAssertEqual(l.selectedIndex, 2)
-        window.close()
+        XCTAssertEqual(try selection(v).index, 2)
     }
 
     func testReleaseOutsideWithoutADragKeepsTheSelection() throws {
@@ -132,8 +142,7 @@ extension SegmentsTests {
         v.updateNow()
         XCTAssertEqual(v.value(of: "picked"), .int(0))
         XCTAssertEqual(v.value(of: "taps"), .int(0))
-        XCTAssertEqual(try selected(v, e), 0)
-        window.close()
+        XCTAssertEqual(try selection(v).index, 0)
     }
 
     func testTapOnTheSelectedSegmentRunsOnTapButNotOnChange() throws {
@@ -144,7 +153,6 @@ extension SegmentsTests {
         v.updateNow()
         XCTAssertEqual(v.value(of: "changes"), .int(0))
         XCTAssertEqual(v.value(of: "taps"), .int(1))
-        window.close()
     }
 
     func testOverflowScrollsInsteadOfMovingTheSelection() throws {
@@ -152,22 +160,22 @@ extension SegmentsTests {
         state picked = 0
         VStack { Segments(titles: ["Photos", "Videos", "Files", "Music", "Voice", "Links", "GIFs"], selected: picked).frame(width: 260).onChange { picked = newValue }.id("s") }
         """)
-        let e = try XCTUnwrap(v.element(id: "s")), l = try XCTUnwrap(v.attachmentLayer(for: e) as? SegmentsLayer)
+        let e = try XCTUnwrap(v.element(id: "s")), page = try XCTUnwrap(v.rustPage)
+        let l = try XCTUnwrap(page.segments(at: CGPoint(x: v.rect(of: e).midX, y: v.rect(of: e).midY)))
         XCTAssertGreaterThan(l.maximumScrollOffset, 0)
         XCTAssertTrue(l.scrollWheel(deltaX: -40, deltaY: 0, shift: false))
-        XCTAssertEqual(l.scrollOffset, 40)
+        XCTAssertEqual(try interaction(v).offset, 40)
         XCTAssertFalse(l.scrollWheel(deltaX: 0, deltaY: -10, shift: false))
         XCTAssertTrue(l.scrollWheel(deltaX: 0, deltaY: -10, shift: true))
-        XCTAssertEqual(l.scrollOffset, 50)
+        XCTAssertEqual(try interaction(v).offset, 50)
         try mouse(v, .leftMouseDown, e, CGPoint(x: 100, y: 20), window: window)
         try mouse(v, .leftMouseDragged, e, CGPoint(x: 70, y: 20), window: window)
-        XCTAssertEqual(l.scrollOffset, 80)
+        XCTAssertEqual(try interaction(v).offset, 80)
         try mouse(v, .leftMouseUp, e, CGPoint(x: 70, y: 20), window: window)
         v.updateNow()
         XCTAssertEqual(v.value(of: "picked"), .int(0))
         v.setAndUpdate("picked", .int(6))
-        XCTAssertEqual(l.scrollOffset, l.maximumScrollOffset)
-        window.close()
+        XCTAssertEqual(try interaction(v).offset, l.maximumScrollOffset)
     }
 
     func testLensLiftTravelAndDropFollowGlassSelectionLens() throws {
@@ -202,11 +210,10 @@ extension SegmentsTests {
         l.reset()
         XCTAssertNil(layers.surface)
         XCTAssertFalse(l.lens.hasPending)
-        window.close()
     }
 
     func testSegmentsAreARadioGroupWithAnActionPerTitle() throws {
-        let (v, window) = try hosted(Self.three)
+        let (v, _) = try hosted(Self.three)
         let e = try XCTUnwrap(v.element(id: "s"))
         XCTAssertEqual(v.accessibilityRole(for: e), .radioGroup)
         XCTAssertEqual(v.accessibilityInfo(for: e, prefix: "").value, .text("Overview"))
@@ -215,29 +222,26 @@ extension SegmentsTests {
         XCTAssertTrue(actions[1].handler())
         v.updateNow()
         XCTAssertEqual(v.value(of: "picked"), .int(1))
-        window.close()
     }
 
     func testOverlappingSegmentsMatchStorageUsageCapsuleAndSelectedSlot() throws {
-        let source = """
+        let (v, window) = try hosted("""
         state selected = 0
-        VStack {
-            Segments(titles: ["Chats", "Media", "Files", "Music", "Voice"], selected: selected, overlapping: true).id("s")
-        }
-        """
-        let v = try view(source, width: 540)
-        let control = try XCTUnwrap(v.element(id: "s")), layer = try XCTUnwrap(v.attachmentLayer(for: control) as? SegmentsLayer)
+        VStack { Segments(titles: ["Chats", "Media", "Files", "Music", "Voice"], selected: selected, overlapping: true).id("s") }
+        """, width: 540)
+        let control = try XCTUnwrap(v.element(id: "s")), bounds = try strip(v, control)
         let frames = v.segmentFrames(id: "s")
         XCTAssertEqual(frames.map(\.minX), [0, 55, 112, 159, 215])
         XCTAssertEqual(frames.map(\.width), [63, 65, 55, 64, 61])
-        XCTAssertEqual(layer.slotFrames, frames)
-        XCTAssertEqual(layer.bounds.size, CGSize(width: 276, height: 40))
-        XCTAssertEqual(layer.selectionLayer.frame, CGRect(x: 3, y: 3, width: 57, height: 34))
-        XCTAssertEqual(layer.maximumScrollOffset, 0)
+        let radios = (v.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        XCTAssertEqual(radios.map { v.convert(window.convertFromScreen($0.accessibilityFrame()), from: nil).offsetBy(dx: -bounds.minX, dy: -bounds.minY) }, frames)
+        XCTAssertEqual(bounds.size, CGSize(width: 276, height: 40))
+        XCTAssertEqual(try selectionFrame(v, control), CGRect(x: 3, y: 3, width: 57, height: 34))
+        XCTAssertEqual(try interaction(v).limit, 0)
 
         v.setAndUpdate("selected", .int(-1))
-        XCTAssertNil(layer.selectedIndex)
-        XCTAssertTrue(layer.selectionLayer.isHidden)
+        XCTAssertNil(try selection(v).index)
+        XCTAssertNil(pill(v))
 
         let localized = try view("""
         Segments(titles: ["Unterhaltungen", "Medien", "Dateien", "Musik", "Sprachnachrichten"], selected: 4, overlapping: true).id("s")
@@ -252,8 +256,7 @@ extension SegmentsTests {
         state titles = [["id": "peers", "title": "Chats"], ["id": "media", "title": "Media"], ["id": "files", "title": "Files"]]
         Segments(titles: titles, selected: selected, overlapping: true).id("s")
         """)
-        defer { window.close() }
-        let control = try XCTUnwrap(v.element(id: "s")), layer = try XCTUnwrap(v.attachmentLayer(for: control) as? SegmentsLayer)
+        let control = try XCTUnwrap(v.element(id: "s"))
         let radios = (v.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
         XCTAssertEqual(radios.map { $0.accessibilityRole()?.rawValue }, Array(repeating: NSAccessibility.Role.radioButton.rawValue, count: 3))
         XCTAssertEqual(radios.map { $0.accessibilityLabel() }, ["Chats", "Media", "Files"])
@@ -263,7 +266,7 @@ extension SegmentsTests {
         v.onSegmentPick = { _, index in picks.append(index) }
         try click(v, control, CGPoint(x: 60, y: 20), window: window)
         XCTAssertEqual(picks, [1])
-        XCTAssertEqual(layer.selectedIndex, 0)
+        XCTAssertEqual(try selection(v).index, 0)
         XCTAssertEqual(radios.map { $0.isAccessibilitySelected() }, [false, true, false])
 
         try mouse(v, .leftMouseDown, control, CGPoint(x: 30, y: 20), window: window)
@@ -290,26 +293,24 @@ extension SegmentsTests {
         state titles = [["id": "peers", "title": "Chats"], ["id": "media", "title": "Media"], ["id": "files", "title": "Files"]]
         VStack { Segments(titles: titles, selected: 0, overlapping: true).id("s") }
         """)
-        defer { window.close() }
-        let control = try XCTUnwrap(v.element(id: "s")), layer = try XCTUnwrap(v.attachmentLayer(for: control) as? SegmentsLayer)
+        let control = try XCTUnwrap(v.element(id: "s"))
         var picks: [Int] = []
         v.onSegmentPick = { _, index in picks.append(index) }
-        let held = CGPoint(x: layer.slotFrames[1].midX, y: 20)
+        let held = CGPoint(x: v.segmentFrames(id: "s")[1].midX, y: 20)
         try mouse(v, .leftMouseDown, control, held, window: window)
-        XCTAssertTrue(layer.isTracking)
+        XCTAssertTrue(try interaction(v).tracking)
 
         let media = Value.record(["id": .string("media"), "title": .string("Media")])
         let files = Value.record(["id": .string("files"), "title": .string("Files")])
         v.setAndUpdate("titles", .list([media, files]))
-        XCTAssertFalse(layer.isTracking)
-        XCTAssertFalse(layer.lens.isLifted)
-        XCTAssertFalse(layer.lens.hasPending)
+        XCTAssertFalse(try interaction(v).tracking)
+        XCTAssertFalse(try interaction(v).lifted)
+        XCTAssertFalse(try selection(v).moving)
         try mouse(v, .leftMouseUp, control, held, window: window)
         XCTAssertTrue(picks.isEmpty)
 
-        let shown = CGPoint(x: layer.slotFrames[0].midX, y: 20)
-        XCTAssertEqual(layer.selectedIndex, 0)
-        try click(v, control, shown, window: window)
+        XCTAssertEqual(try selection(v).index, 0)
+        try click(v, control, CGPoint(x: v.segmentFrames(id: "s")[0].midX, y: 20), window: window)
         XCTAssertEqual(picks, [0])
     }
 
@@ -318,36 +319,34 @@ extension SegmentsTests {
         state selected = 0
         VStack { Segments(titles: ["Chats", "Media", "Files"], selected: selected, overlapping: true).id("s") }
         """)
-        defer { window.close() }
-        let control = try XCTUnwrap(v.element(id: "s")), layer = try XCTUnwrap(v.attachmentLayer(for: control) as? SegmentsLayer)
+        let control = try XCTUnwrap(v.element(id: "s"))
         let radios = (v.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
         var picks: [Int] = []
         v.onSegmentPick = { _, index in picks.append(index) }
         XCTAssertTrue(radios[1].accessibilityPerformPress())
-        XCTAssertEqual(layer.selectedIndex, 0)
+        XCTAssertEqual(try selection(v).index, 0)
         XCTAssertEqual(picks, [1])
         XCTAssertEqual(radios.map { $0.isAccessibilitySelected() }, [false, true, false])
 
-        let held = CGPoint(x: layer.slotFrames[0].midX, y: 20)
+        let held = CGPoint(x: v.segmentFrames(id: "s")[0].midX, y: 20)
         try mouse(v, .leftMouseDown, control, held, window: window)
         try mouse(v, .leftMouseDragged, control, CGPoint(x: held.x + 7, y: held.y), window: window)
         v.setAndUpdate("selected", .int(1))
-        XCTAssertFalse(layer.isTracking)
-        XCTAssertEqual(layer.selectedIndex, 1)
+        XCTAssertFalse(try interaction(v).tracking)
+        XCTAssertEqual(try selection(v).index, 1)
         try mouse(v, .leftMouseUp, control, held, window: window)
         XCTAssertEqual(picks, [1])
-        XCTAssertEqual(layer.selectionLayer.frame.midX, layer.slotFrames[1].midX)
+        XCTAssertEqual(try selectionFrame(v, control).midX, v.segmentFrames(id: "s")[1].midX)
 
-        let shown = CGPoint(x: layer.slotFrames[1].midX, y: 20)
+        let shown = CGPoint(x: v.segmentFrames(id: "s")[1].midX, y: 20)
         try click(v, control, shown, window: window)
         XCTAssertEqual(picks, [1, 1])
     }
 
     func testOverlappingSegmentsKeepTheExternalAccessibilityParentOnHitTest() throws {
-        let (v, window) = try hosted("""
+        let (v, _) = try hosted("""
         VStack { Segments(titles: ["Chats", "Media"], selected: 0, overlapping: true).id("s") }
         """)
-        defer { window.close() }
         let container = NSView(frame: v.frame)
         v.segmentAccessibilityParent = container
         let radios = (v.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
@@ -365,8 +364,8 @@ extension SegmentsTests {
         let v = try view("""
         VStack { Segments(titles: ["Photo", "Video"], selected: 0).frame(width: 200).glass(appearance: "dark").id("s") }
         """)
-        let e = try XCTUnwrap(v.element(id: "s")), l = try XCTUnwrap(v.attachmentLayer(for: e) as? SegmentsLayer)
-        let tint = try XCTUnwrap(l.selectionLayer.backgroundColor?.components)
+        XCTAssertNotNil(v.element(id: "s"))
+        let tint = try XCTUnwrap(pill(v)?.backgroundColor?.components)
         XCTAssertEqual(tint[0], 1, accuracy: 0.001)
         XCTAssertEqual(tint[3], 0.1, accuracy: 0.001)
     }

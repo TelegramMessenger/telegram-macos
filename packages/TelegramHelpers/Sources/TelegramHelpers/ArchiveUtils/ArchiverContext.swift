@@ -24,179 +24,113 @@ public enum ArchiveStatus : Equatable {
     case fail(ZipError)
     case progress(Double)
 }
-public enum ArchiveSource : ValueEquatable, Hashable {
-    public func isValueEqual(to rhs: ArchiveSource) -> Bool {
-        switch self {
-        case let .resource(lhsResource):
-            if case let .resource(rhsResource) = rhs {
-                return lhsResource.isEqual(to: rhsResource)
-            } else {
-                return false
-            }
-        }
-    }
-    
-    public var contents:[URL] {
-        switch self {
-        case let .resource(resource):
-            if resource.path.contains("tg_temp_archive_") {
-                let files = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: resource.path), includingPropertiesForKeys: nil, options: FileManager.DirectoryEnumerationOptions.skipsHiddenFiles)
-                return files ?? [URL(fileURLWithPath: resource.path)]
-            }
-            return [URL(fileURLWithPath: resource.path)]
-        }
-    }
-    
-    
-    public func hash(into hasher: inout Hasher) {
-        switch self {
-        case let .resource(resource):
-            hasher.combine(resource.id)
-        }
-    }
-    
-    public func destinationURL(run: UUID) -> URL {
-        return URL(fileURLWithPath: temporaryMediaFolder + "\(archiveNamePrefix)\(self.uniqueId)-\(run.uuidString).zip")
-    }
-    
-    
-    public var uniqueId: Int64 {
-        switch self {
-        case .resource(let resource):
-            return resource.randomId
-        }
-    }
-    
+public enum ArchiveSource: ValueEquatable, Hashable {
     case resource(LocalFileArchiveMediaResource)
+
+    fileprivate var file: LocalFileArchiveMediaResource {
+        switch self {
+        case let .resource(file): return file
+        }
+    }
+
+    public func isValueEqual(to rhs: ArchiveSource) -> Bool { file.isEqual(to: rhs.file) }
+    public func hash(into hasher: inout Hasher) { hasher.combine(file.id) }
+    public var uniqueId: Int64 { file.randomId }
+
+    public var contents: [URL] {
+        let folder = URL(fileURLWithPath: file.path)
+        guard file.isStagingDirectory else { return [folder] }
+        return (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+    }
+
+    public func destinationURL(run: UUID) -> URL {
+        URL(fileURLWithPath: temporaryMediaFolder + "\(archiveNamePrefix)\(uniqueId)-\(run.uuidString).zip")
+    }
 }
 
-private final class Archiver {
-    private let status: ValuePromise<ArchiveStatus> = ValuePromise(.waiting, ignoreRepeated: true)
-    var statusSignal:Signal<ArchiveStatus, NoError> {
-        return status.get()
-    }
-    let destination: URL
-    private let source: ArchiveSource
-    private let queue: Queue
-    private let cancelled = Atomic<Bool>(value: false)
-    init(source : ArchiveSource, queue: Queue) {
-        self.queue = queue
-        self.source = source
-        self.destination = source.destinationURL(run: UUID())
-    }
-    
+private final class ArchiveStatusContext {
+    let updates = ValuePromise<ArchiveStatus>(.none, ignoreRepeated: true)
+    var status: ArchiveStatus = .none { didSet { updates.set(status) } }
+    var run: (destination: URL, cancelled: Atomic<Bool>)?
+    var handedOver = false
+
     func cancel() {
-        _ = cancelled.swap(true)
-        try? FileManager.default.removeItem(at: destination)
+        guard let run else { return }
+        _ = run.cancelled.swap(true)
+        try? FileManager.default.removeItem(at: run.destination)
+        self.run = nil
+        status = .none
     }
-    
-    func start(keeping destinations: [URL]) {
-        let kept = Set(destinations.map { $0.lastPathComponent })
-        let destination = self.destination
-        let source = self.source
-        let cancelled = self.cancelled
-        queue.async { [weak status] in
-            guard let status = status else {return}
+
+    func start(_ source: ArchiveSource, reportingOn queue: Queue, keeping kept: Set<String>) {
+        let destination = source.destinationURL(run: UUID())
+        let cancelled = Atomic<Bool>(value: false)
+        run = (destination, cancelled)
+        status = .waiting
+        let report: (ArchiveStatus) -> Void = { [weak self] status in
+            queue.async {
+                guard let self, self.run?.destination == destination else { return }
+                self.status = status
+            }
+        }
+        Queue.concurrentDefaultQueue().async {
             removeStaleArchives(keeping: kept)
             let contents = source.contents
-            if !contents.isEmpty {
-                do {
-                    let isFinished = try ZipArchive.write(contents, to: destination, progress: { progress in
-                        status.set(.progress(progress))
-                    }, isCancelled: { cancelled.with { $0 } })
-                    if isFinished, !cancelled.with({ $0 }) {
-                        status.set(.done(destination))
-                    } else {
-                        try? FileManager.default.removeItem(at: destination)
-                    }
-                } catch {
-                    if let error = error as? ZipError {
-                        status.set(.fail(error))
-                    }
+            guard !contents.isEmpty else { return report(.fail(.zipFail)) }
+            do {
+                let finished = try ZipArchive.write(contents, to: destination, progress: { report(.progress($0)) }, isCancelled: { cancelled.with { $0 } })
+                if finished, !cancelled.with({ $0 }) {
+                    report(.done(destination))
+                } else {
+                    try? FileManager.default.removeItem(at: destination)
                 }
-            } else {
-                status.set(.fail(.zipFail))
+            } catch {
+                report(.fail(error as? ZipError ?? .zipFail))
             }
         }
-        
     }
 }
-private final class ArchiveStatusContext {
-    var status: ArchiveStatus = .none
-    let subscribers = Bag<(ArchiveStatus) -> Void>()
-}
+
 public class ArchiverContext {
     private let queue = Queue(name: "ArchiverContext")
-    private var contexts: [ArchiveSource: Archiver] = [:]
-    private let archiveQueue: Queue = Queue.concurrentDefaultQueue()
-    private var statusContexts: [ArchiveSource: ArchiveStatusContext] = [:]
-    private var statusesDisposable:[ArchiveSource : Disposable] = [:]
-    public init() {
-    }
-    
-    deinit {
-        self.queue.sync {
-            self.contexts.removeAll()
-            for status in statusesDisposable {
-                status.value.dispose()
-            }
-        }
-    }
-    
+    private var contexts: [ArchiveSource: ArchiveStatusContext] = [:]
+
+    public init() {}
+
     public func remove(_ source: ArchiveSource) {
-        queue.async {
-            self.contexts.removeValue(forKey: source)?.cancel()
-            self.statusesDisposable[source]?.dispose()
-        }
+        queue.async { self.contexts[source]?.cancel() }
     }
-    
+
     public func archive(_ source: ArchiveSource, startIfNeeded: Bool = false) -> Signal<ArchiveStatus, NoError> {
         let queue = self.queue
         return Signal { [weak self] subscriber in
-            guard let `self` = self else { return EmptyDisposable }
-            if self.statusContexts[source] == nil {
-                self.statusContexts[source] = ArchiveStatusContext()
+            guard let self else { return EmptyDisposable }
+            let context = self.contexts[source] ?? ArchiveStatusContext()
+            self.contexts[source] = context
+            if startIfNeeded, case let .done(url) = context.status, !FileManager.default.fileExists(atPath: url.path) {
+                context.cancel()
             }
-            
-            let statusContext = self.statusContexts[source]!
-            
-            let index = statusContext.subscribers.add({ status in
-                subscriber.putNext(status)
-            })
-            
-            if startIfNeeded, case let .done(url) = statusContext.status, !FileManager.default.fileExists(atPath: url.path) {
-                self.contexts.removeValue(forKey: source)
-                self.statusesDisposable[source]?.dispose()
-            }
-            
-            if self.contexts[source] == nil, startIfNeeded {
-                let archiver = Archiver(source: source, queue: self.archiveQueue)
-                self.contexts[source] = archiver
-                self.statusesDisposable[source] = (archiver.statusSignal |> deliverOn(queue)).start(next: { status in
-                    statusContext.status = status
-                    for subscriber in statusContext.subscribers.copyItems() {
-                        subscriber(statusContext.status)
-                    }
-                }, completed: {
-                    subscriber.putCompletion()
-                })
-                archiver.start(keeping: self.contexts.values.map { $0.destination })
-            } else {
-                for subscriber in statusContext.subscribers.copyItems() {
-                    subscriber(statusContext.status)
+            if startIfNeeded, context.run == nil {
+                if source.file.isStagingDirectory && (context.handedOver || !source.file.matchesStagingDirectory(bind: true)) {
+                    subscriber.putNext(.fail(.zipFail))
+                    return EmptyDisposable
                 }
+                let kept = Set(self.contexts.values.compactMap { $0.run?.destination.lastPathComponent })
+                context.start(source, reportingOn: queue, keeping: kept)
             }
-            
-            return ActionDisposable {
-                self.queue.async {
-                    if let current = self.statusContexts[source] {
-                        current.subscribers.remove(index)
-                    }
-                }
-            }
+            return context.updates.get().start(next: subscriber.putNext)
         } |> runOn(queue)
     }
 
+    public func fetch(_ source: ArchiveSource) -> Signal<ArchiveStatus, NoError> {
+        archive(source, startIfNeeded: true) |> beforeNext { [weak self] status in
+            guard case let .done(url) = status, source.file.isStagingDirectory,
+                  let context = self?.contexts[source], context.run?.destination == url, !context.handedOver else { return }
+            context.handedOver = true
+            guard source.file.matchesStagingDirectory() else { return }
+            try? FileManager.default.removeItem(atPath: source.file.path)
+        }
+    }
 }
 
 public let archiver: ArchiverContext = ArchiverContext()

@@ -36,9 +36,16 @@ struct ServiceTextContext {
 
     func text(for action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         switch action {
-        case .communityChanged, .joinedViaCommunity, .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .groupCreatorChange:
-            return memberText(action)
-        case .groupCreated, .channelMigratedFromGroup, .groupMigratedToChannel, .historyCleared, .historyScreenshot, .messageAutoremoveTimeoutUpdated, .photoUpdated, .pinnedMessageUpdated, .titleUpdated, .setChatTheme, .setChatWallpaper, .setSameChatWallpaper, .suggestedProfilePhoto, .suggestedBirthday, .copyProtectionToggle, .copyProtectionRequest, .geoProximityReached, .customText, .unknown:
+        case .joinedViaCommunity, .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .groupCreatorChange, .groupCreated:
+            let sentence = ChatServicePresentation.members(action, in: message, by: authorName, byAccount: authorId == accountPeerId) { ids in
+                if case .removedMembers = action { return peerCompactDisplayTitles(ids, message.peers) }
+                return ids.compactMap { message.peers[$0]?.displayTitle }.joined(separator: ", ")
+            }
+            return (sentence ?? "", [])
+        case let .communityChanged(communityId):
+            guard let communityId else { return (L.textUtils.removedFromCommunity, []) }
+            return ((message.peers[communityId] as? TelegramCommunity).map { L.textUtils.addedToCommunity($0.title) } ?? "", [])
+        case .channelMigratedFromGroup, .groupMigratedToChannel, .historyCleared, .historyScreenshot, .messageAutoremoveTimeoutUpdated, .photoUpdated, .pinnedMessageUpdated, .titleUpdated, .setChatTheme, .setChatWallpaper, .setSameChatWallpaper, .suggestedProfilePhoto, .suggestedBirthday, .copyProtectionToggle, .copyProtectionRequest, .geoProximityReached, .customText, .unknown:
             return chatText(action)
         case .botDomainAccessGranted, .botAppAccessGranted, .botSentSecureValues, .attachMenuBotAllowed, .requestedPeer, .webViewData, .phoneNumberRequest, .gameScore, .botInvite, .managedBotCreated:
             return botText(action)

@@ -14,10 +14,11 @@ export TELEGRAM_ENGINE=<folder>
 swift build --package-path packages/SharedCore
 swift build --package-path packages/Localization
 swift build --package-path packages/InAppSettings
-swift test --package-path packages/FoundationUtils --filter FoundationUtilsTests
+bash rust/app/build.sh
+TELEGRAM_RUST_STANDALONE=1 swift test --package-path packages/FoundationUtils --filter FoundationUtilsTests
 ```
 
-In PowerShell set it with `$env:TELEGRAM_ENGINE = "<folder>"`.
+On Windows run `rust/app/build.sh` in Git Bash. In PowerShell set the variables with `$env:TELEGRAM_ENGINE = "<folder>"` and `$env:TELEGRAM_RUST_STANDALONE = "1"`.
 
 The pinned commit of `submodules/telegram-ios` is not public. A public checkout takes the branch `loom-macos-pin`, which holds the newest public sources, instead of the first line. It needs no SSH key:
 
@@ -27,6 +28,7 @@ git clone --filter=blob:none --single-branch --branch loom-macos-pin https://git
 
 - Without the variable the packages stop with a message that names it. `FoundationUtils` still builds then, without `FileDownloadSignal.swift` and `ResourcesQueue.swift`, and so do `InstantPageCore`, without its `Article` folder, `HiddenChats`, with `HiddenSpace` alone, and `EmojiAnimations`, without the files its `Package.swift` excludes, so their parser and storage tests need no engine. `InstantPageUI` keeps only `InstantPageState` then, and `LottiePlayer` offers only `LottieFrameStorage` and its tests.
 - Building a package needs no Rust. A program or test that links Postbox or TelegramCore also needs `cargo build --release --manifest-path native/Cargo.toml` first, and ALSA (`libasound2-dev`) on Linux. Run it inside the folder: its `.cargo/config.toml` lets the `aes` crate use the AES instructions of ARM64 processors. Your own flags in `RUSTFLAGS` override that file, so add `--cfg aes_armv8` to them. `CLIENT_NATIVE_LIBRARY` names another folder for the library.
+- A program or test that links `PlatformServices` needs `loom_bridge`, the Rust library of this repository. `rust/app/build.sh` makes it and needs the submodule `packages/Loom`. Set `TELEGRAM_RUST_STANDALONE=1` for the command too. Without it the packages leave `loom_bridge` out, because the app has the same code in its window library, and the link stops with undefined symbols such as `loom_bridge_free`.
 - The engine takes `PlatformServices` from this checkout's `packages`, so each checkout needs an engine folder of its own.
 - Run the command again after the submodule or `tools/engine` changed. It updates the engine and keeps `<folder>/cache` and the builds. It refuses a folder that holds another package.
 - The chosen output folder may be reached through a symbolic link. Its managed roots (`cache`, `cache/base`, `.cargo`, `Sources`, `Tests`, `engine`, `native`) must not themselves be symbolic links: staging refuses them before updating the engine.
@@ -46,11 +48,13 @@ Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core a
 - Biometrics are refused with `biometricsUnavailable` and nothing is written for them. On a Mac the system itself releases the key only to an enrolled finger.
 - `PortableCrypto` has the part of CryptoKit that these modules use, on top of `native/`.
 
-The tests need the library from `native/`, see above:
+The tests need the library from `native/` and `loom_bridge`, see [Stage](#stage). On Windows run these lines in Git Bash:
 
 ```sh
-swift build --package-path <folder> --product TelegramEnginePackageTests
-swift test --package-path <folder> --skip-build
+bash rust/app/build.sh
+(cd <folder> && cargo build --release --manifest-path native/Cargo.toml)
+TELEGRAM_RUST_STANDALONE=1 swift build --package-path <folder> --product TelegramEnginePackageTests
+TELEGRAM_RUST_STANDALONE=1 swift test --package-path <folder> --skip-build
 ```
 
 ## Wallet
@@ -80,7 +84,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 | `Package.swift` | The manifest of the staged package |
 | `Patches/engine.patch` | Edits to telegram-ios sources that Linux and Windows need |
 | `Shims/` | Portable replacements for Apple and Objective-C modules |
-| `Tests/` | `EngineTests`: file calls, network state, proxy logs, the system proxy, the release of a database, damaged databases and files that another program holds. `swift test` in the staged folder runs them once `native/` is built |
+| `Tests/` | `EngineTests`: file calls, network state, proxy logs, the system proxy, the release of a database, damaged databases and files that another program holds. [Passcode](#passcode) has the commands that run them |
 | `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, AES-GCM and HKDF, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
 
 ## Change a patched file

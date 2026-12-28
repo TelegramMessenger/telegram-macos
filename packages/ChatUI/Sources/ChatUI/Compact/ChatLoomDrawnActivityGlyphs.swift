@@ -32,7 +32,7 @@ final class ChatLoomDrawnActivityTrack {
     private static let lifetime: Double = 300
     private static var tracks: [MessageId: ChatLoomDrawnActivityTrack] = [:]
     private static let planner = (try? LoomScreenSource.bundled(id: "chat.activity.counter", bundle: .module).bundledDocument())
-        .map { LoomRuntime(document: $0, trust: .app) }
+        .map { LoomRule(document: $0, trust: .app) }
     private static let previousGlyphShape = LoomShape.of(sorted: ["delay", "id", "leaving", "since", "source", "text", "width", "x"])
     private static let measuredGlyphShape = LoomShape.of(sorted: ["text", "width"])
 

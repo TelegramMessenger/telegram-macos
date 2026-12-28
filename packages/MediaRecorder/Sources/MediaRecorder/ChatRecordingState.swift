@@ -232,14 +232,8 @@ open class ChatRecordingState : ValueEquatable {
             if accepted {
                 self.updateTrimRange(nil)
             }
-            guard let destination else {
-                request?.end()
-                self.isPreparingSubmission = false
-                self.submissionState.set(.failed)
-                return
-            }
-            guard accepted else {
-                request?.fail(.preparation)
+            guard let destination, accepted else {
+                if destination == nil { request?.end() } else { request?.fail(.preparation) }
                 self.isPreparingSubmission = false
                 self.submissionState.set(.failed)
                 return
@@ -264,14 +258,19 @@ open class ChatRecordingState : ValueEquatable {
         let data = request?.observingPreparation(contextBoundData) ?? contextBoundData
         MediaRecorderHooks.setPendingRecording(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext(), request)
         closeRecorderModal()
-        LoomModals.closeAll()
+        closeOtherModals(in: chatInteraction)
         MediaRecorderHooks.clearRecordingState(chatInteraction)
     }
 
     public final func discard(from chatInteraction: Any, closingOtherModals: Bool = false) {
         cancel()
-        if closingOtherModals { LoomModals.closeAll() }
+        if closingOtherModals { closeOtherModals(in: chatInteraction) }
         MediaRecorderHooks.clearRecordingState(chatInteraction)
+    }
+
+    private func closeOtherModals(in chatInteraction: Any) {
+        guard let chat = chatInteraction as? ChatInteractionProtocol else { return }
+        LoomModals.closeAll(in: chat.interactionContext.hostWindow)
     }
     
     deinit {

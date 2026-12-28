@@ -1,17 +1,14 @@
-import ChatCore; import LoomUI
+import ChatCore; import LoomUI; import ChatUI
 import PlatformServices
 import Foundation
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
-import ChatUI
 import CallsUI
 import StoriesUI
-import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import ThemeSettings
-import InputView
 import WebAppUI
 import AppAnalytics
 import LockdownMode
@@ -427,7 +424,8 @@ private extension LinkResolver {
     func openPeer(_ peer: Peer, messageId: MessageId?, action: ChatInitialAction?, forceProfile: Bool, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let origin = inheritedOrigin.restricting(context: context, peerId: peer.id)
         origin.perform {
-            guard peerIsChannelForum(peer) else {
+            let isAlbum = if case .album = action { true } else { false }
+            guard peerIsChannelForum(peer), !forceProfile, !isAlbum else {
                 let hasText = if case .inputText = action { true } else { false }
                 var id = peer.id
                 if case .direct = action { id = (peer as? TelegramChannel)?.linkedMonoforumId ?? id }

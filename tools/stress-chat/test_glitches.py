@@ -139,6 +139,45 @@ class DetectorTests(unittest.TestCase):
                     frames[2].rows[2].y += 16
                 self.assertNotIn("blank row", [hit["fault"] for hit in self.findings(frames)])
 
+    def test_row_missing_across_several_frames(self):
+        for step in (0, 4, -4):
+            for count in (2, 5):
+                with self.subTest(step=step, count=count):
+                    frames = [sample(i) for i in range(count + 2)]
+                    for i, frame in enumerate(frames):
+                        frame.offset = 200 + step * i
+                        frame.gesture = "turn-up" if i < 2 else "turn-down"
+                        for row in frame.rows.values():
+                            row.y += step * i
+                    for frame in frames[1:-1]:
+                        del frame.rows[2]
+                    hit, = self.findings(frames)
+                    self.assertEqual((hit["fault"], hit["id"]), ("blank row", 2))
+                    self.assertEqual((hit["gesture"], hit["time"]), ("turn-up", round(1 / 120, 4)))
+                    self.assertEqual(hit["images"], ["0.jpg", "1.jpg", f"{count + 1}.jpg"])
+
+    def test_gap_must_stay_visible_and_empty_until_the_row_returns(self):
+        for case in ("offscreen", "replacement", "reflow", "no offset", "blank history", "never returns"):
+            with self.subTest(case=case):
+                frames = [sample(i, moving=True) for i in range(5)]
+                for i, frame in enumerate(frames):
+                    frame.offset = 200 + 4 * i
+                for frame in frames[1:-1]:
+                    del frame.rows[2]
+                if case == "offscreen":
+                    frames[2].offset = 50
+                elif case == "replacement":
+                    frames[2].rows[4] = Row(4, "text", 138, 60, b"")
+                elif case == "reflow":
+                    frames[-1].rows[2].height += 10
+                elif case == "no offset":
+                    frames[2].offset = None
+                elif case == "blank history":
+                    frames[2].rows.clear()
+                else:
+                    del frames[-1].rows[2]
+                self.assertNotIn("blank row", [hit["fault"] for hit in self.findings(frames)])
+
     def test_unpaced_captures_are_not_display_timing(self):
         frames = [sample(i * 120) for i in range(4)]
         for frame in frames:
@@ -286,6 +325,18 @@ class ReplayTests(unittest.TestCase):
         frames[3].rows.clear()
         hit, = replay(frames)
         self.assertEqual((hit["gesture"], hit["fault"]), ("turn-down", "blank history"))
+
+        for blank in ((2,), (2, 3, 4, 5), (3,)):
+            with self.subTest(blank=blank):
+                frames = [sample(j) for j in range(6)]
+                for frame in frames[3:]:
+                    frame.time += 2
+                for j in blank:
+                    frames[j].rows.clear()
+                hit, = replay(frames, ("drag", "fling-up"))
+                self.assertEqual(hit["fault"], "blank history")
+                self.assertEqual(hit["gesture"], "drag" if blank[0] == 2 else "fling-up")
+                self.assertEqual(hit["images"], [f"{i}.jpg" for i in range(blank[0] - 1, blank[0] + 2)])
 
     def test_replay(self):
         import json

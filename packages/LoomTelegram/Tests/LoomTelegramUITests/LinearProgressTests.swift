@@ -1,18 +1,30 @@
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
-@testable import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 import LoomTelegram
 
 final class LinearProgressTests: WindowTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
-        try mountTitled(testView(source, 300, 100))
-    }
+    private func makeView(_ source: String) throws -> LoomView { try mountTitled(testView(source, 300, 100)) }
 
     private func bar(_ view: LoomView) throws -> (Element, BarLayer, LoomLinearBar) {
         let e = try XCTUnwrap(view.element(id: "bar"))
         let l = try XCTUnwrap(e.renderObject as? BarLayer)
         return (e, l, try XCTUnwrap(l.linear))
+    }
+
+    private func linearSlider(_ view: LoomView) throws -> Element {
+        let bar = try XCTUnwrap(view.element(id: "bar"))
+        XCTAssertEqual(view.attachmentLayers(id: "bar").count, 1)
+        XCTAssertNotNil(view.attachmentLayer(id: "bar")?.sublayers?.last)
+        return bar
+    }
+
+    private func preview(_ view: LoomView) throws -> CGFloat? {
+        view.updateNow()
+        let track = try XCTUnwrap(view.attachmentLayer(id: "bar"))
+        let shown = try XCTUnwrap(track.sublayers?.last).frame.width / track.bounds.width
+        return shown == (try XCTUnwrap(view.value(of: "p")?.asDouble)) ? nil : shown
     }
 
     func testOptionsParseTheLegacySettings() {
@@ -31,53 +43,43 @@ final class LinearProgressTests: WindowTestCase {
     }
 
     func testLayoutFollowsLinearProgressControl() throws {
-        let v = try makeView("""
-        state p = 0.004
-        VStack { Slider(p, lineWidth: 5).linear(["align": "center", "round": true, "minimum": true, "ranges": [[0, 0.5]]]).frame(width: 201, height: 12).padding(leading: 10, trailing: 10).id("bar") }
-        """)
-        v.renderer.scale = 2
+        let v = try makeView(uiFixture("linear-ranges"))
+        v.setDeveloperRasterScale(2)
         v.forceFullRender()
-        let (_, l, b) = try bar(v)
-        XCTAssertEqual(b.container.frame, CGRect(x: 10, y: 3.5, width: 181, height: 5))
-        XCTAssertEqual(b.container.cornerRadius, 2.5)
-        let progress = try XCTUnwrap(b.container.sublayers?.last)
+        let bar = try linearSlider(v)
+        let frame = v.rect(of: bar)
+        let container = try XCTUnwrap(v.attachmentLayers(id: "bar").first)
+        XCTAssertEqual(container.frame.offsetBy(dx: -frame.minX, dy: -frame.minY), CGRect(x: 10, y: 3.5, width: 181, height: 5))
+        XCTAssertEqual(container.cornerRadius, 2.5)
+        let progress = try XCTUnwrap(container.sublayers?.last)
         XCTAssertEqual(progress.frame.width, 5)
-        XCTAssertEqual(b.container.sublayers?.count, 4)
-        XCTAssertNil(l.track.superlayer)
+        XCTAssertEqual(container.sublayers?.count, 4)
+        XCTAssertNil(v.attachmentLayers(id: "bar").first { $0 !== container })
         v.setAndUpdate("p", .double(0.5))
-        XCTAssertEqual(b.container.sublayers?.count, 3)
+        XCTAssertEqual(container.sublayers?.count, 3)
+        XCTAssertTrue(progress === container.sublayers?.last)
         XCTAssertEqual(progress.frame.width, 90.5)
     }
 
     func testDeferredScrubbingShowsTheDragAndCommitsOnRelease() throws {
-        let v = try makeView("""
-        state p = 0.1
-        state changes = 0
-        VStack { Slider(p, lineWidth: 4).linear(["live": false]).onChange { p = newValue; changes = changes + 1 }.frame(width: 200, height: 10).id("bar") }
-        """)
-        let (e, _, b) = try bar(v)
+        let v = try makeView(uiFixture("linear-scrub-deferred"))
+        let e = try linearSlider(v)
         sendMouse(.leftMouseDown, v, e, x: 50)
-        XCTAssertEqual(b.scrubbing ?? -1, 0.25, accuracy: 0.001)
+        XCTAssertEqual(try preview(v) ?? -1, 0.25, accuracy: 0.001)
         sendMouse(.leftMouseDragged, v, e, x: 150)
-        XCTAssertEqual(b.scrubbing ?? -1, 0.75, accuracy: 0.001)
+        XCTAssertEqual(try preview(v) ?? -1, 0.75, accuracy: 0.001)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(0))
         sendMouse(.leftMouseUp, v, e, x: 160)
         v.updateNow()
-        XCTAssertNil(b.scrubbing)
+        XCTAssertNil(try preview(v))
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(1))
         XCTAssertEqual(v.runtime.value(of: "p")?.asDouble ?? -1, 0.8, accuracy: 0.001)
     }
 
     func testScrubPhasesFollowLinearProgressControl() throws {
-        let v = try makeView("""
-        state p = 0.1
-        state phases = ""
-        state last = -1
-        state changes = 0
-        VStack { Slider(p, lineWidth: 4).linear(["live": false]).padding(h: 10).onChange { p = newValue; changes = changes + 1 }.onScrub { phases = phases + phase + ","; last = value }.frame(width: 200, height: 10).id("bar") }
-        """)
-        let (e, _, _) = try bar(v)
+        let v = try makeView(uiFixture("linear-scrub-phases"))
+        let e = try linearSlider(v)
         sendMouse(.mouseMoved, v, e, x: 55)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "phases"), .string("hover,"))
@@ -102,14 +104,10 @@ final class LinearProgressTests: WindowTestCase {
     }
 
     func testLiveScrubbingWritesEveryDrag() throws {
-        let v = try makeView("""
-        state p = 0.1
-        state changes = 0
-        VStack { Slider(p, lineWidth: 4).linear(["align": "center"]).onChange { p = newValue; changes = changes + 1 }.frame(width: 200, height: 10).id("bar") }
-        """)
-        let (e, _, b) = try bar(v)
+        let v = try makeView(uiFixture("linear-scrub-live"))
+        let e = try linearSlider(v)
         sendMouse(.leftMouseDown, v, e, x: 50)
-        XCTAssertNil(b.scrubbing)
+        XCTAssertNil(try preview(v))
         sendMouse(.leftMouseDragged, v, e, x: 100)
         sendMouse(.leftMouseDragged, v, e, x: 120)
         sendMouse(.leftMouseUp, v, e, x: 120)
@@ -118,11 +116,7 @@ final class LinearProgressTests: WindowTestCase {
     }
 
     func testPlaybackKeepsARunWithinAFifthOfASecond() throws {
-        let v = try makeView("""
-        state pb = null
-        state p = 0.2
-        VStack { Slider(p, lineWidth: 2).linear(["align": "bottom"]).playback(pb).frame(width: 200, height: 2).id("bar") }
-        """)
+        let v = try makeView(uiFixture("linear-seek"))
         let (_, l, b) = try bar(v)
         var clock: CFTimeInterval = 101
         b.now = { clock }
@@ -149,10 +143,7 @@ final class LinearProgressTests: WindowTestCase {
     }
 
     func testAFinishedRunIsNotAddedAndStopsTheRunningOne() throws {
-        let v = try makeView("""
-        state pb = null
-        VStack { Slider(0.2, lineWidth: 2).linear(["align": "bottom"]).playback(pb).frame(width: 200, height: 2).id("bar") }
-        """)
+        let v = try makeView(uiFixture("linear-stop"))
         let (_, _, b) = try bar(v)
         b.now = { 101 }
         v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(100), "offset": .double(2), "speed": .double(1)]))
@@ -167,26 +158,20 @@ final class LinearProgressTests: WindowTestCase {
     }
 
     func testWithoutLinearTheSliderIsUnchanged() throws {
-        let v = try makeView("""
-        state p = 0.5
-        VStack { Slider(p, lineWidth: 3).frame(width: 200, height: 20).id("bar") }
-        """)
-        let l = try XCTUnwrap(v.element(id: "bar")?.renderObject as? BarLayer)
-        XCTAssertNil(l.linear)
-        XCTAssertNotNil(l.track.superlayer)
-        XCTAssertEqual(l.fill.frame.width, 100)
+        let v = try makeView(uiFixture("linear-plain"))
+        let track = try XCTUnwrap(v.attachmentLayers(id: "bar").first)
+        XCTAssertEqual(try XCTUnwrap(v.element(id: "bar")).style.linear, .null)
+        XCTAssertNotNil(track.superlayer)
+        XCTAssertEqual(try XCTUnwrap(track.sublayers?.last).frame.width, 100)
     }
 
     func testLinearBarIsFreed() throws {
         weak var weakView: LoomView?
         weak var weakLayer: CALayer?
         try autoreleasepool {
-            let v = try makeView("""
-            state pb = ["duration": 10, "offset": 2, "speed": 1]
-            VStack { Slider(0.3, lineWidth: 2).linear(["ranges": [[0, 1]]]).playback(pb).frame(width: 200, height: 2).id("bar") }
-            """)
+            let v = try makeView(uiFixture("linear-free"))
             weakView = v
-            weakLayer = try XCTUnwrap(v.element(id: "bar")?.renderObject as? CALayer)
+            weakLayer = try XCTUnwrap(v.attachmentLayer(id: "bar"))
             closeTestWindows(detach: true)
         }
         let deadline = Date().addingTimeInterval(1.5)

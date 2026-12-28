@@ -1,5 +1,5 @@
 title "Telegram.GeneralSettingsViewController"
-meta titleState = "heading"
+meta accountInfoTitle = "AccountSettings.Advanced"
 meta analytics = "settings.general"
 meta ready = "ready"
 meta commandBackKeyPassThrough = true
@@ -11,7 +11,6 @@ import settings
 import ui
 import keyNames from "telegram:names"
 
-state heading = accountInfoLayout == 1 ? "AccountSettings.Advanced" : ""
 state features = nil from app.features()
 state liteMode = nil from settings.get("power.saving")
 state spellWhileTyping = nil from settings.get("input.spell_check")

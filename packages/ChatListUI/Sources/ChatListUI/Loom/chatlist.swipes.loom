@@ -25,8 +25,10 @@ func swipeButton(id, label, tone, fill, destructive, closes) = [
     "destructive": destructive, "fill": fill, "closeOnUpdate": closes, "animationGroup": swipeIconInfo(id).group
 ]
 
+func muteTitle(muted) = muted ? l10n("ChatList.Swiping.Unmute") : l10n("ChatList.Swiping.Mute")
+
 func swipeAction(id) = id == "delete" ? swipeButton(id, l10n("ChatList.Swiping.Delete"), "destructive", false, true, false) :
-    id == "mute" || id == "unmute" ? swipeButton(id, id == "mute" ? l10n("ChatList.Swiping.Mute") : l10n("ChatList.Swiping.Unmute"), "neutral", false, false, false) :
+    id == "mute" || id == "unmute" ? swipeButton(id, muteTitle(id == "unmute"), "neutral", false, false, false) :
     swipeButton(id, id == "closeTopic" ? l10n("ChatList.RowView.Close") : l10n("ChatList.RowView.Reopen"), "inactive", false, false, false)
 
 func archiveSwipes(s) {
@@ -55,6 +57,6 @@ func chatSwipes(s) {
     return [leading, [pin, swipeAction("delete")] + archive]
 }
 
-func muteAction(s) = s == nil || s.group || s.topic ? "" : swipeAction(s.muted ? "unmute" : "mute").title
+func muteAction(s) = s == nil || s.group || s.topic ? "" : muteTitle(s.muted)
 
 func rowSwipes(s) = s == nil ? [[], []] : s.group ? archiveSwipes(s) : s.topic ? topicSwipes(s) : chatSwipes(s)

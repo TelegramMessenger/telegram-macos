@@ -1,16 +1,21 @@
+import AppAnalytics
 import ChatCore; import AppWiring
 import ChatInputText
+import ChatModeTypes
 import Foundation
 @testable import InputDataUI
 import InputTextView
 @testable import InstantPageUI
 import LoomCore
 import LoomUI
+import PeerInfoUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramLinks
+import TelegramUtils
 import XCTest
 
 final class LinkWiringTests: WiringTestCase {
@@ -108,5 +113,57 @@ final class LinkWiringTests: WiringTestCase {
         let data = try XCTUnwrap(pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")))
         XCTAssertEqual(Set(try AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data).attributes.map { "\($0)" }),
                        Set([ChatTextInputAttribute.bold(0 ..< 4), .url(5 ..< 9, "https://example.org")].map { "\($0)" }))
+    }
+
+    func testExternalLinksOpenTheExpectedScreen() throws {
+        enum Opened: Equatable { case profile(PeerId, PeerMediaCollectionMode? = nil, Int32? = nil), chat(PeerId?, Int32? = nil, ChatInitialAction? = nil), screen(String), boost }
+        PeerInfoUIHooks.install()
+        let server = PendingPageServer("getBoostsStatus"), context = try account(server: server), win = window
+        let id: (PeerId.Namespace, Int64) -> PeerId = { PeerId(namespace: $0, id: ._internalFromInt64Value($1)) }
+        let (alice, bot, news, club, forum) = (id(Namespaces.Peer.CloudUser, 11), id(Namespaces.Peer.CloudUser, 12), id(Namespaces.Peer.CloudChannel, 13), id(Namespaces.Peer.CloudChannel, 14), id(Namespaces.Peer.CloudChannel, 15))
+        let room: (PeerId, String, TelegramChannelInfo, TelegramChannelFlags) -> Peer = { TelegramChannel(id: $0, accessHash: .genericPublic(1), title: $1, username: $1, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $2, flags: $3, restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
+        let peers: [(String, Peer)] = [("alice", wiringUser(alice, "alice")), ("helper", TelegramUser(id: bot, accessHash: .personal(1), firstName: "helper", lastName: nil, username: "helper", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)), ("news", room(news, "news", .broadcast(.init(flags: [])), [])), ("club", room(club, "club", .group(.init(flags: [])), [])), ("forum", room(forum, "forum", .group(.init(flags: [])), [.isForum]))]
+        context.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { [navigation] in navigation })
+        watch("chat.screen", "chatlist.pane")
+        watch("app.peer_picker", asModal: true)
+        LoomScreenIndex.added["peerinfo.root"] = LoomScreenEntry(source: .source("Rect()"), header: LoomScreenHeader(id: "peerinfo.root"))
+        addTeardownBlock { LoomScreenIndex.added["peerinfo.root"] = nil }
+        var stored = false
+        _ = (context.account.postbox.transaction { tx in
+            tx.updatePeersInternal(peers.map(\.1)) { $1 }
+            for (name, peer) in peers { if let entry = CodableEntry(CachedResolvedByNamePeer(peerId: peer.id, timestamp: Int32(Date().timeIntervalSince1970))) { tx.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: name)), entry: entry) } }
+        } |> deliverOnMainQueue).start(completed: { stored = true })
+        waitUntil("Peers are stored") { stored }
+        let rows: [(String, Opened, () -> Void)] = (peers.map { ("https://t.me/\($0.0)?profile", Opened.profile($0.1.id)) } + [
+            ("tg://resolve?domain=alice&profile", .profile(alice)), ("https://t.me/alice/a/1", .profile(alice, .stories, 1)), ("https://t.me/forum/a/1", .profile(forum, .stories, 1)),
+            ("https://t.me/alice/c/1", .profile(alice, .gifts, 1)), ("https://t.me/forum/c/1", .profile(forum, .gifts, 1)),
+            ("https://t.me/alice", .chat(alice)), ("https://t.me/news/5", .chat(news, 5)), ("https://t.me/helper?start=hi", .chat(bot, nil, .start(parameter: "hi", behavior: .interactive))),
+            ("https://t.me/club?voicechat", .chat(club, nil, .joinVoiceChat(nil))), ("https://t.me/helper?startgroup", .screen("app.peer_picker")),
+            ("https://t.me/forum", .screen("chatlist.pane")), ("https://t.me/news?boost", .boost),
+        ]).map { link, expected in (link, expected, { AppLinks.open(link, startsInteractively: true, in: context) }) } + [
+            ("openLink", .profile(alice, .stories, 2), { context.openLink("https://t.me/alice/a/2") }),
+            ("browser", .profile(news, .stories, 3), { AppActions.perform(.browserOpenLink, context, ("https://t.me/news/a/3", win, false, {})) }),
+            ("about", .profile(alice, .gifts, 4), { _ = AppActions.perform(.aboutFeatureOpenLink, context, ("https://t.me/alice/c/4", Analytics.shared.unresolvedContext())) }),
+            ("instantPage", .profile(news, .gifts, 5), { AppActions.perform(.instantPageOpenUrl, context, ("https://t.me/news/c/5", nil, false, win, { _ in }, { _ in })) }),
+        ]
+        for (name, expected, open) in rows {
+            navigation.to(index: 0)
+            OpenedScreen.opened = []
+            let boosts = server.requestCount
+            open()
+            waitUntil(name, timeout: 1.5) { PeerInfoSession<WiredAccount>.binding(self.navigation.controller) != nil || !OpenedScreen.opened.isEmpty || server.requestCount > boosts }
+            let actual: Opened? = if let s = PeerInfoSession<WiredAccount>.binding(navigation.controller), OpenedScreen.opened.isEmpty {
+                .profile(s.peerId, Mirror(reflecting: s).children.first { $0.label == "mediaMode" }?.value as? PeerMediaCollectionMode, Mirror(reflecting: s).children.first { $0.label == "albumId" }?.value as? Int32)
+            } else if let first = OpenedScreen.opened.first {
+                first.id == "chat.screen" ? .chat(first.peer(), (first.native["focus"] as? ChatFocusTarget)?.messageId.id, first.native["action"] as? ChatInitialAction) : .screen(first.id)
+            } else if server.requestCount > boosts { .boost } else { nil }
+            XCTAssertEqual(actual, expected, name)
+            if name == "https://t.me/alice?profile" {
+                let depth = navigation.stack.count
+                open()
+                settle()
+                XCTAssertEqual(navigation.stack.count, depth, name)
+            }
+        }
     }
 }

@@ -22,7 +22,6 @@ import InputTextView
 import ChatListUI
 import WalletUI
 import StarsUI
-import StatisticsUI
 
 let telegramLoomLibraries: LoomLibraries = {
     let libraries = LoomTelegramLibraries.registry()

@@ -353,8 +353,8 @@ public final class LoomSkinBoxChrome {
         let top = navigation.controller
         guard navigation.stack.count > 1 || !navigation.hidesBarChromeAboveRoot && !Self.drawsOwnHeader(top) else { return nil }
         let screen = top as? LoomScreenController
-        let title = screen.flatMap { screen in Self.text(screen, "titleState").flatMap { $0.isEmpty ? nil : screen.localize($0) } } ?? top.defaultBarTitle
-        let subtitle = screen.flatMap { Self.text($0, "subtitleState") }, menu = screen.flatMap(Self.menu)
+        let title = screen.flatMap { screen in screen.boundState("titleState")?.asString.flatMap { $0.isEmpty ? nil : screen.localize($0) } } ?? top.defaultBarTitle
+        let subtitle = screen?.boundState("subtitleState")?.asString, menu = screen.flatMap(Self.menu)
         let left = navigation.stack.count > 1 ? ModalHeaderData(image: theme.icons[.chatNavigationBack], isCloseButton: false) : menu != nil && chromeFooter == nil && screen?.doneModalHeader == nil ? ModalHeaderData(isCloseButton: true) : nil
         return (left, ModalHeaderData(title: title, subtitle: subtitle), left == nil && chromeFooter != nil && screen?.doneModalHeader != nil ? nil : screen?.doneModalHeader ?? menu ?? ModalHeaderData(isCloseButton: true))
     }
@@ -384,10 +384,7 @@ public final class LoomSkinBoxChrome {
         return image == nil && title.isEmpty ? nil : ModalHeaderData(title: title.isEmpty ? nil : title, image: image, handler: { [weak screen] in if let id { _ = screen?.performBarButton(id) } else { screen?.handle("boxMenu") } }, isCloseButton: false, accessibilityLabel: spec["label"].map { screen.localize($0.text) })
     }
     private static func drawsOwnHeader(_ page: LoomScreenHost) -> Bool {
-        page.barHeight == 0 && (page as? LoomScreenController).map { Self.text($0, "titleState")?.isEmpty != false && $0.defaultBarTitle.isEmpty } ?? true
-    }
-    private static func text(_ screen: LoomScreenController, _ key: String) -> String? {
-        screen.meta[key]?.asString.flatMap { screen.loomView?.value(of: $0)?.asString }
+        page.barHeight == 0 && (page as? LoomScreenController).map { $0.boundState("titleState")?.asString?.isEmpty != false && $0.defaultBarTitle.isEmpty } ?? true
     }
     private func observe(_ top: LoomScreenHost) {
         guard let screen = top as? LoomScreenController, !observedScreens.contains(screen) else { return }

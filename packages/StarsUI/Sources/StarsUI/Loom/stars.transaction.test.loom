@@ -170,6 +170,9 @@ test "the message fee description sets the share in medium" {
     handle("change", args: ["model"])
     expect(state("tx").descSpans[1] == ["text": "80%", "weight": "medium"])
     expect(last(state("tx").descSpans).link == "changeFee")
+    handle("descLink", args: ["changeFee"])
+    expectCall("ui.closeModals", args: [true], count: 1)
+    expectCall("navigate.messageFee", count: 1)
 }
 
 test "the header writes whole Stars without a fraction and TON cut to two digits" {

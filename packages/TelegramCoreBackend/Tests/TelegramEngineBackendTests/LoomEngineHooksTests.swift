@@ -76,14 +76,12 @@ final class LoomEngineHooksTests: XCTestCase {
         (logger.logToFile, logger.logToConsole) = (false, false)
         Logger.setSharedLogger(logger)
         defer { LoomAppDataAccountHooks.unset = original }
-        var missing: [String] = [], confirmed: Bool?
+        var missing: [String] = []
         LoomAppDataAccountHooks.unset = { name, _ in missing.append(name) }
-        hooks.confirmClearHistory(id, call) { confirmed = $0 }
         hooks.requestPassword("", "", call) { _ in XCTFail("a password was checked"); return .complete() }
         hooks.block(id, true, call)
         hooks.openPeer(id, call)
-        XCTAssertEqual(confirmed, false)
-        XCTAssertEqual(missing, ["confirmClearHistory", "requestPassword", "block", "openPeer"])
+        XCTAssertEqual(missing, ["requestPassword", "block", "openPeer"])
         LoomAppDataAccountHooks.unset = original
         var failure: Value?
         hooks.requestPassword("", "", LoomCall(token: LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }) { _ in .complete() }

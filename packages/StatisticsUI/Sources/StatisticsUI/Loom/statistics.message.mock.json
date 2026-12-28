@@ -11,7 +11,7 @@
       "ready": true,
       "views": 2048,
       "publicShares": 5,
-      "privateShares": 12,
+      "totalShares": 17,
       "charts": [
         {
           "id": "interactions",

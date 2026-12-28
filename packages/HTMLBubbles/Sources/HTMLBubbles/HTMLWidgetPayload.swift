@@ -9,10 +9,7 @@ public enum HTMLWidgetPayload {
         guard !bytes.isEmpty else {
             return 0
         }
-        var deflate = PlatformDeflate()
-        deflate.write(bytes)
-        deflate.finish()
-        return deflate.takeOutput().count
+        return PlatformDeflate.compress(bytes)?.count ?? bytes.count
     }
 
     public static func decode(_ payload: Data, completion: @escaping (String?) -> Void) {

@@ -13,7 +13,7 @@ from pathlib import Path
 PROJECTS = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(PROJECTS), str(PROJECTS / "calls")]
 import stamp
-from calls import DOWNLOADS, HERE, PINS, TREES, digests, pinned, publish_ffmpeg_licences, unpack
+from calls import DOWNLOADS, HERE, PINS, TREES, digests, ffmpeg_licences_present, pinned, publish_ffmpeg_licences, unpack
 from calls_windows import C_FLAGS, check_arm64_compilers, clean_environment, compilers, swift_first, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
@@ -137,7 +137,7 @@ def main():
         sys.exit("choose a folder without spaces, configure can't read them")
     formats = components(PINS["ffmpeg"].read_text())
     built = digests(tuple(RECIPES), [Path(__file__), HERE / "calls.py", HERE / "calls_windows.py"], options.arch, formats)
-    if outputs_present(output) and stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
+    if outputs_present(output) and ffmpeg_licences_present(output) and stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
         return
     environment = clean_environment(output, visual_studio(options.arch, options.msvc_version))
     environment["PATH"] = swift_first(environment["PATH"])

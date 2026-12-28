@@ -11,6 +11,7 @@ import Postbox
 import Strings
 import TelegramTheme
 import TelegramCore
+import TelegramRust
 
 extension LoomCaptionSpans {
     public struct Colors {
@@ -46,23 +47,18 @@ extension LoomCaptionSpans {
         var styled: [MessageTextEntity] = []
         var custom: [Value] = []
         let displayed = NSMutableString(string: resolved.text)
-        var replacements: [NSRange] = []
-        for item in items.reversed() {
-            guard case .CustomEmoji = item.type, item.range.lowerBound >= (replacements.last.map(NSMaxRange) ?? 0),
-                  item.range.upperBound <= source.length, !item.range.isEmpty else { continue }
-            replacements.append(NSRange(item.range))
+        let input = items.flatMap { item -> [Int64] in
+            let emoji: Int64; if case .CustomEmoji = item.type { emoji = 1 } else { emoji = 0 }
+            return [Int64(item.range.lowerBound), Int64(item.range.upperBound), emoji]
         }
-        let placeholder = "🤡"
-        for range in replacements.reversed() { displayed.replaceExactly(in: range, with: placeholder) }
-        func mapped(_ offset: Int) -> Int {
-            var result = min(max(0, offset), source.length)
-            for range in replacements where range.location < offset {
-                result += offset < NSMaxRange(range) ? range.location - offset : placeholder.utf16.count - range.length
-            }
-            return result
+        let sourceLength = source.length
+        var output = [Int64](repeating: 0, count: items.count * 3)
+        guard items.isEmpty || telegram_caption_offsets(UInt64(sourceLength), input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else {
+            self.init(spans: [.init(resolved.text, font: .normal(fontSize), color: colors.text.cgColor)], formats: []); return
         }
-        for item in items {
-            let lower = mapped(item.range.lowerBound), upper = mapped(item.range.upperBound)
+        for (index, item) in items.enumerated() where output[index * 3 + 2] & 1 != 0 { displayed.replaceExactly(in: NSRange(item.range), with: "🤡") }
+        for (index, item) in items.enumerated() {
+            let lower = Int(output[index * 3]), upper = Int(output[index * 3 + 1])
             guard lower < upper else { continue }
             let range = NSRange(location: lower, length: upper - lower)
             func original() -> String {
@@ -81,7 +77,7 @@ extension LoomCaptionSpans {
                 formats.append((range, .monospace))
             case let .BlockQuote(collapsable): formats.append((range, .quote(colors.quote(collapsable))))
             case let .CustomEmoji(_, fileId):
-                guard replacements.contains(NSRange(item.range)) else { continue }
+                guard output[index * 3 + 2] & 2 != 0 else { continue }
                 let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
                 let emoji = original()
                 formats.append((range, .customEmoji(TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: emoji))))

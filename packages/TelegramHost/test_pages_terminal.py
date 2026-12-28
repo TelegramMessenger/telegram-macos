@@ -55,7 +55,7 @@ if case in ("zero", "zero-hang"):
 if case == "page-crash":
     say("page-opens " + requests[0]["id"])
     os._exit(17)
-for page in requests[:1] if case in ("partial", "between") else requests:
+for page in requests[:1] if case == "partial" or case.startswith("between") else requests:
     if case == "cut-open" and page["id"] == "second" and requests[0]["id"] == "first":
         interrupt("page-opens sec")
     say("page-opens " + page["id"])
@@ -73,8 +73,10 @@ for page in requests[:1] if case in ("partial", "between") else requests:
     if case == "cut-close" and page["id"] == "second":
         interrupt("page-closed sec")
     say("page-closed " + page["id"])
-if case == "between" and len(requests) > 1:
-    os._exit(17)
+if case.startswith("between") and len(requests) > 1:
+    if case == "between-hang":
+        time.sleep(10)
+    os._exit(0 if case == "between-clean" else 17)
 say("page-end")
 if case == "noisy":
     say("trailing message\\n" * 20000)
@@ -187,6 +189,17 @@ class TerminalExitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("a\t-\tno controls\nb\t-\tno controls", result.stdout)
         self.assertCountEqual(statuses, [17, 0, 17, 0])
+
+    def test_strict_status_keeps_worker_failures_between_pages_after_recovery(self):
+        for case, expected in (("between", 1), ("between-hang", 1), ("between-clean", 0), ("partial", 0)):
+            with self.subTest(case=case):
+                result, statuses, _ = self.run_survey(case, ("a", "b"), "--fail-on-crash-or-hang")
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(result.stdout.strip().splitlines(), [
+                    "Page\tControl\tAnswer", "a\t-\tno controls", "b\t-\tno controls",
+                ])
+                self.assertEqual(len(statuses), 4)
+                self.assertEqual(statuses.count(0), 2 if expected else 4)
 
     def test_terminal_marker_without_progress_still_fails(self):
         result, statuses, _ = self.run_survey("zero")

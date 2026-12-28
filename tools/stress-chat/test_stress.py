@@ -1,11 +1,38 @@
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import fixtures
 
 
 class FixtureTests(unittest.TestCase):
+    def test_interrupted_media_index_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            index = folder / "stress-v2"
+            with patch.object(fixtures.shutil, "which", return_value=None):
+                for broken in (b'{"photo.jpg":', b'["photo.jpg"]', b'\xff'):
+                    index.write_bytes(broken)
+                    with self.assertRaisesRegex(ValueError, "Install ffmpeg"):
+                        fixtures.media(folder)
+                (folder / "photo.jpg").write_bytes(b"abc")
+                index.write_bytes(b'{"photo.jpg":3}')
+                fixtures.media(folder)
+
+    def test_failed_media_index_replacement_leaves_the_previous_index(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            index = folder / "stress-v2"
+            index.write_text('{"photo.jpg":3}')
+            with patch.object(fixtures.shutil, "which", return_value="ffmpeg"), patch.object(fixtures.subprocess, "run"):
+                error = OSError("interrupted")
+                with patch.object(Path, "replace", side_effect=error), self.assertRaisesRegex(OSError, "interrupted"):
+                    fixtures.media(folder)
+            self.assertEqual(index.read_text(), '{"photo.jpg":3}')
+            self.assertFalse(any(item.is_dir() for item in folder.iterdir()))
+
     def test_history(self):
         first = fixtures.history(300)
         self.assertEqual(first, fixtures.history(300))

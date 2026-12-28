@@ -1,0 +1,3 @@
+component WalletHomeRowText(text, kind = "title", lines = 1) {
+    TintedLabel(text: text, font: 14, ink: kind == "failed" ? "#d84d4d|#dc3d3d" : kind == "date" ? "#999999|#74a2ca" : "#222222|#e9e8e8", weight: kind == "title" ? "semibold" : "regular").lineLimit(lines).accessibility(role: "staticText")
+}

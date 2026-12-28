@@ -44,7 +44,7 @@ final class GlassForceBlurTests: WindowTestCase {
         XCTAssertEqual(spec.tintAlpha, 0.3)
         XCTAssertFalse(spec.forceBlur)
         XCTAssertFalse(spec.customTint)
-        let layer = try XCTUnwrap(element(view, withId: "g")?.renderObject as? LoomLayer)
+        let layer = try XCTUnwrap(view.glassLayer(id: "g"))
         XCTAssertEqual(layer.surface?.hostedGlass?.poolKey, "")
     }
 
@@ -77,7 +77,7 @@ final class GlassForceBlurTests: WindowTestCase {
         XCTAssertEqual(try XCTUnwrap(alpha(spec.tint)), 1, accuracy: 0.001)
         XCTAssertTrue(spec.shadow)
         XCTAssertTrue(spec.border)
-        let layer = try XCTUnwrap(element(view, withId: "glass")?.renderObject as? LoomLayer)
+        let layer = try XCTUnwrap(view.glassLayer(id: "glass"))
         XCTAssertEqual(layer.surface?.hostedGlass?.poolKey, "#blur")
     }
 

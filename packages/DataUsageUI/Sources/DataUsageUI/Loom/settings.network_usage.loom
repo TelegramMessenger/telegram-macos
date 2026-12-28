@@ -6,8 +6,8 @@ meta analytics = "settings.network_usage"
 meta priority = "medium"
 
 import ui
-import format
 import network
+import amounts from "telegram:amounts"
 import sizes from "telegram:sizes"
 
 state data = ["ready": false, "since": 0, "items": []] from network.usage()
@@ -21,8 +21,8 @@ func categoryUsage(item) {
     let bytes = item.incoming + item.outgoing
     return [...item, "count": bytes, "size": sizeLabel(bytes)]
 }
-func badge(x, total) = x.count == 0 ? nil : [["text": format.percent(x.count / total, 2), "weight": "medium"], ["text": "  "], ["text": title(x.id)], ["text": "  "], ["text": x.size, "weight": "bold", "color": tint(x.id)]]
-func pieItem(x, total) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.id), "badge": badge(x, total), "particle": chartParticles ? "icon.networkUsage.particle." + x.id : nil]
+func badge(x, total) = x.count == 0 ? nil : [["text": amounts.percent(x.count / total, 2), "weight": "medium"], ["text": "  "], ["text": title(x.id)], ["text": "  "], ["text": x.size, "weight": "bold", "color": tint(x.id)]]
+func pieItem(x, total) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.id), "badge": badge(x, total), "particle": chartParticles ? "icon.storageUsage.particle." + (x.id == "messages" ? "other" : x.id == "audio" ? "music" : x.id) : nil]
 func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
 
 on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != id) : revealed + [id] }

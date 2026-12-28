@@ -5,6 +5,7 @@ import LoomCore
 import Strings
 import TelegramTheme
 import TelegramUtils
+import ChatModeTypes
 
 extension ChatServiceContent {
     mutating func callText(_ action: TelegramMediaActionType) {
@@ -36,7 +37,7 @@ extension ChatServiceContent {
             let plan = ChatServicePresentation.record("inviteToCall", [
                 "authorToken": .string(values.insert(authorName)),
                 "byAccount": .bool(message.author?.id == context.peerId), "accountFirst": .bool(peerIds.first == context.peerId),
-                "invitees": servicePeerFacts(peerIds)
+                "invitees": ChatServicePresentation.peers(peerIds, in: message)
             ])
             guard let text = plan?["text"]?.asString else { return }
             appendGroupCallMarkdown(text, values: values) { [weak chatInteraction] in

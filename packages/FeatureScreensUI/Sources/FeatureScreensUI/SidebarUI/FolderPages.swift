@@ -55,7 +55,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
             let isPremium = context.isPremium
             let rows: [Value] = counted.0.filter { isPremium || !$0.0.isAllChats }.map { filter, count in
                 let icon = FolderIcon(filter)
-                return ["id": .string(String(filter.sidebarId)), "icon": .string(icon.settingsImage), "iconWidth": .int(Int(sidebarFolderImage(icon.emoticon.iconName).size.width)),
+                return ["id": .string(String(filter.folderId)), "icon": .string(icon.settingsImage), "iconWidth": .int(Int(sidebarFolderImage(icon.emoticon.iconName).size.width)),
                         "tagColor": .string(filter.data?.color.map { theme.colors.peerColors(Int($0.rawValue)).bottom.hexString } ?? ""),
                         "all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "count": .int(count),
                         "title": .optionalString(filter.customTitle?.text), "entities": .list(filter.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue))]
@@ -67,7 +67,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         func menu(_ action: SidebarMenuAction, _ id: String) {
-            guard let filter = filters.first(where: { $0.sidebarId == Int32(id) }) else { return }
+            guard let filter = filters.first(where: { $0.folderId == Int32(id) }) else { return }
             performFilterMenuAction(action, filter: filter, context: context, environment: environment)
         }
         func update(_ change: @escaping ([ChatListFilter]) -> [ChatListFilter]) { _ = context.engine.peers.updateChatListFiltersInteractively(change).start() }
@@ -77,19 +77,19 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersShare(let id): menu(.share, id)
         case .foldersDeleteShared(let id): menu(.delete, id)
         case .foldersCreate:
-            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": ChatListFilter.new(excludeIds: filters.map(\.sidebarId)), "isNew": true])
+            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": ChatListFilter.new(excludeIds: filters.map(\.folderId)), "isNew": true])
         case .foldersLimitReached: AppActions.perform(.featureShowPremiumLimit, context, (.folders, nil))
         case .foldersAddRecommended(let index):
             guard featured.indices.contains(index) else { return }
             let picked = featured[index]
-            update { $0 + [ChatListFilter.new(excludeIds: $0.map(\.sidebarId)).withUpdatedData(picked.data).withUpdatedTitle(picked.title)] }
+            update { $0 + [ChatListFilter.new(excludeIds: $0.map(\.folderId)).withUpdatedData(picked.data).withUpdatedTitle(picked.title)] }
         case .foldersMove(let from, let to):
             let isPremium = context.isPremium
             update { movingFolder(in: $0, from: from, to: to, showsAllChats: isPremium) }
         case .foldersSetSidebar(let on): _ = updateChatListFolderSettings(context.account.postbox) { $0.with(\.sidebar, on).with(\.interacted, true) }.start()
         case .foldersSetTags(let on): context.engine.peers.updateChatListFiltersDisplayTags(isEnabled: on)
         case .foldersTagsPremium, .folderEditorShowFolderTagsPremium: environment.showFolderTagsPremium()
-        case .foldersRemove(let id): update { $0.filter { $0.sidebarId != Int32(id) } }
+        case .foldersRemove(let id): update { $0.filter { $0.folderId != Int32(id) } }
         case .folderEditorOpenPeer(let id): if let id = Int64(id) { environment.openPeerInfo(PeerId(id)) }
         default: editor?.perform(request, call: call)
         }

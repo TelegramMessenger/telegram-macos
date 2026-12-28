@@ -15,7 +15,6 @@ struct ComplicatedReport: Equatable {
     struct Report: Equatable {
         var string: String
         var id: Data
-        var inner: ComplicatedReport?
     }
     var subject: Subject
     var title: String
@@ -73,25 +72,11 @@ private func encodeReportPage(_ page: ComplicatedReport) -> Value {
 }
 
 private func encodeReportOption(_ option: ComplicatedReport.Report) -> Value {
-    .record(["id": .string(option.id.base64EncodedString()), "text": .string(option.string), "inner": option.inner.map(encodeReportPage) ?? .null])
+    .record(["id": .string(option.id.base64EncodedString()), "text": .string(option.string)])
 }
 
 private func decodeReportOption(_ value: Value) -> ComplicatedReport.Report? {
     guard case let .record(option) = value,
           let id = option["id"]?.asString.flatMap({ Data(base64Encoded: $0) }), let text = option["text"]?.asString else { return nil }
-    return .init(string: text, id: id, inner: option["inner"].flatMap(decodeReportPage))
-}
-
-private func decodeReportPage(_ value: Value) -> ComplicatedReport? {
-    guard case let .record(page) = value, let title = page["title"]?.asString else { return nil }
-    switch page["kind"]?.asString {
-    case "list":
-        guard let options = page["options"]?.asList else { return nil }
-        return .init(subject: .list(options.compactMap(decodeReportOption)), title: title)
-    case "comment":
-        guard let id = page["id"]?.asString.flatMap({ Data(base64Encoded: $0) }) else { return nil }
-        return .init(subject: .comment(optional: page["optional"]?.isTruthy == true, id: id), title: title)
-    default:
-        return nil
-    }
+    return .init(string: text, id: id)
 }

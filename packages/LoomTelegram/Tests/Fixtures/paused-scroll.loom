@@ -1,0 +1,5 @@
+ScrollView {
+    List(spacing: 0) {
+        for i in range(200) { Rect().background(.accent).frame(height: 40).fillWidth().keyframes(rotation: [0, 360], duration: 1, repeat: true).id("r\(i)") }
+    }
+}

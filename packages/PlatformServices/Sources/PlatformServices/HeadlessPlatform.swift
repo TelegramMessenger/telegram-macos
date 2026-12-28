@@ -282,27 +282,29 @@ private final class HeadlessNotifications: PlatformNotifications {
     func removePending(identifiers: [String]) {}
 }
 
-private final class HeadlessPanel: PlatformPanel {
-    func cancel() {}
-}
+public final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing, PlatformPanel {
+    public var onOpen: (() -> Void)?
+    public var onSave: (() -> Void)?
+    public init() {}
+    public func cancel() {}
+    public let isAvailable = false
 
-private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
-    let isAvailable = false
-
-    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-              completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+    public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+                     completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        onOpen?()
         completion(.failed)
-        return HeadlessPanel()
+        return self
     }
 
-    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-              completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+    public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+                     completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        onSave?()
         completion(.failed)
-        return HeadlessPanel()
+        return self
     }
 
-    func showPicker(items: [PlatformShareItem], relativeTo rectInWindow: CGRect, in window: AnyObject, preferredEdge: PlatformRectEdge,
-                    completion: ((Bool) -> Void)?) {
+    public func showPicker(items: [PlatformShareItem], relativeTo rectInWindow: CGRect, in window: AnyObject, preferredEdge: PlatformRectEdge,
+                           completion: ((Bool) -> Void)?) {
         completion?(false)
     }
 }

@@ -1,7 +1,6 @@
 import AppWiring
 import FeatureNavigation
 import Foundation
-import LoomCore
 import XCTest
 
 final class SavedNoticeTests: WiringTestCase {

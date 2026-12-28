@@ -53,6 +53,10 @@ fn matches_the_original_document_shape_and_refusals() {
         "<a></b>",
         "<a x =\"value\"/>",
         "<a x= value/>",
+        "<a x='1' x='2'/>",
+        "<a x='1/>",
+        "<a><![CDATA[</a>",
+        "< a/>",
     ] {
         assert_eq!(text(input), Err(Error::InvalidMarkup), "{input:?}");
     }
@@ -139,10 +143,10 @@ fn keeps_empty_and_refused_wire_results_separate() {
         text("<rss><channel><item><enclosure foo='\u{feff}🙂'/></item></channel></rss>").unwrap();
     let mut expected = Vec::new();
     for n in [1u32, 0, 0, 1, 1, 3] {
-        expected.extend(n.to_le_bytes());
+        expected.extend(n.to_be_bytes());
     }
     expected.extend(b"foo");
-    expected.extend(7u32.to_le_bytes());
+    expected.extend(7u32.to_be_bytes());
     expected.extend("\u{feff}🙂".as_bytes());
     assert_eq!(encode(&items), Some(expected));
 }

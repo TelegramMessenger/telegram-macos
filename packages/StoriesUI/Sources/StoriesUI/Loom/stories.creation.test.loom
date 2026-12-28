@@ -431,6 +431,24 @@ test "a file dropped on a story with changes asks before it takes the place" {
     expectCall("ui.publish", args: [["stageDrop", ["/photo.png"]]], count: 1)
 }
 
+test "a story counts as unsaved from the first change until it is closed" {
+    expect(!hasUnfinishedStory())
+    set(s: ["hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["caption": ""]]])
+    expect(!hasUnfinishedStory())
+    set(s: ["hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["caption": "Sunset"]]])
+    expect(hasUnfinishedStory())
+    set(s: ["hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["caption": "Sunset"]], "closing": true])
+    expect(!hasUnfinishedStory())
+    set(s: ["recording": true])
+    expect(hasUnfinishedStory())
+    set(s: ["capturePending": true])
+    expect(hasUnfinishedStory())
+    set(s: ["hasCollageTiles": true])
+    expect(hasUnfinishedStory())
+    set(s: ["hasNoteCamera": true])
+    expect(hasUnfinishedStory())
+}
+
 test "a notice says how many of the chosen photos were taken" {
     handle("photosChosen", args: [10, 10])
     expectCall("ui.toast", count: 0)

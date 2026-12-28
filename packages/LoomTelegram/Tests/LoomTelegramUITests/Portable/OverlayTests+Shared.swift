@@ -15,10 +15,10 @@ final class OverlayTests: WindowTestCase {
     func testOverlayFillsAContentSizedStack() throws {
         let view = try makeButtonTestView("VStack(alignment: .leading) { ZStack(alignment: .topLeading) { VStack(spacing: 0) { Text(\"English\") }.padding(leading: 20, top: 12, bottom: 12, trailing: 20) Overlay(highlight: \"surface\").onTap { emit(\"tap\") } } }")
         let o = try firstElement(view, .button)
-        let stack = try XCTUnwrap(o.layoutParent)
-        XCTAssertGreaterThan(stack.frame.height, 24)
-        XCTAssertEqual(o.frame.size, stack.frame.size)
-        XCTAssertEqual(o.frame.origin, .zero)
+        let stack = view.rect(of: try XCTUnwrap(o.layoutParent)), overlay = view.rect(of: o)
+        XCTAssertGreaterThan(stack.height, 24)
+        XCTAssertEqual(overlay.size, stack.size)
+        XCTAssertEqual(overlay.origin, stack.origin)
     }
 
     func testDocumentsWithoutOnHoverDoNotLookForIt() throws {

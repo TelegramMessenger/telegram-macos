@@ -1,0 +1,10 @@
+state on = true
+state wide = false
+VStack {
+    Rect().frame(width: 40, height: 40).opacity(on ? 1 : 0.5).animation(spring: 0.4, bounce: 0.2).id("s")
+    Rect().frame(width: wide ? 80 : 40, height: 40).animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: 0.2).id("p")
+    Rect().frame(width: wide ? 80 : 40, height: 40).animation(.easeOut).id("e")
+    Rect().frame(width: wide ? 80 : 40, height: 40).animation(duration: 0.4, curve: cubicBezier(0.2, 0, 0, 1)).id("b")
+    Rect().frame(width: 30, height: 30).keyframes(x: [0, 100, 60], curves: ["easeOut", cubicBezier(0.3, 1.4, 0.6, 1)], duration: 1).id("k")
+    Rect().frame(width: 30, height: 30).keyframes(y: [0, 10], curve: "cubic-bezier(0.1, 0.2, 0.3, 0.4)", duration: 1).id("css")
+}

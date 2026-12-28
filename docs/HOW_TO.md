@@ -114,6 +114,18 @@ Debt that existed when the rules arrived is listed in `tools/lint-deps.baseline.
 
 Read: [AGENTS.md](../AGENTS.md) "Dependencies". Prove: `python3 -B tools/lint-deps --ci` prints `deps ok` (CI runs the same command).
 
+## Remove Postbox from a package
+
+The app talks to our backend (`packages/TelegramCoreBackend`), the backend talks to `TelegramEngine` in TelegramCore, and only TelegramCore knows Postbox.
+
+1. `python3 -B tools/lint-postbox packages/<Name>` lists the files. Delete `import Postbox` where nothing needs it.
+2. Replace the names of Postbox types by TelegramCore's. `EnginePeer.Id`, `EngineMessage.Id`, `EngineMessage.Index` and `EngineMedia.Id` are the same types as `PeerId`, `MessageId`, `MessageIndex` and `MediaId`, so callers don't change. `EnginePeer`, `EngineMessage` and `EngineMedia` replace the protocols and classes `Peer`, `Message` and `Media`: change the function and all its callers, and don't wrap and unwrap (`_asPeer()`) at every step.
+3. Replace each `postbox.transaction`, `postbox.combinedView`, `PeerView`, `CachedPeerData` and `MediaBox` call by a function of `TelegramEngineBackend`. Search it first with `tools/tgdocs/tgdocs where`. If it is missing, add it there for all callers, written with `TelegramEngine`, never with `account.postbox`. If `TelegramEngine` lacks the read or write, say so in the task: it belongs in telegram-ios.
+4. Don't re-export Postbox, hide it behind a `typealias` or move the file to another package.
+5. A list or a chat must not get slower: no conversion of whole message lists on each update. Measure when you touch one.
+
+Prove: the package's tests, the pages it shows in the full app, `python3 -B tools/lint-postbox --ci`, then `--update-baseline`, which only lowers the numbers.
+
 ## Reach app-only code from a package (hooks and app actions)
 
 - **Hooks:** declare `public struct <Name>Hooks` with closures in the package and a static `install`/`shared`; install it in `packages/AppWiring`, so that it works on Linux and Windows too. When it names a package that does not compile for Linux yet, install it from `Telegram-Mac/packages-integration/hooks/<Name>HooksInstall.swift`, called at launch, and move it when that package does. `tgdocs where <Name>Hooks` shows the struct and its installer.

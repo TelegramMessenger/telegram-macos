@@ -14,7 +14,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
     let menuBeside = giftMenu || header.box == true && back && header.right != nil && !rightClose && header.right.kind != "text"
     let showClose = menuBeside || (!actions && (leftClose || rightClose))
     ZStack(alignment: .topLeading) {
-        Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(actions || titleOnly ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(header.surface == "wallet" ? "#f1f1f1|#1a334f" : actions || titleOnly ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
         HStack(spacing: 0, alignment: .center) {
             if back {
                 Button {
@@ -30,7 +30,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
                 if (header.subtitle ?? "") != "" { Text(header.subtitle).font(size: 13).color("grayIcon").lineLimit(1).offsetY(1).id("modal.subtitle") }
                 if header.badge != nil { ModalChromeBadge(badge: header.badge) }
             }.justify(.start).pixelCenter("round").fillWidth()
-            if giftMenu {
+            if giftMenu || header.surface == "wallet" && header.right != nil && !rightClose {
                 Button {
                     HeaderGlyph(variant: .action, id: "menu", icon: "", width: 32, height: 32)
                 }.justify(.center).frame(width: 42, height: 42).cornerRadius(21).ripple("track")

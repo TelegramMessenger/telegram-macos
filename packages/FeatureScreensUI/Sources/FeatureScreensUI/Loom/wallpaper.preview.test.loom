@@ -32,6 +32,12 @@ test "sharing includes the pattern settings and skips missing files" {
     expectCall("wallpaperPreview.rotate", args: [nil])
 }
 
+test "applying a wallpaper closes only the picker and preview in this window" {
+    handle("apply")
+    expectCall("wallpaperPreview.apply", args: [false])
+    expectCall("ui.closeModals", args: [true], count: 1)
+}
+
 test "applying to both peers checks Premium and keeps custom presentations open" {
     set(data: ["argb": [], "premium": false])
     handle("toggleForBoth")

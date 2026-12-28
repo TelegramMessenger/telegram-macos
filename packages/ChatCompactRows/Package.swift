@@ -14,7 +14,7 @@ let rules: [Target] = [
     .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", platformServices]),
     .target(name: "LinkProgressHit", dependencies: [platformServices]),
     .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
-    .target(name: "ChatCompactRules"),
+    .target(name: "ChatCompactRules", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "ChatCompactRulesTests", dependencies: ["ChatCompactRules"]),
     .target(name: "ReactionsLayout", dependencies: [
         .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),

@@ -313,11 +313,11 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let wallpaper: Wallpaper = arguments.native("wallpaper"), let source: WallpaperSource = arguments.native("source"),
               let document = try? LoomScreenSource.bundled(id: "wallpaper.preview", bundle: .module).bundledDocument() else { return nil }
-        let runtime = LoomRuntime(document: document, trust: .app), frame = context.window.frame
+        let runtime = LoomRule(document: document, trust: .app), frame = context.window.frame
         var image = CGSize.zero
         if source.keepsImageAspect, case let .image(reps, _) = wallpaper { image = largestImageRepresentation(reps)?.dimensions.size ?? .zero }
         let inputs = [context.bindings.rootNavigation().frame.width, frame.width, frame.height, WallpaperDimensions.width, WallpaperDimensions.height, image.width, image.height]
-        guard runtime.handle("measureModal", inputs.map { .double(Double($0)) }), let size = runtime.value(of: "modalSize")?.positivePointSize else { return nil }
+        guard let size = runtime.run("measureModal", inputs.map { .double(Double($0)) }, reading: "modalSize")?.positivePointSize else { return nil }
         (self.context, self.source, modalSize, onComplete) = (context, source, size, arguments.native("complete"))
         let base: Wallpaper = wallpaper.isSemanticallyEqual(to: theme.wallpaper.wallpaper) ? wallpaper.withUpdatedBlurrred(theme.wallpaper.wallpaper.isBlurred) : wallpaper
         if case let .file(_, _, settings, true, _) = base, settings.colors.isEmpty {

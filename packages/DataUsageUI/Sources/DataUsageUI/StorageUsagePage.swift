@@ -10,7 +10,7 @@ import MessageTypes
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+import TelegramCore; import TelegramRust
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
@@ -182,8 +182,11 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
 
     func observeMedia(_ tag: String, _ update: @escaping ([StorageUsageTab.Item], Bool) -> Void) -> () -> Void {
         (states.get() |> map { [context] s in
-            let sized = s.messageList(for: tag).compactMap { message in s.msgSizes[message.id].map { (message, $0) } }
-            return (sized.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id > $1.0.id }.map { message, bytes in
+            let sized: [(Message, Int64)] = s.cleared ? [] : s.messages.values.map { $0._asMessage() }.filter { StorageUsageSnapshot.collection(of: $0.media.first) == tag }.compactMap { message in s.msgSizes[message.id].map { (message, $0) } }
+            var keys = [UInt64](); keys.reserveCapacity(sized.count * 3); var indices = [UInt32](repeating: 0, count: sized.count)
+            for (message, bytes) in sized { let id = message.id; keys.append(UInt64(bitPattern: bytes)); keys.append(UInt64(UInt32(bitPattern: id.namespace)) << 32 | UInt64(UInt32(bitPattern: id.id))); keys.append(UInt64(id.peerId.namespace._internalGetInt32Value()) << 57 | UInt64(id.peerId.id._internalGetInt64Value() + (1 << 55))) }
+            let ordered = !keys.isEmpty && telegram_storage_rows_order(0, keys, keys.count * 8, &indices, indices.count * 4) == TELEGRAM_RUST_DONE ? indices.map { sized[Int($0)] } : sized.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id > $1.0.id }
+            return (ordered.map { message, bytes in
                 StorageUsageTab.Item(message, bytes: bytes, tag: tag, picked: s.selectedMessages.contains(message.id), context: context)
             }, s.editing)
         } |> deliverOnMainQueue).start(next: update).dispose

@@ -1,10 +1,8 @@
 import InputDataUI
 import Localization
-import LoomCore
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 
 private let headerKey = "Suggest.Localization.Header", otherKey = "Suggest.Localization.Other"
 

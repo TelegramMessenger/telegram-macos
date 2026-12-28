@@ -36,10 +36,10 @@ final class ChatListFolderPager {
     }
 
     func update(folders: [ChatListFilter], selected: ChatListFilter?) {
-        let index = selected.flatMap { selected in folders.firstIndex { $0.folderSharingId == selected.folderSharingId } }
+        let index = selected.flatMap { selected in folders.firstIndex { $0.folderId == selected.folderId } }
         if folders == self.folders, current == index { return }
         if section != nil, let index, current == index, folders.count == self.folders.count,
-           zip(self.folders, folders).allSatisfy({ $0.folderSharingId == $1.folderSharingId }) {
+           zip(self.folders, folders).allSatisfy({ $0.folderId == $1.folderId }) {
             let previous = self.folders
             self.folders = folders
             for i in folders.indices where i != index && previous[i].data != folders[i].data {
@@ -53,7 +53,7 @@ final class ChatListFolderPager {
     }
 
     func activate(_ filter: ChatListFilter) -> Bool {
-        guard let section, let target = folders.firstIndex(where: { $0.folderSharingId == filter.folderSharingId }),
+        guard let section, let target = folders.firstIndex(where: { $0.folderId == filter.folderId }),
               target != current, let targetList = loadPage(at: target, preload: false) else { return false }
         list = targetList
         current = target

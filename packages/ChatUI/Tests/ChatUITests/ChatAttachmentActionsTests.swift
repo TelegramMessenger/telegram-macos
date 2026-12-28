@@ -32,13 +32,9 @@ extension ChatHistoryMediaModeTests {
                 previews.append(asMedia)
             }
 
-            var extensions: [String]?
-            var cancel: (() -> Void)?
-            var complete: (([String]?) -> Void)?
+            var selection: (extensions: [String]?, cancel: (() -> Void)?, complete: ([String]?) -> Void)?
             FeatureFilePanelsHooks.presentFilePanel = { types, multiple, directories, owner, _, analytics, onCancel, onComplete in
-                extensions = types
-                cancel = onCancel
-                complete = onComplete
+                selection = (types, onCancel, onComplete)
                 XCTAssertTrue(multiple && directories && owner === window)
                 XCTAssertNotNil(analytics)
             }
@@ -47,10 +43,10 @@ extension ChatHistoryMediaModeTests {
                 (FeatureFilePanelsHooks.photoExts, true, .photos), (MediaFileKinds.filmExtensions, true, .videos),
             ]
             for (types, asMedia, picker) in routes {
-                complete = nil
+                selection = nil
                 interaction.attachFiles(picker)
-                XCTAssertEqual(extensions, types)
-                let finish = try XCTUnwrap(complete)
+                XCTAssertEqual(selection?.extensions, types)
+                let finish = try XCTUnwrap(selection).complete
                 finish([file.path])
                 expected += 1
                 runMain { previews.count == expected }
@@ -58,11 +54,11 @@ extension ChatHistoryMediaModeTests {
                 finish([file.path])
             }
             interaction.attachFiles(.files)
-            try XCTUnwrap(cancel)()
-            try XCTUnwrap(complete)([file.path])
+            try XCTUnwrap(selection?.cancel)()
+            try XCTUnwrap(selection).complete([file.path])
             interaction.attachFiles(.videos)
             interaction.invalidateDeferredSendActions()
-            try XCTUnwrap(complete)([file.path])
+            try XCTUnwrap(selection).complete([file.path])
             XCTAssertEqual(previews, routes.map { $0.1 })
             let large = file.appendingPathExtension("large"); var limits: [Int64?] = []
             try Data([0, 0]).write(to: large)
@@ -74,13 +70,16 @@ extension ChatHistoryMediaModeTests {
 
             let platform = Platform.current
             defer { Platform.install(platform) }
-            let onlyOneKind = DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { _ in nil }, filenameExtension: { _ in nil }, startOpen: { _, _, _ in }, startSave: { _, _, _ in })
+            let onlyOneKind = DesktopFilePanels(startOpen: { _, _, _ in })
+            onlyOneKind.prefersMediaPicker = true
             for (panels, titles) in [(nil, ["File"]), (onlyOneKind, ["File", "Folder"])] {
                 Platform.install(Platform.headless(filePanels: panels))
                 let rows = ChatInputAttachMenu.make(chatInteraction: interaction, document: nil, morphRegion: { nil })?.items.filter { ["File", "Folder"].contains($0.title) } ?? []
                 XCTAssertEqual(rows.map(\.title), titles)
                 rows.last?.handler?()
-                XCTAssertEqual(extensions, titles.count == 1 ? nil : [])
+                XCTAssertEqual(selection?.extensions, titles.count == 1 ? nil : [])
+                interaction.attachFiles(.photosAndVideos)
+                XCTAssertEqual(selection?.extensions, panels == nil ? nil : FeatureFilePanelsHooks.mediaExts)
             }
         }
     }

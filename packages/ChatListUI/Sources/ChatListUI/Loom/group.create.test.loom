@@ -326,3 +326,51 @@ test "a refused name is scrolled back into view" {
     advance(1)
     expect(element("name").frame.y >= 0)
 }
+
+test "removing a member changes the suggested title sent with the remaining member" {
+    set(peerIds: ["100", "101"], initialPeers: ["100", "101"])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"], ["title": "Bob"]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Me & Lin, Bob" && !hasDraft())
+    handle("memberMenu", args: ["101"])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Me & Lin" && hasDraft())
+    handle("done")
+    expectCall("peers.createGroup", args: ["Me & Lin", ["100"], timeout(), "", false, false], count: 1)
+}
+
+test "adding a member updates the suggestion and removing the last member clears it" {
+    set(peerIds: ["100"], initialPeers: ["100"])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"]])
+    handle("change", args: ["suggestedMembers"])
+    handle("added", args: [["101"]])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"], ["title": "Bob"]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Me & Lin, Bob")
+    handle("memberMenu", args: ["101"])
+    handle("memberMenu", args: ["100"])
+    set(suggestedMembers: [["title": "Me"]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "")
+}
+
+test "a member change keeps an edited suggestion" {
+    set(peerIds: ["100"])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"]])
+    handle("change", args: ["suggestedMembers"])
+    type("name", " at work")
+    handle("added", args: [["101"]])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"], ["title": "Bob"]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Me & Lin at work")
+}
+
+test "a member change keeps a supplied title" {
+    set(name: "Book club", peerIds: [])
+    handle("appear")
+    handle("added", args: [["100"]])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Book club")
+}

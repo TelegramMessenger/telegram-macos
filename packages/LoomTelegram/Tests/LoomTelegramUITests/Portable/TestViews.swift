@@ -32,9 +32,8 @@ class WindowTestCase: XCTestCase {
 
     func makeButtonTestView(_ source: String, size: CGSize = CGSize(width: 240, height: 120),
                             theme: LoomTheme = .light, prelude: String? = LoomPrelude.telegram) throws -> LoomView {
-        let document = try LoomCompiler.compile(source, prelude: prelude)
-        let frame = CGRect(origin: .zero, size: size)
-        let view = LoomView(document: try Document(data: document.encoded()), theme: theme, frame: frame)
+        let document = try Document(data: LoomCompiler.compile(source, prelude: prelude).encoded())
+        let view = LoomView(document: document, theme: theme, frame: CGRect(origin: .zero, size: size))
         return mountTestView(view, windows: &windows)
     }
 
@@ -52,9 +51,7 @@ class WindowTestCase: XCTestCase {
 }
 
 extension XCTestCase {
-    func element(_ view: LoomView, withId id: String) -> Element? {
-        element(view) { $0.style.id == id }
-    }
+    func element(_ view: LoomView, withId id: String) -> Element? { element(view) { $0.style.id == id } }
 
     func firstElement(_ view: LoomView, _ kind: NodeKind, file: StaticString = #filePath, line: UInt = #line) throws -> Element {
         try XCTUnwrap(element(view) { $0.kind == kind }, file: file, line: line)

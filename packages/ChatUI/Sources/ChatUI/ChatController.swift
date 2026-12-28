@@ -686,14 +686,15 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.inputView.refreshPluginAccessory()
     }
 
+    var headerVideoPeer: Peer? {
+        guard chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
+              let peer = chatInteraction.presentation.mainPeer, peer.hasVideo else { return nil }
+        return peer
+    }
+
     var headerPhotoAccessibilityActionName: String? {
-        if genericView.bubblesView.hasStories {
-            return L.voiceOver.commonStories
-        }
-        if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId, chatInteraction.presentation.mainPeer?.largeProfileImage != nil {
-            return L.voiceOver.commonProfilePhoto
-        }
-        return nil
+        if genericView.bubblesView.hasStories { return L.voiceOver.commonStories }
+        return headerVideoPeer?.largeProfileImage == nil ? nil : L.voiceOver.commonProfilePhoto
     }
 
     private func handleChatReturn() -> KeyHandlerResult {

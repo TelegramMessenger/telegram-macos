@@ -1,5 +1,6 @@
 import CallEngine
 import Foundation
+import PlatformServices
 import XCTest
 
 private final class QuitAfterTests: NSObject, XCTestObservation {
@@ -26,18 +27,16 @@ class CallTestCase: XCTestCase {
             sent += 480
             let samples = instance?.pullPlayed(atMost: 4_800) ?? []
             played += samples.count
-            heard = (heard + samples).suffix(48_000)
+            heard.append(contentsOf: samples)
+            heard.removeFirst(max(0, heard.count - 24_000))
         }
 
         func strength(of frequency: Double) -> Double {
-            let recent = heard.suffix(24_000)
-            guard recent.count == 24_000 else { return 0 }
-            let parts = recent.enumerated().reduce(into: (0.0, 0.0)) { parts, sample in
-                let angle = 2 * .pi * frequency * Double(sample.offset) / 48_000
-                parts.0 += Double(sample.element) * cos(angle)
-                parts.1 += Double(sample.element) * sin(angle)
-            }
-            return 2 * (parts.0 * parts.0 + parts.1 * parts.1).squareRoot() / 24_000
+            guard heard.count == 24_000 else { return 0 }
+            let angle = 2 * .pi * frequency / 48_000, cosine = cos(angle), coefficient = 2 * cosine
+            var parts = (0.0, 0.0)
+            for sample in heard { parts = (Double(sample) + coefficient * parts.0 - parts.1, parts.0) }
+            return 2 * hypot(parts.0 - parts.1 * cosine, parts.1 * sin(angle)) / 24_000
         }
     }
 
@@ -83,12 +82,16 @@ class CallTestCase: XCTestCase {
     }
 
     func wait(_ seconds: Double, _ sides: [Side], until isDone: () -> Bool) -> Bool {
-        let end = Date(timeIntervalSinceNow: seconds)
-        var next = Date()
-        while Date() < end {
+        let timer = PlatformTimer(queue: DispatchQueue(label: "CallEngineTests.Pacing")), wake = DispatchSemaphore(value: 0)
+        let end = PlatformClock.now + seconds
+        var next = PlatformClock.now
+        timer.onFire = { wake.signal() }
+        defer { timer.stop() }
+        while PlatformClock.now < end {
             if queue.sync(execute: { sides.forEach { $0.exchangeAudio() }; return isDone() }) { return true }
             next += 0.01
-            Thread.sleep(until: next)
+            timer.schedule(after: max(0, next - PlatformClock.now))
+            guard wake.wait(timeout: .now() + 2) == .success else { XCTFail("audio pacing timed out"); return false }
         }
         return false
     }

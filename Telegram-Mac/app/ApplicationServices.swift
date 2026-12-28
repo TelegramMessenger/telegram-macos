@@ -1,6 +1,5 @@
 import AppWiring
 import ChatListUI
-import ColorPalette
 import InputDataUI
 import NetworkPrimitives
 import LoomUI
@@ -14,7 +13,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils; import PlatformServices
-import ThemeSettings
 
 final class ApplicationServices {
     private let subscriptions = DisposableSet()

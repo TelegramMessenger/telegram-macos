@@ -186,7 +186,7 @@ public enum UIChatListEntry : Comparable {
             if entry.threadData == nil, let peer = entry.renderedPeer.peer, peerIsChannelForum(peer._asPeer()) {
                 return .forum(entry.renderedPeer.peerId)
             } else {
-                return .chatId(entry.id, entry.renderedPeer.peerId, filter.folderSharingId)
+                return .chatId(entry.id, entry.renderedPeer.peerId, filter.folderId)
             }
         case let .group(_, group, _, _, _, _, _):
             return .groupId(group.id)

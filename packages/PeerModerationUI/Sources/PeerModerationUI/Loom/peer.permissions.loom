@@ -33,6 +33,13 @@ state seeded = false
 state slowShown = nil
 state slowBusy = false
 state deferChanges = profileFieldLayout == 1
+state saved = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = deferChanges && data.ready && !saved && (count(unapplied(modifiedFlags)) > 0
+    || slowSeconds() != (data.slowMode ?? 0)
+    || (sendRestricted(slowSeconds()) && boosters != data.boosters)
+    || (paidAvailable() && price != data.price))
 
 func slowSeconds() = slowShown ?? data.slowMode ?? 0
 func sendRestricted(seconds) = !isPermissionSelected(banSendText) || !isPermissionSelected(banSendMedia) || seconds > 0
@@ -210,6 +217,7 @@ on primary() {
             if rights != nil { await peers.setDefaultRights(target, rights) }
             if boosts != data.boosters { await peers.setBoostsToUnrestrict(target, boosts) }
             if paidAvailable() && price != data.price { await peers.setPaidMessagePrice(target, price) }
+            saved = true
             if upgraded != nil { emit("upgraded", upgraded) } else { navigate.back() }
         } catch err {
             slowBusy = false

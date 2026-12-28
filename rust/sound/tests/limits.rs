@@ -309,3 +309,17 @@ fn every_sample_of_a_rate_follows_the_formula() {
         }
     }
 }
+
+#[test]
+fn waveform_uses_the_same_uneven_buckets_at_both_display_sizes() {
+    use telegram_sound::waveform;
+
+    let peaks: Vec<_> = (1..=997).collect();
+    for count in [1, 100, 400, 997] {
+        let expected: Vec<_> = (1..=count).map(|i| (i * peaks.len() / count) as i16).collect();
+        assert_eq!(waveform(&peaks, count).unwrap().samples, expected);
+    }
+    assert_eq!(waveform(&peaks, usize::MAX).unwrap().samples, peaks);
+    assert_eq!(waveform(&peaks, 0), None);
+    assert_eq!(waveform(&[], 400), None);
+}

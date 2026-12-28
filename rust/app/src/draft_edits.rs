@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks, literal_ranges};
+use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -258,65 +258,13 @@ pub fn message_parts(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn literals(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let mut reader = Reader { rest: input };
-        let text = reader.str()?;
-        let marks = reader.marks()?;
-        if !reader.rest.is_empty() {
-            return None;
-        }
-        let ranges = literal_ranges(text, &marks);
-        let mut out = Vec::with_capacity(8 + ranges.len() * 16);
-        push_u64(&mut out, ranges.len() as u64);
-        for range in ranges {
-            push_u64(&mut out, range.start as u64);
-            push_u64(&mut out, range.end as u64);
-        }
-        Some(out)
-    })
-}
-
-pub fn find_shortcuts(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let table = find::<Shortcuts>(id)?;
-        let mut reader = Reader { rest: input };
-        let text = reader.str()?;
-        let skip_count = reader.len()?;
-        if skip_count > reader.rest.len() / 16 {
-            return None;
-        }
-        let mut skipping = Vec::with_capacity(skip_count);
-        for _ in 0..skip_count {
-            let start = reader.len()?;
-            let end = reader.len()?;
-            if start > end {
-                return None;
-            }
-            skipping.push(start..end);
-        }
-        if !reader.rest.is_empty() {
-            return None;
-        }
-        let found = table.find(text, &skipping);
-        let mut out = Vec::with_capacity(8 + found.len() * 28);
-        push_u64(&mut out, found.len() as u64);
-        for (range, emoji) in found {
-            push_u64(&mut out, range.start as u64);
-            push_u64(&mut out, range.end as u64);
-            push_bytes(&mut out, emoji.as_bytes());
-        }
-        Some(out)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn answer_id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
-        if !text.ends_with("state: 0 }") {
+        if answer.state != 0 {
             return None;
         }
         text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()
@@ -357,27 +305,6 @@ mod tests {
         let mut fr = Reader { rest: &f_data };
         assert_eq!(fr.str(), Some("```swift\ncode```"));
         assert!(answer_id(fence(0, &f[..f.len() - 1])).is_none());
-
-        let mut find_req = Vec::new();
-        push_bytes(&mut find_req, b":grin: :grin:");
-        push_u64(&mut find_req, 1);
-        push_u64(&mut find_req, 0);
-        push_u64(&mut find_req, 6);
-        let found_id = answer_id(find_shortcuts(handle, &find_req)).unwrap();
-        let found_data = find::<Vec<u8>>(found_id).unwrap();
-        let mut mr = Reader { rest: &found_data };
-        assert_eq!(mr.len(), Some(1));
-        assert_eq!((mr.len(), mr.len(), mr.str()), (Some(7), Some(13), Some("😁")));
-        assert!(mr.rest.is_empty());
-
-        let mut lit = Vec::new();
-        push_bytes(&mut lit, b"a `b`");
-        push_u64(&mut lit, 0);
-        let lit_id = answer_id(literals(0, &lit)).unwrap();
-        let lit_data = find::<Vec<u8>>(lit_id).unwrap();
-        let mut lr = Reader { rest: &lit_data };
-        assert_eq!(lr.len(), Some(1));
-        assert_eq!((lr.len(), lr.len()), (Some(3), Some(4)));
     }
 
     #[test]

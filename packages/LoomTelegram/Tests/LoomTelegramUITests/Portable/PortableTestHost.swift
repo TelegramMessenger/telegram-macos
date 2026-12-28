@@ -27,28 +27,6 @@ extension LoomEventKind {
     static let rightMouseUp = LoomEventKind.secondaryUp
 }
 
-final class HostEvent: LoomInputEvent {
-    let eventKind: LoomEventKind
-    let eventWindow: LoomHostWindow?
-    let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = []
-    let eventModifiers: LoomModifierFlags
-    let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
-    let timestamp = 0.0
-    let locationInWindow: CGPoint
-    let eventNumber: Int, clickCount = 1
-    let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
-    let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
-    let magnification: CGFloat = 0, rotation: Float = 0
-    let keyCode: UInt16
-    let characters: String?
-    var charactersIgnoringModifiers: String? { characters }
-
-    init(_ kind: LoomEventKind, in window: TestWindow, at point: CGPoint = .zero, number: Int = 0, key: UInt16 = 0, characters: String? = nil, modifiers: LoomModifierFlags = []) {
-        (eventKind, eventWindow, locationInWindow, eventNumber) = (kind, window, point, number)
-        (keyCode, self.characters, eventModifiers) = (key, characters, modifiers)
-    }
-}
-
 extension LoomCompilation {
     static func useInProcessCompiler() { useCompiler { _ in nil } }
 }

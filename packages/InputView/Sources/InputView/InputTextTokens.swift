@@ -59,7 +59,7 @@ enum InputTextTokenRanges {
         case native, copyAttributed, copyExpanded, copyThenDelete, plain, handled
     }
 
-    private static let runtime = EditableInputToken.document.map { LoomRuntime(document: $0, lazy: true, trust: .app) }
+    private static let runtime = EditableInputToken.document.map { LoomRule(document: $0, trust: .app) }
     private static let lock = NSLock()
 
     static func edit(_ range: NSRange, tokens: [NSRange]) -> NSRange {
@@ -109,7 +109,7 @@ enum InputTextTokenRanges {
         guard let runtime else { return .handled }
         lock.lock()
         defer { lock.unlock() }
-        guard runtime.handle(handler, arguments), let action = runtime.value(of: "clipboardAction")?.asString else { return .handled }
+        guard let action = runtime.run(handler, arguments, reading: "clipboardAction")?.asString else { return .handled }
         return ClipboardAction(rawValue: action) ?? .handled
     }
 

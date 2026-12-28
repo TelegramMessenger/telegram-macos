@@ -490,7 +490,7 @@ private final class FullExportRun {
         guard let user = user, let peerReference = PeerReference(user) else {
             return []
         }
-        var images: [TelegramMediaImage] = (blockingFirst(context.engine.peers.requestPeerPhotos(peerId: user.id), timeout: 60.0) ?? []).map { $0.image }
+        var images: [TelegramMediaImage] = (blockingFirst(context.engine.peers.requestPeerPhotos(peerId: user.id) |> `catch` { _ in .single([]) }, timeout: 60.0) ?? []).map { $0.image }
         if images.isEmpty {
             let representations = user.profileImageRepresentations
             if !representations.isEmpty {

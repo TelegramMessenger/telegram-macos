@@ -28,7 +28,7 @@ package = Package(
         .library(name: "ChatModeTypes", targets: ["ChatModeTypes"]),
     ],
     dependencies: [
-        .package(path: "../Loom"), .package(path: "../SharedCore"),
+        .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../SharedCore"), .package(path: "../InputDataUI"),
         .package(path: "../TelegramUtils"), .package(path: "../TelegramLinks"),
         .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"), .package(path: "../AppAnalytics"),
         .package(path: "../TelegramMediaImages"), .package(path: "../InlineStickerLayer"),
@@ -49,12 +49,13 @@ package = Package(
         .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", .product(name: "AccountTestSupport", package: "TelegramContext"), "SharedCore", .product(name: "RepliesPeerIds", package: "TelegramUtils")]),
         .target(name: "ChatModeTypes", dependencies: [
             "ChatPermissions", "MessageTypes", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
-            "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics",
+            "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics", "InputDataUI",
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "InlineText", package: "InlineStickerLayer"),
             "TelegramRust",
-        ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]), exclude: portableOnly ? [] : ["Portable"]),
+        ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]), exclude: ["Loom"] + (portableOnly ? [] : ["Portable"]),
+                plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "OnDeviceSpeech", "SharedCore", "TelegramTheme", "TelegramUtils"],
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]

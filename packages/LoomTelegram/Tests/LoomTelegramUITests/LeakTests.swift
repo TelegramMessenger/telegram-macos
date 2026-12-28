@@ -313,11 +313,11 @@ final class LeakTests: XCTestCase {
 
     func testCounterWithLeavingDigitsIsFreedBeforeItsSweep() throws {
         try assertViewFreed("state n = 18\nVStack { Text(\"\\(n)\").counter().id(\"c\") }", prelude: nil, size: NSSize(width: 200, height: 60)) { v, _ in
-            let l = try XCTUnwrap(v.element(id: "c")?.renderObject as? CounterLayer)
-            let eight = l.clip.sublayers?.last
+            let l = try XCTUnwrap(v.attachmentLayers(id: "c").first)
             v.setAndUpdate("n", .int(19))
-            XCTAssertEqual(l.outgoingCount, 1)
-            return [WeakBox(l, "CounterLayer"), WeakBox(eight, "digit")]
+            let outgoing = try XCTUnwrap(l.sublayers?.filter { $0.animation(forKey: "retire") != nil })
+            XCTAssertEqual(outgoing.count, 1)
+            return [WeakBox(l, "counter"), WeakBox(try XCTUnwrap(outgoing.first), "digit")]
         }
     }
 
@@ -556,8 +556,8 @@ final class LeakTests: XCTestCase {
             let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 400), images: preSource)
             view.updateNow()
             XCTAssertGreaterThan(preSource.live, 2)
-            func collect(_ l: CALayer) { if l is LoomLayer { layers.append(WeakBox(l, "LoomLayer")) }; l.sublayers?.forEach(collect) }
-            collect(view.content)
+            func collect(_ l: CALayer) { layers.append(WeakBox(l, String(describing: type(of: l)))); l.sublayers?.forEach(collect) }
+            collect(try XCTUnwrap(view.layer))
             weakView = view
         }
         XCTAssertNil(weakView)

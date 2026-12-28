@@ -18,6 +18,11 @@ component ChatTitleActivity(a, available) {
 
 component ChatTitleAvatarContent(v, storyLoading) {
     ChatHeaderAvatarContent(v: v, storyLoading: storyLoading)
+    if v.video != nil {
+        ProfileAvatarVideo(source: "title:video:" + v.video, side: v.side, radius: v.side / 2)
+            .margin(leading: v.inset, top: v.inset).animation(duration: v.ia ?? 0, curve: "easeOut")
+            .accessibility(role: "none").id("avatar.video")
+    }
 }
 
 func avatarMaskPoint(x, y) = fixed(x, 4) + " " + fixed(y, 4)

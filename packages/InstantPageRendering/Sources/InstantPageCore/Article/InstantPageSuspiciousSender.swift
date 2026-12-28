@@ -128,7 +128,7 @@ private func suspiciousSenderText(_ text: RichText) -> RichText {
         return .textBotCommand(text: suspiciousSenderText(child))
     case let .textDate(child, date, format):
         return .textDate(text: suspiciousSenderText(child), date: date, format: format)
-    case let .url(child, _, _), let .email(child, _), let .textAutoEmail(child), let .textAutoUrl(child), let .textBankCard(child), let .textTonAddress(child), let .textCashtag(child), let .textHashtag(child), let .textMention(child), let .textMentionName(child, _):
+    case let .url(child, _, _), let .email(child, _), let .textAutoEmail(child), let .textAutoUrl(child), let .textBankCard(child), let .textTonAddress(child), let .textCashtag(child), let .textHashtag(child), let .textMention(child), let .textMentionName(child, _), let .textCustom(child, _):
         return suspiciousSenderText(child)
     case let .textButton(button):
         return button.isLink ? suspiciousSenderText(button.text) : .empty

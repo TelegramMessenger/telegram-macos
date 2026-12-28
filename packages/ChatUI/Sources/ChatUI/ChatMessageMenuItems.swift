@@ -221,6 +221,11 @@ private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -
     FastSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
+private func selectedText(of layout: ChatDrawnSelectableText) -> (range: NSRange, text: String)? {
+    guard let range = NSRange(location: 0, length: layout.value.length).intersection(layout.selectedRange.range), range.length > 0 else { return nil }
+    return layout.value.substring(range).map { (range, $0) }
+}
+
 private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRange? = nil) {
     let range = range ?? NSRange(location: 0, length: layout.value.length)
     if !copyLayoutText(layout, range: range), let text = layout.value.substring(range) {
@@ -501,13 +506,10 @@ func buildChatMenuItems(
                 let range = textLayout.hasSelectText ? NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range) : nil
                 copyAttributedText(textLayout, range: range)
             }
-        } else if let richAttribute = data.message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute, !richTextPlainPreview(from: richAttribute.instantPage).0.isEmpty {
-            let (text, _) = richTextPlainPreview(from: richAttribute.instantPage)
+        } else if let text = [(data.message.attributes.first { $0 is RichTextMessageAttribute } as? RichTextMessageAttribute).map { richTextPlainPreview(from: $0.instantPage).0 },
+                              data.message.text].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
             copy = .string("text")
             actions["replacementCopy"] = { Platform.current.pasteboard.copy(text) }
-        } else if !data.message.text.isEmpty {
-            copy = .string("text")
-            actions["replacementCopy"] = { Platform.current.pasteboard.copy(data.message.text) }
         } else if data.image != nil, let resourceData = data.resourceData, resourceData.complete {
             copy = .string("media")
         }
@@ -667,14 +669,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
                 let mediaUpdated = TelegramMediaTodo(flags: todo.flags, text: todo.text, textEntities: todo.textEntities, items: items, completions: todo.completions.filter { $0.id != taskId })
                 LoomAppUI.ask(L.chat.contextTodoDeleteConfirm, for: context.window) { answer in
                     guard answer.ok else { return }
-                    context.account.pendingUpdateMessageManager.add(
-                        messageId: message.id,
-                        text: "",
-                        media: .update(.message(message: MessageReference(message), media: mediaUpdated)),
-                        entities: nil,
-                        richText: nil,
-                        inlineStickers: [:]
-                    )
+                    context.editChecklist(message, to: mediaUpdated)
                 }
             }
         }
@@ -1026,10 +1021,9 @@ private func buildChatMenuTranslationFacts(
             if let linkType = data.textLayout?.1 {
                 facts["linkCopyTitle"] = .string(linkCopyTitle(linkType))
                 actions["copySelectedLink"] = { [weak textLayout] in
-                    if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
-                       let selectedText = textLayout.value.substring(range) {
+                    if let textLayout, let (range, text) = selectedText(of: textLayout) {
                         let url = textLayout.value.textUrl(at: range.location)
-                        Platform.current.pasteboard.copy(url.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
+                        Platform.current.pasteboard.copy(url.flatMap { $0.isEmpty ? nil : $0 } ?? text)
                     }
                 }
             } else if !protected {
@@ -1039,10 +1033,12 @@ private func buildChatMenuTranslationFacts(
                     candidate("selected", text: state.inputText, entities: state.messageTextEntities(), source: .selectedText)
                     actions["copySelected"] = { [weak textLayout] in
                         if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
-                        if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
-                           let selectedText = textLayout.value.substring(range), !copyLayoutText(textLayout, range: range) {
-                            let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
-                            Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
+                        if let textLayout, let (range, text) = selectedText(of: textLayout), !copyLayoutText(textLayout, range: range) {
+                            let link = { (index: Int) in (textLayout.value.link(at: index)?.value as? inAppLink)?.link }
+                            let whole = link(range.location).flatMap { url in
+                                url.isEmpty || link(range.upperBound - 1) != url || link(range.location - 1) == url || link(range.upperBound) == url ? nil : url
+                            }
+                            Platform.current.pasteboard.copy(whole ?? text)
                         }
                     }
                 }

@@ -174,3 +174,9 @@ test "a live story, a forum and fifty stories have a whole ring" {
     expect(storyRingModel(49, 2, 120, nil, false, false, false, nil, 2, 1, 1, false, nil).pair)
     expect(!storyRingModel(50, 2, 120, nil, false, false, false, nil, 2, 1, 1, false, nil).pair)
 }
+
+test "video portrait follows the header photo inside its story ring" {
+    scenario("portrait")
+    expect(element("avatar.video").exists)
+    expect(element("avatar.video").frame == element("avatar.image").frame)
+}

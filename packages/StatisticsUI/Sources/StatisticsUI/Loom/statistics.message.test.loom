@@ -1,6 +1,6 @@
 test "message stats resolves chart title keys and overview tiles in Loom" {
     set(data: [
-        "ready": true, "views": 2048, "publicShares": 5, "privateShares": 12,
+        "ready": true, "views": 2048, "publicShares": 5, "totalShares": 17,
         "charts": [
             ["id": "interactions", "chart": ["id": "interactions", "state": "skeleton", "source": "chart:interactions#1", "seriesCount": 2]],
             ["id": "reactions", "chart": ["id": "reactions", "state": "unavailable", "source": "chart:reactions#2"]]
@@ -24,7 +24,7 @@ test "interactionsKind matches base Swift interactionsType fixtures" {
 
 test "empty chart records are omitted in Loom" {
     set(data: [
-        "ready": true, "views": 100, "publicShares": 0, "privateShares": 3,
+        "ready": true, "views": 100, "publicShares": 0, "totalShares": 3,
         "charts": [
             ["id": "interactions", "chart": ["id": "interactions", "state": "empty", "source": ""]],
             ["id": "reactions", "chart": ["id": "reactions", "state": "skeleton", "source": "chart:reactions#1", "seriesCount": 2]]
@@ -37,7 +37,7 @@ test "empty chart records are omitted in Loom" {
 
 test "public forwards keep their dates, counters and tap targets" {
     set(data: [
-        "ready": true, "views": 2048, "publicShares": 2, "privateShares": 0, "charts": [],
+        "ready": true, "views": 2048, "publicShares": 2, "totalShares": 2, "charts": [],
         "forwards": [
             ["id": "first", "title": "City news", "date": 1795262400, "views": 1234, "reactions": 45, "shares": 2, "avatar": "", "kind": "message"],
             ["id": "second", "title": "Local news", "date": 1795348800, "views": 210, "reactions": 0, "shares": 0, "avatar": "", "kind": "message"]
@@ -60,6 +60,33 @@ test "the end of the public forwards list loads each next page once" {
     expectCall("stats.loadMoreForwards", count: 2)
     set(data: [...data, "loadingMore": true])
     set(data: [...data, "loadingMore": false, "canLoadMore": false])
+    expectCall("stats.loadMoreForwards", count: 2)
+}
+
+test "private shares are the total without the public ones" {
+    expect(privateShares(12, 5) == 7)
+    expect(privateShares(12, 0) == 12)
+    expect(privateShares(3, 5) == 0)
+}
+
+test "a public forward that comes twice is listed once, as it came first" {
+    set(data: [...data, "forwards": [
+        ["id": "first", "title": "City news", "date": 1795262400, "views": 1234, "reactions": 45, "shares": 2, "avatar": "", "kind": "message"],
+        ["id": "second", "title": "Local news", "date": 1795348800, "views": 210, "reactions": 0, "shares": 0, "avatar": "", "kind": "message"],
+        ["id": "first", "title": "City news", "date": 1795262400, "views": 1300, "reactions": 46, "shares": 3, "avatar": "", "kind": "message"]
+    ]])
+    expect(count(uniqueForwards(data.forwards)) == 2)
+    expect(element("first").text == "City news Nov 20 1,234 views 45 2")
+    expect(element("second").text == "Local news Nov 20 210 views")
+    expect(element("second").frame.y == element("first").frame.y + 46)
+}
+
+test "a page of forwards that are listed already still asks for the next page" {
+    scenario("ready")
+    set(data: [...data, "canLoadMore": true])
+    expectCall("stats.loadMoreForwards", count: 1)
+    set(data: [...data, "forwards": [data.forwards[0], data.forwards[1], data.forwards[0]]])
+    expect(count(uniqueForwards(data.forwards)) == 2)
     expectCall("stats.loadMoreForwards", count: 2)
 }
 

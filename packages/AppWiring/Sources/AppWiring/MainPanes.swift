@@ -7,7 +7,6 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import LockdownMode
-import LoomCore
 import LoomUI
 import PeerInfoUI
 import PlatformServices

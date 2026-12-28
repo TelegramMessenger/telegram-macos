@@ -3,6 +3,8 @@
 mod cards;
 mod records;
 mod selection;
+mod rank;
+pub use rank::map_rank;
 
 pub use cards::*;
 pub use records::*;

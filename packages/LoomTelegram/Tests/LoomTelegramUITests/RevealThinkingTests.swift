@@ -6,18 +6,14 @@ import XCTest
 import LoomTelegram
 
 final class RevealThinkingTests: XCTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
-        try drawnTestView(source, trust: .app)
-    }
+    private func makeView(_ source: String) throws -> LoomView { try drawnTestView(source, trust: .app) }
 
     private func layer(_ view: LoomView, _ id: String) throws -> CALayer {
-        try XCTUnwrap(view.element(id: id)?.renderObject as? CALayer)
+        try XCTUnwrap(view.attachmentLayer(id: id))
     }
 
     func testRevealStepsThroughGlyphsOnCoreAnimation() throws {
-        let view = try makeView("""
-        VStack { Text("hello world").keyframes(reveal: [2, 11], duration: 0.5).id("t") }
-        """)
+        let view = try makeView(#"VStack { Text("hello world").keyframes(reveal: [2, 11], duration: 0.5).id("t") }"#)
         let text = try layer(view, "t")
         let mask = try XCTUnwrap(text.mask as? LoomRevealMask)
         let a = try XCTUnwrap(mask.animation(forKey: "loom.kf.reveal") as? CAKeyframeAnimation)
@@ -36,17 +32,23 @@ final class RevealThinkingTests: XCTestCase {
 
     func testRevealPathGrowsWithTheCharacterIndex() throws {
         let view = try makeView("""
-        VStack { Text("hello world").keyframes(reveal: [0, 11], duration: 0.5).id("t") }
+        state reverse = false
+        VStack { Text("hello world").keyframes(reveal: reverse ? [11, 0] : [0, 11], duration: 0.5).id("t") }
         """)
-        let text = try XCTUnwrap(view.element(id: "t")?.renderObject as? TextLayer)
-        let box = try XCTUnwrap(text.box)
-        let origin = TextLayer.origin(box, bounds: text.bounds, inset: text.inset, align: text.align)
-        let paths = box.revealPaths([0, 3, 7], origin: origin, bounds: text.bounds)
-        XCTAssertTrue(paths[0].isEmpty)
-        let three = paths[1].boundingBoxOfPath.width
-        let seven = paths[2].boundingBoxOfPath.width
+        let mask = try XCTUnwrap(try layer(view, "t").mask as? LoomRevealMask)
+        let animation = try XCTUnwrap(mask.animation(forKey: "loom.kf.reveal") as? CAKeyframeAnimation)
+        let paths = try XCTUnwrap(animation.values as? [CGPath])
+        XCTAssertEqual(paths.count, 12)
+        XCTAssertTrue(try XCTUnwrap(paths.first).isEmpty)
+        let three = try XCTUnwrap(paths.dropFirst(3).first).boundingBoxOfPath.width
+        let seven = try XCTUnwrap(paths.dropFirst(7).first).boundingBoxOfPath.width
         XCTAssertGreaterThan(three, 0)
         XCTAssertGreaterThan(seven, three)
+        view.setAndUpdate("reverse", .bool(true))
+        let back = try XCTUnwrap(try layer(view, "t").mask as? LoomRevealMask)
+        let play = try XCTUnwrap(back.animation(forKey: "loom.kf.reveal") as? CAKeyframeAnimation)
+        XCTAssertEqual(Array(try XCTUnwrap(play.values as? [CGPath]).reversed()), paths)
+        XCTAssertEqual(back.path, paths.first)
     }
 
     func testRemovingTheRevealDropsTheMask() throws {
@@ -56,15 +58,13 @@ final class RevealThinkingTests: XCTestCase {
         """)
         XCTAssertTrue(try layer(view, "t").mask is LoomRevealMask)
         view.setAndUpdate("on", .bool(false))
-        XCTAssertFalse(try layer(view, "t").mask is LoomRevealMask)
+        XCTAssertNil(try layer(view, "t").mask)
     }
 
     func testThinkingMaskSweepsAFullToSixtyPercentBand() throws {
-        let view = try makeView("""
-        VStack { Rect().frame(width: 200, height: 20).background(.accent).mask(["value": "thinking", "period": 2]).id("r") }
-        """)
+        let view = try makeView(#"VStack { Rect().frame(width: 200, height: 20).background(.accent).mask(["value": "thinking", "period": 2]).id("r") }"#)
         let mask = try XCTUnwrap(try layer(view, "r").mask as? CAGradientLayer)
-        let a = try XCTUnwrap(mask.animation(forKey: "pendingShimmer") as? CABasicAnimation)
+        let a = try XCTUnwrap(mask.animation(forKey: "sweep") as? CABasicAnimation)
         XCTAssertEqual(a.duration, 2, accuracy: 1e-9)
         XCTAssertEqual(a.repeatCount, .infinity)
         let colors = try XCTUnwrap(mask.colors as? [CGColor])
@@ -72,11 +72,9 @@ final class RevealThinkingTests: XCTestCase {
     }
 
     func testThePendingMaskKeepsItsLegacyValues() throws {
-        let view = try makeView("""
-        VStack { Rect().frame(width: 200, height: 20).background(.accent).mask("pending").id("r") }
-        """)
+        let view = try makeView(#"VStack { Rect().frame(width: 200, height: 20).background(.accent).mask("pending").id("r") }"#)
         let mask = try XCTUnwrap(try layer(view, "r").mask as? CAGradientLayer)
-        let a = try XCTUnwrap(mask.animation(forKey: "pendingShimmer") as? CABasicAnimation)
+        let a = try XCTUnwrap(mask.animation(forKey: "sweep") as? CABasicAnimation)
         XCTAssertEqual(a.duration, 1, accuracy: 1e-9)
         let colors = try XCTUnwrap(mask.colors as? [CGColor])
         XCTAssertEqual(colors[1].alpha, 0.3, accuracy: 1e-6)

@@ -97,7 +97,7 @@ final class LoomDeveloperWorkspace {
     let history: LoomDeveloperHistory
     private static let feedbackDocument = try? LoomScreenSource.bundled(id: "developer.workspace.feedback", bundle: .module).bundledDocument()
     private lazy var feedbackRuntime = Self.feedbackDocument.map {
-        LoomRuntime(document: $0, environment: LoomStrings.shared, trust: .app)
+        LoomRule(document: $0, environment: LoomStrings.shared, trust: .app)
     }
     private var toast: Value = .null
     private var toastRevision = 0
@@ -344,8 +344,7 @@ final class LoomDeveloperWorkspace {
     }
 
     func undoTitle(_ change: String, _ value: Value) -> String {
-        feedbackRuntime?.handle("undo", [.string(change), value])
-        return feedbackRuntime?.value(of: "text")?.asString ?? ""
+        feedbackRuntime?.run("undo", [.string(change), value], reading: "text")?.asString ?? ""
     }
 
     func showFlash(_ file: String, failure: String? = nil) {
@@ -459,8 +458,7 @@ final class LoomDeveloperWorkspace {
             }
         }
         let name = kind == .addon ? project?.name ?? "" : LoomDeveloperKind.id(key)
-        feedbackRuntime?.handle("assistant", [.string(name), editedCopyTitle.map(Value.string) ?? .null])
-        let title = feedbackRuntime?.value(of: "text")?.asString ?? ""
+        let title = feedbackRuntime?.run("assistant", [.string(name), editedCopyTitle.map(Value.string) ?? .null], reading: "text")?.asString ?? ""
         let request = LoomDeveloperAssistantRequest(
             key: "loom-developer:" + key,
             title: title, chipLabel: title,

@@ -12,5 +12,9 @@ public final class MediaApplication extends Application {
             remember(IsolatedServiceConnection.class);
         }
     }
+    private int pickFiles(String folder, String types, boolean multiple) {
+        return FilePickerActivity.pick(this, folder, types, multiple);
+    }
+
     private native void remember(Class<?> connection);
 }

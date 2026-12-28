@@ -63,20 +63,20 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
 
     private static func avatarVideo(_ id: PeerId, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> AppDataSignal {
         guard let context = (call.ownerScreen?.account as? any AccountContextProtocol) ?? (backend.hooks.context as? any AccountContextProtocol) else { return .single(.emptyUpdate) }
-        let account = backend.engine.account
-        return combineLatest(backend.engine.data.subscribe(EngineItem.Peer.Peer(id: id)), TelegramUtils.peerPhotos(context: context, peerId: id)) |> deliverOnMainQueue |> map { peer, photos -> LoomAppDataUpdate in
-            guard let peer = peer?._asPeer(), peer.profileImageRepresentations.first?.hasVideo == true, let video = photos.first?.image.videoRepresentations.last else { return .emptyUpdate }
-            let resourceId = video.resource.id.stringRepresentation, source = "peerHeader:avatarVideo:" + resourceId
-            if let screen = call.ownerScreen {
-                LoomMediaPlayerLayer.attach(source: source, resourceId: resourceId, makePlayer: {
-                    let ref: MediaResourceReference = PeerReference(peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource)
-                    let player = MediaPlayer(postbox: account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: ref, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-                    player.actionAtEnd = .loop(nil)
-                    if let ts = video.startTimestamp { player.seek(timestamp: ts) }
-                    return player
-                }, to: screen, current: screen.layers) { screen.layers = $0 }
+        return backend.engine.data.subscribe(EngineItem.Peer.Peer(id: id)) |> mapToSignal { peer -> AppDataSignal in
+            guard let peer = peer?._asPeer(), peer.hasVideo else { return .single(.emptyUpdate) }
+            return LoomMediaPlayerLayer.avatarVideo(context: context, peer: peer) |> deliverOnMainQueue |> map { video -> LoomAppDataUpdate in
+                guard let video else { return .emptyUpdate }
+                let resourceId = video.resource.id.stringRepresentation, source = "peerHeader:avatarVideo:" + resourceId
+                if let screen = call.ownerScreen {
+                    _ = screen.hostObject(source) {
+                        let current = screen.layers, layer = LoomMediaPlayerLayer(context: context, peer: peer, video: video)
+                        screen.layers = { element in element.style.image == source ? layer : current?(element) }
+                        return layer
+                    }
+                }
+                return LoomAppDataUpdate(["id": .string(resourceId), "source": .string(source), "startTimestamp": video.startTimestamp.map(Value.double) ?? .null])
             }
-            return LoomAppDataUpdate(.record(["id": .string(resourceId), "source": .string(source), "startTimestamp": video.startTimestamp.map(Value.double) ?? .null]))
         } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
     }
 

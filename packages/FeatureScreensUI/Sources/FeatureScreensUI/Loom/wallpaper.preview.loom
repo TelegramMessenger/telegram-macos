@@ -221,7 +221,7 @@ on apply() {
     } else {
         wallpaperPreview.apply(forBoth)
         if !data.custom {
-            ui.closeModals()
+            ui.closeModals(true)
         } else {
             ui.done()
         }

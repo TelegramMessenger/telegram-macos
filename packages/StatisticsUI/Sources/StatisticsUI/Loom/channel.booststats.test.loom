@@ -19,7 +19,7 @@ test "boost stats computes premium percentage, prepaid artwork and anonymous mon
         "boosterCount": 4, "loadingMore": false, "canLoadMore": false,
         "giftsAvailable": true, "link": "https://t.me/test?boost"
     ])
-    expect(element("overview").text == "Level 3 Premium Subscribers ~42 21.00% Active Boosts 15 Boosts to Level Up 10")
+    expect(element("overview").text == replace("Level 3 Premium Subscribers ~42 21.00% Active Boosts 15 Boosts to Level Up 10", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(element("prepaid.101").exists)
     expect(element("prepaid.103").exists)
     scroll(400)
@@ -53,7 +53,7 @@ test "the boost counter is as wide as its digits at the widest rounded digit, pl
 }
 
 test "the source fills the data with the gifts setting, and boosters link their avatars, prizes and actions" {
-    set(peerId: "-1001")
+    set(peerId: "-1001", peer: ["username": "c"], urlPrefix: nil)
     set(source: [
         "status": ["level": 1, "boosts": 2, "current": 0, "next": 5],
         "prepaid": [["id": "7", "quantity": 2, "months": 3]],
@@ -62,7 +62,7 @@ test "the source fills the data with the gifts setting, and boosters link their 
             ["id": "s", "stars": 10, "expires": 1716206400, "multiplier": 1, "giveaway": true, "gift": false],
             ["id": "a", "date": 1700000000, "expiresAt": 1731104000, "expires": 1731104000, "multiplier": 1, "giveaway": true, "gift": false, "unclaimed": false]
         ],
-        "boosterCount": 5, "loadingMore": false, "canLoadMore": true, "link": "https://t.me/c?boost"
+        "boosterCount": 5, "loadingMore": false, "canLoadMore": true, "channelId": "1001"
     ], giftsConfig: true)
     handle("change", args: ["source"])
     expect(data.giftsAvailable && data.link == "https://t.me/c?boost")
@@ -80,12 +80,36 @@ test "the source fills the data with the gifts setting, and boosters link their 
     expectCall("boosts.loadMore", args: ["-1001"])
 }
 
+test "the boost link is the public name or the number of the chat, and empty without the chat" {
+    expect(boostLink(["username": "lab"], nil, "1001") == "https://t.me/lab?boost")
+    expect(boostLink(["username": "lab"], "https://telegram.me/", "1001") == "https://telegram.me/lab?boost")
+    expect(boostLink(["username": ""], nil, "1001") == "https://t.me/c/1001?boost")
+    expect(boostLink(nil, nil, "1001") == "")
+}
+
+test "the boost link follows the public name of the chat" {
+    set(peerId: "-1001", peer: nil, urlPrefix: nil)
+    set(source: ["status": ["level": 1, "boosts": 2, "current": 0, "next": 5], "prepaid": [], "boosters": [], "boosterCount": 0, "loadingMore": false, "canLoadMore": false, "channelId": "1001"])
+    handle("change", args: ["source"])
+    expect(data.link == "")
+    set(peer: ["username": ""])
+    handle("change", args: ["peer"])
+    expect(data.link == "https://t.me/c/1001?boost")
+    set(peer: ["username": "lab"])
+    handle("change", args: ["peer"])
+    expect(data.link == "https://t.me/lab?boost")
+    expect(element("link").text == "t.me/lab?boost")
+    set(peer: nil)
+    handle("change", args: ["peer"])
+    expect(data.link == "")
+}
+
 test "boosters that still load are not called missing" {
-    set(source: ["status": ["level": 3, "boosts": 15, "current": 10, "next": 25], "prepaid": [], "boosters": [], "boosterCount": 0, "loadingMore": true, "canLoadMore": false, "link": ""])
+    set(source: ["status": ["level": 3, "boosts": 15, "current": 10, "next": 25], "prepaid": [], "boosters": [], "boosterCount": 0, "loadingMore": true, "canLoadMore": false, "channelId": "1001"])
     handle("change", args: ["source"])
     scroll(400)
     expect(!element("empty-boosters").exists)
-    set(source: ["status": ["level": 3, "boosts": 15, "current": 10, "next": 25], "prepaid": [], "boosters": [], "boosterCount": 0, "loadingMore": false, "canLoadMore": false, "link": ""])
+    set(source: ["status": ["level": 3, "boosts": 15, "current": 10, "next": 25], "prepaid": [], "boosters": [], "boosterCount": 0, "loadingMore": false, "canLoadMore": false, "channelId": "1001"])
     handle("change", args: ["source"])
     expect(element("empty-boosters").exists)
 }

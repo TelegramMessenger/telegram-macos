@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""The Swift sources of the app beside the crate on the same lines: compare.py OUT [--count N] [--seed N] [--record] [--time]"""
+"""Compare poll rules with the last Swift implementation. Requires Git history through abe8be161.
+
+compare.py OUT [--count N] [--seed N] [--record] [--time]
+"""
 import argparse
 import os
 import random
@@ -14,7 +17,7 @@ parser.add_argument("--record", action="store_true", help="write tests/swift.txt
 parser.add_argument("--time", action="store_true", help="only time the rules, Swift and Rust in turns")
 args = parser.parse_args()
 crate = Path(__file__).resolve().parent
-packages = crate.parents[1] / "packages"
+revision = "abe8be161dc45d21a405f7cf8e652b3e75714224"
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 
@@ -131,14 +134,24 @@ while let line = readLine() {
 """
 
 
+def reference(path):
+    source = out / Path(path).name
+    try:
+        contents = subprocess.check_output(["git", "show", f"{revision}:packages/{path}"], cwd=crate)
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"The Swift reference needs Git history through {revision}")
+    source.write_bytes(contents)
+    return source
+
+
 def build_swift():
     for name, text in (("Postbox", POSTBOX), ("TelegramCore", CORE), ("main", DRIVER)):
         (out / f"{name}.swift").write_text(text)
     flags = ["-O", "-wmo", "-module-cache-path", out / "modules", "-I", out]
     swiftc = os.environ.get("SWIFTC", "swiftc")
     modules = {"Postbox": out / "Postbox.swift", "TelegramCore": out / "TelegramCore.swift",
-               "FoundationUtils": packages / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
-               "ChatPollRules": packages / "ChatUI/Sources/ChatPollRules/ChatPollRules.swift"}
+               "FoundationUtils": reference("FoundationUtils/Sources/FoundationUtils/PercentCounter.swift"),
+               "ChatPollRules": reference("ChatUI/Sources/ChatPollRules/ChatPollRules.swift")}
     for name, source in modules.items():
         subprocess.run([swiftc, *flags, "-parse-as-library", "-module-name", name, "-emit-module", "-emit-module-path", out / f"{name}.swiftmodule",
                         "-emit-object", "-o", out / f"{name}.o", source], check=True, cwd=out)
@@ -204,22 +217,37 @@ def timed_cases():
 
 
 def run(program, lines, *words):
-    return subprocess.run([program, *words], input="".join(line + "\n" for line in lines), capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
+    output = subprocess.run([program, *words], input="".join(line + "\n" for line in lines), capture_output=True, text=True, check=True).stdout
+    if output and not output.endswith("\n"):
+        raise SystemExit(f"{program.name}: incomplete last answer")
+    answers = output.splitlines()
+    if len(answers) != len(lines):
+        raise SystemExit(f"{program.name}: expected {len(lines)} answers, got {len(answers)}")
+    return answers
+
+
+def compare(lines):
+    expected = run(swift, lines)
+    differences = [(a, x, y) for a, x, y in zip(lines, expected, run(rust, lines)) if x != y]
+    for a, x, y in differences[:5]:
+        print(f"{a}\n  swift {x}\n  rust  {y}")
+    print(f"{len(lines)} inputs, {len(differences)} differences")
+    if differences:
+        raise SystemExit(1)
+    return expected
 
 
 swift = build_swift()
+rust = build_rust()
 if args.record:
     lines = [percent() for _ in range(60)] + [poll() for _ in range(140)]
-    lines = [line for line in lines if len(line) < 500]
-    (crate / "tests/swift.txt").write_text("".join(f"{a}\t{b}\n" for a, b in zip(lines, run(swift, lines))))
-rust = build_rust()
+    recorded = [line for line in lines if len(line) < 500]
+    answers = compare(recorded)
 if args.time:
     for turn in range(3):
         for name, program in (("swift", swift), ("rust", rust)):
             print(f"{name} (3, 10, 32 answers): {', '.join(run(program, timed_cases(), 'time'))}")
-    raise SystemExit
-lines = [percent() if i % 4 == 0 else poll() for i in range(args.count)]
-differences = [(a, x, y) for a, x, y in zip(lines, run(swift, lines), run(rust, lines)) if x != y]
-for a, x, y in differences[:5]:
-    print(f"{a}\n  swift {x}\n  rust  {y}")
-print(f"{len(lines)} inputs, {len(differences)} differences")
+else:
+    compare([percent() if i % 4 == 0 else poll() for i in range(args.count)])
+if args.record:
+    (crate / "tests/swift.txt").write_text("".join(f"{a}\t{b}\n" for a, b in zip(recorded, answers)))

@@ -16,6 +16,10 @@ extension ChatListFilter {
         return false
     }
 
+    public var folderId: Int32 { isAllChats ? -1 : id }
+
+    public var entities: [MessageTextEntity] { if case let .filter(_, title, _, _) = self { title.entities } else { [] } }
+
     public var title: String {
         if case let .filter(_, title, _, _) = self { return title.text }
         return L.chatList.filterAllChats

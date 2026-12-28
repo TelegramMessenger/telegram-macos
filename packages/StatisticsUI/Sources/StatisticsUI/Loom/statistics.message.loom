@@ -28,6 +28,13 @@ component OverviewTile(id, title = "", value = "", loading = false) {
     }.padding(h: rowInset, top: 11, bottom: 12).fillWidth() }.fillWidth().clip().id(id)
 }
 
+func privateShares(total, publicShares) = max(0, total - publicShares)
+
+func uniqueForwards(items) {
+    let byId = groupBy(items, "id")
+    return map(unique(map(items, "id")), id => byId[id][0])
+}
+
 func chartTitleKey(id) = id == "interactions" ? "Stats.MessageInteractionsTitle" : "Stats.MessageReactionsTitle"
 func interactionsKind(delta) = delta == 3600 ? "twoAxisHourlyStep" : delta == 300 ? "twoAxis5MinStep" : "twoAxisStep"
 
@@ -95,7 +102,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                     if data.publicShares > 0 {
                         OverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
                     }
-                    OverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(data.privateShares))
+                    OverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(privateShares(data.totalShares, data.publicShares)))
                 } else {
                     for index in range(3) key index {
                         OverviewTile(id: "overviewLoading-" + str(index), loading: true)
@@ -106,15 +113,16 @@ FillScreen(bottom: data.ready ? 20 : 0) {
             for chart in filter(data.charts, item => item.chart.state != "empty") key chart.id {
                 ChartSection(chart: chart)
             }
-            if count(data.forwards) > 0 {
+            let forwards = uniqueForwards(data.forwards)
+            if count(forwards) > 0 {
                 SectionGap()
                 Header(text: l10n("Stats.MessagePublicForwardsTitle.Header"))
                 Card(trailing: 0) {
                     List(spacing: 0) {
-                        for item, index in data.forwards key item.id {
-                            ForwardRow(item: item, separator: index < count(data.forwards) - 1)
+                        for item, index in forwards key item.id {
+                            ForwardRow(item: item, separator: index < count(forwards) - 1)
                         }
-                    }.frame(height: count(data.forwards) * forwardRowHeight).loadMore(hasMore: data.canLoadMore ?? false, loading: data.loadingMore ?? false, token: count(data.forwards))
+                    }.frame(height: count(forwards) * forwardRowHeight).loadMore(hasMore: data.canLoadMore ?? false, loading: data.loadingMore ?? false, token: count(data.forwards))
                 }
             }
         }.frame(width: "infinity", maxWidth: 640)

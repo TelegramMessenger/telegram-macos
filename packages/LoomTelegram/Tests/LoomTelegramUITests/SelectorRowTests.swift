@@ -25,18 +25,18 @@ extension SelectorRowTests {
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from") } }
         """)
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
-        let layer = try XCTUnwrap(row.renderObject as? CALayer)
-        let idle = layer.backgroundColor
+        func fill() -> CGColor? { displayLayers(view, row).compactMap(\.backgroundColor).first }
+        let idle = fill()
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
-        XCTAssertNotEqual(layer.backgroundColor, idle)
+        XCTAssertNotEqual(fill(), idle)
         let button = LoomView.primaryButtonDown
         defer { LoomView.primaryButtonDown = button }
         LoomView.primaryButtonDown = { true }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
-        XCTAssertNotEqual(layer.backgroundColor, idle)
+        XCTAssertNotEqual(fill(), idle)
         LoomView.primaryButtonDown = { false }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
-        XCTAssertEqual(layer.backgroundColor, idle)
+        XCTAssertEqual(fill(), idle)
     }
 
     func testRightClickOpensTheSameMenu() throws {

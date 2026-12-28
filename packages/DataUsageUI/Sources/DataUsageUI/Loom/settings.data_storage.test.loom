@@ -1,13 +1,13 @@
 test "usage hides at or below 1 MiB and formats prettySized rounded above it" {
-    expect(contains(element("storage").text, "2.1 GB"))
+    expect(contains(element("storage").text, replace("2.1 GB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2))))
     expect(!contains(element("network").text, "MB"))
 
     set(data: ["ready": true, "storage": 1048577, "network": 2560000000, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": nil], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485760], "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil], "resetEnabled": false, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": true, "proxy": "disabled", "canSensitive": false, "sensitive": false])
-    expect(contains(element("storage").text, "1.0 MB"))
-    expect(contains(element("network").text, "2.6 GB"))
+    expect(contains(element("storage").text, replace("1.0 MB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2))))
+    expect(contains(element("network").text, replace("2.6 GB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2))))
 
     set(data: ["ready": true, "storage": 12345678, "network": 1000000000000, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": nil], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485760], "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil], "resetEnabled": false, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": true, "proxy": "disabled", "canSensitive": false, "sensitive": false])
-    expect(contains(element("storage").text, "12.3 MB"))
+    expect(contains(element("storage").text, replace("12.3 MB", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2))))
     expect(contains(element("network").text, "1 TB"))
 }
 
@@ -236,6 +236,10 @@ test "two quick taps before preferences update do not turn on every kind" {
     expect(state("savedSources").groupChats == nil)
     tap("toggle.groupChats")
     expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 2)
+}
+
+test "the used storage and a download limit write their sizes the same way" {
+    expect(usageLabel(1500000000) == "1" + substring(formatUnits(15, 1) ?? "1.5", 1, 2) + "5 GB" && categorySize(1610612736) == usageLabel(1500000000))
 }
 
 test "a refused sensitive content switch says so" {

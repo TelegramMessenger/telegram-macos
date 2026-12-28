@@ -390,7 +390,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         return CGRect(x: v[0], y: v[1], width: v[2], height: v[3])
     }
     private func media(_ name: String) -> CGRect { if case let .record(frames)? = geometry["frames"] { return frame(frames[name]) }; return .zero }
-    private func structure(_ handler: String, _ args: [Value]) -> Value? { guard let rt = structureRuntime, rt.handle(handler, args) else { return nil }; return rt.value(of: "result") }
+    private func structure(_ handler: String, _ args: [Value]) -> Value? { structureRuntime?.run(handler, args, reading: "result") }
     private func structureRecord(_ handler: String, _ facts: LoomRecord) -> LoomRecord { PeerInfoHeaderInk.record(structure(handler, [.record(facts)])) }
     private func coversProfile(_ item: PeerInfoProfileHeader<Context>) -> Bool { plan["patternHosted"]?.isTruthy == true && item.scrollHost?.profileOwner is PeerInfoView<Context> }
 

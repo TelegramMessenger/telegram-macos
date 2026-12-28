@@ -21,9 +21,7 @@ extension WindowTestCase {
         XCTAssertNil(weakView, file: file, line: line)
     }
 
-    func mountWindow(_ view: LoomView, titled: Bool = false) {
-        windows.append(makeTestWindow(showing: view, titled: titled))
-    }
+    func mountWindow(_ view: LoomView, titled: Bool = false) { windows.append(makeTestWindow(showing: view, titled: titled)) }
 
     func mountTitled(_ view: LoomView) -> LoomView {
         mountWindow(view, titled: true)
@@ -55,7 +53,7 @@ func sendMouse(_ type: NSEvent.EventType, _ view: LoomView, _ element: Element, 
 }
 
 func sendMouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: LoomView, clicks: Int = 1) {
-    let event = mouse(type, location: view.convert(point, to: nil), windowNumber: view.window!.windowNumber, clicks: clicks)!
+    let event = mouse(type, location: view.convert(point, to: nil), windowNumber: view.window?.windowNumber ?? 0, clicks: clicks)!
     switch type {
     case .leftMouseDown: view.mouseDown(with: event)
     case .leftMouseDragged: view.mouseDragged(with: event)
@@ -67,10 +65,8 @@ func sendMouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: LoomView, c
 
 func sendClick(_ view: LoomView, _ p: CGPoint) {
     let flipped = view.isFlipped ? p : CGPoint(x: p.x, y: view.bounds.height - p.y)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        let e = mouse(type, location: view.convert(flipped, to: nil), windowNumber: view.window?.windowNumber ?? 0)!
-        if type == .leftMouseDown { view.mouseDown(with: e) } else { view.mouseUp(with: e) }
-    }
+    sendMouse(.leftMouseDown, flipped, in: view)
+    sendMouse(.leftMouseUp, flipped, in: view)
 }
 
 func sendScrollWheel(_ view: LoomView, dx: Int32, dy: Int32 = 0, phase: Int64) {

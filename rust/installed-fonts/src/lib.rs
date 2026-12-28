@@ -84,6 +84,10 @@ fn emoji_name(name: &str) -> bool {
 
 impl<'a> Catalog<'a> {
     pub fn new(faces: &[Face<'a>]) -> Result<Self, Refusal> {
+        Self::with_emoji_order(faces, None)
+    }
+
+    pub fn with_emoji_order(faces: &[Face<'a>], order: Option<&[&str]>) -> Result<Self, Refusal> {
         let mut catalog = Self {
             names: HashMap::with_capacity(faces.len()),
             printable: Vec::with_capacity(faces.len()),
@@ -115,6 +119,10 @@ impl<'a> Catalog<'a> {
                 }
             }
         }
+        if let Some(order) = order {
+            catalog.emoji = order.iter().filter_map(|name| catalog.named(name)).collect();
+            return Ok(catalog);
+        }
         let mut emoji: Vec<_> = catalog
             .names
             .iter()
@@ -127,6 +135,18 @@ impl<'a> Catalog<'a> {
         emoji.sort_unstable_by_key(|&(key, _)| key);
         catalog.emoji = emoji.into_iter().map(|(_, index)| index).collect();
         Ok(catalog)
+    }
+
+    pub fn into_owned(self) -> Catalog<'static> {
+        Catalog {
+            names: self.names.into_iter().map(|(name, family)| (Cow::Owned(name.into_owned()), family)).collect(),
+            printable: self.printable,
+            emoji: self.emoji,
+        }
+    }
+
+    pub fn emoji_indices(&self) -> &[usize] {
+        &self.emoji
     }
 
     pub fn named(&self, name: &str) -> Option<usize> {

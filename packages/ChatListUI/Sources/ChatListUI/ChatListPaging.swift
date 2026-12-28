@@ -86,7 +86,7 @@ public struct FilterData : Equatable {
     }
 
     public func withUpdatedFilterId(_ filterId: Int32?) -> FilterData {
-        withUpdatedFilter(tabs.first { $0.folderSharingId == filterId } ?? .allChats)
+        withUpdatedFilter(tabs.first { $0.folderId == filterId } ?? .allChats)
     }
 
     public func withUpdatedFilter(_ filter: ChatListFilter?) -> FilterData {

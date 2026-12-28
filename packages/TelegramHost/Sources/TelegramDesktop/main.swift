@@ -41,17 +41,13 @@ func take(_ name: String) -> String? {
 }
 
 func takeFlag(_ name: String) -> Bool {
-    let count = arguments.count
-    arguments.removeAll { $0 == name }
-    return arguments.count < count
+    defer { arguments.removeAll { $0 == name } }
+    return arguments.contains(name)
 }
 
 let folder = take("--root").map { URL(fileURLWithPath: $0) } ?? TelegramStart.home
-let screen = take("--open")
-let sample = take("--sample")
-let pages = take("--pages")
-let peer = take("--peer").flatMap(Int.init)
-let story = take("--story").flatMap(Int64.init)
+let screen = take("--open"), sample = take("--sample"), pages = take("--pages")
+let peer = take("--peer").flatMap(Int.init), story = take("--story").flatMap(Int64.init)
 let mapTiles = take("--map-tiles")
 let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sample == nil
 let removesData = takeFlag("--remove-data")
@@ -83,6 +79,24 @@ do {
     #endif
     var runPages: ((TelegramStart) throws -> Void)?
     #if DEBUG
+    if let sample, arguments.contains("--shot"), takeFlag("--live-checks"), options.contains("--root"),
+       ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"] == folder.lastPathComponent, folder.lastPathComponent.hasPrefix("stress-") {
+        arguments += repeatElement(["--wait", "0.05"], count: 4000).joined()
+        runPages = { start in
+            start.inspectSample(in: folder) { command, value, x, y in
+                switch command {
+                case "key": _ = loom_host_send_key(value, false, false)
+                case "type": loom_host_send_text(0, value, .max, .max)
+                case "scroll": loom_host_send_scroll(x, y, 0, Float(value) ?? 0)
+                case "photo": loom_host_send_files(x, y, sample + "/photo.jpg", true)
+                case "hover": loom_host_send_mouse(0, x, y, false, 0)
+                case "press", "menu", "resize":
+                    for kind: UInt32 in [0, 1, 3, 2] { loom_host_send_mouse(kind, kind < 2 ? x : x + (command == "resize" ? 85 : 1), y, command == "menu", 1) }
+                default: break
+                }
+            }
+        }
+    }
     if let pages, sample != nil {
         if takeFlag("--press-pages") {
             for _ in 0..<20_000 { arguments += ["--wait", "0.05"] }
@@ -96,7 +110,6 @@ do {
     let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID, icon: Bundle.main.path(forResource: "Logo_64", ofType: "png")))
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
-    Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
     #elseif os(Linux)
     LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()

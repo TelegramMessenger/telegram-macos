@@ -65,16 +65,21 @@ public final class UpdateDownload {
         }
     }
 
-    public init(_ request: URLRequest, limit: Int64, network: PlatformNetwork = Platform.current.network, receive: @escaping (Data) -> Void, completion: @escaping (Error?) -> Void) {
+    public init(_ request: URLRequest, from start: Int64 = 0, limit: Int64, network: PlatformNetwork = Platform.current.network, restart: @escaping () -> Void = {}, receive: @escaping (Data) -> Void, completion: @escaping (Error?) -> Void) {
         self.completion = completion
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        var received: Int64 = 0, handlers = PlatformSessionHandlers()
+        var request = request, received = start, handlers = PlatformSessionHandlers()
+        if start > 0 { request.setValue("bytes=\(start)-", forHTTPHeaderField: "Range") }
         handlers.redirect = { $0.url?.scheme == "https" ? $0 : nil }
         handlers.respond = { response in
-            let isAccepted = (response as? HTTPURLResponse)?.statusCode == 200, fits = response.expectedContentLength <= limit
+            let answer = response as? HTTPURLResponse
+            let continues = start > 0 && answer?.statusCode == 206 && answer?.value(forHTTPHeaderField: "Content-Range")?.hasPrefix("bytes \(start)-") == true
+            if !continues { received = 0 }
+            let isAccepted = continues || answer?.statusCode == 200, fits = response.expectedContentLength <= limit - received
             if !isAccepted { self.finish(Failure.refused) } else if !fits { self.finish(Failure.tooLarge(limit)) }
+            if isAccepted, fits, !continues { restart() }
             return isAccepted && fits
         }
         handlers.receive = { data in

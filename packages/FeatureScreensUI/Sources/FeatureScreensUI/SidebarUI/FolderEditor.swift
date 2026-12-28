@@ -33,7 +33,7 @@ final class FolderEditor {
         promise = ValuePromise(draft, ignoreRepeated: true)
         disposables.add((peers.updatedChatListFilters() |> deliverOnMainQueue).start(next: { [weak self] in self?.follow($0) }))
         guard !isNew else { return }
-        disposables.add((peers.getExportedChatFolderLinks(id: filter.sidebarId) |> deliverOnMainQueue).start(next: { [weak self] in self?.draft.links = $0 ?? [] }))
+        disposables.add((peers.getExportedChatFolderLinks(id: filter.folderId) |> deliverOnMainQueue).start(next: { [weak self] in self?.draft.links = $0 ?? [] }))
     }
     deinit { disposables.dispose() }
 
@@ -132,14 +132,14 @@ final class FolderEditor {
     }
     static func storing(_ filter: ChatListFilter, replacing stored: ChatListFilter?, in filters: [ChatListFilter]) -> [ChatListFilter] {
         guard let stored else { return filters + [filter] }
-        return filters.map { $0.sidebarId == filter.sidebarId ? changes(of: filter, since: stored, in: $0) : $0 }
+        return filters.map { $0.folderId == filter.folderId ? changes(of: filter, since: stored, in: $0) : $0 }
     }
     private func store(_ filter: ChatListFilter, replacing stored: ChatListFilter?) {
         _ = peers.updateChatListFiltersInteractively { Self.storing(filter, replacing: stored, in: $0) }.start()
         (draft.stored, draft.isNew) = (filter, false)
     }
     private func follow(_ filters: [ChatListFilter]) {
-        guard let live = filters.first(where: { $0.sidebarId == draft.filter.sidebarId }) else { return draft.isGone = draft.isStored }
+        guard let live = filters.first(where: { $0.folderId == draft.filter.folderId }) else { return draft.isGone = draft.isStored }
         (draft.filter, draft.stored, draft.isStored) = (Self.changes(of: draft.filter, since: draft.stored, in: live), live, true)
     }
     private func sync(failed: @escaping () -> Void, done: @escaping (FolderEditor) -> Void) -> Disposable {
@@ -177,7 +177,7 @@ final class FolderEditor {
         })
     }
     private func export(_ ids: [PeerId], failed: @escaping (Value) -> Void) {
-        disposables.add((peers.exportChatFolder(filterId: draft.filter.sidebarId, title: "", peerIds: ids) |> deliverOnMainQueue).start(next: { [weak self] link in
+        disposables.add((peers.exportChatFolder(filterId: draft.filter.folderId, title: "", peerIds: ids) |> deliverOnMainQueue).start(next: { [weak self] link in
             guard let self else { return }
             change { data in
                 data.isShared = true
@@ -221,7 +221,7 @@ final class FolderEditor {
     }
     private func deleteLink(_ url: String, done: @escaping (Value) -> Void) {
         guard let index = draft.links?.firstIndex(where: { $0.link == url }), let link = draft.links?.remove(at: index) else { return }
-        disposables.add((peers.deleteChatFolderLink(filterId: draft.filter.sidebarId, link: link) |> deliverOnMainQueue).start(error: { [weak self] _ in
+        disposables.add((peers.deleteChatFolderLink(filterId: draft.filter.folderId, link: link) |> deliverOnMainQueue).start(error: { [weak self] _ in
             if let count = self?.draft.links?.count { self?.draft.links?.insert(link, at: min(index, count)) }
             done(false)
         }, completed: { done(true) }))

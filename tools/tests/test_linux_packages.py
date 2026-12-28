@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -138,12 +139,50 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("2 of 2 packages build whole.", output)
         self.assertIn("- Camera: needs a camera", output)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows command paths")
+    def test_windows_prefix_preserves_backslashes(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        (nested / "runner.py").write_text(WIN_SWIFT, encoding="utf-8")
+        self.prefix = f'"{sys.executable}" nested\\runner.py'
+        previous = Path.cwd()
+        try:
+            os.chdir(self.root)
+            code, output = self.run_tool("First")
+        finally:
+            os.chdir(previous)
+        self.assertEqual(code, 0)
+        self.assertIn("1 of 1 packages build whole.", output)
+        self.assertIn("build --package-path", (nested / "calls").read_text(encoding="utf-8"))
+
     def test_packages_of_the_engine_are_built_only_with_it(self):
         self.record("First", engine=["Second"])
         self.assertRegex(self.run_tool()[1], r"1 of 1 packages(.|\n)*Not built without TELEGRAM_ENGINE.*\n\n- Second")
         tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
         output = self.run_tool()[1]
         self.assertRegex(output, r"\| First .*\n\| Second .*")
+        self.assertNotIn("Not built without", output)
+
+    def test_explicit_packages_are_reported_once_and_not_as_skipped(self):
+        other = "windows" if tool.PLATFORM == "linux" else "linux"
+        self.record("First", "Broken", engine=["Second", "Crashing"], only={"First": other, "Broken": other})
+        summary = self.root / "summary.md"
+        tool.os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        code, output = self.run_tool("Second", "First", "Second")
+        self.assertEqual(code, 0)
+        self.assertEqual(output.count("Building Second\n"), 1)
+        self.assertLess(output.index("Building Second"), output.index("Building First"))
+        for report in (output, summary.read_text(encoding="utf-8")):
+            self.assertIn("2 of 2 packages build whole.", report)
+            self.assertIn(f"Not made for {tool.PLATFORM.capitalize()}, not built:\n\n- Broken\n", report)
+            self.assertRegex(report, r"Not built without TELEGRAM_ENGINE.*\n\n- Crashing\n")
+
+    def test_explicit_selection_can_leave_no_default_exclusions(self):
+        other = "windows" if tool.PLATFORM == "linux" else "linux"
+        self.record("First", engine=["Second"], only={"First": other})
+        code, output = self.run_tool("First", "Second")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Not made for", output)
         self.assertNotIn("Not built without", output)
 
     def test_a_part_that_is_left_out_is_named(self):
@@ -407,6 +446,30 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.run_tool("Broken")[0], 1)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.run_tool("Missing")
+
+    def test_reduced_engine_packages_do_not_count_as_whole(self):
+        shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
+        packages = {
+            "ChatModeTypes": (["PreviewRanges"], ["MessageTypes", "ChatPermissions"]),
+            "InstantPageUI": (["InstantPageState"], ["InstantPageDocument"]),
+            "PeerModerationUI": (["ModerationRules"], []),
+            "PollResultsUI": (["PollDraftRules"], []),
+            "RichTextEditorViews": (["EditorButtonLayout", "EditorButtonColors", "EditorTextGeometry"], []),
+        }
+        for name in packages:
+            package = self.root / "packages" / name
+            package.mkdir()
+            (package / "Package.swift").touch()
+        for whole in (False, True):
+            for name, (rules, extra) in packages.items():
+                modules = rules + ([name, *extra] if whole else [])
+                targets = [{"name": module + suffix} for module in modules for suffix in ("", "Tests")]
+                self.write_manifest(name, {"targets": targets})
+            code, output = self.run_tool(*packages)
+            self.assertEqual(code, 0)
+            self.assertIn(f"{5 if whole else 0} of 5 packages build whole.", output)
+            for name in packages:
+                self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
 
     def test_named_telegram_xpc_requires_the_widget_client_and_its_tests(self):
         listed = json.loads((TOOLS.parent / tool.LIST).read_text(encoding="utf-8"))

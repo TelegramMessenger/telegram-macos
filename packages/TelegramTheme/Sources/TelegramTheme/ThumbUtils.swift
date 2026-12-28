@@ -28,31 +28,21 @@ public func senderPictureSize(_ url: URL) -> CGSize? {
     return CGSize(width: size.width, height: size.height)
 }
 
-public func takeSenderOptions(for urls:[URL]) -> [PreviewOptions] {
-    var options:[PreviewOptions] = []
+public func takeSenderOptions(for urls: [URL]) -> [PreviewOptions] {
+    var options: [PreviewOptions] = []
     if urls.count > 1 { DispatchQueue.concurrentPerform(iterations: urls.count) { _ = senderPictureSize(urls[$0]) } }
     for url in urls {
         let mime = MIMEType(url.path)
         let isImage = mime.hasPrefix("image")
-        if isImage {
-            guard let size = senderPictureSize(url) ?? isolatedCGImage(contentsOf: url).map({ CGSize(width: $0.width, height: $0.height) }) else {
-                continue
-            }
-            if size.width / 10 > size.height || size.height < 40 || size.height / 10 > size.width || size.width < 40 {
-                continue
-            }
-        }
-
         let media = isImage || mime.hasSuffix("gif") || MediaFileKinds.isSentAsFilm(mimeType: mime)
-        let option: PreviewOptions = media ? .media : .file
-        if !options.contains(option) {
-            options.append(option)
+        let option: PreviewOptions = media && !url.path.isDirectory ? .media : .file
+        guard !options.contains(option) else { continue }
+        if option == .media, isImage {
+            guard let size = senderPictureSize(url) ?? isolatedCGImage(contentsOf: url).map({ CGSize(width: $0.width, height: $0.height) }),
+                  size.width >= 40, size.height >= 40, size.width / 10 <= size.height, size.height / 10 <= size.width else { continue }
         }
+        options.append(option)
+        if options.count == 2 { break }
     }
-
-    if options.isEmpty {
-        options.append(.file)
-    }
-    
-    return options
+    return options.isEmpty ? [.file] : options
 }

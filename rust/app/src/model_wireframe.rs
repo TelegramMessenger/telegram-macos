@@ -160,7 +160,7 @@ mod tests {
 
     fn answer_parts(answer: LoomBridgeAnswer) -> Option<(u64, usize)> {
         let text = format!("{answer:?}");
-        if !text.ends_with("state: 0 }") {
+        if answer.state != 0 {
             return None;
         }
         let mut parts = text.split(['{', ':', ',']);

@@ -7,11 +7,11 @@ final class EditableClipboardRouting {
 
     private static let document = EditableLoom.document("input.editable.clipboard")
 
-    private let runtime: LoomRuntime
+    private let runtime: LoomRule
 
     init?() {
         guard let document = Self.document else { return nil }
-        runtime = LoomRuntime(document: document, trust: .app)
+        runtime = LoomRule(document: document, trust: .app)
     }
 
     func handle(pasteCommand: Bool, hasRichType: Bool, offerImport: (() -> Bool)?,
@@ -38,7 +38,7 @@ final class EditableClipboardRouting {
     }
 
     private func resolve(_ handler: String, _ facts: [Value]) -> Action {
-        guard runtime.handle(handler, facts), let value = runtime.value(of: "action")?.asString else { return .rejected }
+        guard let value = runtime.run(handler, facts, reading: "action")?.asString else { return .rejected }
         return Action(rawValue: value) ?? .rejected
     }
 }

@@ -52,13 +52,6 @@ pub struct Lookup<'a> {
     providers: [usize; 2],
 }
 
-struct Candidate<'a> {
-    entry: &'a Entry<'a>,
-    score: f64,
-    parts: &'a [f64],
-    base: f64,
-}
-
 impl<'a> Lookup<'a> {
     pub fn new(catalog: Catalog<'a>) -> Result<Self, Refusal> {
         let mut by_id = HashMap::with_capacity(catalog.entries.len());
@@ -100,101 +93,25 @@ impl<'a> Lookup<'a> {
                 }
             }
         }
-        let mut pools = [const { Vec::new() }; Other as usize + 1];
+        let mut candidates = Vec::new();
         let mut documents = Vec::new();
         let mut best = 0.0_f64;
+        let bits = |ids: Ids| u8::from(ids.peer) | (u8::from(ids.message) << 1);
         for hit in hits.iter().take(400) {
-            if !hit.score.is_finite() || hit.score < 0.0 {
-                return Err(Refusal::InvalidScore);
-            }
+            if !hit.score.is_finite() || hit.score < 0.0 { return Err(Refusal::InvalidScore); }
             match self.entry(hit.id)? {
                 None => documents.push(hit),
                 Some(entry) if entry.bucket != Unavailable => {
-                    if hit.parts.len() > terms.len() {
-                        return Err(Refusal::PartCount);
-                    }
-                    if hit.parts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-                        return Err(Refusal::InvalidScore);
-                    }
+                    if hit.parts.len() > terms.len() { return Err(Refusal::PartCount); }
+                    if hit.parts.iter().any(|p| !p.is_finite() || *p < 0.0) { return Err(Refusal::InvalidScore); }
                     best = best.max(hit.score);
-                    pools[entry.bucket as usize].push(Candidate {
-                        entry,
-                        score: hit.score,
-                        parts: hit.parts,
-                        base: 0.0,
-                    });
+                    candidates.push((entry, crate::rank::Hit { bucket: entry.bucket as usize, needs: bits(entry.needs), provides: bits(entry.provides), score: hit.score, parts: hit.parts }));
                 }
                 _ => {}
             }
         }
-        let mut needed = Ids::default();
-        let mut strongest = Vec::<f64>::new();
-        let mut weights = Vec::new();
-        for (bucket, limit) in [(Data, 5), (Image, 1), (Point, 2), (Starter, 1), (Other, 2)] {
-            let pool = &mut pools[bucket as usize];
-            let mut top = 0.0_f64;
-            for c in pool.iter_mut() {
-                if bucket == Point {
-                    let mut bonus = 0.0;
-                    let ids = c.entry.provides;
-                    if needed.peer && ids.peer {
-                        bonus += c.score * 1.5 / self.providers[0] as f64;
-                    }
-                    if needed.message && ids.message {
-                        bonus += c.score * 1.5 / self.providers[1] as f64;
-                    }
-                    c.score += bonus;
-                    if !c.score.is_finite() {
-                        return Err(Refusal::InvalidScore);
-                    }
-                }
-                top = top.max(c.score);
-            }
-            pool.retain(|c| c.score >= top * 0.35 && c.score >= best * 0.15);
-            if pool.is_empty() {
-                continue;
-            }
-            strongest.clear();
-            strongest.resize(terms.len(), 0.0);
-            for c in pool.iter_mut() {
-                let mut sum = 0.0;
-                for (s, &part) in strongest.iter_mut().zip(c.parts) {
-                    *s = s.max(part);
-                    sum += part;
-                }
-                c.base = c.score - sum;
-            }
-            weights.clear();
-            weights.resize(terms.len(), 1.0);
-            for picked in 0..limit.min(pool.len()) {
-                let mut index = 0;
-                let mut maximum = f64::NEG_INFINITY;
-                for (i, c) in pool.iter().enumerate() {
-                    let mut value = c.base;
-                    for (&part, &weight) in c.parts.iter().zip(&weights) {
-                        value += part * weight;
-                    }
-                    if !value.is_finite() {
-                        return Err(Refusal::InvalidScore);
-                    }
-                    if value > maximum {
-                        maximum = value;
-                        index = i;
-                    }
-                }
-                let pick = pool.remove(index);
-                for (i, &part) in pick.parts.iter().enumerate() {
-                    if part >= strongest[i] * 0.5 && part > 0.0 {
-                        weights[i] *= 0.5;
-                    }
-                }
-                if bucket == Data && picked < 2 {
-                    needed.peer |= pick.entry.needs.peer;
-                    needed.message |= pick.entry.needs.message;
-                }
-                chosen.push((pick.entry, pick.score));
-            }
-        }
+        let scores: Vec<_> = candidates.iter().map(|(_, hit)| *hit).collect();
+        chosen.extend(crate::rank::rank(&scores, terms.len(), self.providers)?.into_iter().map(|pick| (candidates[pick.index].0, pick.score)));
         chosen.sort_by(|a, b| if a.1 == b.1 { std::cmp::Ordering::Equal } else { b.1.total_cmp(&a.1) });
         let mut matches = Vec::with_capacity(chosen.len());
         let mut records = Records::new(self.catalog.known);
