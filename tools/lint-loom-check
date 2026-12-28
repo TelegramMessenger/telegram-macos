@@ -37,7 +37,7 @@ def loom(root, *arguments):
         report = json.loads(result.stdout.decode("utf-8", "replace"))
     except ValueError:
         raise RuntimeError("tools/loom/loom check gave no report: " + result.stderr.decode("utf-8", "replace").strip()[-1500:]) from None
-    if "issues" not in report:
+    if "issues" not in report or (report.get("ok") is False and report.get("error") and not report.get("issues")):
         raise RuntimeError("tools/loom/loom check: " + str(report.get("error", "no findings in the report")))
     return report
 
@@ -45,11 +45,13 @@ def loom(root, *arguments):
 def findings(root):
     folder, found = os.path.realpath(root) + os.sep, {}
     for issue in loom(root)["issues"]:
-        path = os.path.realpath(issue["file"])
+        path = os.path.realpath(os.path.join(root, issue["file"]))
         path = (path[len(folder):] if path.startswith(folder) else issue["file"]).replace(os.sep, "/")
         use = {"path": path, "line": issue.get("line", 0), "column": issue.get("column", 0), "severity": issue["severity"],
                "message": issue["message"], "kind": kind(issue["message"]), "repairable": issue.get("repairable", False)}
-        found[(path, use["line"], use["column"], use["message"])] = use
+        key = (path, use["line"], use["column"], use["message"])
+        if key not in found or found[key]["severity"] == "warning":
+            found[key] = use
     return [found[key] for key in sorted(found)]
 
 

@@ -65,6 +65,31 @@ class LoomCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("broken", result.stdout)
 
+    def test_failed_report_with_empty_issues_is_rejected(self):
+        self.write("tools/loom/report.json", json.dumps({"ok": False, "error": "failed", "issues": []}))
+        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, "--ci"], capture_output=True, encoding="utf-8", env=self.env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("failed", result.stdout)
+
+    def test_duplicate_warning_never_overwrites_error(self):
+        self.lint(options=["--update-baseline"])
+        code, text = self.lint((2, "error", "unknown name x"), (2, "warning", "unknown name x"))
+        self.assertEqual(code, 1)
+        self.assertIn("1 error", text)
+
+    def test_relative_issue_path_is_resolved_against_root(self):
+        self.lint(options=["--update-baseline"])
+        sub = self.root / "sub"
+        sub.mkdir()
+        self.write("tools/loom/report.json", json.dumps({
+            "ok": True,
+            "issues": [{"file": SCREEN, "line": 2, "column": 1, "severity": "error", "message": "boom"}],
+        }))
+        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, "--ci"], cwd=sub, capture_output=True, encoding="utf-8", env=self.env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"{SCREEN}:2:1 boom", result.stdout)
+        self.assertNotIn(f"sub/{SCREEN}", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
