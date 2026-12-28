@@ -119,8 +119,8 @@ public extension Peer {
         return canSend(sendingRights(for: media), isThreadMode: isThreadMode, threadData: threadData, cachedData: cachedData)
     }
 
-    func canSendAnyMessage() -> Bool {
-        return canSend([])
+    func canSendAnyMessage(threadData: MessageHistoryThreadData? = nil) -> Bool {
+        return canSend([], threadData: threadData)
     }
 
     func accepts(_ message: Message, isThreadMode: Bool = false, threadData: MessageHistoryThreadData? = nil) -> Bool {

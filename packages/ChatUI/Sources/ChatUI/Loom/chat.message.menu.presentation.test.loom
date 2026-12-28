@@ -56,39 +56,39 @@ test "folder destinations retain order and truncate by visible character count" 
 }
 
 test "a permitted supergroup pin offers notifications, while an older pin defaults to silent" {
-    handle("format", args: [["sent": true, "samePeer": true, "channelCanPin": true, "canSend": true, "supergroup": true]])
+    handle("format", args: [["sent": true, "samePeer": true, "canPin": true, "channel": true, "supergroup": true]])
     expect(state("output").spec.option != nil)
     expect(state("output").spec.checked)
     expect(!state("output").checked.silent && state("output").unchecked.silent)
-    handle("format", args: [["sent": true, "samePeer": true, "channelCanPin": true, "canSend": true, "supergroup": true, "older": true]])
+    handle("format", args: [["sent": true, "samePeer": true, "canPin": true, "channel": true, "supergroup": true, "older": true]])
     expect(state("output").spec.option == nil)
     expect(state("output").unchecked.silent)
 }
 
 test "a basic group pin notifies only when the box is checked, while an older pin stays silent" {
-    handle("format", args: [["sent": true, "samePeer": true, "groupCanPin": true]])
+    handle("format", args: [["sent": true, "samePeer": true, "canPin": true, "group": true]])
     expect(state("output").spec.option != nil)
     expect(state("output").spec.checked)
     expect(!state("output").checked.silent && state("output").unchecked.silent)
-    handle("format", args: [["sent": true, "samePeer": true, "groupCanPin": true, "older": true]])
+    handle("format", args: [["sent": true, "samePeer": true, "canPin": true, "group": true, "older": true]])
     expect(state("output").spec.option == nil)
     expect(state("output").unchecked.silent)
 }
 
 test "the checkbox of a private chat pins for the other person as well" {
-    handle("format", args: [["sent": true, "samePeer": true, "dialogCanPin": true, "hasDialogPeer": true, "peerTitle": "Nora"]])
+    handle("format", args: [["sent": true, "samePeer": true, "canPin": true, "hasDialogPeer": true, "peerTitle": "Nora"]])
     expect(!state("output").spec.checked && state("output").unchecked.peerOnly && !state("output").checked.peerOnly)
     expect(contains(state("output").spec.option, "Nora"))
 }
 
 test "existing permissions and message state govern pin availability" {
-    handle("format", args: [["sent": true, "samePeer": true, "channelCanPin": true, "canSend": true, "thread": true, "dialogCanPin": true, "hasDialogPeer": true]])
+    handle("format", args: [["sent": true, "samePeer": true, "canPin": true, "channel": true, "thread": true, "hasDialogPeer": true]])
     expect(state("output") == nil)
     handle("format", args: [["sent": true, "samePeer": true, "scheduled": true, "isSelf": true]])
     expect(state("output") == nil)
     handle("format", args: [["sent": true, "samePeer": true, "isSelf": true, "pinnedMode": true]])
     expect(state("output").spec == nil && state("output").silent && !state("output").unpin)
-    handle("format", args: [["sent": true, "samePeer": true, "pinned": true, "pinnedMode": true, "groupCanPin": true]])
+    handle("format", args: [["sent": true, "samePeer": true, "pinned": true, "pinnedMode": true, "canPin": true, "group": true]])
     expect(state("output").spec == nil && state("output").unpin && !state("output").silent)
 }
 
