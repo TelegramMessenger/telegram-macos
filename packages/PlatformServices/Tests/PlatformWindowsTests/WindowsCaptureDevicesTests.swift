@@ -20,7 +20,7 @@ final class WindowsCaptureDevicesTests: XCTestCase {
         func change() { lock.withLock { handler }?() }
 
         func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint] { lock.withLock { listed[flow] ?? [] } }
-        func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String? { lock.withLock { chosen[flow] } }
+        func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) { lock.withLock { (listed[flow] ?? [], chosen[flow]) } }
         func cameras() -> [WindowsCamera] { lock.withLock { webcams } }
         func sampleRate(of outputID: String) -> UInt32? { lock.withLock { rates[outputID] } }
         func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
