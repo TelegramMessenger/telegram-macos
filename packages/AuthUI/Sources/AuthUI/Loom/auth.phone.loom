@@ -131,7 +131,7 @@ func editNumber(value) {
     startEdit()
     if value + " " == shownNumber {
         setNumber(value)
-    } else if startsWith(value, "+") || country == nil {
+    } else if startsWith(trim(value), "+") || country == nil {
         setNumber("")
         ui.focus("phoneCode")
         code = "+" + digits(value)
