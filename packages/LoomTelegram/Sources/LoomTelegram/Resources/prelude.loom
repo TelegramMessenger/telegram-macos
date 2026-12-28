@@ -2826,7 +2826,11 @@ component ModalChromeSideButton(b, side) {
     } else if b.kind == "plain" {
         ImageButton(image: b.image, scale: 1.03, hardImage: true).onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
     } else {
-        ImageButton(image: b.image, width: b.width, height: b.width, scale: 1.03, hardImage: true, tint: "text").onTap { emit("headerButton", side) }.glass(radius: 999, appearance: b.glass, interactive: true).accessibility(label: b.label).id("modal." + side)
+        let motion = b.menuMotion
+        ImageButton(image: b.image, width: b.width, height: b.width, radius: b.width / 2, scale: 1.03, hardImage: true, tint: "text").onTap { emit("headerButton", side) }.glass(radius: 999, appearance: b.glass, interactive: true, clip: true, shadow: false)
+            .opacity(motion.open == true ? 0 : 1)
+            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
+            .accessibility(label: b.label).id("modal." + side)
     }
 }
 component ModalChromeGhost(b) {

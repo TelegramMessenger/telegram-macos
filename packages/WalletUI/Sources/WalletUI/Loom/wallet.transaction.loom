@@ -363,7 +363,7 @@ on rightButton() {
         items = items + [["id": "whats_gram", "title": l10n("Wallet.TransactionController.WhatIsGram"), "icon": "menu_show_info"]]
     }
     if count(items) > 0 {
-        ui.menu("headerMenu", items)
+        ui.menu("headerMenu", items, "", ["glassAnchor": "modal.right"])
     }
 }
 
