@@ -73,9 +73,9 @@ def builds(arguments):
 
 
 def test(arguments):
-    if not arguments:
+    if len(arguments) not in (1, 2):
         raise Failure("usage: fw test <package> [<target>|<Class>[/<test>]]")
-    build.test(slots.current(), *arguments[:2])
+    build.test(slots.current(), *arguments)
 
 
 def app(arguments):
