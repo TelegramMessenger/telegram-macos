@@ -367,7 +367,7 @@ struct ChatListSearchSources {
             var recentAppIds = Set<Int64>()
             func bots(_ list: ([PeerId], [PeerId: EnginePeer?]), recent: Bool) -> Value {
                 .list(list.0.compactMap { id in
-                    guard let peer = (list.1[id] ?? nil)?._asPeer() as? TelegramUser else { return nil }
+                    guard case let .user(peer)? = list.1[id] ?? nil else { return nil }
                     if recent { recentAppIds.insert(peer.id.toInt64()) }
                     return b.plain(peer, subscribers: peer.subscriberCount.map(Int.init))
                 })
@@ -405,7 +405,7 @@ struct ChatListSearchSources {
         let query = scope.query
         let approval = scope.approvedGlobalPostQuery
         if query.isEmpty || approval?.query != query {
-            let isPremium = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)) |> map { $0?._asPeer().isPremium ?? false }
+            let isPremium = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)) |> map { $0?.isPremium ?? false }
             return combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.GlobalPostSearchState()), isPremium) |> map { postState, isPremium in
                 let raw = Value.record(LoomRecord(["target": .string("common"), "query": .string(query), "approvedGlobalPosts": .bool(false), "isPremium": .bool(isPremium), "postState": ChatListSearchRaw.postState(postState)]))
                 let unlock = postState.flatMap { $0.remainingFreeSearches <= 0 ? $0.unlockTimestamp : nil }
