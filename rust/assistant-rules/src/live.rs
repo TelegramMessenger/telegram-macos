@@ -90,9 +90,16 @@ impl LiveTranscript {
 
     pub fn context(&self, ended: bool) -> Result<String, Refusal> {
         let mut text = transcript(&self.parts)?;
-        let skip = characters(&text).count().saturating_sub(12000);
-        if skip > 0 {
-            let end = characters(&text).take(skip).map(str::len).sum::<usize>();
+        if text.len() <= 12000 {
+            return Ok(text);
+        }
+        let end = if text.is_ascii() && !text.contains('\r') {
+            text.len() - 12000
+        } else {
+            let skip = characters(&text).count().saturating_sub(12000);
+            characters(&text).take(skip).map(str::len).sum()
+        };
+        if end > 0 {
             text.replace_range(..end, if ended { "" } else { "…\n" });
         }
         Ok(text)
