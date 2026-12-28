@@ -235,11 +235,11 @@ fn after<'a>(text: &'a str, prefix: &str, count: usize) -> Option<&'a str> {
 }
 
 pub fn file_url(uri: &str, is_directory: bool) -> Option<String> {
+    after(uri, "file:/", 6)?;
     let lower = uri.to_lowercase();
     if has(&lower, "%2f") || has(uri, "?") || has(uri, "#") {
         return None;
     }
-    after(uri, "file:/", 6)?;
     let location = after(uri, "file:", 5)?;
     let rest = after(location, "//", 2).unwrap_or(location);
     let mut slash = 0;
