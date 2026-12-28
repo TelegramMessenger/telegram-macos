@@ -783,6 +783,53 @@ class TelegramPackageTests(unittest.TestCase):
                 self.assertIn(f'"{name}"', manifest, f"{folder} builds no program {name}")
                 self.assertTrue(clients, f"nothing in {folder} starts a program called {name}")
 
+    @unittest.skipUnless(sys.platform == "linux", "the Linux helper cache")
+    def test_linux_helper_readiness_rejects_an_empty_executable(self):
+        cache = os.environ.get("TELEGRAM_TEST_HELPER_CACHE")
+        if not cache:
+            self.skipTest("requires TELEGRAM_TEST_HELPER_CACHE with a finished build")
+        build = package.load(HOST / "build.py")
+        cache = Path(cache)
+        selected = "CallAudioService"
+        names = {name for helpers in build.HELPERS.values() for name in helpers}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ready, output = root / "helpers", root / "release"
+            ready.mkdir()
+            output.mkdir()
+            for name in names - {selected}:
+                (ready / name).symlink_to(cache / name, target_is_directory=True)
+                (output / name).symlink_to(cache / name / name)
+            folder = ready / selected
+            folder.mkdir()
+            program = Path(shutil.copy2(cache / selected / selected, folder))
+            published = Path(shutil.copy2(program, output))
+            marker = Path(shutil.copy2(cache / selected / build.stamp.NAME, folder))
+            stamp_bytes = marker.read_bytes()
+            known, = build.stamp.saved(folder)
+
+            def result():
+                return build.is_ready(folder, selected, known), build.helpers_can_run(ready, output)
+
+            with self.subTest(state="intact cache and output"):
+                self.assertEqual(result(), (True, True))
+            program.write_bytes(b"")
+            self.assertTrue(os.access(program, os.X_OK))
+            with self.subTest(state="empty cache"):
+                self.assertEqual(result(), (False, False))
+            program.unlink()
+            with self.subTest(state="absent cache"):
+                self.assertEqual(result(), (False, False))
+            shutil.copy2(cache / selected / selected, program)
+            published.write_bytes(b"")
+            self.assertTrue(os.access(published, os.X_OK))
+            with self.subTest(state="empty output"):
+                self.assertEqual(result(), (True, False))
+            published.unlink()
+            with self.subTest(state="absent output"):
+                self.assertEqual(result(), (True, False))
+            self.assertEqual(marker.read_bytes(), stamp_bytes)
+
     def test_packing_uses_the_current_helper_files_without_building_again(self):
         app = package.App(HOST)
         build = package.load(app.script)
