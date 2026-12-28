@@ -835,7 +835,8 @@ class TelegramPackageTests(unittest.TestCase):
             target = "x86_64-unknown-linux-gnu"
             helper = root / "webkit/target" / target / "release/loom-webkit"
             helper.parent.mkdir(parents=True)
-            helper.touch(mode=0o755)
+            helper.write_bytes(b"stub")
+            helper.chmod(0o755)
             with patch.object(script, "WINDOW", root / "gpui"), patch.object(script, "run", return_value=f"host: {target}\n"):
                 script.build_webkit(products, 1)
             package.copy_links(products, root / ".build", output)
