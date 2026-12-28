@@ -16,8 +16,8 @@ public func themeThumbnailBackground(palette: ColorPalette, bubbled: Bool, wallp
     } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
 }
 
-public func chatThemeThumbnailBackground(palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<LoomPixelImage, NoError> {
-    thumbnailBackground(CGSize(width: 70, height: 80), palette: palette, bubbled: bubbled) { backgroundMode }
+public func chatThemeThumbnailBackground(size: CGSize = CGSize(width: 70, height: 80), palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<LoomPixelImage, NoError> {
+    thumbnailBackground(size, palette: palette, bubbled: bubbled) { backgroundMode }
     |> runOn(Queue.concurrentDefaultQueue())
 }
 

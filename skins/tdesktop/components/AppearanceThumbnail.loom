@@ -1,8 +1,8 @@
 component AppearanceThumbnail(image, palette, bubbled, layout = "general", centered = false, imageMode = "") {
     let widget = layout == "widget"
     let chat = layout == "chat"
-    let w = widget ? 132 : chat ? 70 : 78
-    let h = widget ? 86 : chat ? 80 : 53
+    let w = widget ? 132 : chat ? chatThemePreviewWidth : 78
+    let h = widget ? 86 : chat ? chatThemePreviewHeight : 53
     ZStack(alignment: .topLeading) {
         if image != "" && imageMode != "" {
             Image(image).frame(width: w, height: h).contentMode(imageMode)
@@ -15,9 +15,11 @@ component AppearanceThumbnail(image, palette, bubbled, layout = "general", cente
             if widget {
                 ThumbnailWidget(palette: palette, bubbled: bubbled, gray: gray)
             } else if bubbled {
-                let bw = chat ? 38 : 40
+                let bw = chat ? 48 : 40
+                let bh = chat ? 22 : 14
+                let corner = chat ? 10 : 2
                 let inks = palette.outgoing
-                Rect().background(palette.incoming).cornerRadius(2).frame(width: bw, height: 14).margin(leading: 6, top: chat ? 12 : 8)
+                Rect().background(palette.incoming).cornerRadius(corner).frame(width: bw, height: bh).margin(leading: 6, top: chat ? 40 : 8)
                 ZStack {
                     if count(inks) > 2 {
                         Wallpaper(colors: inks, phase: 0)
@@ -26,14 +28,14 @@ component AppearanceThumbnail(image, palette, bubbled, layout = "general", cente
                     } else {
                         Rect().background(inks[0] ?? "clear")
                     }
-                }.cornerRadius(2).clip().frame(width: bw, height: 14).margin(leading: chat ? 26 : 32, top: chat ? 34 : 28)
+                }.cornerRadius(corner).clip().frame(width: bw, height: bh).margin(leading: chat ? 26 : 32, top: chat ? 12 : 28)
             } else {
                 ZStack(alignment: .topLeading) {
                     ThumbnailMessages(palette: palette, bubbled: false, chat: chat, gray: gray)
                 }.frame(width: chat ? 70 : 80, height: chat ? 80 : 55)
                     .scale(x: chat || centered ? 1 : 78 / 80, y: chat || centered ? 1 : 53 / 55)
-                    .offset(x: chat ? 0 : -1, y: chat ? 0 : -1)
+                    .offset(x: chat ? 5 : -1, y: chat ? 6 : -1)
             }
         }
-    }.frame(width: w, height: h).cornerRadius(widget ? 6 : 3).clip().layoutDirection(.leftToRight).accessibility(role: "none")
+    }.frame(width: w, height: h).cornerRadius(widget || chat ? 6 : 3).clip().layoutDirection(.leftToRight).accessibility(role: "none")
 }

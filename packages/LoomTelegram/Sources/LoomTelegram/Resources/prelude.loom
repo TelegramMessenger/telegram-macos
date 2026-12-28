@@ -46,6 +46,9 @@ let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
 let mediaSendDialog = 0
+let chatThemePanelHeight = 230
+let chatThemePreviewWidth = 70
+let chatThemePreviewHeight = 80
 let storyStripTitleSize = 10
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()

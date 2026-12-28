@@ -1,0 +1,6 @@
+component ChatThemeSelectorPanel() {
+    VStack(spacing: 0) {
+        Rect().fillWidth().frame(height: 1).background("shadowLine").accessibility(role: "none")
+        content
+    }.fillWidth().frame(height: chatThemePanelHeight).background(.card)
+}
