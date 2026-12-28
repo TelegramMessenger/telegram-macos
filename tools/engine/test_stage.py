@@ -328,6 +328,7 @@ class PatchTests(FolderTests):
             "final newline dropped": (b"a\nb\n", b"a\nc"),
             "several hunks": (NUMBERS * 9, b"first\n" + (NUMBERS * 9).replace(b"seven", b"7", 8)),
             "words like headers": (b"-- a/x\n++ b/x\n", b"-- a/y\n++ b/y\n"),
+            "adjacent header lines": (b"-- a/x\n", b"++ b/x\n"),
         }
         for name, (old, new) in cases.items():
             with self.subTest(name):
