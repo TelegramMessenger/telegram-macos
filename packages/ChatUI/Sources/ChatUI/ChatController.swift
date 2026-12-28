@@ -746,11 +746,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     private func suspendChat() {
-        chatInteraction.filePicks.cancel()
+        chatInteraction.invalidateDeferredSendActions()
         imageDecodeDemand.setVisible(false, in: nil)
         chatInteraction.mediaSendFlight?.cancel()
         cancelAlwaysUseAIRequest()
-        chatInteraction.invalidateDeferredSendActions()
         self.cancelMessageFocus()
         chatInteraction.voiceTranscription?.stopForNavigation()
 

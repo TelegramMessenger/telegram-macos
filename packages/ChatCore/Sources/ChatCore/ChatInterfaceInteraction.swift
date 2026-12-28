@@ -89,7 +89,7 @@ public final class ChatFilePicks {
         let checked = pickedFiles(urls, temporaryDropRoot: Platform.current.pasteboard.temporaryDropRoot) |> deliverOnMainQueue |> beforeNext { pick.files = $0 } |> afterDisposed { [weak self] in
             if pick.files == nil { self?.cancel() }
         }
-        pick.work.set(pendingToast(checked, for: window, delay: 0.3, shouldPresent: { [weak self] in self?.picks.first === pick }).start(next: { [weak self] _ in self?.deliver() }))
+        pick.work.set(pendingToast(checked, for: window, delay: 0.3, cancelOnDismiss: false, shouldPresent: { [weak self] in self?.picks.first === pick }).start(next: { [weak self] _ in self?.deliver() }))
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self] in
             pick.isLate = true
             self?.deliver()
@@ -548,23 +548,22 @@ public final class ChatInteraction {
             composer.composerInput = newValue.interfaceState.inputState
         }
         revokePrivateComposerAnalytics()
-        if !chatHasSameDeferredSendState(oldValue, presentation) {
-            let unchangedInput = presentation.withUpdatedEffectiveInputState(oldValue.effectiveInput)
-            invalidateDeferredSendActions(includingDocumentPastes: !chatHasSameDeferredSendState(oldValue, unchangedInput))
-        }
         let changesChat = oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode
+        let changesMediaTarget = changesChat || oldValue.interfaceState.editState?.message.id != presentation.interfaceState.editState?.message.id
+        if !chatHasSameDeferredSendState(oldValue, presentation) {
+            invalidateDeferredSendActions(includingDocumentPastes: changesMediaTarget)
+        }
         if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.account.postbox) }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
             || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
             forwardSelection.reset()
         }
-        if changesChat || oldValue.interfaceState.editState?.message.id != presentation.interfaceState.editState?.message.id {
+        if changesMediaTarget {
             mediaEditSessionId = UUID()
             mediaEditSubmissionId = nil
             mediaReplacementId = nil
             mediaEditJourney?.endEditing()
             mediaEditJourney = nil
-            filePicks.cancel()
         }
         let value = presentation
         if oldValue != value {

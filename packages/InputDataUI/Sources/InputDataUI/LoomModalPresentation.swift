@@ -87,9 +87,9 @@ public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerB
     guard let window else { return signal }
     return pendingToast(signal, for: window, cancellable: cancellable)
 }
-public func pendingToast<T, E>(_ signal: Signal<T, E>, for window: PlatformWindow, delay: Double = LoomSpinnerBinding.control, cancellable: Bool = true, shouldPresent: @escaping () -> Bool = { true }) -> Signal<T, E> {
+public func pendingToast<T, E>(_ signal: Signal<T, E>, for window: PlatformWindow, delay: Double = LoomSpinnerBinding.control, cancellable: Bool = true, cancelOnDismiss: Bool = true, shouldPresent: @escaping () -> Bool = { true }) -> Signal<T, E> {
     delayedProgress(signal, after: delay) { [weak window] cancel in
-        guard let window = window as? HandlerWindow, shouldPresent(), let close = LoomAlertsBackend.presentProgress(window, cancellable: cancellable, cancel: cancel) else { return nil }
+        guard let window = window as? HandlerWindow, shouldPresent(), let close = LoomAlertsBackend.presentProgress(window, cancellable: cancellable, cancelOnDismiss: cancelOnDismiss, cancel: cancel) else { return nil }
         return ActionDisposable { if Thread.isMainThread { close() } else { Queue.mainQueue().async(close) } }
     }
 }
