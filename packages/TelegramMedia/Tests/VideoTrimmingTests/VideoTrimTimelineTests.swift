@@ -31,6 +31,13 @@ final class VideoTrimTimelineTests: XCTestCase {
         return (record(box), disposable, box)
     }
 
+    private func watched(trimStart: Double = 0, trimEnd: Double = 10) -> (VideoTrimTimeline, (record: LoomRecord, disposable: Disposable, box: Box<Value>)) {
+        let timeline = makeTimeline(trimStart: trimStart, trimEnd: trimEnd)
+        let state = latest(timeline)
+        addTeardownBlock { state.disposable.dispose() }
+        return (timeline, state)
+    }
+
     private func record(_ box: Box<Value>) -> LoomRecord {
         guard case let .record(record) = box.value else { XCTFail("the timeline publishes a record"); return LoomRecord() }
         return record
@@ -45,9 +52,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testInitialRecordDescribesTheStripGeometry() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         XCTAssertEqual(state.record["w"]?.asDouble, 400)
         XCTAssertEqual(state.record["h"]?.asDouble, 48)
         XCTAssertEqual(state.record["stripY"]?.asDouble, 4)
@@ -62,9 +67,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testPlayPublishesOneLinearRunUntilTheEndOfTheTrim() {
-        let timeline = makeTimeline(trimStart: 2, trimEnd: 8)
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched(trimStart: 2, trimEnd: 8)
         timeline.play(from: 2)
         let head = playhead(record(state.box))
         XCTAssertEqual(head.value("moving"), 1)
@@ -75,9 +78,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testEachPlayStartsANewRunAndAPositionStopsIt() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.play(from: 0)
         let first = playhead(record(state.box)).value("run") ?? 0
         timeline.play(from: 0)
@@ -91,9 +92,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testPlayAtTheEndOfTheTrimDoesNotRun() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.play(from: 10)
         XCTAssertEqual(playhead(record(state.box)).value("moving"), 0)
     }
@@ -112,9 +111,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testPressDuringPlaybackStopsTheRun() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.play(from: 0)
         timeline.press(x: 200)
         let head = playhead(record(state.box))
@@ -154,9 +151,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testTrimDragHidesThePlayheadAndColoursTheFrame() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         var trims: [String] = []
         timeline.onTrim = { start, end, isRight in trims.append("\(Int(start * 100)) \(Int(end * 100)) \(isRight)") }
         timeline.press(x: 6)
@@ -170,9 +165,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testWidthChangeKeepsAnActiveRunFromItsEstimatedPosition() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.play(from: 0)
         let first = playhead(record(state.box)).value("run") ?? 0
         timeline.setWidth(300)
@@ -183,9 +176,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testCollapsedAndDisabledFlagsReachTheRecord() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.isCollapsedTrack = true
         XCTAssertEqual(record(state.box)["collapsed"]?.isTruthy, true)
         XCTAssertEqual(record(state.box)["frame"]?.isTruthy, false)
@@ -208,9 +199,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testEmptyThumbnailRequestCanRetryAndSuccessfulRequestsAreReused() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         var calls = 0
         func request(scale: CGFloat) {
             timeline.requestThumbnails(displaySize: CGSize(width: 16, height: 9), scale: scale) { size, count in
@@ -261,9 +250,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testThumbnailsGetANewGenerationPerSetAndKeepStableKeys() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.setThumbnails([image(), image(), image()], width: 71)
         var thumbs = record(state.box).nested("thumbs")
         XCTAssertEqual(thumbs.value("count"), 3)
@@ -365,9 +352,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testPlayingStatusStartsTheRunFromThePlayerTime() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         var time = 3.0
         let sync = VideoTrimPlaybackSync(player: TestPlayer(), timeline: timeline, time: { time }, isActive: { true })
         sync.handle(.playing)
@@ -404,9 +389,7 @@ final class VideoTrimTimelineTests: XCTestCase {
         let platform = Platform.current
         Platform.install(Platform.headless())
         defer { Platform.install(platform) }
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         let film = Film()
         let player = PortableMediaPlayer(surface: film, open: { _, _, _, send in
             film.send = send
@@ -437,9 +420,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testStatusChangesAreIgnoredWhileInteractingOrInactive() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         var active = true
         let sync = VideoTrimPlaybackSync(player: TestPlayer(), timeline: timeline, time: { 4 }, isActive: { active })
         timeline.press(x: 200)
@@ -453,9 +434,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testValueIsANumberOfSeconds() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.setPosition(3.26)
         XCTAssertEqual(record(state.box)["value"]?.asDouble, 3.3)
     }
@@ -471,9 +450,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testDelayedRunHoldsAtTheStartBeforeMoving() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.play(from: 0, until: 5, after: 2)
         let head = playhead(record(state.box))
         XCTAssertEqual(head.value("moving"), 1)
@@ -484,9 +461,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testRunStopsAtTheRequestedEndInsteadOfTheTrimEnd() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         timeline.play(from: 2, until: 6)
         let head = playhead(record(state.box))
         XCTAssertEqual(head.value("duration"), 4)
@@ -507,9 +482,7 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testLayoutCarriesHeightAndTheAdjoiningTrack() {
-        let timeline = makeTimeline()
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
+        let (timeline, state) = watched()
         var widthChanges = 0
         timeline.onWidthChange = { widthChanges += 1 }
         timeline.setPosition(5)
@@ -567,10 +540,8 @@ final class VideoTrimTimelineTests: XCTestCase {
     }
 
     func testPlayheadSpansTheAdjoiningTrackOnlyWhileItIsInsideItsRange() {
-        let timeline = makeTimeline()
+        let (timeline, state) = watched()
         let now = clocked(timeline)
-        let state = latest(timeline)
-        defer { state.disposable.dispose() }
         let adjoining = CGRect(x: 100, y: -26, width: 100, height: 28)
         timeline.setLayout(width: 400, height: 48, adjoining: adjoining)
         timeline.play(from: 0)
