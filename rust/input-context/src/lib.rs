@@ -176,6 +176,9 @@ fn command(text: &str, cursor: usize, platform: &impl Platform) -> Option<Range<
     if &text[..start] != "/" || text[cursor..].chars().next().is_some_and(|next| !next.is_whitespace()) {
         return None;
     }
+    if text.as_bytes()[start..cursor].iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
+        return Some(start..cursor);
+    }
     let mut index = start;
     while index < cursor {
         let end = cluster_end(text, index);
