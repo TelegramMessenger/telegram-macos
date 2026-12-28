@@ -4,7 +4,7 @@ import ChatCore
 import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
-import ChatUI
+@testable import ChatUI
 import Foundation
 import GroupCallScreenUI
 import HiddenChats
@@ -189,6 +189,21 @@ final class ChatWindowsTests: WiringTestCase {
         made.removeLast().close()
         DispatchQueue.global().async { account.release() }
         wait(for: [ended], timeout: 5)
+    }
+
+    func testAChosenChatDoesNotReplaceTheOneUnderASheetInItsWindow() throws {
+        try open(accounts: 1)
+        AppActions.register(.chatOpen) { ChatController<WiredAccount>.open($1, in: $0 as! WiredAccount) }
+        defer { AppActions.unregister(.chatOpen) }
+        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
+        request(friend)
+        let sheet = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
+        XCTAssertTrue(LoomScreens.present(sheet, for: made[0], style: .overlay.animated(false)))
+        defer { LoomModals.closeAll(in: made[0]) }
+        var opened: [PeerId] = []
+        for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
+        waitUntil("The main window opens the next choice") { opened.contains(self.other) }
+        XCTAssertEqual(opened, [other])
     }
 
     func testHashtagReturnsToTheMatchingAccount() throws {

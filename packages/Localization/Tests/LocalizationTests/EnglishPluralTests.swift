@@ -1,15 +1,17 @@
 import XCTest
 @testable import Localization
 
-final class EnglishPluralTests: XCTestCase {
-    private func catalog() throws -> [String: String] {
+extension XCTestCase {
+    func englishCatalog() throws -> [String: String] {
         let root = (0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
         let data = try Data(contentsOf: root.appendingPathComponent("Telegram-Mac/en.lproj/Localizable.strings"))
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
     }
+}
 
+final class EnglishPluralTests: XCTestCase {
     func testTheBundledCatalogCountsOneOfSomething() throws {
-        let english = Language(languageCode: "en", customPluralizationCode: nil, strings: try catalog())
+        let english = Language(languageCode: "en", customPluralizationCode: nil, strings: try englishCatalog())
         let language = TelegramLocalization(primaryLanguage: english, secondaryLanguage: nil, localizedName: "English")
         for (key, one, two) in [
             ("Peer.Status.Member_other", "1 member", "2 members"), ("Peer.Status.minAgo_other", "last seen 1 minute ago", "last seen 2 minutes ago"),
