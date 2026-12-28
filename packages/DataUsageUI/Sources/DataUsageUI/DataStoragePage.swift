@@ -138,8 +138,13 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        if case let .setDataSensitive(on, confirmed) = write.fields, !on || confirmed == true { showSensitive(on) }
-        return false
+        guard case let .setDataSensitive(on, confirmed) = write.fields, !on || confirmed == true else { return false }
+        call.waiveTimeout()
+        _ = (backend.setSensitiveContent(on) |> deliverOnMainQueue).startStandalone(next: { [weak self] matches in
+            if matches { self?.showSensitive(on) }
+            call.reply(["kind": matches ? "done" : "refused"])
+        })
+        return true
     }
 
     private func showSensitive(_ on: Bool) {

@@ -237,3 +237,9 @@ test "two quick taps before preferences update do not turn on every kind" {
     tap("toggle.groupChats")
     expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 2)
 }
+
+test "a refused sensitive content switch says so" {
+    scenario("refused")
+    handle("toggle", args: ["sensitive"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

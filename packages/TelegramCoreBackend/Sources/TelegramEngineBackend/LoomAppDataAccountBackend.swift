@@ -126,7 +126,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let privacyChanges: LoomPrivacyChanges
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let archivedRefresh = ValuePromise(true)
-    private let sensitiveUpdate = MetaDisposable()
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
     public func emojiPackInfo(_ id: Int64) -> (info: StickerPackCollectionInfo, value: Value)? { stickerPackInfos.with { $0[id] }.flatMap { $0.info.kind == "emoji" ? $0 : nil } }
     private weak var currentAgentSettings: AgentSettingsContext?
@@ -966,11 +965,19 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         LoomAppDataRecords(accountPeerId: engine.account.peerId, entityRecords: hooks.entityRecords).peer(peer, presence: nil)
     }
 
+    /// The request hides a refusal: the setting is read from the server again, false when it shows something else.
+    public func setSensitiveContent(_ on: Bool) -> Signal<Bool, NoError> {
+        let read = contentSettingsConfiguration(network: engine.account.network) |> map { $0.sensitiveContentEnabled == on }
+        return updateRemoteContentSettingsConfiguration(postbox: engine.account.postbox, network: engine.account.network, sensitiveContentEnabled: on)
+        |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
+    }
+
     private func setDataSensitive(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         guard case let .setDataSensitive(on, confirmed) = requestWrite.fields else { return }
         if !on || confirmed == true {
-            sensitiveUpdate.set(updateRemoteContentSettingsConfiguration(postbox: engine.account.postbox, network: engine.account.network, sensitiveContentEnabled: on).start())
-            return call.reply(["kind": "done"])
+            call.waiveTimeout()
+            _ = (setSensitiveContent(on) |> deliverOnMainQueue).startStandalone(next: { call.reply(["kind": $0 ? "done" : "refused"]) })
+            return
         }
         if let last = FastSettings.lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
             return call.reply(["kind": "verifyAgain", "until": .int(Int(last + 86400)), "now": .int(Int(Date().timeIntervalSince1970))])
@@ -1519,7 +1526,21 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard ids.count == values.count else { return call.fail("invalid") }
             complete(call, setPinnedTopics(id, ids))
         case .setDirectMessages(_, let inputEnabled, let stars):
-            complete(call, engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: Value.bool(inputEnabled) == true))
+            let enabled = Value.bool(inputEnabled) == true
+            let request = engine.confirmed(engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled), in: id) { peer, _ in
+                guard let channel = peer as? TelegramChannel, case let .broadcast(info) = channel.info else { return false }
+                return info.flags.contains(.hasMonoforum) == enabled
+            } |> mapToSignal { [engine] matches -> Signal<Bool, NoError> in
+                guard matches, enabled else { return .single(matches) }
+                return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Bool, NoError> in
+                    guard let linked = (peer?._asPeer() as? TelegramChannel)?.linkedMonoforumId else { return .single(true) }
+                    return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: linked)) |> map { chat in
+                        guard let chat = chat?._asPeer() as? TelegramChannel else { return true }
+                        return (chat.sendPaidMessageStars?.value ?? 0) == Int64(stars)
+                    }
+                }
+            }
+            complete(call, request |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
         case .clearHistory(_, let inputForEveryone):
             let forEveryone = (inputForEveryone.map(Value.bool) ?? .null) == true
             withChatRules(id) { [engine, hooks] rules in

@@ -73,6 +73,7 @@
     }
   },
   "scenarios": {
+    "refused": {"libraries": {"dataStorage.setSensitive": {"value": {"kind": "refused"}}}},
     "loading": {
       "state": {
         "data": {
