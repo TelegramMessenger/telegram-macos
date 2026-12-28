@@ -556,6 +556,11 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertFalse([problem for problem in problems if "LoomDesktop" in problem], problems)
         self.assertEqual(drawn, {("--test", protected, "tdesktop 1"), *((option, ordinary, "tdesktop None") for option in ("--test", "--validate", "--shot"))})
 
+    def test_relative_desktop_runner_keeps_the_directory_it_was_found_in(self):
+        relative = str(Path("bin") / "LoomDesktop")
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=relative), patch("shutil.which", return_value=relative):
+            self.assertEqual(verify.desktop_runner_path(), Path.cwd() / relative)
+
     def test_desktop_runner_is_found_by_the_name_the_system_gives_it(self):
         executable = str(self.root / "LoomDesktop.exe")
         environment = {key: value for key, value in os.environ.items() if key != "LOOM_DESKTOP_BIN"}

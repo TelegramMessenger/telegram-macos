@@ -269,7 +269,7 @@ def desktop_runner_path():
     configured = os.environ.get("LOOM_DESKTOP_BIN")
     builds = ROOT / "packages/Loom/Devkit/desktop/.build"
     places = [configured] if configured else [builds / "release/LoomDesktop", builds / "debug/LoomDesktop", "LoomDesktop"]
-    return next((Path(found) for place in places if (found := shutil.which(str(place)))), None)
+    return next((Path(found).absolute() for place in places if (found := shutil.which(str(place)))), None)
 
 
 def desktop_strings(root=None):
