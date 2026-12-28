@@ -4,14 +4,8 @@ import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
 import XCTest
 @testable import ChatUI
 
-final class ChatWalletCommentCaptionTests: XCTestCase {
+final class ChatWalletCommentCaptionTests: ChatEnglishUITestCase {
     private typealias Transfer = ChatServicePayloads.WalletTransferData
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        applyMacEnglishStrings()
-    }
 
     private func transfer(comment: String? = nil, encrypted: Bool = false, color: PlatformColor = .black) -> Transfer {
         Transfer(amount: 1, isIncoming: true, transactionId: "", comment: comment, commentEncrypted: encrypted, peer: nil, peerAddress: "", name: "",
