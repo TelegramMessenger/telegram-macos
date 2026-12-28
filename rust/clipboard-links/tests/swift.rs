@@ -46,3 +46,18 @@ fn browser_titles_stay_out_of_the_list_but_must_be_valid_utf16() {
     bytes.extend_from_slice(&0xd800u16.to_le_bytes());
     assert!(read(&bytes).is_empty());
 }
+
+#[test]
+fn gnome_copy_contains_only_files_with_no_trailing_newline() {
+    use telegram_clipboard_links::{Links, contents};
+    for paths in [vec!["file:///a"], vec!["file:///b", "file:///a%20b", "file:///я"]] {
+        let selection = Links {
+            files: paths.iter().map(|s| s.to_string()).collect(),
+            web: vec!["https://example.org".into()],
+        };
+        let formats = contents(&selection);
+        assert_eq!(formats[1].0, "x-special/gnome-copied-files");
+        assert_eq!(formats[1].1, format!("copy\n{}", paths.join("\n")).as_bytes());
+        assert!(formats[0].1.ends_with(b"https://example.org\r\n"));
+    }
+}

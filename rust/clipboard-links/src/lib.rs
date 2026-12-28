@@ -288,7 +288,12 @@ pub fn contents(links: &Links) -> Vec<(&'static str, Vec<u8>)> {
     }
     let mut result = vec![("text/uri-list", list.into_bytes())];
     if !links.files.is_empty() {
-        let files = format!("copy\n{}", links.files.join("\n"));
+        let mut files = String::with_capacity(4 + links.files.iter().map(|uri| uri.len() + 1).sum::<usize>());
+        files.push_str("copy");
+        for uri in &links.files {
+            files.push('\n');
+            files.push_str(uri);
+        }
         result.push(("x-special/gnome-copied-files", files.into_bytes()));
     }
     if let Some(url) = links.web.first() {
