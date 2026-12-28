@@ -9,6 +9,6 @@ case "$*" in
     *zlib*) headers= libraries=-lz ;;
 esac
 case "$*" in
-    *--cflags*) [ -z "$headers" ] || echo "-I$CALLS_OUTPUT/build/$headers" ;;
-    *--libs*) echo "-L$CALLS_OUTPUT/lib $libraries" ;;
+    *--cflags*) [ -z "$headers" ] || echo "-I../../build/$headers" ;;
+    *--libs*) echo "-L../../lib $libraries" ;;
 esac
