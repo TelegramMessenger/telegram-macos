@@ -136,6 +136,17 @@ class MeasurementTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "device unavailable"):
                 measure.fling()
 
+    def test_interrupted_gesture_with_samples_is_not_a_completed_run(self):
+        for mode in ("stress-rest", "stress-measure", "stress-turn"):
+            reply = dict(self.window_group(step=0.01), ok=True, interrupted=True)
+            with self.subTest(mode=mode), patch.object(measure.launcher, "dev", return_value=reply) as dev:
+                with self.assertRaisesRegex(ValueError, "interrupted"):
+                    measure.fling(mode=mode)
+                dev.assert_called_once()
+        complete = dict(self.window_group(step=0.01), ok=True, interrupted=False)
+        with patch.object(measure.launcher, "dev", return_value=complete):
+            self.assertEqual(measure.fling()["samples"], complete["samples"])
+
     def test_endpoints_without_capture_geometry(self):
         meta = {"rows": [[291, 300], [301, 301]], "offset": 0}
         frame = [0, 0, 0, 0, [], [], 0, 1, meta]

@@ -84,6 +84,8 @@ def fling(direction="up", velocity=22000, finger=130, settle=180, mode="stress-m
         try:
             result = launcher.dev("fling", "--id", "history", "--sample", "--probe", mode, "--direction", direction,
                                   "--velocity", velocity, "--finger", finger, "--settle", settle, "--hz", 120, "--decay", 0.995, "--stop", 670)
+            if result.get("interrupted"):
+                raise ValueError(f"{mode} was interrupted. Keep the chat visible and run one gesture at a time")
             result["retries"] = attempt
             return result
         except ValueError as error:
