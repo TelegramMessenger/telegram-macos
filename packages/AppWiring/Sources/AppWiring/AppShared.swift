@@ -32,6 +32,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
 
     open var openWindows: [any AppAccountContext] { [] }
     let mainWindowOpened = ValuePipe<any AppAccountContext>()
+    weak var mainContext: (any AppAccountContext)?
     public private(set) lazy var lock = AppLock(self)
     public var lockState: AppLockState { lock.state }
     public var lockStates: Signal<AppLockState, NoError> { lock.states }
@@ -42,6 +43,21 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
             Logger.shared.logToFile = (transaction.getSharedData(SharedDataKeys.loggingSettings)?.get(LoggingSettings.self) ?? .defaultSettings).logToFile
             Logger.shared.redactSensitiveData = true
         }.start()
+    }
+
+    /// Another account takes the main window's pages away (a new one once it has signed in), so the page on top asks first what leaving it asks: a recording, typed input.
+    open override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
+        if openAccounts.state?.primary?.id != id, asksBeforeLeaving(then: { [weak self] in self?.switchToAccount(id: id, action: action) }) { return }
+        super.switchToAccount(id: id, action: action)
+    }
+
+    open override func beginNewAuth(testingEnvironment: Bool) {
+        if asksBeforeLeaving(then: { [weak self] in self?.beginNewAuth(testingEnvironment: testingEnvironment) }) { return }
+        super.beginNewAuth(testingEnvironment: testingEnvironment)
+    }
+
+    private func asksBeforeLeaving(then leave: @escaping () -> Void) -> Bool {
+        (mainContext?.bindings.rootNavigation().controller as? LoomScreenController)?.asksBeforeLeaving(then: leave) == true
     }
 
     open override func baseSettingsChanged() { applyEffects() }

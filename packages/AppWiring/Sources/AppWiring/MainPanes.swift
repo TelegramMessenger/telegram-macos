@@ -158,7 +158,9 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         case .settings, nil: break
         }
         launch = nil
-        (context.sharedContext as? AppShared)?.mainWindowOpened.putNext(context)
+        let shared = context.sharedContext as? AppShared
+        shared?.mainContext = context
+        shared?.mainWindowOpened.putNext(context)
     }
 
     public func installKeys(in window: any HandlerWindow) {
