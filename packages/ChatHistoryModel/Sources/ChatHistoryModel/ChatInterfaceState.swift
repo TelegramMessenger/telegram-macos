@@ -196,7 +196,7 @@ public final class ChatEditState: ValueEquatable {
     }
 
     public var hasUnsavedChanges: Bool {
-        editMedia != .keep || inputState.inputText != ChatEditState(message: message).inputState.inputText
+        editMedia != .keep || invertMedia != message.invertMedia || inputState.inputText != ChatEditState(message: message).inputState.inputText
     }
 
     public func withUpdatedMedia(_ media: Media, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
