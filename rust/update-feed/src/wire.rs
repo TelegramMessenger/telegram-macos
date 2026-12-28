@@ -27,7 +27,7 @@ pub fn encode_feed(input: &[u8]) -> Result<Vec<u8>, Error> {
         enclosures: 0,
     };
     read(input, &mut output)?;
-    output.bytes[..4].copy_from_slice(&output.groups.to_le_bytes());
+    output.bytes[..4].copy_from_slice(&output.groups.to_be_bytes());
     Ok(output.bytes)
 }
 
@@ -102,7 +102,7 @@ fn length(bytes: &mut Vec<u8>, value: usize) -> Result<(), Error> {
     bytes.extend_from_slice(
         &u32::try_from(value)
             .map_err(|_| Error::OutputTooLarge)?
-            .to_le_bytes(),
+            .to_be_bytes(),
     );
     Ok(())
 }

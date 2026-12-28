@@ -1,5 +1,6 @@
 import Foundation
 import FoundationUtils
+import PlatformServices
 import TelegramRust
 
 public struct UpdateVersion: Comparable {
@@ -66,31 +67,16 @@ public struct UpdateItem: Equatable {
 extension UpdateItem {
     static func feed(_ feed: Data) -> [UpdateItem]? {
         guard let bytes = telegram_update_feed_read(0, feed.isEmpty ? [0] : Array(feed), feed.count).bytes else { return nil }
-        var cursor = 0
-        func count(minimumBytes: Int = 1) -> Int? {
-            guard bytes.count - cursor >= 4 else { return nil }
-            let value = Int(UInt32(bytes[cursor]) | UInt32(bytes[cursor + 1]) << 8 | UInt32(bytes[cursor + 2]) << 16 | UInt32(bytes[cursor + 3]) << 24)
-            cursor += 4
-            return value <= (bytes.count - cursor) / minimumBytes ? value : nil
+        return IsolatedReader.read(Data(bytes)) { reader in
+            try reader.array(maximum: bytes.count, minimumBytes: 12) { reader -> [UpdateItem] in
+                let notes = try reader.string(maximum: bytes.count), minimum = try reader.string(maximum: bytes.count)
+                return try reader.array(maximum: bytes.count, minimumBytes: 4) { reader -> UpdateItem? in
+                    let fields = try reader.array(maximum: bytes.count, minimumBytes: 8) { (try $0.string(maximum: bytes.count), try $0.string(maximum: bytes.count)) }
+                    let named = Dictionary(fields) { $1 }
+                    try reader.check(named.count == fields.count)
+                    return UpdateItem(named, notes: notes, minimumSystem: minimum)
+                }.compactMap { $0 }
+            }.flatMap { $0 }
         }
-        func string() -> String? {
-            guard let length = count() else { return nil }
-            defer { cursor += length }
-            return String(decoding: bytes[cursor..<(cursor + length)], as: UTF8.self)
-        }
-        guard let groups = count(minimumBytes: 12) else { return nil }
-        var items: [UpdateItem] = []
-        for _ in 0..<groups {
-            guard let notes = string(), let minimum = string(), let enclosures = count(minimumBytes: 4) else { return nil }
-            for _ in 0..<enclosures {
-                guard let attributes = count(minimumBytes: 8) else { return nil }
-                var fields: [String: String] = [:]
-                for _ in 0..<attributes {
-                    guard let key = string(), let value = string(), fields.updateValue(value, forKey: key) == nil else { return nil }
-                }
-                if let item = UpdateItem(fields, notes: notes, minimumSystem: minimum) { items.append(item) }
-            }
-        }
-        return cursor == bytes.count ? items : nil
     }
 }
