@@ -630,7 +630,7 @@ class StoryVideoView : StoryImageView {
         super.init(frame: frameRect)
         overlay.addSubview(view)
         self.view.frame = overlay.bounds
-        self.view.setVideoLayerGravity(.resizeAspectFill)
+        self.view.setVideoGravity(.resizeAspectFill)
     }
     
     
