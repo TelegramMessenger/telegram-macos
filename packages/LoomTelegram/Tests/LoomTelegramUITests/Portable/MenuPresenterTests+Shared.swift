@@ -436,14 +436,14 @@ final class MenuPresenterTests: XCTestCase {
     func testWrappedRowsGrowWithTheirLinesAndKeepTheirWidth() throws {
         let (window, view) = host()
         let info = "The language you speak while dictating. Automatic uses this chat's language and your system languages."
-        let wrapped = LoomMenuEntry(title: info, enabled: false, data: .record(LoomRecord(["title": .string(info), "enabled": .bool(false), "wrap": .int(240)])))
-        let menu = presenter([wrapped, entry("Automatic")])
+        let wrapped = [Value.null, [["text": .string(info), "weight": "bold"]]].map { LoomMenuEntry(title: info, enabled: false, data: .record(["title": .string(info), "enabled": .bool(false), "wrap": .int(240), "spans": $0])) }
+        let menu = presenter(wrapped + [entry("Automatic")])
         menu.show(event: click(window), from: view)
         let level = try XCTUnwrap(menu.levels.first)
         level.content.updateNow()
-        let row = level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.0")))
-        XCTAssertGreaterThan(row.height, 28 * 2)
-        XCTAssertEqual(level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.1"))).height, 28)
+        let heights = try (0...2).map { level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.\($0)"))).height }
+        XCTAssertGreaterThan(min(heights[0], heights[1]), 28 * 2)
+        XCTAssertEqual(heights[2], 28)
         XCTAssertLessThanOrEqual(level.surface.panel.frame.width, 240)
         XCTAssertGreaterThan(level.surface.panel.frame.width, 200)
         menu.close()
