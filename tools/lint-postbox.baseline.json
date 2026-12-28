@@ -102,7 +102,7 @@
  "packages/TelegramContext": 16,
  "packages/TelegramContext:tests": 2,
  "packages/TelegramCoreBackend": 20,
- "packages/TelegramCoreBackend:tests": 12,
+ "packages/TelegramCoreBackend:tests": 8,
  "packages/TelegramHelpers": 4,
  "packages/TelegramHelpers:tests": 2,
  "packages/TelegramHost": 11,

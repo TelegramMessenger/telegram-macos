@@ -2,7 +2,6 @@ import AccountTestSupport
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -10,7 +9,7 @@ import XCTest
 
 final class LoomEngineHooksTests: XCTestCase {
     private final class Session {}
-    private let call = LoomCall(trust: .app) { _, _ in }, id = PeerId(5)
+    private let call = LoomCall(trust: .app) { _, _ in }, id = EnginePeer.Id(5)
 
     func testASessionBelongsToOneHostAndGoesWithIt() throws {
         let table = LoomSessionTable<Session>(), other = Session()
@@ -50,7 +49,7 @@ final class LoomEngineHooksTests: XCTestCase {
     }
 
     func testReadsWithoutAHostStayEmpty() {
-        let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
+        let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
         let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
         XCTAssertEqual([id.avatarName, hooks.savedAvatarName(id), file.stickerName, hooks.secretText("password", call)], ["peer:5", "peer:5", "sticker:7", ""])
@@ -105,7 +104,7 @@ final class LoomEngineHooksTests: XCTestCase {
         XCTAssertEqual(answers, ["share.folders", "payments.ledger"])
     }
 
-    private func peer(_ first: String?, _ last: String?) -> Peer {
+    private func peer(_ first: String?, _ last: String?) -> TelegramUser {
         TelegramUser(id: id, accessHash: nil, firstName: first, lastName: last, username: nil, phone: "+1", photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 }
