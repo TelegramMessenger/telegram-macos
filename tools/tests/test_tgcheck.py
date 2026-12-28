@@ -293,6 +293,22 @@ class ChangedFilesTests(unittest.TestCase):
         by_name = {t["name"]: t for t in targets_of(str(repo / "packages/CallsMediaIsolation"))}
         self.assertEqual(sources(by_name["CallsRemoteVideoClient"]), [])
 
+    def test_app_arguments_strips_separated_channel_define(self):
+        args, _ = tgcheck["app_arguments"](["swiftc", "-D", "DEBUG", "-D", "CUSTOM"], "stable", "/unused")
+        self.assertNotIn("DEBUG", args)
+        self.assertIn("CUSTOM", args)
+        self.assertIn("STABLE", args)
+
+    def test_app_arguments_consumes_separated_job_count(self):
+        args, _ = tgcheck["app_arguments"](["swiftc", "-j", "8"], "stable", "/unused")
+        self.assertNotIn("8", args)
+
+    def test_diagnostics_accepts_unknown_without_line_number(self):
+        self.assertEqual(
+            tgcheck["diagnostics"]("<unknown>: error: no such module Foo", False),
+            ["<unknown>: error: no such module Foo"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
