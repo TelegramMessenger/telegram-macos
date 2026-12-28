@@ -111,13 +111,15 @@ def bash(script, *arguments):
     run(program, ROOT / "core-xprojects" / script, *arguments)
 
 
-def rust_library(script, name, sources, *arguments, inside="", build=True):
+def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
-    if not build and not library.is_file():
+    cargo_ready = cargo_tree is None or all((cargo_tree / name).is_file() for name in ("Cargo.toml", "Cargo.lock"))
+    if not build and (not library.is_file() or not cargo_ready):
         return False
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
-    if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
+    cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
+    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
+    if cargo_ready and built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
         return True
     if not build:
         return False
@@ -130,7 +132,11 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
 def speech_library(*, build=True):
     source = ROOT / "third-party/speech-native"
     output = ROOT / "core-xprojects/speech-native/build"
-    return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build)
+    cargo_tree = None
+    if SYSTEM == "Linux":
+        cache = os.environ.get("TELEGRAM_CARGO_CACHE_PATH") or output / "cargo"
+        cargo_tree = (PACKAGE / cache / "speech-native").resolve()
+    return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build, cargo_tree=cargo_tree)
 
 
 def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str) -> Path:
@@ -618,7 +624,9 @@ def main():
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     if not options.test:
         before = inputs(options, engine, scratch)
-        if (program := unchanged.program(last, before)) and helpers_can_run(helpers, Path(program).parent):
+        if ((program := unchanged.program(last, before))
+                and helpers_can_run(helpers, Path(program).parent)
+                and (SYSTEM != "Linux" or speech_library(build=False))):
             print(f"Nothing changed since the last build\n{program}")
             return
     last.unlink(missing_ok=True)
