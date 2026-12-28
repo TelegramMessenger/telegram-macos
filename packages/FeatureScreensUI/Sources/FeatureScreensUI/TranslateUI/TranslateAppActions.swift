@@ -1,10 +1,7 @@
 import AppAnalytics
-import Foundation
 import InputDataUI
-import LoomUI
 import Postbox
 import TelegramContext
-import TelegramCore
 
 enum TranslateAnalytics {
     static func capture(_ context: any AccountContextProtocol, peerId: PeerId? = nil, inherited: AnalyticsContext? = nil) -> AnalyticsContext {

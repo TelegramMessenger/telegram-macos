@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomSignalBridge
 import LoomCompiler
 import LoomCore
 import LoomUI

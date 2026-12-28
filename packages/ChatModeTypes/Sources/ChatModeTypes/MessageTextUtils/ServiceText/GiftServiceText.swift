@@ -1,8 +1,6 @@
 import TelegramCore
 import Postbox
 import CurrencyFormat
-import TelegramTheme
-import TelegramUtils
 
 extension ServiceTextContext {
     func giftText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {

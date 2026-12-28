@@ -1,5 +1,4 @@
 import Foundation; import PlatformServices
-import LoomSignalBridge
 import LoomUI
 import InputDataUI; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit

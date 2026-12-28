@@ -58,7 +58,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private var scheduleRepeatPeriod: Int32?
     private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?
     var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
-    private let pendingAction = MetaDisposable()
+    private let pendingAction = MetaDisposable(), copyLinkDisposable = MetaDisposable()
     private weak var mentionAnchor: LoomPresentationHost?
     private var mentionCallback: ((String, Value) -> Void)?
     var activeTheme: TelegramPresentationTheme { presentation ?? theme }
@@ -127,8 +127,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         screen.hostModal?.onDeinit = { lifetime.end() }
     }
 
-    func close() { handleClose() }
-    deinit { pendingAction.dispose(); recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
+    deinit { pendingAction.dispose(); copyLinkDisposable.dispose(); recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
 
     func makeTopicLayers() -> LoomHostedLayerFactory {
         { [weak self] element in
@@ -143,7 +142,11 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         let send: (String) -> (String) -> Void = { event in { call.send(event, [.string($0)]) } }
         switch action.fields {
-        case .shareCopyLink: if share.hasLink { share.shareLink() }
+        case let .shareCopyLink(event):
+            guard !pickerClosed, share.hasLink else { call.send(event, [.bool(false)]); break }
+            copyLinkDisposable.set((share.shareLink() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] copied in
+                if self?.pickerClosed == false { call.send(event, [.bool(copied)]) }
+            }))
         case .shareLimitReached: share.limitReached()
         case let .shareNavigated(kind): if let navigation = Self.navigations[kind] { analyticsForwardJourney?.navigated(navigation) }
         case .shareResetPending: pendingAction.set(nil); recipientAction.reset()
@@ -250,8 +253,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         share.withoutSound = (mode == "silent")
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
         share.scheduleRepeatPeriod = share.scheduleDate == nil ? nil : scheduleRepeatPeriod
-        var submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
-        for channel in channels { submitOrigin = submitOrigin.restricting(peerId: channel.id) }
+        let submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
         runRecipientAction(origin: submitOrigin, request: { [weak self] () -> Signal<Value, String> in
             guard let self, !self.pickerClosed else { return .complete() }
             self.analyticsShareJourney?.retryIfBlocked()
@@ -325,9 +327,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             }
         }
         if let delivery = share as? ShareDeliveryObject {
-            var restricted = delivery.sharingAnalyticsContext(analyticsContext)
-            for pid in peerIds { restricted = restricted.restricting(peerId: pid) }
-            let journey = analyticsShareJourney
+            let restricted = delivery.sharingAnalyticsContext(analyticsContext), journey = analyticsShareJourney
             return restricted.withPresentation {
                 journey?.submitted()
                 return delivery.performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: restricted)
@@ -349,9 +349,10 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    func handleClose() {
+    func close() {
         guard !pickerClosed else { return }
         pickerClosed = true
+        copyLinkDisposable.dispose()
         origin.withPresentation {
             if deliveryResult == nil { analyticsShareJourney?.cancel(); analyticsForwardJourney?.cancel() }
             recipientAction.close(); commentAssistant?.close()

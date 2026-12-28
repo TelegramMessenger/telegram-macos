@@ -3,7 +3,6 @@ import TelegramCore
 import Postbox
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaImages
 
 extension ServiceTextContext {
     func botText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {

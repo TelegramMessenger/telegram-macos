@@ -825,7 +825,7 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataRead.shareDefaults.normalized([]), [])
         XCTAssertEqual(LoomAppDataRead.shareItems.normalized(["q", true, 0, "forum", "-100", false, true]), ["q", true, 0, "forum", "-100", false, true])
         XCTAssertNil(LoomAppDataRead.shareItems.normalized(["q", "bad", 0, "", "", false, true]))
-        XCTAssertEqual(LoomAppDataAction.shareCopyLink.normalized([]), [])
+        XCTAssertEqual(LoomAppDataAction.shareCopyLink.normalized(["linkCopied"]), ["linkCopied"])
         XCTAssertEqual(LoomAppDataAction.shareNavigated.normalized(["back"]), ["back"])
         XCTAssertEqual(LoomAppDataAction.shareTooltip.normalized(["commentSeparator", "wait"]), ["commentSeparator", "wait"])
         XCTAssertEqual(LoomAppDataAction.shareTooltip.normalized(["tokenField", "wait", "123"]), ["tokenField", "wait", "123"])

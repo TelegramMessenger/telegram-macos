@@ -1,20 +1,19 @@
 import Foundation
-import BuildConfig
 import ChatModeTypes
-import ColorPalette
-import InAppSettings
 import InputView
-import FoundationUtils
 import Postbox
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
-import TelegramTheme
+import AccountTestSupport
+import LoomCore
+import LoomTelegramAPI
+import NetworkPrimitives
+import PlatformServices
+import TelegramEngineBackend
 import XCTest
 @testable import FeatureScreensUI
 
-final class ShareBehaviorTests: XCTestCase {
-    private let context = FeatureTestAccountContext()
+final class ShareBehaviorTests: OfflinePageTestCase {
 
     func testDeliveryStatusFirstResultAndAITargets() {
         let p = testPeerId(Namespaces.Peer.CloudUser, 10)
@@ -151,5 +150,75 @@ final class ShareBehaviorTests: XCTestCase {
         }
         XCTAssertEqual(offered(ShareStoryObject(context, media: story, hasLink: true, storyId: StoryId(peerId: user.id, id: 1), additionTopItems: nil, repostAction: {})), ["polls", "text"])
         XCTAssertEqual(offered(ShareContactObject(context, user: user)), ["photos", "videos", "polls"])
+    }
+
+    func testCopyLinkReportsOnlyAfterALinkIsInTheClipboard() throws {
+        func tlString(_ s: String) -> Data {
+            let u = Array(s.utf8)
+            return Data([UInt8(u.count)] + u + [UInt8](repeating: 0, count: (4 - ((1 + u.count) % 4)) % 4))
+        }
+        final class LinkServer: OfflineServer {
+            let pending = Atomic<[NetworkEngineRequest]>(value: []), cancelled = Atomic<Int>(value: 0)
+            override func add(_ request: NetworkEngineRequest) -> Disposable {
+                guard [words(2072899360), words(-432034325)].contains(where: { request.payload.range(of: $0) != nil }) else { return EmptyDisposable }
+                _ = pending.modify { $0 + [request] }
+                return ActionDisposable { [cancelled] in _ = cancelled.modify { $0 + 1 } }
+            }
+            func next() -> NetworkEngineRequest? {
+                var first: NetworkEngineRequest?
+                _ = pending.modify { first = $0.first; return Array($0.dropFirst()) }
+                return first
+            }
+        }
+        let server = LinkServer(), board = MemoryPasteboard(), previous = Platform.current
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(previous) }
+        let user = testUser(2, accessHash: .personal(1)), channel = testChannel(4, accessHash: .personal(2), broadcast: true, username: "news")
+        try open(server) { $0.updatePeersInternal([testUser(1), user, channel], update: { _, u in u }) }
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
+        let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
+        var hosts: [ShareHost] = []
+        defer { hosts.removeAll() }
+        func copy(_ share: ShareObject) throws -> (ShareHost, () -> [Bool]) {
+            board.clearContents()
+            let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
+            hosts.append(host)
+            var replies: [Bool] = []
+            XCTAssertTrue(host.perform(try XCTUnwrap(LoomActionRequest(.shareCopyLink, ["linkCopied"])), LoomCall { if $0 == "linkCopied", case let .bool(ok)? = $1.first { replies.append(ok) } }, backend))
+            return (host, { replies })
+        }
+        let story = ShareStoryObject(context, media: TelegramMediaStory(storyId: StoryId(peerId: user.id, id: 7), isMention: false), hasLink: true, storyId: StoryId(peerId: user.id, id: 7), additionTopItems: nil, repostAction: {})
+        let msg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: channel, text: "hi", attributes: [], media: [], peers: SimpleDictionary([channel.id: channel]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let msgShare = ShareMessageObject(context, msg)
+        var copiedCallbacks = 0
+        msgShare.onCopyLink = { copiedCallbacks += 1 }
+        enum Reply { case immediate, fail, ok(Data), close }
+        let cases: [(ShareObject, Reply, [Bool], String?)] = [
+            (story, .fail, [false], nil),
+            (story, .ok(words(1070138683) + tlString("https://t.me/alice/s/7")), [true], "https://t.me/alice/s/7"),
+            (story, .close, [], nil),
+            (msgShare, .ok(words(1571494644) + tlString("https://t.me/news/42?single") + tlString("")), [true], "https://t.me/news/42?single"),
+            (ShareLinkObject(context, link: "https://example.com"), .immediate, [true], "https://example.com"),
+            (ShareImageObject(context, image: Data([1]), link: ""), .immediate, [false], nil),
+        ]
+        for (share, reply, expected, clip) in cases {
+            let (host, replies) = try copy(share)
+            if case .immediate = reply {} else {
+                try wait { !server.pending.with { $0.isEmpty } }
+                let req = try XCTUnwrap(server.next())
+                XCTAssertTrue(replies().isEmpty && board.string(forType: .string) == nil)
+                if case .close = reply {
+                    host.close()
+                    try wait { server.cancelled.with { $0 } == 1 }
+                } else {
+                    if case let .ok(payload) = reply { req.completed(.success(.init(result: try XCTUnwrap(req.parse(payload)), info: info))) }
+                    else { req.completed(.failure(NetworkEngineRequestFailure(error: MTRpcError(errorCode: 400, errorDescription: "STORY_ID_INVALID"), info: info))) }
+                    try wait { replies() == expected }
+                }
+            }
+            XCTAssertEqual(replies(), expected)
+            XCTAssertEqual(board.string(forType: .string), clip)
+        }
+        XCTAssertEqual(copiedCallbacks, 1)
     }
 }

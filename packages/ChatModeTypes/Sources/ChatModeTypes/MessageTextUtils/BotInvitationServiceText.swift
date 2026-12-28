@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import TelegramCore
-import TelegramUtils
 
 func botInvitationServiceText(message: Message, inviterId: PeerId) -> (text: String, inviterRange: NSRange?) {
     let inviter = message.peers[inviterId]?.compactDisplayTitle
