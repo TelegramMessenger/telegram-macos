@@ -34,10 +34,6 @@ extension TelegramEngine {
         }
     }
 
-    func chatListSessions() -> Signal<[NewSessionReview], NoError> {
-        newSessionReviews(postbox: account.postbox)
-    }
-
     func chatListBirthdays(_ birthdays: [PeerId: TelegramBirthday], dismissed: [String]) -> Signal<[UIChatListBirthday], NoError> {
         account.postbox.transaction { transaction in
             guard !dismissed.contains(ServerProvidedSuggestion.todayBirthdays.id) else { return [] }
