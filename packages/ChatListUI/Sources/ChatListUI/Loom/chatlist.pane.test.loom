@@ -144,3 +144,21 @@ test "contacts in a box start right under the search row and the box buttons clo
     handle("primary")
     expectCall("ui.done")
 }
+
+test "only the contacts box has the sort button, and it changes the stored order" {
+    set(contacts: true)
+    handle("willAppear")
+    expect(sortButton.hidden)
+    handle("skinChanged", args: [["searchOverlay": 1], true])
+    expect(!sortButton.hidden && sortButton.image == "theme:td_contacts_alphabet:grayIcon")
+    handle("rightButton")
+    expectCall("settings.set", args: ["contacts.by_name", true])
+    set(byName: true)
+    handle("change", args: ["byName"])
+    expect(sortButton.image == "theme:td_contacts_online:grayIcon")
+    handle("rightButton")
+    expectCall("settings.set", args: ["contacts.by_name", false])
+    set(contacts: false)
+    handle("skinChanged", args: [["searchOverlay": 1], true])
+    expect(sortButton.hidden)
+}

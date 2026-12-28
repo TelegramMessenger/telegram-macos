@@ -223,9 +223,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
             }
         }
-        actionsDisposable.add((stateUpdater |> map { $0.contactsSort } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak list] sort in
-            list?.set("byName", .bool(sort == .name))
-        }))
         let opensOnPress = stateUpdater |> map { $0.splitState != .single } |> distinctUntilChanged |> deliverOnMainQueue
         contactsLayoutDisposable.set(opensOnPress.start(next: { [weak list] opensOnPress in
             guard let list else { return }
