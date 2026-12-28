@@ -6,7 +6,7 @@ import random
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parents[1] / "packages" / "LoomTelegram" / "Sources" / "LoomTelegram" / "ScreenExamplesLookup.swift"
+SOURCE = "abe8be161dc45d21a405f7cf8e652b3e75714224:packages/LoomTelegram/Sources/LoomTelegram/ScreenExamplesLookup.swift"
 EXE = ".exe" if os.name == "nt" else ""
 STAND_INS = """public struct LoomScreenExampleFile {
     public struct Uses { public var shown: [[Int]]; public var more: [Int] }
@@ -113,7 +113,7 @@ def recorded():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="The screen example lookup of the Swift file and of the crate")
+    parser = argparse.ArgumentParser(description="The screen example lookup of the Swift file and of the crate. Requires Git history through abe8be161.")
     parser.add_argument("--indexes", type=int, default=3000)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--record", action="store_true", help="write the recorded Swift answers of the tests anew")
@@ -126,7 +126,9 @@ def main():
         (directory / "StandIns.swift").write_text(STAND_INS, encoding="utf-8")
         (directory / "main.swift").write_text(DRIVER, encoding="utf-8")
         swift = directory / ("reference" + EXE)
-        subprocess.run(["swiftc", "-O", "-wmo", "main.swift", "StandIns.swift", SOURCE, "-o", swift],
+        source = directory / "ScreenExamplesLookup.swift"
+        source.write_bytes(subprocess.check_output(["git", "show", SOURCE], cwd=HERE))
+        subprocess.run(["swiftc", "-O", "-wmo", "main.swift", "StandIns.swift", source, "-o", swift],
                        cwd=directory, check=True)
         if args.record:
             data = recorded().encode()

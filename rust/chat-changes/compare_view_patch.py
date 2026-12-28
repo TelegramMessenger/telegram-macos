@@ -107,7 +107,7 @@ def function():
     text = source.read_text(encoding="utf-8")
     start = text.index("public struct ChatHistoryViewPatch {")
     limits = text[start:text.index("    public struct Slice {")]
-    walk = text[text.index("    public static func candidates(from"):text.index("    public static func applyAppend(")]
+    walk = text[text.index("    private static func sharesFrame("):text.index("    public static func applyAppend(")]
     rank = text[text.index("    private static func rankData("):]
     return (limits + walk + rank).replace("public ", "")
 
