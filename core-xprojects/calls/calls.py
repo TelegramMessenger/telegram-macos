@@ -320,6 +320,8 @@ def main():
     complete = libraries_present(output)
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
+    if options.ffmpeg and " " in str(output):
+        sys.exit("choose an output folder without spaces, the FFmpeg codec builds can't hold them")
     check(options.arch, names)
     started = time.monotonic()
     if complete and not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):

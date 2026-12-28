@@ -54,6 +54,15 @@ class CallsTests(unittest.TestCase):
                 calls.main()
         self.assertFalse(output.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "the Linux codec builder")
+    def test_ffmpeg_refuses_a_spaced_output_before_building(self):
+        output = self.folder / "my ffmpeg"
+        result = subprocess.run([sys.executable, "-B", str(Path(calls.__file__)), str(output), "--ffmpeg"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("choose an output folder without spaces", result.stderr)
+        self.assertFalse(output.exists())
+
     def test_a_checkout_with_a_space_keeps_the_path_of_pkg_config_whole(self):
         with patch.object(calls, "HERE", Path("/my code/core-xprojects/calls")):
             known = self.known("x64")
