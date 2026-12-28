@@ -312,13 +312,7 @@ final class PortableVideoEditingTests: XCTestCase {
 
         for isReleased in [false, true] {
             let started = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0), stopped = target(), done = expectation(description: "stopped")
-            prepare = { writer in
-                writer.onFrame = { [weak writer] in
-                    guard writer?.frames.count == 1 else { return }
-                    started.signal()
-                    resume.wait()
-                }
-            }
+            prepare = { $0.holdFirstFrame(started, resume) }
             writers = []
             var running = try export(session, to: 0.3, url: stopped)
             running?.start {

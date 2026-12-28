@@ -76,13 +76,7 @@ final class PortableMediaExportTests: XCTestCase {
         XCTAssertEqual(writer?.isCancelled, true)
 
         let started = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0), cancelled = target()
-        prepare = { writer in
-            writer.onFrame = { [weak writer] in
-                guard writer?.frames.count == 1 else { return }
-                started.signal()
-                resume.wait()
-            }
-        }
+        prepare = { $0.holdFirstFrame(started, resume) }
         XCTAssertFalse(finish { completion in
             let work = editing.export(.url(url), to: cancelled, fileType: .mp4, timeRange: nil, optimizeForNetwork: true, completion: completion)
             XCTAssertEqual(started.wait(timeout: .now() + 20), .success)
