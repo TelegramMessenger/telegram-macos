@@ -923,20 +923,25 @@ public class GalleryViewer {
     public func showMessage() {
         let message = pager.selectedItem?.entry.message
         close()
-        if let message { contentInteractions?.showMessage(message) }
+        guard let message else { return }
+        context.whereShown { [context, contentInteractions] shown in
+            if shown === context { contentInteractions?.showMessage(message) } else { shown.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id)) }
+        }
     }
 
     public func showSharedMedia() {
         close()
         if let message = pager.selectedItem?.entry.message {
-            LoomScreens.open("peerinfo.media", context: context, state: ["peerId": .int(Int(message.id.peerId.toInt64()))], presentation: .push)
+            context.whereShown { LoomScreens.open("peerinfo.media", context: $0, state: ["peerId": .int(Int(message.id.peerId.toInt64()))], presentation: .push) }
         }
     }
 
     public func openInfo(_ peerId: PeerId, _ toChat: Bool = false, _ messageId: MessageId? = nil, _ initialAction: ChatInitialAction? = nil) {
         close()
         LoomModals.closeAll()
-        toChat ? context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction, additional: true, reuse: .focus(.CenterEmpty)) : context.openProfile(peerId)
+        context.whereShown {
+            toChat ? $0.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction, additional: true, reuse: .focus(.CenterEmpty)) : $0.openProfile(peerId)
+        }
     }
 
     public func share(_ control: LoomPresentationHost) {

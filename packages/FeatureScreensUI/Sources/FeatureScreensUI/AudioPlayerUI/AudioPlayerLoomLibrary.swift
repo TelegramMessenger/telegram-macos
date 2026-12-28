@@ -105,10 +105,7 @@ final class AudioPlayerLoomLibrary {
             return {}
         }
         bind.audioPlayer.end { [weak self] animated, _ in APController.shared(self?.player.context)?.endInlinePlayer(animated: animated) }
-        bind.audioPlayer.openMessage { [weak self] _ in
-            guard let player = self?.player, case let .song(message)? = player.controller.currentSong?.entry, player.context.peerId == player.controller.context.peerId else { return }
-            player.context.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id), reuse: .focus(.center(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: 0)))
-        }
+        bind.audioPlayer.openMessage { [weak self] _ in self?.player.controller.openCurrentMessage() }
         bind.audioPlayer.present { [weak self] id, anchor, state, _ in self?.present(id, anchor, state) }
         bind.audioPlayer.dismiss { [weak self] anchor, animated, _ in self?.popovers[anchor]?.close(animated: animated) }
         bind.audioPlayer.sync { [weak self] anchor, value, _ in _ = (self?.popovers[anchor]?.controller as? LoomScreenController)?.handle("sync", [.double(value)]) }

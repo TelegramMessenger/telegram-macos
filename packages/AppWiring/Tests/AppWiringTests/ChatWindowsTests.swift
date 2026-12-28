@@ -281,6 +281,19 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(searches, ["#samples", "#switched"])
     }
 
+    func testWhatOutlivesAnAccountSwitchOpensInTheMainWindowOfItsAccount() throws {
+        try open(accounts: 2)
+        let own = parents[1], shared = own.sharedContext
+        var shown: [ObjectIdentifier] = []
+        own.whereShown { shown.append(ObjectIdentifier($0)) }
+        XCTAssertEqual(shared.switched, [own.account.id])
+        shared.mainWindowOpened.putNext(parents[0])
+        XCTAssertEqual(shown, [])
+        shared.mainWindowOpened.putNext(own)
+        shared.mainWindowOpened.putNext(own)
+        XCTAssertEqual(shown, [ObjectIdentifier(own)])
+    }
+
     func testQuickSearchOpensTheSelectionInTheMainWindow() throws {
         try open(accounts: 1)
         request(friend)
