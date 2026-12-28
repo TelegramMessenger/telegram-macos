@@ -1,5 +1,6 @@
 import hashlib
 import io
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -59,6 +60,16 @@ class OpusTests(unittest.TestCase):
             self.assertNotIn(flag, configure("nt", "AMD64"))
             self.assertNotIn(flag, configure("posix", "arm64"))
             self.assertNotIn(flag, configure("posix", "aarch64"))
+
+    def test_invalid_jobs_are_refused_before_creating_the_output(self):
+        for jobs in ("0", "-1", "1.5"):
+            with self.subTest(jobs=jobs):
+                output = self.folder / "result"
+                result = subprocess.run([sys.executable, "-B", str(Path(opus.__file__)), str(output), "--jobs", jobs],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("positive integer" if jobs in ("0", "-1") else "invalid int value", result.stderr)
+                self.assertFalse(output.exists())
 
     def test_a_failed_build_and_another_archive_stop(self):
         with self.assertRaises(SystemExit):
