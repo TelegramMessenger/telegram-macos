@@ -243,7 +243,7 @@ on key(name, modifiers) {
     } else if name == "escape" && data.selecting {
         ui.publish(["toggleSelection"])
     } else if name == "search" && data.canSearch {
-        openSearch()
+        if data.searching { emit("focusSearch") } else { openSearch() }
     } else if name == "tab" && contains(modifiers ?? [], "ctrl") {
         ui.pass()
     } else if name == "tab" {
