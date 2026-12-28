@@ -232,9 +232,10 @@ def merge_facts(facts, incoming):
 
 
 class Program:
-    def __init__(self, path, theme, pages, limit):
+    def __init__(self, path, theme, pages, limit, interrupted=None):
         self.path, self.theme, self.pages, self.limit = path, theme, pages, limit
         self.results, self.facts, self.folder = {}, {}, ""
+        self.interrupted = interrupted or threading.Event()
 
     def run(self):
         index = 0
@@ -289,6 +290,7 @@ class Program:
             except queue.Empty:
                 if page:
                     page["end"] = "hangs"
+                    self.interrupted.set()
                     return opened
                 if 0 < opened < len(pages):
                     return self.resume("stopped answering", pages[opened - 1], opened, early)
@@ -297,6 +299,7 @@ class Program:
             if line is None:
                 if page:
                     page["end"] = "crashes"
+                    self.interrupted.set()
                     return opened
                 if 0 < opened < len(pages):
                     return self.resume("ended", pages[opened - 1], opened, early)
@@ -502,12 +505,12 @@ def answer(result, *, discovery=False):
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 
 
-def clicks(program, pages, jobs, limit):
+def clicks(program, pages, jobs, limit, interrupted=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
     with ThreadPoolExecutor(jobs) as pool:
         while wanted:
-            parts = [pool.submit(Program(program, theme, batch[i::jobs], limit).run)
+            parts = [pool.submit(Program(program, theme, batch[i::jobs], limit, interrupted).run)
                      for theme, batch in wanted.items() for i in range(min(jobs, len(batch)))]
             wanted = defaultdict(list)
             for part in parts:
@@ -559,6 +562,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4, help="concurrent programs per appearance, or in total with --click")
     parser.add_argument("--only", nargs="+", metavar="PAGE", help="open only these pages")
     parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items by day and night in the sample account")
+    parser.add_argument("--fail-on-crash-or-hang", action="store_true", help="exit with status 1 after the report if any page crashed or hung")
     options = parser.parse_args()
     if options.jobs < 1:
         parser.error("--jobs must be positive")
@@ -576,14 +580,15 @@ def main():
         sys.exit("There are no pages beside the program")
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
     wanted = [request(page, sources.get(name, "")) for name, page in pages.items()]
+    interrupted = threading.Event()
     if options.click:
-        text = clicks(program, wanted, options.jobs, options.limit)
+        text = clicks(program, wanted, options.jobs, options.limit, interrupted)
     else:
         runs, facts = {theme: {} for theme in ("day", "night")}, {}
         for _ in range(3):
             jobs = min(options.jobs, len(wanted))
             with ThreadPoolExecutor(jobs * len(runs)) as pool:
-                started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit).run) for part in range(jobs)] for theme in runs}
+                started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit, interrupted).run) for part in range(jobs)] for theme in runs}
             for theme, parts in started.items():
                 for part in parts:
                     run = part.result()
@@ -598,6 +603,8 @@ def main():
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(text)
+    if options.fail_on_crash_or_hang and interrupted.is_set():
+        sys.exit(1)
 
 
 if __name__ == "__main__":
