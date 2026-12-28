@@ -16,6 +16,17 @@ fn answers_of_swift() {
 }
 
 #[test]
+fn a_quoted_browser_offer_reads_only_the_utf16_url() {
+    use telegram_clipboard_links::links;
+
+    let bytes: Vec<_> = "https://example.org/a\nTitle\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for kind in [" \"Text/X-Moz-URL\"\t", "text/\u{b}x-moz-url", "text/\u{a0}x-moz-url"] {
+        assert_eq!(links(&bytes, kind).web, ["https://example.org/a"]);
+    }
+    assert!(links(&bytes, "text/x-moz-url-data").web.is_empty());
+}
+
+#[test]
 fn copied_files_do_not_change_directory_or_web_link_handling() {
     let data = b"copy\nfile:///tmp/a%20b\nfile:///tmp/dir/\nfile:///tmp/b%2Fc\nhttps://example.org/a";
     let links = telegram_clipboard_links::links(data, "x-special/gnome-copied-files");
