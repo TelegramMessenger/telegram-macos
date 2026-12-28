@@ -27,3 +27,14 @@ fn long_lines_and_lists() {
     assert_eq!(found.files.len(), 200_000);
     assert_eq!(telegram_clipboard_links::contents(&found).len(), 2);
 }
+
+#[test]
+fn browser_titles_stay_out_of_the_list_but_must_be_valid_utf16() {
+    let source = "\u{feff}\u{feff}https://a.org/1\r\nНазвание 😀\nhttps://b.org/2\n\nhttps://c.org/3\0ignored";
+    let data: Vec<_> = source.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let read = |bytes| telegram_clipboard_links::links(bytes, "text/x-moz-url").web;
+    assert_eq!(read(&data), ["https://a.org/1", "https://b.org/2", "https://c.org/3"]);
+    let mut bytes: Vec<_> = "https://a.org/1\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    bytes.extend_from_slice(&0xd800u16.to_le_bytes());
+    assert!(read(&bytes).is_empty());
+}
