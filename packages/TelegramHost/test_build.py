@@ -1536,7 +1536,7 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def call_checkouts(self):
         self.telegram_ios()
-        for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
+        for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
             self.write(path)
 
     def pkg_config(self, command, *, capture_output):
@@ -1598,6 +1598,7 @@ class FfmpegPreflightTests(unittest.TestCase):
                 checkout = self.root / name
                 self.write(checkout / "packages/Loom/Devkit/gpui/Cargo.toml")
                 self.write(checkout / "third-party/widget-sandbox/Package.swift")
+                self.write(checkout / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h")
                 services = checkout / "packages/PlatformServices"
                 services.mkdir()
                 literal = json.dumps(services.as_posix(), ensure_ascii=False)
