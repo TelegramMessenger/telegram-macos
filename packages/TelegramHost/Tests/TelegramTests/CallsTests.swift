@@ -322,7 +322,7 @@ extension AccountMediaTests {
 
     func testTheCallsTabListsAStoredCallAndCallsBack() throws {
         let stage = openStage(), id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
-        let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: false))
+        let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: true))
         let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: tags, localTags: [], forwardInfo: nil,
                                    authorId: Self.friend, text: "", attributes: [], media: [missed])
         _ = Self.outcome(Self.account.postbox.transaction { $0.replaceGlobalMessageTagsHole(globalTags: tags, index: .absoluteUpperBound(), with: nil, messages: [message]) })
@@ -336,11 +336,8 @@ extension AccountMediaTests {
             return true
         })
         XCTAssertEqual(title, "Alice Cooper")
-        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall {
-            page.handle("open", [.string(row)])
-            return EmptyDisposable
-        }
-        XCTAssertEqual(call.peerId, Self.friend)
+        let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)", call = try startsACall { page.handle("open", [.string(row)]); return EmptyDisposable }
+        XCTAssertTrue(call.peerId == Self.friend && call.isVideo)
         end(call)
     }
 }
