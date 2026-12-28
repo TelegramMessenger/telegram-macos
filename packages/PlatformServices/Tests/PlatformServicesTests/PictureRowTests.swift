@@ -76,6 +76,7 @@ final class PictureRowTests: XCTestCase {
             ("cropped", { fade($0).cropped(to: CGRect(x: 5, y: 3, width: 20, height: 9)).composited(over: gradient.cropped(to: $0.extent)) }),
             ("cropped between pixels", { fade($0).cropped(to: CGRect(x: 4.5, y: 2.5, width: 20, height: 9)) }),
             ("composited", { [move] in move(9, 5)($0).composited(over: grain($0)) }),
+            ("cut out over black", { [move] in move(-5, -3)($0.cropped(to: CGRect(x: 5, y: 3, width: 20, height: 9))).composited(over: move(0, 0)($0)) }),
             ("enormous contrast", { $0.applying(.colorControls(brightness: 0, contrast: 1e6, saturation: 1)) }),
         ]
         for opaque in [true, false] {
@@ -85,7 +86,7 @@ final class PictureRowTests: XCTestCase {
                     for (name, step) in steps {
                         let rows = step(pictures.picture(image)), single = rows.transformed(by: quarter).transformed(by: back), label = "\(name) \(opaque) \(space) \(index)"
                         let frame = rows.extent, size = CGSize(width: 20, height: 9)
-                        for frame in [frame, frame.insetBy(dx: -3, dy: -2), frame.offsetBy(dx: -1, dy: -1), frame.offsetBy(dx: 1, dy: 1)].dropFirst(name == "nothing" ? 1 : 0) {
+                        for frame in [frame, frame.insetBy(dx: -3, dy: -2), frame.offsetBy(dx: -1, dy: -1), frame.offsetBy(dx: 1, dy: 1), CGRect(x: 2, y: 1, width: 12, height: 6)].dropFirst(name == "nothing" ? 1 : 0) {
                             let result = try bytes(renderer, rows, frame)
                             XCTAssertGreaterThan(Set(result).count, 1, label)
                             XCTAssertEqual(result, try bytes(renderer, single, frame), label)
@@ -144,18 +145,18 @@ final class PictureRowTests: XCTestCase {
 
     func testGrainOfARowMatchesSinglePixels() throws {
         let ink = Ink(0.5, 0.4, 0.3, 1), extent = CGRect(x: -7, y: 5, width: 90, height: 40)
-        var grain = try XCTUnwrap(PictureVignetteAndGrain(extent: extent, vignette: 0, grain: 1)), seen = Set<Float>()
+        var grain = try XCTUnwrap(PicturePlacedFilter(extent: extent, vignette: 0, grain: 1)), seen = Set<Float>()
         for row in 0 ..< 40 {
             var line = [Ink](repeating: ink, count: 90)
             grain.apply(&line, extent.origin.x, extent.origin.y + CGFloat(row) + 0.5)
             for column in stride(from: row % 7, to: 90, by: 7) {
-                var single = try XCTUnwrap(PictureVignetteAndGrain(extent: extent, vignette: 0, grain: 1))
+                var single = try XCTUnwrap(PicturePlacedFilter(extent: extent, vignette: 0, grain: 1))
                 XCTAssertEqual(line[column], single.apply(ink, extent.origin.x + CGFloat(column) + 0.5, extent.origin.y + CGFloat(row) + 0.5), "\(column) \(row)")
                 seen.insert(line[column].x)
             }
         }
         XCTAssertGreaterThan(seen.count, 100)
-        var enormous = try XCTUnwrap(PictureVignetteAndGrain(extent: CGRect(x: 0, y: 0, width: 1e30, height: 1e30), vignette: 0, grain: 1))
+        var enormous = try XCTUnwrap(PicturePlacedFilter(extent: CGRect(x: 0, y: 0, width: 1e30, height: 1e30), vignette: 0, grain: 1))
         XCTAssertEqual(enormous.apply(ink, 3e29, 7e29), ink)
     }
 
