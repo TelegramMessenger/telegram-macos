@@ -2,18 +2,15 @@ import Foundation
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
     let engine: TelegramEngine
     public init(engine: TelegramEngine) { self.engine = engine }
-    private func cachedPeerValue<T>(_ id: TelegramReadPeerID, fallback: T, _ project: @escaping (Peer?) -> T) -> T {
+    private func cachedPeerValue<T>(_ id: TelegramReadPeerID, fallback: T, _ project: @escaping (EnginePeer?) -> T) -> T {
         let semaphore = DispatchSemaphore(value: 0), result = Atomic(value: fallback)
-        let disposable = engine.account.postbox.transaction { transaction in
-            project(transaction.getPeer(peerID(id)))
-        }.startStandalone(next: { value in
+        let disposable = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerID(id))) |> map(project)).startStandalone(next: { value in
             _ = result.swap(value)
             semaphore.signal()
         })
@@ -22,15 +19,17 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         return result.with { $0 }
     }
     public func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? { cachedPeerValue(peerId, fallback: nil) { $0?.debugDisplayTitle } }
-    static func canPin(_ peer: Peer?) -> Bool {
-        if peer is TelegramUser { return true }
+    static func canPin(_ peer: EnginePeer?) -> Bool {
+        if case .user = peer { return true }
         return peer.map(AdminRight.pinMessages.isAllowed) ?? false
     }
-    static func hasRight(_ right: TelegramWriteAdminRight, _ peer: Peer?) -> Bool {
+    static func hasRight(_ right: TelegramWriteAdminRight, _ peer: EnginePeer?) -> Bool {
         switch right {
         case .pinMessages: return canPin(peer)
         case .changeInfo: return peer.map(AdminRight.changeInfo.isAllowed) ?? false
-        case .manageTopics: return (peer as? TelegramChannel).map { $0.flags.contains(.isForum) && AdminRight.manageTopics.isAllowed(in: $0) } ?? false
+        case .manageTopics:
+            guard let peer, case let .channel(channel) = peer else { return false }
+            return channel.flags.contains(.isForum) && AdminRight.manageTopics.isAllowed(in: peer)
         }
     }
     public func canPinMessages(in peerId: TelegramReadPeerID) -> Bool {
@@ -45,21 +44,21 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
     public func hasAdminRight(_ right: TelegramWriteAdminRight, in peerId: TelegramReadPeerID) -> Bool {
         cachedPeerValue(peerId, fallback: false) { Self.hasRight(right, $0) }
     }
-    private static func ownMessageSummary(_ message: Message) -> String {
+    private static func ownMessageSummary(_ message: EngineMessage) -> String {
         if !message.text.isEmpty { return message.text }
         if let poll = message.media.first(where: { $0 is TelegramMediaPoll }) as? TelegramMediaPoll { return "Poll: " + poll.text }
         return "(media without text)"
     }
     public func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]? {
         let targets = ids.map(messageID), semaphore = DispatchSemaphore(value: 0), result = Atomic<[String]?>(value: nil)
-        let disposable = engine.account.postbox.transaction { transaction -> [String]? in
+        let disposable = (engine.data.get(EngineDataList(targets.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> map { messages -> [String]? in
             var texts: [String] = []
-            for id in targets {
-                guard let message = transaction.getMessage(id), !message.flags.contains(.Incoming) else { return nil }
+            for message in messages {
+                guard let message, !message.flags.contains(.Incoming) else { return nil }
                 texts.append(Self.ownMessageSummary(message))
             }
             return texts
-        }.startStandalone(next: { value in
+        }).startStandalone(next: { value in
             _ = result.swap(value)
             semaphore.signal()
         })
@@ -88,41 +87,40 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             completion(.failure(TelegramAPIError(.backendFailed, operation: TelegramWriteOperation.undo.rawValue)))
         }, completed: { completion(.success(.record(["reverted": .string(operation.rawValue)]))) })
     }
-    func currentMessageText(_ id: MessageId) -> Signal<Value, NoError> {
-        engine.account.postbox.transaction { transaction -> Value in transaction.getMessage(id).map { Value.string($0.text) } ?? .null }
+    func currentMessageText(_ id: EngineMessage.Id) -> Signal<Value, NoError> {
+        engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { message -> Value in message.map { Value.string($0.text) } ?? .null }
     }
-    func currentPeerTitle(_ peerId: PeerId) -> Signal<Value, NoError> {
-        engine.account.postbox.transaction { transaction -> Value in
-            let peer = transaction.getPeer(peerId)
-            if let channel = peer as? TelegramChannel { return .string(channel.title) }
-            if let group = peer as? TelegramGroup { return .string(group.title) }
+    func currentPeerTitle(_ peerId: EnginePeer.Id) -> Signal<Value, NoError> {
+        engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { peer -> Value in
+            if case let .channel(channel) = peer { return .string(channel.title) }
+            if case let .legacyGroup(group) = peer { return .string(group.title) }
             return .null
         }
     }
-    func currentPeerDescription(_ peerId: PeerId) -> Signal<Value, NoError> {
-        engine.account.postbox.transaction { transaction -> Value in
-            let cached = transaction.getPeerCachedData(peerId: peerId)
-            let about = (cached as? CachedChannelData)?.about ?? (cached as? CachedGroupData)?.about
-            return about.map(Value.string) ?? .null
+    func currentPeerDescription(_ peerId: EnginePeer.Id) -> Signal<Value, NoError> {
+        engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.AboutText(id: peerId)) |> map { peer, about -> Value in
+            guard case let .known(text) = about, let text else { return .null }
+            switch peer { case .channel, .legacyGroup: return .string(text); default: return .null }
         }
     }
-    func currentContactName(_ peerId: PeerId) -> Signal<Value, NoError> {
-        engine.account.postbox.transaction { transaction -> Value in
-            let user = transaction.getPeer(peerId) as? TelegramUser
-            return [ "isContact": .bool(transaction.isPeerContact(peerId: peerId)), "firstName": .string(user?.firstName ?? ""), "lastName": .string(user?.lastName ?? "")]
+    func currentContactName(_ peerId: EnginePeer.Id) -> Signal<Value, NoError> {
+        engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.IsContact(id: peerId)) |> map { peer, isContact -> Value in
+            var user: TelegramUser?
+            if case let .user(value) = peer { user = value }
+            return [ "isContact": .bool(isContact), "firstName": .string(user?.firstName ?? ""), "lastName": .string(user?.lastName ?? "")]
         }
     }
-    func restoreContact(_ peerId: PeerId, previous: Value) -> Signal<Never, NoError> {
+    func restoreContact(_ peerId: EnginePeer.Id, previous: Value) -> Signal<Never, NoError> {
         guard case let .record(fields) = previous, fields["isContact"] == .bool(true) else { return engine.contacts.deleteContactPeerInteractively(peerId: peerId) }
         let firstName = fields["firstName"]?.asString ?? "", lastName = fields["lastName"]?.asString ?? ""
         return engine.contacts.updateContactName(peerId: peerId, firstName: firstName, lastName: lastName) |> ignoreValues
         |> `catch` { _ -> Signal<Never, NoError> in .complete() }
     }
-    func setChatPinned(_ peerId: PeerId, pinned: Bool) -> Signal<Bool, GeneratedWriteFailure> {
-        let item: PinnedItemId = .peer(peerId)
-        return engine.account.postbox.transaction { transaction -> PeerGroupId in transaction.getPeerChatListIndex(peerId)?.0 ?? .root }
-        |> mapToSignal { [engine] group -> Signal<(TogglePeerChatPinnedLocation, Bool), NoError> in
-            let location: TogglePeerChatPinnedLocation = .group(group)
+    func setChatPinned(_ peerId: EnginePeer.Id, pinned: Bool) -> Signal<Bool, GeneratedWriteFailure> {
+        let item: EngineChatList.PinnedItem.Id = .peer(peerId)
+        return engine.data.get(TelegramEngine.EngineData.Item.Messages.ChatListIndex(id: peerId), TelegramEngine.EngineData.Item.Messages.ChatListGroup(id: peerId))
+        |> mapToSignal { [engine] index, group -> Signal<(TogglePeerChatPinnedLocation, Bool), NoError> in
+            let location: TogglePeerChatPinnedLocation = .group(((index == nil ? nil : group) ?? .root)._asGroup())
             return engine.peers.getPinnedItemIds(location: location) |> map { (location, $0.contains(item)) }
         } |> castError(GeneratedWriteFailure.self) |> mapToSignal { [engine] state -> Signal<Bool, GeneratedWriteFailure> in
             let (location, wasPinned) = state
@@ -136,7 +134,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             }
         }
     }
-    func setChatInFolder(_ folderId: Int32, peerId: PeerId, included: Bool) -> Signal<Bool, GeneratedWriteFailure> {
+    func setChatInFolder(_ folderId: Int32, peerId: EnginePeer.Id, included: Bool) -> Signal<Bool, GeneratedWriteFailure> {
         let previous = Atomic<Bool?>(value: nil)
         return engine.peers.updateChatListFiltersInteractively { filters in
             filters.map { item in
@@ -152,7 +150,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             return .single(value)
         }
     }
-    func removeCreatedTopic(_ peerId: PeerId, threadId: Value) -> Signal<Never, GeneratedWriteFailure> {
+    func removeCreatedTopic(_ peerId: EnginePeer.Id, threadId: Value) -> Signal<Never, GeneratedWriteFailure> {
         guard let raw = threadId.asString, let id = Int64(raw) else { return .fail(.rejected) }
         return engine.peers.removeForumChannelThread(id: peerId, threadId: id) |> castError(GeneratedWriteFailure.self)
     }
@@ -167,7 +165,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         arguments: TelegramReadArguments, completion: @escaping (Result<TelegramWriteExecutionResult, TelegramAPIError>) -> Void) {
         func fail(_ code: TelegramAPIErrorCode) { completion(.failure(TelegramAPIError(code, operation: operation.rawValue))) }
         func finish(_ result: Value, undo: Value? = nil) { completion(.success(TelegramWriteExecutionResult(result: result, undoPayload: undo))) }
-        func sent(_ ids: [MessageId?], to peer: TelegramReadPeerID, extra: LoomRecord = [:]) {
+        func sent(_ ids: [EngineMessage.Id?], to peer: TelegramReadPeerID, extra: LoomRecord = [:]) {
             let messages = ids.compactMap { $0 }.map { project($0) }
             let target: LoomRecord = ["peerId": .string(peer.string), "messageIds": .list(messages)]
             var result = target
@@ -196,8 +194,8 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             let target = messageID(id), remove = arguments.bool(2) ?? false
             let update: Signal<Never, NoError>
             if remove {
-                update = engine.account.postbox.transaction { transaction -> [UpdateMessageReaction] in
-                    guard let message = transaction.getMessage(target),
+                update = engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: target)) |> map { message -> [UpdateMessageReaction] in
+                    guard let message,
                           let reactions = mergedMessageReactions(attributes: message.attributes, isTags: false) else { return [] }
                     return reactions.reactions.compactMap { item in
                         guard item.isSelected, item.value != reaction else { return nil }
@@ -262,7 +260,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             }
             let kind: TelegramMediaPollKind = quizIdx != nil ? .quiz(multipleAnswers: multiple) : .poll(multipleAnswers: multiple)
             let correctAnswers: [Data]? = quizIdx.map { [Data([UInt8($0)])] }
-            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: 1...Int64.max)),
+            let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: 1...Int64.max)),
                 publicity: anonymous ? .anonymous : .public, kind: kind, text: question, textEntities: [], options: pollOptions,
                 correctAnswers: correctAnswers,
                 results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
