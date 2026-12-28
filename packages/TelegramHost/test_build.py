@@ -1681,15 +1681,29 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [])
         self.assertEqual(self.commands, [])
 
-    def test_linux_matching_ffmpeg_header_ignores_other_architecture_marker(self):
+    def test_linux_ffmpeg_preflight_requires_the_selected_archives(self):
         self.machine = "x86_64"
-        self.present.update(("rustup", "cc", "pkg-config", "patch"))
+        self.present.update(("rustup", "cc", "nm", "pkg-config", "patch"))
+        self.telegram_ios()
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
-        self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
-        (self.root / "core-xprojects/ffmpeg/build/x64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
+        folder = self.root / "core-xprojects/ffmpeg/build/x64"
+        self.write(folder / "include/libavformat/avformat.h")
+        (folder / "HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
+        (folder / "SHA256SUMS").write_text("0  libavcodec.a\n", encoding="utf-8")
         self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
-        self.assertEqual(self.start(system="Linux"), "the call engine build began")
-        self.assertEqual(self.began, [self.jobs])
+        archive = folder / "lib/libavcodec.a"
+        self.write(archive)
+        with patch.object(requirements, "swift_linker_problem", return_value=None):
+            self.assertEqual(self.start("--only-app", system="Linux"), "only-app went past the preflight")
+        archive.write_bytes(b"")
+        for state in ("empty", "missing"):
+            with self.subTest(state=state), patch.object(requirements, "swift_linker_problem", return_value=None):
+                if state == "missing":
+                    archive.unlink()
+                message = self.start("--only-app", system="Linux")
+                self.assertIn("missing programs: clang-18, clang++-18, ld.lld-18", message)
+                self.assertEqual(self.began, [])
+                self.assertEqual(self.films, [])
 
     def test_only_the_call_tools_are_asked_when_only_calls_are_missing(self):
         self.ffmpeg_header()
