@@ -397,7 +397,7 @@ public final class LoomSkinBoxChrome {
             if navigation.stack.count == 1, let title = Self.acceptTitle(screen, screen.meta) { navigation.modalOptions.chromeFooter?.updateFooter { ($0.title, $0.loading) = (title, Self.button(screen)["loading"]?.isTruthy == true) } }
             navigation.modal?.updateHeader(animated: false)
         }
-        ["titleState", "subtitleState", "doneState", "buttonState", "boxMenu", "rightButton", "barButtons"].compactMap { screen.meta[$0]?.asString }.forEach { screen.observe($0) { _ in refresh() } }
+        ["titleState", "subtitleState", "doneState", "doneEnabled", "buttonState", "boxMenu", "rightButton", "barButtons"].compactMap { screen.meta[$0]?.asString }.forEach { screen.observe($0) { _ in refresh() } }
         guard case let .record(spec)? = placement, spec["kind"]?.asString == "layer" || spec["top"] != nil, screen.onContentHeight == nil else { return }
         var last = screen.listHeight
         screen.onContentHeight = { height in if height != last { last = height; refresh() } }
