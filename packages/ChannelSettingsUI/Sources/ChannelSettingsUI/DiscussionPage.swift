@@ -25,11 +25,14 @@ final class DiscussionPage: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         let engine = backend.engine, visibility = backend.hooks.visibility, updates: AppDataSignal
         switch read.fields {
         case .discussionCandidates:
-            let groups = engine.peers.availableGroupsForChannelDiscussion() |> `catch` { _ -> Signal<[EnginePeer], NoError> in .single([]) }
+            let groups = engine.peers.availableGroupsForChannelDiscussion() |> deliverOnMainQueue |> `catch` { _ -> Signal<[EnginePeer], NoError> in
+                call.send("candidatesFailed", [])
+                return .single([])
+            }
             updates = combineLatest(groups, visibility) |> map { groups, visibility in
                 let peers = groups.map { $0._asPeer() }.filter { visibility.isVisible($0.id) }
                 return LoomAppDataUpdate(.list(peers.map { .peerKey($0.id) }), native: peers)
