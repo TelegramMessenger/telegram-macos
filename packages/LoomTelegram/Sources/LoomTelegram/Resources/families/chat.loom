@@ -3096,7 +3096,7 @@ component GifPanelTab(item, selected) {
         .onTap { emit("selectTab", item.id) }
 }
 component StickerCategories(category, categoryOrder, selectionFill) {
-    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "", wheel: "horizontal") {
+    ScrollView(.horizontal, reveal: category != nil ? "category." + category.id : "", wheel: "pass") {
         for item in categoryOrder key item.id {
             let active = category != nil && category.id == item.id
             ZStack {

@@ -565,7 +565,7 @@ PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searchin
     }
     slot tabs(footer) {
         let selectedId = activeTab()
-        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center, wheel: "horizontal") {
+        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center, wheel: "pass") {
             for tab in slice(fixedTabs(), 0, 4) key tab.id { TabItem(tab: tab, active: selectedId == tab.id) }
             List(.horizontal, spacing: 0) {
                 for pack in packs.installed key "pack." + pack.packId {

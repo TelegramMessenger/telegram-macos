@@ -118,7 +118,7 @@ SearchTabsReveal(entering: entering, leaving: leaving,
     if !sidebar {
         ZStack(alignment: .bottomLeading) {
             Separator()
-            ScrollView(.horizontal, reveal: "search-tab." + selected, justify: .center, wheel: "horizontal") {
+            ScrollView(.horizontal, reveal: "search-tab." + selected, justify: .center, wheel: "pass") {
                 for tab in titles() key tab.id {
                     SearchTabSurface(selected: tab.id == selected) {
                         SearchTabLabel(title: tab.title, selected: tab.id == selected)
@@ -140,7 +140,7 @@ SearchTabsReveal(entering: entering, leaving: leaving,
         if sidebar {
             ScrollView(.horizontal) { TopicIconTags() }.frame(height: 40).fillWidth().clip().id("sidebar-topic-icons")
         } else {
-            ScrollView(.horizontal, wheel: "horizontal") { TopicIconTags() }.frame(height: 40).fillWidth()
+            ScrollView(.horizontal, wheel: "pass") { TopicIconTags() }.frame(height: 40).fillWidth()
         }
     }
     if hostsResults {

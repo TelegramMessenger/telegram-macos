@@ -197,7 +197,7 @@ func hi() = min(max(movable[1], lo()), count(tabs))
 
 ZStack(alignment: .bottomLeading) {
     Separator()
-    ScrollView(.horizontal, reveal: revealTab, justify: .center, wheel: "horizontal") {
+    ScrollView(.horizontal, reveal: revealTab, justify: .center, wheel: "pass") {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
                 Spacer().frame(width: 0, height: 0).id("folder.start").accessibility(role: "none")

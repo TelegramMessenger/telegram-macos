@@ -345,7 +345,7 @@ PickerPanelScreen(restriction: restrictionText(restriction?.ban), bottomInset: b
         }.fillWidth().fillHeight().id("grid")
     }
     slot tabs(footer) {
-        ScrollView(.horizontal, reveal: "tab." + tab, wheel: "horizontal") {
+        ScrollView(.horizontal, reveal: "tab." + tab, wheel: "pass") {
             Spacer().frame(width: 6, height: 36)
             for item in slice(tabs(), 0, 50) key item.id { GifPanelTab(item: item, selected: tab == item.id) }
             Spacer().frame(width: 6, height: 36)
