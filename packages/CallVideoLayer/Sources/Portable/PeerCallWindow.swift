@@ -9,7 +9,7 @@ import PlatformServices
 import SwiftSignalKit
 
 class PortableCallWindow: PortableWindow, PeerCallWindow {
-    var isPinned = false
+    var isPinned: Bool { get { staysOnTop } set { staysOnTop = newValue } }
     private let full = ValuePromise<Bool>(false, ignoreRepeated: true)
     private var exitedFullScreen: (() -> Void)?
     private var unzoomed: CGRect?

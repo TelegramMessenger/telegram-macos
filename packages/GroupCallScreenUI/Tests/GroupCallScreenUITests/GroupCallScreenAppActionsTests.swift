@@ -15,6 +15,14 @@ final class GroupCallScreenAppActionsTests: XCTestCase {
         super.tearDown()
     }
 
+    #if !canImport(AppKit)
+    func testGroupCallPinFollowsTheWindowStackingRequest() throws {
+        let window = makeGroupWindow(isStream: false)
+        try XCTUnwrap(window as? LoomPresentedWindow).staysOnTop = true
+        XCTAssertTrue(window.isPinned)
+    }
+    #endif
+
     func testGroupCallScreenAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<Void, Bool>.groupCallIsExternalChatOpen.name, "groupCall.isExternalChatOpen")
         AppActions.register(.groupCallIsExternalChatOpen) { _, _ in false }

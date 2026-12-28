@@ -6,7 +6,6 @@ import OnDeviceSpeech
 import Foundation
 import InAppSettings
 import InlineStickerLayer
-import FeatureNavigation
 import InputDataUI
 import InputView
 import Strings
@@ -110,7 +109,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     private let factsPromise = Promise<GroupCallFacts>()
 
-    private var windowPinned = false
     private var windowShown = true
     private var captionsState = CallCaptionsState(status: .off)
 
@@ -160,9 +158,16 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     override func run(_ name: String, _ args: [Value]) {
         switch name {
         case "openSettings": openSettings(anchorID: args.first?.asString)
-        case "toggleWindowFullScreen": toggleWindowFullScreen()
-        case "zoomWindow": zoomWindow()
-        case "setWindowPinned": setWindowPinned(args.first?.isTruthy ?? false)
+        case "toggleWindowFullScreen":
+            guard let window = resolvedWindow() else { return }
+            window.isPinned = false
+            window.toggleFullScreen(nil)
+            publish()
+        case "zoomWindow": resolvedWindow()?.performZoom(nil)
+        case "setWindowPinned":
+            guard let window = resolvedWindow() else { return }
+            window.isPinned = args.first?.isTruthy ?? false
+            publish()
         case "shareVideo": shareSource(.video, takeFirst: args.first?.isTruthy ?? false)
         case "hideSharePicker": hideSharePicker()
         case "shareScreencast": shareSource(.screencast, takeFirst: args.first?.isTruthy ?? false)
@@ -354,8 +359,10 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     override var hostRecord: LoomRecord {
-        ["windowPinned": .bool(windowPinned), "windowShown": .bool(windowShown), "reactionsReady": .bool(reactionStripReady),
-         "captions": Self.captionRecords(captionsState), "captionStatus": Self.captionStatus(captionsState)]
+        let window = resolvedWindow()
+        return ["windowPinned": .bool(window?.isPinned == true),
+                "windowShown": .bool(windowShown), "reactionsReady": .bool(reactionStripReady),
+                "captions": Self.captionRecords(captionsState), "captionStatus": Self.captionStatus(captionsState)]
     }
 
     static func captionRecords(_ state: CallCaptionsState) -> Value {
@@ -424,7 +431,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             resize(originView.frame.size)
         }
         guard let window = resolvedWindow() else { return }
-        windowPinned = window.isPinned
 
         let onPointer: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
             if let view = self?.originView { view.runtime.handle("playerControlsPointerMoved") }
@@ -488,23 +494,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     override func toggleSpeaker() {
         if let value = facts?.isMuted { sharing?.updateDefaultMuted(!value) }
         super.toggleSpeaker()
-    }
-
-    func toggleWindowFullScreen() {
-        guard let window = resolvedWindow() else { return }
-        window.isPinned = false
-        windowPinned = false
-        window.toggleFullScreen(nil)
-        publish()
-    }
-
-    func zoomWindow() { resolvedWindow()?.performZoom(nil) }
-
-    func setWindowPinned(_ pinned: Bool) {
-        guard let window = resolvedWindow() else { return }
-        window.isPinned = pinned
-        windowPinned = pinned
-        publish()
     }
 
     var hasScreencastPicker: Bool { sharing?.mode == .screencast }
