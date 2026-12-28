@@ -141,11 +141,11 @@ impl<'a> Painter<'a> {
     pub(super) fn picture_extent(
         tree: &'a Tree,
         size: [f32; 2],
-        reader: &'a dyn PictureReader,
+        reader: Option<&'a dyn PictureReader>,
     ) -> Result<Option<Bounds>, Error> {
         let canvas = Canvas::new([1.0; 2], Limits::PICTURE)?;
         let mut painter = Self::new(tree, canvas);
-        painter.pictures = Pictures::new(Some(reader));
+        painter.pictures = Pictures::new(reader);
         let root = Spot::new(Look::PLAIN, Affine::IDENTITY, size);
         let bounds = painter.enter(0, &root).and_then(|spot| painter.bounds(&spot));
         painter.canvas.image()?;
