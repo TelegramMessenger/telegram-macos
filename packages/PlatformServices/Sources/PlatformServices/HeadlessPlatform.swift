@@ -3,7 +3,7 @@ import Foundation
 final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let workspace: PlatformWorkspace
     let mapSnapshots: PlatformMapSnapshots
-    let accessibility: PlatformAccessibility = HeadlessWorkspace()
+    let accessibility: PlatformAccessibility
     let pasteboard: PlatformPasteboard
     let screens: PlatformScreens
     let fonts: PlatformFonts
@@ -60,7 +60,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
          modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
-         systemProxy: PlatformSystemProxy? = nil) {
+         systemProxy: PlatformSystemProxy? = nil, accessibility: PlatformAccessibility? = nil) {
+        self.accessibility = accessibility ?? HeadlessWorkspace()
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()

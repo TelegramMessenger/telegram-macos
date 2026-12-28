@@ -1,19 +1,8 @@
 import ChatPollRules
-import Foundation
-import ChatHistoryModel
-import ChatModeTypes
 @testable import InputDataUI
 import LoomCompiler
-import InputView
-import LoomCore
-import LoomUI
 import Localization
-import Postbox
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
-import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
-import XCTest
 @testable import ChatUI
 
 final class ChatCompactPollSolutionTests: XCTestCase {

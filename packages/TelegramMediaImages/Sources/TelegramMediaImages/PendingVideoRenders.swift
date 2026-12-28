@@ -107,6 +107,13 @@ public final class PendingVideoRenders {
         return entries[path]?.info
     }
 
+    public func bytes(of path: String) -> Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        if entries[path]?.finished.with({ $0 }) == false { return -1 }
+        return ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+
     public func result(for path: String) -> Signal<Bool, NoError>? {
         lock.lock()
         defer { lock.unlock() }

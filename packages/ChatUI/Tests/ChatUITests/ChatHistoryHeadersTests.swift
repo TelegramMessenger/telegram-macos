@@ -75,7 +75,7 @@ extension ChatHistoryMediaModeTests {
         let list = headers.host.list, scroll = try XCTUnwrap(list.scrollElement)
         XCTAssertGreaterThan(scroll.maxScrollOffset, 600)
 
-        let overlay = headers.overlay
+        let overlay = headers.overlay; headers.view.scrollByUser(scroll, by: 2); overlay.updateNow()
         XCTAssertEqual(list.floatingSeparators, [list.key(for: headers.dates[0]), list.key(for: headers.topic)])
         XCTAssertNotNil(overlay.element(id: "near:" + headers.key(headers.dates[0])))
         XCTAssertNotNil(overlay.element(id: "topic-press"))

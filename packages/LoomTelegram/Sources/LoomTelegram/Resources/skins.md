@@ -131,6 +131,8 @@ The integer keys in `style.tokens` follow these ranges.
 | dataStorageLayout | 0–1 | Group automatic downloads by chat type and use compact storage controls. |
 | notificationSettingsLayout | 0–1 | Give notification categories separate sound and tone controls and full-sized exception rows. |
 | mediaSendDialog | 0–1 | Use the compact media preview with caption and dialog actions (1). Defaults to 0. |
+| chatThemePanelHeight | 160–320 | Height of the chat's Select Theme panel with its margins; the messages end above it. Defaults to 230. |
+| chatThemePreviewWidth, chatThemePreviewHeight | 60–120, 60–140 | Size of a theme preview in that panel. Defaults to 70 by 80; every tile is 10 points wider and higher. |
 | menuAtPointer | 0–1 | Open an activated button’s menu at the pointer event. Keyboard activation retains the button anchor. Defaults to 0. |
 | buttonPointer | 0–1 | Use a pointing hand for enabled buttons and tap targets without an explicit cursor. Defaults to 0. |
 | buttonFeedback | 0–1 | Provide hover and ripple defaults for buttons without custom feedback. Defaults to 0. |

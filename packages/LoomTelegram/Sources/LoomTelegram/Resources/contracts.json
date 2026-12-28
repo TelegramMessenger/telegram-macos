@@ -7799,8 +7799,8 @@
     },
     "ChatThemeTileChrome": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "Chat theme preview tile chrome: a centered spinner while the preview loads, the forwarded content, an optional emoji and avatar below the thumbnail, and a rounded border that is accent and thicker when selected. The caller owns sizing, accessibility, ids and actions.",
-      "parameters": ["loading", "showEmoji", "emoji", "avatar", "selected", "borderWidth"],
+      "summary": "Chat theme preview tile chrome: a centered spinner while the preview loads, the No Theme caption with its cross when empty is true, the forwarded thumbnail, the sticker slot or an emoji over it, an optional owner avatar, and a rounded border that is accent and thicker when selected. The caller owns sizing, accessibility, ids and actions.",
+      "parameters": ["loading", "showEmoji", "emoji", "avatar", "selected", "borderWidth", "empty = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "loading: false, showEmoji: true, emoji: \"🎄\", avatar: \"\", selected: true, borderWidth: 2"
     },
@@ -8333,10 +8333,31 @@
     },
     "ChatThemeSelectorPanel": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The backing of the chat theme selector panel: the card surface under a 20 point glass layer with shadow, border and forced blur, around caller content. The caller owns size, margin, ids, actions and accessibility.",
+      "summary": "The Select Theme panel of a chat: the card surface under a 20 point glass layer with shadow, border and forced blur, around caller content, chatThemePanelHeight high with its 12 point margins. The caller owns ids, actions and accessibility.",
       "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
+    },
+    "ChatThemeSelectorHeader": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The top row of the Select Theme panel: close (cancel), the title, who else gets the theme (peer) and the Colorful switch (colorful). tiles is the number of tiles in the strip below.",
+      "parameters": ["peer", "bubbled", "tiles = 0"],
+      "events": {"cancel": [0], "colorful": [0]}, "ids": ["cancel", "colorful"], "roles": ["button", "switch"], "sizes": {},
+      "sample": "peer: \"Alice\", bubbled: true, tiles: 9"
+    },
+    "ChatThemeSelectorStrip": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The horizontally scrolling row of theme tiles in the Select Theme panel around caller content; it reveals the tile with the id selected. A tile is 10 points larger than the chatThemePreviewWidth and chatThemePreviewHeight tokens. tiles is their number.",
+      "parameters": ["selected", "tiles = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "selected: \"none\", tiles: 9"
+    },
+    "ChatThemeSelectorActions": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The bottom row of the Select Theme panel: Apply Theme (apply) when another theme is selected, Reset to Default (removeWallpaper) when the chat has a wallpaper of its own, and Choose a Wallpaper (wallpaper).",
+      "parameters": ["apply = false", "reset = false"],
+      "events": {"apply": [0], "removeWallpaper": [0], "wallpaper": [0]}, "ids": ["removeWallpaper", "wallpaper"], "roles": ["button"], "sizes": {},
+      "sample": "apply: false, reset: true", "variants": ["apply: true, reset: false"]
     },
     "GiftingAvatarPortrait": {
       "family": "stars", "version": 1, "protected": false,

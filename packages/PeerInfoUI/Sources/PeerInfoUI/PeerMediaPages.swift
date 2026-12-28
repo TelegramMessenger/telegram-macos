@@ -1120,7 +1120,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         interactions.openInfoWithAnalytics = openInfo
         interactions.deleteMessages = { [weak self] messageIds, _ in
             guard let self, let peer = self.peer else { return }
-            peerMediaDeleteMessages(context: context, peer: peer, peerId: peerId, interactions: self.interactions, messageIds: messageIds, disposable: self.deleteDisposable)
+            peerMediaDeleteMessages(context: context, peer: peer, interactions: self.interactions, messageIds: messageIds, disposable: self.deleteDisposable)
         }
     }
 }

@@ -31,7 +31,6 @@ enum PeerInfoViewType: Equatable {
     }
 
     var innerInset: PlatformEdgeInsets { card?.insets ?? PlatformEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
-    var rowBackground: PlatformColor { self == .legacy ? theme.colors.background : .clear }
     var documentPosition: Value { .string(self == .legacy ? "legacy" : position.rawValue) }
     var position: PeerInfoRowPosition { card?.position ?? .single }
 

@@ -119,10 +119,14 @@ fn normalized(format: &str) -> String {
         let filtered: String = clusters(&lower).filter(kept).collect();
         canonical(&filtered).into_owned()
     };
-    if !has_prefix(&key, "text/") || !clusters(&key).any(|cluster| cluster == ";") {
+    if !has_prefix(&key, "text/") || !key.contains(';') {
         return key;
     }
-    let parts = split_semicolon(&key);
+    let parts = if key.is_ascii() {
+        key.split(';').filter(|part| !part.is_empty()).collect()
+    } else {
+        split_semicolon(&key)
+    };
     let Some(&base) = parts.first() else {
         return key;
     };
@@ -263,6 +267,10 @@ fn utf16(mut data: &[u8], charset: Charset) -> Option<String> {
         }
     }
     let (units, _) = data.as_chunks::<2>();
+    let low = usize::from(is_big);
+    if units.iter().all(|pair| pair[1 - low] == 0 && pair[low].is_ascii()) {
+        return String::from_utf8(units.iter().map(|pair| pair[low]).collect()).ok();
+    }
     let unit = |&pair: &[u8; 2]| {
         if is_big { u16::from_be_bytes(pair) } else { u16::from_le_bytes(pair) }
     };

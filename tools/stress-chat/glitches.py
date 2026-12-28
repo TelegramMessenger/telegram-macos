@@ -1,0 +1,334 @@
+import json
+import re
+import shutil
+import statistics
+import subprocess
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import launcher
+import measure
+
+
+@dataclass
+class Row:
+    id: int
+    kind: str
+    y: float
+    height: float
+    patch: bytes
+    video: bool = False
+    x: float = 0
+    width: float = 0
+
+
+@dataclass
+class Frame:
+    time: float
+    image: str
+    rows: dict
+    pins: dict
+    height: float
+    tiles: dict = field(default_factory=dict)
+    paced: bool = True
+    pixels: bytes = b""
+    bounds: tuple = ()
+
+
+def difference(a, b):
+    if not a or not b or len(a) != len(b):
+        return 0
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def bubble_follows(a, b, n, pin_motion, anchor_motion):
+    row = a.rows.get(n)
+    if not row or not row.width or not a.pixels or not b.pixels or a.bounds != b.bounds:
+        return False
+    left, top, _, height, win_w, win_h = a.bounds
+    sx, sy = WIDTH / win_w, HEIGHT / win_h
+    dx = round((left + row.x + 5) * sx)
+    end = round((left + row.x + row.width - 5) * sx)
+    pin, anchor = round(pin_motion * sy), round(anchor_motion * sy)
+    low = max(0, round((top + 36) * sy)) - min(0, pin, anchor)
+    high = min(HEIGHT, round((top + height - 36) * sy)) - max(0, pin, anchor)
+    start = max(low, round((top + row.y - 8) * sy))
+    stop = min(high, round((top + row.y + row.height + 8) * sy))
+    if dx < 0 or end > WIDTH or end - dx < 10 or stop - start < 10:
+        return False
+    def crop(pixels, shift):
+        return b"".join(pixels[y * WIDTH + dx:y * WIDTH + end:2] for y in range(start + shift, stop + shift, 2))
+    old = crop(a.pixels, 0)
+    return difference(old, crop(b.pixels, pin)) + 1 < 0.8 * difference(old, crop(b.pixels, anchor))
+
+
+class Detector:
+    animated = {"videos", "round", "gifs", "stickers", "custom"}
+    pictures = animated | {"photos", "albums", "paid", "stories", "games"}
+
+    def __init__(self):
+        self.frames = []
+        self.motion = {}
+        self.findings = []
+        self.reported = {}
+        self.direction = 0
+        self.empty = set()
+
+    def add(self, frame):
+        self.frames.append(frame)
+        if len(self.frames) < 3:
+            return
+        a, b, c = self.frames
+        self.frames.pop(0)
+        if not b.rows and not a.rows:
+            return
+        central = min((b.rows or a.rows).values(), key=lambda row: abs(row.y + row.height / 2 - b.height / 2))
+
+        def flag(name, row=central):
+            key = (name, row.id)
+            if b.time - self.reported.get(key, -10) < 0.3:
+                return
+            self.reported[key] = b.time
+            self.findings.append(dict(fault=name, time=round(b.time, 4), id=row.id, kind=row.kind,
+                                      images=[a.image, b.image, c.image]))
+
+        if not b.rows:
+            flag("blank history")
+            self.motion.clear()
+            return
+        if b.paced and b.time - a.time > 0.025:
+            flag("late frame")
+        for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
+            previous, later = a.rows[n], c.rows[n]
+            if min(previous.y, later.y) > 0 and max(previous.y, later.y) + previous.height < b.height and abs(previous.y - later.y) < 4:
+                flag("blank row", previous)
+        common = sorted(a.rows.keys() & b.rows.keys())
+        shifts = {}
+        growth = 0
+        for n in sorted(common, key=lambda n: a.rows[n].y):
+            before, during = a.rows[n], b.rows[n]
+            change = during.height - before.height
+            if abs(change) < 1:
+                shifts[n] = during.y - before.y - growth
+            growth += change
+        if len(shifts) >= 2:
+            middle = statistics.median(shifts.values())
+            if len(shifts) >= 3:
+                for n, dy in shifts.items():
+                    if abs(dy - middle) > 6:
+                        flag("row jump", b.rows[n])
+            if abs(middle) > 2:
+                if self.direction * middle < -4:
+                    flag("reverse")
+                self.direction = 1 if middle > 0 else -1
+        else:
+            self.direction = 0
+        for key in sorted(a.pins.keys() & b.pins.keys()):
+            n, y, anchor = b.pins[key]
+            _, old, previous = a.pins[key]
+            if min(y, old) < 36 or max(y, old) > b.height - 36:
+                continue
+            photo = key.startswith("photo:")
+            if not photo and min(anchor, previous) < 0:
+                continue
+            travel, movement = anchor - previous, y - old
+            if photo and max(y, old) > b.height * 0.78 and movement * travel >= 0 and abs(movement) <= abs(travel):
+                continue
+            if abs(movement - travel) > 6 and not bubble_follows(a, b, n, movement, travel):
+                nearest = min(b.rows.values(), key=lambda row: abs(row.y - anchor))
+                flag("avatar drift" if key.startswith("photo:") else "date drift", b.rows.get(n, nearest))
+        self.empty.intersection_update(b.tiles)
+        old_items, items, next_items = (f.rows | f.tiles for f in (a, b, c))
+        pairs = common + sorted(a.tiles.keys() & b.tiles.keys())
+        self.motion = {n: state for n, state in self.motion.items() if n in pairs}
+        for n in pairs:
+            row = items[n]
+            old, now = old_items[n].patch, row.patch
+            if not now or not old:
+                self.motion.pop(n, None)
+                continue
+            later = next_items.get(n)
+            if max(now) - min(now) < 9:
+                persistent = (n in b.tiles and later and later.patch and max(later.patch) - min(later.patch) < 9)
+                if n not in self.empty and (max(old) - min(old) > 28 or persistent):
+                    what = "picture" if row.kind in self.pictures else "row"
+                    flag(("black " if max(now) < 16 else "blank ") + what, row)
+                    self.empty.add(n)
+                continue
+            self.empty.discard(n)
+            change = difference(old, now)
+            if later and later.patch and change > 42 and difference(now, later.patch) > 42 and difference(old, later.patch) < 8:
+                flag("flash", row)
+            if (not row.video and row.kind not in self.animated) or abs(row.y - old_items[n].y) > 0.5:
+                self.motion.pop(n, None)
+                continue
+            start, initial, last, changes, stopped = self.motion.get(n, (a.time, old, a.time, 0, False))
+            if change > 1.8:
+                if changes >= 5 and 0.10 < b.time - start < 1.4 and change > 18 and difference(initial, now) < 1.2:
+                    flag("animation restarted", row)
+                last, changes, stopped = b.time, changes + 1, False
+            elif changes >= 5 and not stopped and b.time - last > 0.4:
+                flag("animation stopped", row)
+                stopped = True
+            self.motion[n] = (start, initial, last, changes, stopped)
+
+
+WIDTH, HEIGHT = 384, 288
+
+
+def patch(pixels, bounds, row, tile=False):
+    left, top, width, height, win_w, win_h = bounds
+    _, y, h, bx, by, bw, bh = row[:7]
+    if bw < 36 or bh < 36:
+        bx, by, bw, bh = width * 0.20, 0, width * 0.48, h
+    y += by
+    if y < 0 or y + bh > height:
+        return b""
+    xs = [int((left + bx + bw * (i + 2) / 27) * WIDTH / win_w) for i in range(24)]
+    ys = [int((top + y + bh * (i + 2) / 19) * HEIGHT / win_h) for i in range(16)]
+    if min(xs) < 0 or min(ys) < 0 or max(xs) >= WIDTH or max(ys) >= HEIGHT:
+        return b""
+    if tile:
+        return bytes(pixels[y * WIDTH + x] for y in ys[4:-3] for x in xs[:6] + xs[-6:])
+    return bytes(pixels[y * WIDTH + x] for y in ys for x in xs)
+
+
+def decode(samples, folder, plan):
+    cmd = ["ffmpeg", "-loglevel", "error", "-threads", "2", "-filter_threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg",
+           "-i", "pipe:0", "-vf", f"scale={WIDTH}:{HEIGHT}", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        def feed():
+            with proc.stdin:
+                for sample in samples:
+                    proc.stdin.write((folder / sample[8]["image"]).read_bytes())
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(feed)
+            for sample in samples:
+                pixels = proc.stdout.read(WIDTH * HEIGHT)
+                if len(pixels) != WIDTH * HEIGHT:
+                    raise ValueError("ffmpeg did not decode every captured frame")
+                meta = sample[8]
+                rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],
+                                    patch(pixels, meta["bounds"], row), x=row[3], width=row[5]) for row in meta["rows"]}
+                pins = {key: (n, y, anchor) for key, n, y, anchor in meta.get("pins", [])}
+                tiles = {}
+                for row in meta.get("tiles", []):
+                    if row[7] or min(row[5:7]) < 36:
+                        continue
+                    message = row[0]
+                    recipe = plan[(message - 1) % len(plan)]
+                    key = (message, sum(n == message for n, _ in tiles))
+                    tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
+                                     patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
+                yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta, pixels, tuple(meta["bounds"]))
+            writer.result()
+        if proc.wait() != 0:
+            raise ValueError("Frame decoder failed")
+
+
+def gestures():
+    yield "drag", measure.fling("up", 540, finger=950, settle=250)
+    yield "fling-up", measure.fling("up", 11800)
+    yield "fling-down", measure.fling("down", 8900)
+    turn = measure.fling("up", 13600, 270, 210, mode="stress-turn")
+    def input_time(sample):
+        return sample[8].get("inputTime", sample[0] - turn["start"])
+    yield "turn-up", {"samples": [s for s in turn["samples"] if input_time(s) < 0.410]}
+    yield "turn-down", {"samples": [s for s in turn["samples"] if input_time(s) >= 0.410]}
+    yield "input", measure.fling("up", 2300, 980, 380, mode="stress-input")
+    yield "resize", measure.fling("down", 3900, finger=950, mode="stress-resize")
+    yield "arrival", measure.fling("up", 3600, finger=900, settle=3100)
+    yield "idle", measure.fling(mode="stress-rest", settle=1500)
+
+
+def check_frames(folder, name, samples, first):
+    missing = f"Missing captured frames during {name}. See {folder}"
+    if len(samples) < 3:
+        raise ValueError(missing)
+    for sample in samples:
+        if len(sample) < 9 or not sample[8].get("image"):
+            raise ValueError(missing)
+        image = sample[8]["image"]
+        if not re.fullmatch(r"[A-Za-z0-9_-]+\.jpg", image):
+            raise ValueError("Invalid frame name in trace")
+        if not (folder / "frames" / image).exists():
+            raise ValueError(missing)
+    if first and not any(s[8]["rows"] for s in samples):
+        raise ValueError(f"The history did not open before {name}. See {folder}")
+
+
+def check_resize(folder, name, samples):
+    if name == "resize" and len({s[8]["bounds"][4] for s in samples}) < 2:
+        raise ValueError(f"Window width did not change during resize. See {folder}")
+
+
+def analyze(folder, trace):
+    if not trace["groups"]:
+        raise ValueError(f"No gestures in trace. See {folder}")
+    for index, (name, samples) in enumerate(trace["groups"]):
+        if not re.fullmatch("[a-z-]+", name) or not samples:
+            raise ValueError("Invalid gesture in trace")
+        check_frames(folder, name, samples, index == 0)
+        check_resize(folder, name, samples)
+    findings = []
+    total = 0
+    previous = None
+    for name, samples in trace["groups"]:
+        detector = Detector()
+        if previous and not samples[0][8]["rows"]:
+            detector.add(previous)
+        for frame in decode(samples, folder / "frames", trace["plan"]):
+            total += 1
+            detector.add(frame)
+            previous = frame
+        for hit in detector.findings:
+            item = folder / f"{len(findings) + 1:04}-{name}-{hit['id']}"
+            item.mkdir(exist_ok=True)
+            for label, image in zip(("before", "during", "after"), hit["images"]):
+                shutil.copyfile(folder / "frames" / image, item / f"{label}.jpg")
+            hit.update(gesture=name, folder=item.name)
+            (item / "finding.json").write_text(json.dumps(hit, indent=2) + "\n")
+            findings.append(hit)
+    report = {"frames": total, "source": trace["source"], "findings": findings,
+              "gestures": {name: len(items) for name, items in trace["groups"]}}
+    (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"{len(findings)} candidates in {total} frames · {folder / 'report.json'}")
+
+
+def run(args):
+    if not shutil.which("ffmpeg"):
+        raise ValueError("Install ffmpeg to decode captured frames")
+    if args.replay:
+        analyze(args.replay, json.loads((args.replay / "trace.json").read_text()))
+        return
+    if not launcher.MAC or "gpui" in launcher.application(args.app).name.lower():
+        raise ValueError("This build has no live tgdev frame capture. Analyze a copied capture with glitches --replay FOLDER")
+    if {"selfdestruct", "purchased"}.intersection(args.only):
+        raise ValueError("Protected pictures cannot be recorded. Inspect these cases with open")
+    if args.channel:
+        raise ValueError("The input-growth gesture requires a writable chat. Run glitches without --channel")
+    parent = args.output or launcher.CACHE / "glitches"
+    parent.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="run-", dir=parent)).resolve()
+    frames = folder / "frames"
+    frames.mkdir()
+    args.frames = frames
+    trace = {"groups": [], "count": args.count, "hard": args.hard, "night": args.night, "rate": 100 if args.hard else 10 if args.rate is None else args.rate}
+    try:
+        launcher.launch(args, trace["rate"])
+        trace["plan"] = json.loads((launcher.SEED / "stress.json").read_text())["rows"]
+        time.sleep(2)
+        for name, result in gestures():
+            samples = result.get("samples", [])
+            check_frames(folder, name, samples, not trace["groups"])
+            trace["source"] = "headless" if samples[0][8].get("headless") else "window"
+            print(f"{name} · {len(samples)} frames", flush=True)
+            trace["groups"].append((name, samples))
+            (folder / "trace.json").write_text(json.dumps(trace))
+            check_resize(folder, name, samples)
+    finally:
+        launcher.stop()
+    analyze(folder, trace)

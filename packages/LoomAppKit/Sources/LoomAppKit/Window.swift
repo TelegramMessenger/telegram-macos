@@ -9,6 +9,7 @@ import Strings
 public class AppWindow: Window {
     #if DEBUG
     private var headlessPointer = NSPoint.zero
+    public var headlessFrame = LoomHeadless.frame
 
     public override var mouseLocationOutsideOfEventStream: NSPoint {
         LoomHeadless.enabled ? headlessPointer : super.mouseLocationOutsideOfEventStream
@@ -22,11 +23,11 @@ public class AppWindow: Window {
     public override var backingScaleFactor: CGFloat { LoomHeadless.enabled ? LoomHeadless.scale : super.backingScaleFactor }
 
     public override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        super.setFrame(LoomHeadless.enabled ? LoomHeadless.frame : frameRect, display: flag)
+        super.setFrame(LoomHeadless.enabled ? headlessFrame : frameRect, display: flag)
     }
 
     public override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        LoomHeadless.enabled ? LoomHeadless.frame : super.constrainFrameRect(frameRect, to: screen)
+        LoomHeadless.enabled ? headlessFrame : super.constrainFrameRect(frameRect, to: screen)
     }
     #endif
 }

@@ -8,7 +8,6 @@ public struct ApplicationSpecificPreferencesKeys {
     public static let automaticMediaDownloadSettings = applicationSpecificPreferencesKey(31)
     public static let autoplayMedia = applicationSpecificPreferencesKey(32)
     public static let chatListSettings = applicationSpecificPreferencesKey(47)
-    public static let voipDerivedState = applicationSpecificPreferencesKey(49)
     public static let instantViewAppearance = applicationSpecificPreferencesKey(50)
     public static let recentEmoji = applicationSpecificPreferencesKey(52)
     public static let downloadedPaths = applicationSpecificPreferencesKey(53)

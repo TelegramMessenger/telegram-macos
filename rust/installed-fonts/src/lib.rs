@@ -84,7 +84,11 @@ fn emoji_name(name: &str) -> bool {
 
 impl<'a> Catalog<'a> {
     pub fn new(faces: &[Face<'a>]) -> Result<Self, Refusal> {
-        let mut catalog = Self::default();
+        let mut catalog = Self {
+            names: HashMap::with_capacity(faces.len()),
+            printable: Vec::with_capacity(faces.len()),
+            emoji: Vec::new(),
+        };
         for (index, face) in faces.iter().enumerate() {
             let mut styles = face.styles.iter().copied();
             let (style, plain) = classify(styles.next().unwrap_or("Regular"));

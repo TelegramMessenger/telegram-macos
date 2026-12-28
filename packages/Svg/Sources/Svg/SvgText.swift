@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 typealias SvgText = ArraySlice<UInt8>
 
@@ -161,45 +162,11 @@ struct SvgMatrix: Equatable {
 
     init(_ text: SvgText) {
         self = .identity
-        var index = text.startIndex
-        while index < text.endIndex {
-            guard let kind = Self.kinds.first(where: { text.starts($0.name, at: index) }) else {
-                index += 1
-                continue
-            }
-            guard let values = Self.arguments(text, &index, limit: kind.limit) else { return }
-            if let step = kind.make(values) { self = step.followed(by: self) }
-        }
+        guard text.count >= 8, text.contains(UInt8(ascii: ")")) else { return }
+        var parts = SIMD8<Float>.zero
+        guard telegram_svg_transform(0, Array(text), text.count, &parts, 24) == TELEGRAM_RUST_DONE else { return }
+        self = SvgMatrix(a: parts[0], b: parts[1], c: parts[2], d: parts[3], x: parts[4], y: parts[5])
     }
-
-    private static func arguments(_ text: SvgText, _ index: inout Int, limit: Int) -> [Float]? {
-        guard let open = text[index...].firstIndex(of: UInt8(ascii: "(")), let end = text[open...].firstIndex(of: UInt8(ascii: ")")) else { return nil }
-        var values: [Float] = [], place = open
-        while place < end {
-            guard text.startsNumber(at: place) else {
-                place += 1
-                continue
-            }
-            let value = Float(text.nextNumber(&place).number)
-            if values.count < limit { values.append(value) }
-        }
-        index = end
-        return values
-    }
-
-    private static let kinds: [(name: [UInt8], limit: Int, make: ([Float]) -> SvgMatrix?)] = [
-        (Array("matrix".utf8), 6, { $0.count == 6 ? SvgMatrix(a: $0[0], b: $0[1], c: $0[2], d: $0[3], x: $0[4], y: $0[5]) : nil }),
-        (Array("translate".utf8), 2, { $0.isEmpty ? nil : .moved($0[0], $0.count > 1 ? $0[1] : 0) }),
-        (Array("scale".utf8), 2, { $0.isEmpty ? nil : SvgMatrix(a: $0[0], b: 0, c: 0, d: $0.count > 1 ? $0[1] : $0[0], x: 0, y: 0) }),
-        (Array("rotate".utf8), 3, { values in
-            guard let angle = values.first else { return nil }
-            guard values.count > 1 else { return SvgMatrix.identity.followed(by: .rotation(angle)) }
-            let x = values[1], y = values.count > 2 ? values[2] : 0
-            return SvgMatrix.identity.followed(by: .moved(-x, -y)).followed(by: .rotation(angle)).followed(by: .moved(x, y))
-        }),
-        (Array("skewX".utf8), 1, { $0.isEmpty ? nil : SvgMatrix(a: 1, b: 0, c: tan($0[0] / 180 * svgPi), d: 1, x: 0, y: 0) }),
-        (Array("skewY".utf8), 1, { $0.isEmpty ? nil : SvgMatrix(a: 1, b: tan($0[0] / 180 * svgPi), c: 0, d: 1, x: 0, y: 0) }),
-    ]
 }
 
 let svgPi: Float = 3.14159265358979323846264338327

@@ -1,0 +1,59 @@
+import unittest
+
+import measure
+
+
+class MeasurementTests(unittest.TestCase):
+    def test_percentiles_drops_and_counters(self):
+        def frame(t, n):
+            return [t, 0, 0, 0, [], [], 0, 1, {"loom": {"painted": n}, "rows": [[n, 10]]}]
+        result = measure.summarize([{"samples": [frame(t / 120, i + 1) for i, t in enumerate([0, 1, 2, 3, 6])]}])
+        self.assertEqual([result[key] for key in ("p50_ms", "p95_ms", "p99_ms", "dropped_120hz")], [8.33, 25, 25, 2])
+        self.assertEqual(result["loom"], {"painted": 4})
+        self.assertEqual(measure.seconds("1:03.45"), 63.45)
+
+    def test_compare(self):
+        old = {"p95_ms": 10, "dropped_120hz": 0, "rss_mib": 50}
+        new = {"p95_ms": 9, "dropped_120hz": 5, "rss_mib": 55}
+        self.assertEqual(measure.comparison(old, new), {"p95_ms": "-10.0%", "dropped_120hz": "+5.00", "rss_mib": "+10.0%"})
+        self.assertEqual(measure.compare_phase(old, new, "rest"), "faster")
+        self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=False), "up"), "incomplete")
+        self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=True), "up"), "faster")
+        self.assertEqual(measure.compare_phase(dict(old, endpoint_seen=True), dict(new, endpoint_seen=True, full_history=False), "down"), "incomplete")
+
+    def test_stale_and_headless_are_distinct(self):
+        samples = [[i / 120, 0, 0, 0, [], [], int(i == 1), 1, {"headless": True, "loom": {"renders": i}, "rows": []}] for i in range(3)]
+        numbers = measure.summarize([{"samples": samples}])
+        self.assertEqual(numbers["source"], "headless sampler")
+        self.assertEqual(numbers["intervals"], 1)
+        self.assertEqual(numbers["dropped_120hz"], 1)
+
+    def test_rust_draws(self):
+        result = measure.rust_draws(["9.rows,chromeHover,ix\tscroll\t1.0\t2.0", "1.data,pane\tupdate\t1.0\t5",
+                                     "9.rows,chromeHover,ix\tmotion\t1.0\t1.7"])
+        self.assertEqual(result, dict(all=3, history=2, history_ms=3.7, reasons={"scroll": 1, "motion": 1}))
+
+    def test_loading_interval(self):
+        from unittest.mock import patch
+        pending = ValueError("tgdev: not_found: Element history not found.")
+        with patch.object(measure.launcher, "dev", side_effect=[pending, {"samples": [1]}]), patch.object(measure.time, "sleep"):
+            self.assertEqual(measure.fling()["retries"], 1)
+        with patch.object(measure.launcher, "dev", side_effect=ValueError("device unavailable")):
+            with self.assertRaisesRegex(ValueError, "device unavailable"):
+                measure.fling()
+
+    def test_endpoints_without_capture_geometry(self):
+        meta = {"rows": [[291, 300], [301, 301]], "offset": 0}
+        frame = [0, 0, 0, 0, [], [], 0, 1, meta]
+        self.assertIn(300, measure.visible_ids(meta))
+        self.assertTrue(measure.endpoint([frame], "down", 301))
+        self.assertFalse(measure.endpoint([frame], "up", 301))
+
+    def test_endpoint_of_album_with_new_messages(self):
+        album = [291, 10, 300, 0, 0, 0, 0, False, 300]
+        frame = [0, 110, 110, 0, [], [], 0, 1, {"rows": [album], "offset": 110, "loom": {"renders": 0}}]
+        self.assertFalse(measure.endpoint([frame], "down", 300))
+        frame[8]["offset"] = 0
+        self.assertTrue(measure.endpoint([frame], "down", 300))
+        self.assertFalse(measure.endpoint([frame], "up", 300))
+        self.assertEqual(measure.summarize([{"samples": [frame, [0.01, *frame[1:]]]}])["max_id"], 300)

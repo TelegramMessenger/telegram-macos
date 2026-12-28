@@ -349,35 +349,6 @@ public enum TelegramMessageAnalyticsEngine {
         )
     }
 
-    static func topEntries<T>(_ counts: [String: T], limit: Int,
-                              by precedes: ((key: String, value: T), (key: String, value: T)) -> Bool) -> [(key: String, value: T)] {
-        guard limit > 0 else { return [] }
-        guard limit <= counts.count / 2 else {
-            var entries = counts.sorted(by: precedes)
-            if entries.count > limit { entries.removeLast(entries.count - limit) }
-            return entries
-        }
-        var iterator = counts.makeIterator()
-        var heap: [(key: String, value: T)] = []
-        heap.reserveCapacity(limit)
-        while heap.count < limit, let entry = iterator.next() { heap.append(entry) }
-        heap.sort { precedes($1, $0) }
-        while let entry = iterator.next() {
-            guard precedes(entry, heap[0]) else { continue }
-            var index = 0
-            while index * 2 + 1 < limit {
-                var child = index * 2 + 1
-                if child + 1 < limit && precedes(heap[child], heap[child + 1]) { child += 1 }
-                guard precedes(entry, heap[child]) else { break }
-                heap[index] = heap[child]
-                index = child
-            }
-            heap[index] = entry
-        }
-        heap.sort(by: precedes)
-        return heap
-    }
-
     static func tokenizeWords(_ text: String) -> [String] {
         let input = Array(text.utf8)
         guard let bytes = telegram_message_search_words(0, input, input.count).bytes else { return [] }

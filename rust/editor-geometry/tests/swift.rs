@@ -54,3 +54,14 @@ fn measuring_again_and_reversing_a_row_keep_the_attachment_order() {
     assert_eq!(packed.frames[3].y, 38.0);
     assert_eq!(packed.total_height, 70.0);
 }
+
+#[test]
+fn the_next_row_can_win_at_a_shared_edge() {
+    use telegram_editor_geometry::{Frame, nearest_index};
+
+    let frame = |y| Frame { x: 2.0, y, width: 20.0, height: 12.0 };
+    assert_eq!(nearest_index(5.0, 12.0, &[frame(0.0), frame(12.0)]), Some(1));
+    assert_eq!(nearest_index(5.0, 15.0, &[frame(0.0), frame(18.0)]), Some(0));
+    assert_eq!(nearest_index(5.0, 9.0, &[frame(0.0), frame(8.0)]), Some(0));
+    assert_eq!(nearest_index(5.0, 0.0, &[]), None);
+}

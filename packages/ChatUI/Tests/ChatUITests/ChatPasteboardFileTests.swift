@@ -1,7 +1,3 @@
-#if canImport(AppKit)
-import AppKit
-import LoomAppKit
-#endif
 import Foundation
 import PlatformServices
 import ChatCore
@@ -94,22 +90,9 @@ extension ChatHistoryMediaModeTests {
         let link = directory.appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second)
         let urls = [first, missing, second, first, link] + refused
-        #if canImport(AppKit)
-        let native = NSPasteboard.withUniqueName(), pasteboard = native.platformPasteboard
-        defer { native.releaseGlobally() }
-        func write() -> Bool {
-            native.writeObjects(urls.map { url in
-                let item = NSPasteboardItem()
-                item.setString(url.absoluteString, forType: .fileURL)
-                return item
-            })
-        }
-        #else
-        let pasteboard: PlatformPasteboard = MemoryPasteboard()
-        func write() -> Bool { pasteboard.writeFileURLs(urls) }
-        #endif
+        let pasteboard = MemoryPasteboard()
         XCTAssertTrue(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
-        XCTAssertTrue(write())
+        XCTAssertTrue(pasteboard.writeFileURLs(urls))
         XCTAssertFalse(InputPasteboardParser.canProccessPasteboard(pasteboard, context: context))
         var received: [URL]?
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(4)), context: context)

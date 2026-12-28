@@ -4,16 +4,25 @@ import LoomAppKit
 #else
 import LoomNavigation
 #endif
+@_exported import ChatHistoryModel
+@_exported import ChatModeTypes
+@_exported import Colors
+@_exported import Foundation
+@_exported import FoundationUtils
+@_exported import InlineStickerLayer
+@_exported import InputView
+@_exported import LoomCore
+@_exported import LoomSignalBridge
+@_exported import LoomUI
+@_exported import PlatformServices
+@_exported import Postbox
+@_exported import TelegramTheme
+@_exported import TelegramUtils
 @_exported import UITestSupport
-import Foundation
+@_exported import XCTest
 import InstantPageRendering
-import LoomSignalBridge; import FoundationUtils; import Colors
-import LoomCore
-import LoomUI
-import PlatformServices
 import ThemeTestSupport
 import ChatUI
-import XCTest
 import InAppSettings
 @testable import InputDataUI
 @testable import LockdownMode
@@ -38,7 +47,8 @@ enum UITestBootstrap {
 
     static func key(_ code: UInt16, _ modifiers: PlatformModifierFlags, characters: String = "\r", isDown: Bool = true, in window: TestWindow? = nil) -> PlatformInputEvent {
         #if canImport(AppKit)
-        return NSEvent.keyEvent(with: isDown ? .keyDown : .keyUp, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: modifiers.rawValue), timestamp: 0, windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        let event = WindowBoundEvent.keyEvent(with: isDown ? .keyDown : .keyUp, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: modifiers.rawValue), timestamp: 0, windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        (event as? WindowBoundEvent)?.host = window; return event
         #else
         let kind = isDown ? PlatformEventKind.keyDown : .keyUp
         return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, characters: characters, charactersIgnoringModifiers: characters, keyPress: code, modifiers: .holding(modifiers), location: .zero)
@@ -92,9 +102,7 @@ enum UITestBootstrap {
         return try! LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
     }
 
-    static func install() {
-        _ = installed
-    }
+    static func install() { _ = installed }
 }
 
 extension XCTestCase {

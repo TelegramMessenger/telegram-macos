@@ -1,18 +1,8 @@
-import Foundation
-import InlineStickerLayer
-import XCTest
-import ChatHistoryModel
 import ColorPalette
-import LoomCore
-import LoomUI
-import Postbox
-import TelegramTheme
 import HostedRows
-import Colors; import FoundationUtils
 #if canImport(AppKit)
 import LoomAppKit
 #endif
-import InputView
 @testable import ChatUI
 import LoomCompiler
 
@@ -37,12 +27,6 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             time: .init(time, drawingSize: time.layoutSize, origin: CGPoint(x: x + 82, y: 31)),
             state: nil, read: nil, extras: extras
         )
-    }
-
-    func drawnDocument() throws -> Document {
-        var packages = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 4 { packages.deleteLastPathComponent() }
-        return try Document(data: try LoomScreenBuild.binary(at: packages.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.history.list.drawn.loomb"), profile: .telegram), limits: .bundled)
     }
 
     func boundView(_ document: Document, scope: ChatLoomDrawnRows, theme: LoomTheme, frame: CGRect,
@@ -78,12 +62,10 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
 
     private func assertRegisteredPaint(_ row: ChatLoomTextBubble.Registered, key: Int, expectedText: String, in view: LoomView) throws {
         let reg = try XCTUnwrap(row.registrations.first)
-        var body: Element?
-        try XCTUnwrap(view.element(id: "m\(key)")).forEachDescendant { part in
-            if part.kind == .text, case let .list(spans) = part.style.spans, case let .record(span) = spans.first,
-               span["host"]?.asString == reg.id, span["gen"]?.asInt == Int(exactly: reg.gen), span["text"]?.asString == expectedText { body = part }
-        }
-        let painted = try XCTUnwrap(body)
+        let painted = try XCTUnwrap(ChatLiveRowsScene(view).realizedRowPart(key: key, last: true) { part in
+            guard part.kind == .text, case let .record(span)? = part.style.spans.asList?.first else { return false }
+            return span["host"]?.asString == reg.id && span["gen"]?.asInt == Int(exactly: reg.gen) && span["text"]?.asString == expectedText
+        })
         XCTAssertFalse(view.rect(of: painted).intersection(view.bounds).isEmpty)
         #if canImport(AppKit)
         try assertInkAndSpokenText(painted, expectedText: expectedText, in: view)
@@ -152,7 +134,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let rejected = bubble(text("Rejected"), mask: try image(color: 0.5))
         var theme = LoomTheme.light; theme.images = { [weak images = scope.images] in images?.image($0) }
         let palette = theme.identity
-        let view = try boundView(drawnDocument(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 240, height: 240)) { $0 == 1 ? .bubble(stable) : ($0 == 2 ? .bubble(initial) : .hosted) }
+        let view = try boundView(ChatLiveRowsScene.document(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 240, height: 240)) { $0 == 1 ? .bubble(stable) : ($0 == 2 ? .bubble(initial) : .hosted) }
         #if canImport(AppKit)
         final class ScaleWindow: Window { override var backingScaleFactor: CGFloat { 1 } }
         let window = ScaleWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -226,7 +208,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let view: LoomView
         private let scope = ChatLoomDrawnRows(textOffset: 0)
         private let theme: LoomTheme
-        private let makeOriginal: (String?, CGFloat) -> ChatLoomTextBubble
+        let original: (String?, CGFloat) -> ChatLoomTextBubble
 
         init(_ test: ChatLoomTextBubbleTests) throws {
             let mask = try test.image(), quoteText = self.quoteText
@@ -250,17 +232,14 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             var translation = test.bubble(test.text(translatedText), mask: mask, edited: false)
             let footer = test.text("Link preview")
             translation.extras.parts = [.init(suffix: "preview", text: .init(footer, drawingSize: footer.layoutSize, origin: CGPoint(x: 28, y: 104)))]
-
             self.translation = translation
-            makeOriginal = original
+            self.original = original
             let source = self.source, scope = self.scope
             var theme = LoomTheme.light; theme.images = { [weak images = scope.images] in images?.image($0) }
             self.theme = theme
-            view = try test.boundView(test.drawnDocument(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 260, height: 160)) { _ in .bubble(source) }
+            view = try test.boundView(ChatLiveRowsScene.document(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 260, height: 160)) { _ in .bubble(source) }
             view.structuralAnimation = 0
         }
-
-        func original(opening: String?, width: CGFloat) -> ChatLoomTextBubble { makeOriginal(opening, width) }
 
         func step(_ rev: Int, _ next: ChatLoomTextBubble, morph: Bool) {
             let count = scope.registry.count, cost = scope.registry.cost
@@ -270,9 +249,10 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         }
 
         func element(_ expected: String) -> Element? {
-            var found: Element?
-            view.element(id: "m1")?.forEachDescendant { if $0.kind == .text, case let .record(s) = $0.style.spans.asList?.first, s["text"]?.asString == expected { found = $0 } }
-            return found
+            ChatLiveRowsScene(view).realizedRowPart(key: 1, last: true) { part in
+                guard part.kind == .text, case let .record(span)? = part.style.spans.asList?.first else { return false }
+                return span["text"]?.asString == expected
+            }.flatMap { $0.style.id.isEmpty ? $0 : view.element(id: $0.style.id) }
         }
     }
 
@@ -288,7 +268,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let restored = try XCTUnwrap(row.element(row.quoteText))
         XCTAssertTrue(restored.style.id == id && view.rect(of: restored) == frame)
         XCTAssertNil(row.element(row.translatedText))
-        row.step(4, row.original(opening: nil, width: 110), morph: true)
+        row.step(4, row.original(nil, 110), morph: true)
         let moved = try XCTUnwrap(row.element(row.quoteText))
         XCTAssertTrue(moved === restored && view.rect(of: moved).minY < frame.minY)
     }

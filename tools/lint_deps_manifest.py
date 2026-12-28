@@ -141,6 +141,7 @@ class Node:
         self.end = end
 
 
+REMOVED_BY_NAME = re.compile(r'(\w+)\.(products|targets)\.removeAll \{ \$0\.name == "(\w+)" \}')
 UNSUPPORTED_STATEMENTS = ("func", "struct", "enum", "extension", "class", "for", "while", "repeat", "switch", "guard", "do", "defer",
                           "return", "protocol", "typealias")
 TYPE_NAMESPACES = ("Target", "Product", "Package", "PackageDescription", "SwiftSetting", "CSetting", "CXXSetting", "LinkerSetting",
@@ -279,6 +280,9 @@ class Parser:
             if (expr.kind != "ident" and not is_field) or op == "-=":
                 return Node("unsupported", t.start, self.tokens[self.i - 1].end, f"the assignment at {t.start} isn't supported in a manifest; assign to a plain variable")
             return Node("assign", t.start, self.tokens[self.i - 1].end, expr, op, value)
+        removed = REMOVED_BY_NAME.fullmatch(self.text[t.start:self.tokens[self.i - 1].end])
+        if removed:
+            return Node("remove", t.start, self.tokens[self.i - 1].end, *removed.groups())
         if not (expr.kind == "call" and expr.a.kind == "member" and expr.a.a.kind == "ident" and expr.a.b == "append"):
             return Node("unsupported", t.start, self.tokens[self.i - 1].end, f"the statement at {t.start} isn't supported in a manifest")
         return Node("expr", t.start, self.tokens[self.i - 1].end, expr)
@@ -539,6 +543,13 @@ class Evaluator:
                 self.env[s.a.a] = value
             elif s.b == "+=":
                 self.env[s.a.a] = self.add(self.env.get(s.a.a, OPAQUE), value)
+        elif s.kind == "remove":
+            owner = self.env.get(s.a)
+            if not isinstance(owner, Call):
+                raise ManifestError(f"{s.a}.{s.b}.removeAll at {s.start} needs a variable that holds a call such as Package(...)")
+            for label, value in owner.args:
+                if label == s.b and isinstance(value, SList):
+                    value.elems = [e for e in value.elems if not (isinstance(e.value, Call) and ("name", s.c) in e.value.args)]
         elif s.kind == "if":
             condition = self.eval(s.a)
             if condition is True:

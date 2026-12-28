@@ -129,6 +129,11 @@ $(SRCROOT)/skins/tdesktop/components/ChatScreenBadge.loom
 $(SRCROOT)/skins/tdesktop/components/ChatSearchLoadingColumn.loom
 $(SRCROOT)/skins/tdesktop/components/ChatSearchReveal.loom
 $(SRCROOT)/skins/tdesktop/components/ChatSelectionActions.loom
+$(SRCROOT)/skins/tdesktop/components/ChatThemeSelectorActions.loom
+$(SRCROOT)/skins/tdesktop/components/ChatThemeSelectorHeader.loom
+$(SRCROOT)/skins/tdesktop/components/ChatThemeSelectorPanel.loom
+$(SRCROOT)/skins/tdesktop/components/ChatThemeSelectorStrip.loom
+$(SRCROOT)/skins/tdesktop/components/ChatThemeTileChrome.loom
 $(SRCROOT)/skins/tdesktop/components/Checkbox.loom
 $(SRCROOT)/skins/tdesktop/components/ChoiceContentRow.loom
 $(SRCROOT)/skins/tdesktop/components/ChoiceRow.loom

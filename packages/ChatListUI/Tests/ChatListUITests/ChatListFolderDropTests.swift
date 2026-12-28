@@ -58,9 +58,9 @@ final class ChatListFolderDropTests: XCTestCase {
         } }
         """)
         let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 200, height: 200)); view.updateNow()
-        XCTAssertTrue(ChatListFolderDrag.isReorderableRow(containing: try XCTUnwrap(view.element(id: "avatar-a"))))
-        XCTAssertFalse(ChatListFolderDrag.isReorderableRow(containing: try XCTUnwrap(view.element(id: "avatar-b"))))
-        XCTAssertFalse(ChatListFolderDrag.isReorderableRow(containing: try XCTUnwrap(view.element(id: "avatar-c"))))
+        func movable(_ id: String) throws -> Bool { view.showsRustRows ? try XCTUnwrap(view.displayedPart(id: id)).movable : ChatListFolderDrag.isReorderableRow(containing: try XCTUnwrap(view.element(id: id))) }
+        XCTAssertTrue(try movable("avatar-a"))
+        XCTAssertFalse(try movable("avatar-b")); XCTAssertFalse(try movable("avatar-c"))
 
         let items = ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(4), base: 1_700_000_000), first = items[0]
         let plain = ChatListLoomBench.sampleEntry(first, index: 3, mix: "")

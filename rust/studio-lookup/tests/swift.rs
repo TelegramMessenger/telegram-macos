@@ -70,6 +70,16 @@ fn section_indexes_fields_and_uses_the_first_known_shape() {
 }
 
 #[test]
+fn an_excerpt_ends_at_punctuation_followed_by_a_space() {
+    let text = "  At 1.5 points!  Why? Next.";
+    assert_eq!(first_sentences(text, 0).unwrap(), "");
+    assert_eq!(first_sentences(text, 1).unwrap(), "At 1.5 points!");
+    assert_eq!(first_sentences(text, 2).unwrap(), "At 1.5 points! Why?");
+    assert_eq!(first_sentences("\tYes?\tNo. ", 1).unwrap(), "Yes?\tNo.");
+    assert_eq!(first_sentences("A. é", 1), Err(Refusal::TextComparison));
+}
+
+#[test]
 fn parameters_and_examples() {
     let mut needs = Ids::default();
     needs.require("peerId", true, false);
@@ -105,6 +115,20 @@ fn empty_and_document_budget() {
         assert_eq!(r.docs[0].text.is_some(), full);
         assert_eq!(r.read, Some("read"));
     }
+}
+
+#[test]
+fn phrase_validation_keeps_the_first_match_and_empty_coverage_rules() {
+    let names: Vec<_> = (0..24).map(|i| i.to_string()).collect();
+    let mut catalog = entries(&names);
+    let entry = &mut catalog[0];
+    let other = [Term { text: "é", phrase: true }];
+    entry.covers = &[];
+    assert_eq!(entry.covered(&other), Ok(false));
+    entry.covers = &[&["photo"], &["é"]];
+    assert_eq!(entry.covered(&[Term { text: "photo", phrase: true }]), Ok(true));
+    assert_eq!(entry.covered(&other), Err(Refusal::TextComparison));
+    assert_eq!(entry.covered(&[]), Err(Refusal::TextComparison));
 }
 
 #[test]
@@ -161,4 +185,15 @@ fn only_retained_candidates_must_have_finite_weighted_scores() {
     assert_eq!(reply.matches[0].entry.id, "b");
     list[0].score = list[1].score;
     assert!(matches!(index.reply("", &terms(1), &list, |_| 0), Err(Refusal::InvalidScore)));
+}
+
+#[test]
+fn parameter_choices_preserve_empty_values_and_the_cutoff() {
+    let show = |choices: &[&str]| {
+        signature("f", &[Parameter { name: "v", kind: "String", choices, nullable: true, omittable: true }])
+    };
+    assert_eq!(show(&["red", "", "green"]), "f([v: \"red\"|\"\"|\"green\"?])");
+    assert_eq!(show(&["x"; 14]).matches('"').count(), 28);
+    assert_eq!(show(&["x"; 15]), "f([v: String?])");
+    assert_eq!(show(&[]), "f([v: String?])");
 }

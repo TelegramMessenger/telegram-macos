@@ -1,12 +1,6 @@
-import Foundation
-import ChatHistoryModel
-import Postbox
 import TelegramCore
 import TelegramMediaResources
-import TelegramTheme
-import TelegramUtils
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization
-import XCTest
 @testable import ChatUI
 
 private let deliveryCases: [(MessageFlags, Bool, Bool)] = [(.Unsent, true, false), (.Failed, false, true), ([], false, false)]

@@ -222,12 +222,12 @@ public enum Platform {
                                 geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
                                 captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
                                 modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
-                                systemProxy: PlatformSystemProxy? = nil) -> PlatformServicing {
+                                systemProxy: PlatformSystemProxy? = nil, accessibility: PlatformAccessibility? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys, location: location,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy)
+                         geocoder: geocoder, sharing: sharing, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy, accessibility: accessibility)
     }
 
     public static func install(_ services: PlatformServicing) {

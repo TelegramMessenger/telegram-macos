@@ -134,25 +134,25 @@ extension ChatHistoryMediaModeTests {
         var forwarded: [Int64?] = []
         let forward = ChatPeerMenuItem.Forward(perform: { peerId, thread in XCTAssertEqual(peerId, forum.id); forwarded.append(thread) }, allows: { _ in true })
         let item = ChatPeerMenuItem(forum, context: context, selfSaved: true, message: nil, forward: forward) { forwarded.append(nil) }
-        let menu = LoomMenuHost.menu([item])
-        let submenu = try XCTUnwrap(item.documentSubmenu)
+        let menu = LoomMenuHost.menu([item]), submenu = try XCTUnwrap(item.documentSubmenu)
         XCTAssertTrue(submenu.items.isEmpty)
 
-        let window = UITestBootstrap.keyWindow(size: CGSize(width: 420, height: 300))
-        let anchor = LoomPlatformView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
-        window.show(anchor)
-        window.makeKeyAndOrderFront(nil)
-        let previous = LoomAppMenuHooks.context
+        let anchor = LoomPlatformView(frame: NSRect(x: 0, y: 0, width: 420, height: 300)), window = UITestBootstrap.window(size: anchor.bounds.size, deferred: false)
+        window.show(anchor); window.makeKeyAndOrderFront(nil)
+        let previous = LoomAppMenuHooks.context, tokens = LoomSkinHost.tokens
+        LoomSkinHost.tokens["menuKeyboardSubmenus"] = 1
         LoomAppMenuHooks.context = { _ in LoomUIContext(theme: .light, localize: { $0 }) }
-        defer { LoomMenuPresenter.closeAll(); window.close(); LoomAppMenuHooks.context = previous }
+        defer { LoomMenuPresenter.closeAll(); window.close(); LoomAppMenuHooks.context = previous; LoomSkinHost.tokens = tokens }
         func send(_ code: UInt16, _ characters: String) {
             let event = UITestBootstrap.key(code, [], characters: characters, in: window)
             #if canImport(AppKit)
-            NSApp.sendEvent(event.native()!)
-            #else
-            window.sendEvent(event)
+            if window.windowNumber > 0 { NSApp.sendEvent(event.native()!); return }
             #endif
+            window.sendEvent(event)
         }
+        #if canImport(AppKit)
+        let host = try XCTUnwrap(window as? PointerWindow); host.hostsMenu = true; defer { host.hostsMenu = false }
+        #endif
         LoomAppMenu(menu: menu).show(event: window.mouseEvent(.rightMouseDown, at: NSPoint(x: 100, y: 180)), view: anchor)
         XCTAssertTrue(menu.isShown)
         #if canImport(AppKit)

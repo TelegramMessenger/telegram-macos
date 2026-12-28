@@ -4524,12 +4524,18 @@ component PreviewSenderSendButton(kind = "glyph") {
             .clip()
     }
 }
-component ChatThemeTileChrome(loading, showEmoji, emoji, avatar, selected, borderWidth) {
+component ChatThemeTileChrome(loading, showEmoji, emoji, avatar, selected, borderWidth, empty = false) {
     ZStack {
         if loading {
             Spinner().frame(width: 30, height: 30).color(.text).pixelCenter()
         }
-        content
+        if empty {
+            Label(text: l10n("Chat.ChatTheme.NoTheme"), role: .headline).textAlign(.center)
+                .frame(width: 80).alignSelf(.top).offset(y: 15)
+            Label(text: "❌", role: .lead).alignSelf(.top).offset(y: 60)
+        }
+        ZStack { content }.alignSelf(.top).offset(y: 5)
+        ZStack { slot sticker {} }.alignSelf(.top).offset(x: avatar != "" ? -16 : 0, y: 55)
         if showEmoji {
             Text(emoji).font(size: 18, weight: "medium").alignSelf(.top).offset(y: 55)
         }
@@ -4537,7 +4543,7 @@ component ChatThemeTileChrome(loading, showEmoji, emoji, avatar, selected, borde
             Picture(name: avatar).frame(width: 23, height: 23).cornerRadius(999).clip()
                 .alignSelf(.top).offset(x: 16, y: 57)
         }
-        Rect().frame(width: selected ? 76 : 70, height: selected ? 86 : 80).cornerRadius(12)
+        Rect().frame(width: chatThemePreviewWidth + (selected ? 6 : 0), height: chatThemePreviewHeight + (selected ? 6 : 0)).cornerRadius(12)
             .border(selected ? .accentSelect : .separator, borderWidth)
     }
 }
@@ -4623,7 +4629,46 @@ component ChatThemeSelectorPanel() {
         Surface(role: .card, shape: .card) {}.fillWidth().fillHeight()
         Rect().fillWidth().fillHeight().glass(radius: 20, shadow: true, border: true, forceBlur: true)
         content
-    }
+    }.fillWidth().frame(height: chatThemePanelHeight - 24).margin(12)
+}
+component ChatThemeSelectorHeader(peer, bubbled, tiles = 0) {
+    ZStack {
+        HStack(spacing: 0) {
+            GlassButton(image: "icon.glassClose", size: 36).margin(leading: 6)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("cancel") }.id("cancel")
+            Spacer()
+            HStack(spacing: 8) {
+                Label(l10n("ChatTheme.Colorful")).lineLimit(1)
+                ZStack {
+                    RowSwitch(on: bubbled).accessibility(l10n("ChatTheme.Colorful"), role: "switch", value: bubbled)
+                }.onTap { emit("colorful") }.id("colorful")
+            }.margin(trailing: 12)
+        }.fillWidth().frame(height: 50).pixelCenter("round")
+        VStack(spacing: 0, alignment: .leading) {
+            VStack(spacing: 0, alignment: .leading) {
+                Label(text: l10n("ChatTheme.Theme"), role: .heading).lineLimit(1)
+            }.justify(.end).frame(height: 29)
+            Label(text: l10n("ChatTheme.Theme.Info", peer), role: .callout, tone: .secondary)
+        }.alignSelf(.topLeading).margin(leading: 54, trailing: 22)
+    }.fillWidth().frame(height: 50)
+}
+component ChatThemeSelectorStrip(selected, tiles = 0) {
+    ScrollView(.horizontal, reveal: selected) { content }.fillWidth().frame(height: chatThemePreviewHeight + 10)
+}
+component ChatThemeSelectorActions(apply = false, reset = false) {
+    HStack(spacing: 10) {
+        if apply {
+            TextButton(title: l10n("Chat.ChatTheme.ApplyTheme"), weight: "medium", color: "accentText", height: 36, padH: 20, scale: 1.03).glass(radius: 999, tint: "accent", interactive: true)
+                .onTap { emit("apply") }.id("apply")
+        }
+        if reset {
+            TextButton(title: l10n("Chat.ChatTheme.ResetToDefault"), weight: "medium", color: "red", height: 36, padH: 20, scale: 1.03).glass(radius: 999, tint: nil, interactive: true)
+                .onTap { emit("removeWallpaper") }.id("removeWallpaper")
+        }
+        TextButton(title: l10n("Chat.ChatTheme.SelectBackground"), weight: "medium", color: "accent", height: 36, padH: 20, scale: 1.03).glass(radius: 999, tint: nil, interactive: true)
+            .onTap { emit("wallpaper") }.id("wallpaper")
+    }.justify(.center).pixelCenter().fillWidth().frame(height: 66)
 }
 component RoundedFrame(width, height, radius) {
     ZStack(alignment: .topLeading) {

@@ -171,6 +171,7 @@ loom_bridge::border! {
     answer telegram_image_blur_open = blur::open;
     answer telegram_document_text_rtf = document_text::rtf;
     answer telegram_document_text_html = document_text::html;
+    answer telegram_document_text_inline = document_text::inline_markdown;
     answer telegram_document_text_markdown = document_text::markdown;
     answer telegram_document_text_prepare = document_text::prepare;
     answer telegram_document_text_html_blocks = document_text::html_blocks;
@@ -257,6 +258,7 @@ loom_bridge::border! {
 }
 
 loom_bridge::border! {
+    fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
     fill telegram_qr_add = qr::add;
@@ -271,11 +273,14 @@ loom_bridge::border! {
     fill telegram_images_pdf_hides_filter = images::pdf_hides_filter;
     fill telegram_images_heif_has_header = images::heif_has_header;
     fill telegram_images_heif_bitstream = images::heif_bitstream;
+    fill telegram_svg_tint = svg::tint;
+    fill telegram_svg_transform = svg::transform;
     fill telegram_svg_preflight = svg::preflight;
     fill telegram_svg_playback_validate = svg::playback_validate;
     fill telegram_svg_document_size = svg::document_size;
     fill telegram_svg_color_size = svg::color_size;
     fill telegram_webp_levels = webp_writer::levels;
+    fill telegram_story_histograms = picture::story_histograms;
     fill telegram_picture_averaged = picture::averaged;
     fill telegram_picture_placed_row = picture::placed_row;
     fill telegram_picture_placed_rgba = picture::placed_rgba;

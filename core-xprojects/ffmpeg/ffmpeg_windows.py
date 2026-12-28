@@ -13,7 +13,7 @@ from pathlib import Path
 PROJECTS = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(PROJECTS), str(PROJECTS / "calls")]
 import stamp
-from calls import DOWNLOADS, HERE, PINS, TREES, digests, pinned, unpack
+from calls import DOWNLOADS, HERE, PINS, TREES, digests, pinned, publish_ffmpeg_licences, unpack
 from calls_windows import C_FLAGS, check_arm64_compilers, clean_environment, compilers, swift_first, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
@@ -152,6 +152,7 @@ def main():
         for name in pool.map(lambda name: build(name, output, known, environment, options.arch) or name, ("vpx", "dav1d", "opus", "openh264")):
             print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
     build("ffmpeg", output, known, environment, options.arch)
+    publish_ffmpeg_licences(output, *built)
     stamp.finish(output, *built)
     print(f"ffmpeg is ready after {time.monotonic() - started:.0f} s")
 

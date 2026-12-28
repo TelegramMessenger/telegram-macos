@@ -8,6 +8,9 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+developer-cli = ["loom-bridge/language-server"]
+
 [dependencies]
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }

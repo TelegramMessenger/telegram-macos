@@ -68,16 +68,16 @@ extension ChatController {
         return .invoked
     }
 
-    private func editOrScrollHistory(command: Bool) -> KeyHandlerResult {
+    func editOrScrollHistory(command: Bool) -> KeyHandlerResult {
         let presentation = chatInteraction.presentation
-        let choice = ChatWindowInputPresentation.choose(.historyUp, acceptsHistoryKeys, command, presentation.effectiveInput.inputText.isEmpty, presentation.state == .normal, presentation.interfaceState.replyMessageId != nil)
+        let choice = ChatWindowInputPresentation.choose(.historyUp, acceptsHistoryKeys, command, isComposerEmpty, presentation.state == .normal, presentation.interfaceState.replyMessageId != nil)
         if choice == .scroll || choice == .tryEdit && !findAndSetEditableMessage() { genericView.history.scrollUp() }
         return choice.keyResult
     }
 
     private func stepReply(up: Bool, selecting: Bool) -> KeyHandlerResult {
         let state = chatInteraction.presentation.interfaceState, reply = state.replyMessage
-        guard ChatWindowInputPresentation.choose(.replyStep, acceptsHistoryKeys, state.editState != nil, state.inputState.inputText.isEmpty, LoomSystem.current == .mac, selecting) == .invoke else { return .rejected }
+        guard ChatWindowInputPresentation.choose(.replyStep, acceptsHistoryKeys, state.editState != nil, isComposerEmpty, LoomSystem.current == .mac, selecting) == .invoke else { return .rejected }
 
         var found = false
         self.genericView.history.enumerateItems(reversed: !up, with: { item in

@@ -97,11 +97,6 @@ struct RecorderWaveformMeter {
     }
 }
 
-func recorderDisplayWaveform(_ source: [Int16], buckets: Int) -> (samples: Data, peak: Int32)? {
-    guard !source.isEmpty, buckets > 0 else { return nil }
-    return telegram_sound_waveform(UInt64(buckets), source, source.count * 2).bytes.flatMap(unpackWaveform)
-}
-
 func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
     (0 ..< bytes.count / 2).map { Int16(bitPattern: UInt16(bytes[2 * $0]) | UInt16(bytes[2 * $0 + 1]) << 8) }
 }

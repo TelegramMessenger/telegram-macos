@@ -43,9 +43,7 @@ extension ChatHistoryMediaModeTests {
         let surface = ChatLoomReplySurface(context: context, document: document, bounds: bounds, theme: .light)
         let view = surface.view
         func paintedImage(_ thumb: ChatReplyThumbnail) throws -> LoomPixelImage {
-            var artwork: Element?
-            view.runtime.root.forEachDescendant { if $0.style.image == thumb.name { artwork = $0 } }
-            let el = try XCTUnwrap(artwork)
+            let el = try XCTUnwrap(view.elements(where: { $0.style.image == thumb.name }).last)
             XCTAssertEqual(view.rect(of: el).size, thumb.arguments.boundingSize); XCTAssertNil(view.nativeView(for: el))
             return try XCTUnwrap(view.theme.images?(thumb.name))
         }

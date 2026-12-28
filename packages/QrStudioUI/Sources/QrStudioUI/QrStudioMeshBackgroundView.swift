@@ -1,93 +1,29 @@
 import Foundation
 import LoomUI; import LoomCore
-
-private func qrStudioMeshWeights(_ t: Double) -> (Double, Double, Double) {
-    let scaled = min(max(t, 0.0), 1.0) * 2.0
-    let isSecond = scaled >= 1.0
-    let u = isSecond ? scaled - 1.0 : scaled
-    let u2 = u * u, u3 = u2 * u
-    let h00 = 2.0 * u3 - 3.0 * u2 + 1.0
-    let h10 = u3 - 2.0 * u2 + u
-    let h01 = -2.0 * u3 + 3.0 * u2
-    let h11 = u3 - u2
-    return isSecond ? (-h10 * 0.5, h00 - h11, h10 * 0.5 + h01 + h11) : (h00 - h10 - h11 * 0.5, h10 + h01, h11 * 0.5)
-}
-
-private func qrStudioMeshSurface(_ values: [Double], stride: Int, component: Int, _ ws: (Double, Double, Double), _ wt: (Double, Double, Double)) -> Double {
-    func row(_ r: Int) -> Double {
-        let base = r * 3 * stride + component
-        return values[base] * ws.0 + values[base + stride] * ws.1 + values[base + 2 * stride] * ws.2
-    }
-    return row(0) * wt.0 + row(1) * wt.1 + row(2) * wt.2
-}
-
-private func qrStudioMeshPoint(_ points: [Double], _ s: Double, _ t: Double) -> (x: Double, y: Double) {
-    let ws = qrStudioMeshWeights(s), wt = qrStudioMeshWeights(t)
-    return (qrStudioMeshSurface(points, stride: 2, component: 0, ws, wt), qrStudioMeshSurface(points, stride: 2, component: 1, ws, wt))
-}
-
-private func qrStudioMeshInverse(_ points: [Double], _ x: Double, _ y: Double) -> (s: Double, t: Double) {
-    var s = x, t = y
-    let h = 1e-4
-    for _ in 0 ..< 8 {
-        let p = qrStudioMeshPoint(points, s, t)
-        let ex = p.x - x, ey = p.y - y
-        if abs(ex) < 1e-5 && abs(ey) < 1e-5 { break }
-        let s0 = max(0.0, s - h), s1 = min(1.0, s + h)
-        let t0 = max(0.0, t - h), t1 = min(1.0, t + h)
-        let ps1 = qrStudioMeshPoint(points, s1, t), ps0 = qrStudioMeshPoint(points, s0, t)
-        let pt1 = qrStudioMeshPoint(points, s, t1), pt0 = qrStudioMeshPoint(points, s, t0)
-        let dsx = (ps1.x - ps0.x) / (s1 - s0), dsy = (ps1.y - ps0.y) / (s1 - s0)
-        let dtx = (pt1.x - pt0.x) / (t1 - t0), dty = (pt1.y - pt0.y) / (t1 - t0)
-        let det = dsx * dty - dtx * dsy
-        guard abs(det) > 1e-9 else { break }
-        s = min(max(s - (dty * ex - dtx * ey) / det, 0.0), 1.0)
-        t = min(max(t - (-dsy * ex + dsx * ey) / det, 0.0), 1.0)
-    }
-    return (s, t)
-}
+import TelegramRust
 
 private let qrStudioMeshOverscan: Double = 0.12
 
 func qrStudioMeshImage(colors: [QrStudioColor], size: CGSize, time: Double = 0.0) -> LoomPixelImage? {
     guard colors.count == 9, size.width > 0.0, size.height > 0.0 else { return nil }
-    let overscan = qrStudioMeshOverscan, points = QrStudioMesh.points(at: time, pull: .zero)
-    let lab = colors.flatMap { let (l, a, b) = $0.oklab; return [Double(l), Double(a), Double(b)] }
-    let mesh = points.flatMap { [Double($0.x), Double($0.y)] }
-    let span = 1.0 + overscan * 2.0
-    let width = Int(64.0 * span), height = max(2, min(320, Int(64.0 * Double(size.height / size.width) * span)))
-    let gridX = 17, gridY = max(17, min(48, Int(ceil(17.0 * Double(height) / Double(width)))))
-    var gridS = [Double](repeating: 0.0, count: gridX * gridY)
-    var gridT = [Double](repeating: 0.0, count: gridX * gridY)
-    for j in 0 ..< gridY {
-        for i in 0 ..< gridX {
-            let st = qrStudioMeshInverse(mesh, Double(i) / Double(gridX - 1), Double(j) / Double(gridY - 1))
-            gridS[j * gridX + i] = st.s
-            gridT[j * gridX + i] = st.t
-        }
+    let span = 1.0 + qrStudioMeshOverscan * 2.0
+    let width = Int(64.0 * span), height = Int(max(2, min(320, 64.0 * Double(size.height / size.width) * span)))
+    var mesh: [Double] = []
+    mesh.reserveCapacity(45)
+    for color in colors {
+        let (l, a, b) = color.oklab
+        mesh.append(Double(l))
+        mesh.append(Double(a))
+        mesh.append(Double(b))
     }
-    func sample(_ grid: [Double], _ i0: Int, _ j0: Int, _ fx: Double, _ fy: Double) -> Double {
-        let top = grid[j0 * gridX + i0] + (grid[j0 * gridX + i0 + 1] - grid[j0 * gridX + i0]) * fx
-        let bottom = grid[(j0 + 1) * gridX + i0] + (grid[(j0 + 1) * gridX + i0 + 1] - grid[(j0 + 1) * gridX + i0]) * fx
-        return top + (bottom - top) * fy
+    for point in QrStudioMesh.points(at: time, pull: .zero) {
+        mesh.append(Double(point.x))
+        mesh.append(Double(point.y))
     }
-    var pixels = [UInt8](repeating: 255, count: width * height * 4)
-    for y in 0 ..< height {
-        let gy = min(max(-overscan + (Double(y) + 0.5) / Double(height) * span, 0.0), 1.0) * Double(gridY - 1)
-        let j0 = min(Int(gy), gridY - 2), fy = gy - Double(j0)
-        for x in 0 ..< width {
-            let gx = min(max(-overscan + (Double(x) + 0.5) / Double(width) * span, 0.0), 1.0) * Double(gridX - 1)
-            let i0 = min(Int(gx), gridX - 2), fx = gx - Double(i0)
-            let ws = qrStudioMeshWeights(sample(gridS, i0, j0, fx, fy))
-            let wt = qrStudioMeshWeights(sample(gridT, i0, j0, fx, fy))
-            let c = QrStudioColor(oklab: CGFloat(qrStudioMeshSurface(lab, stride: 3, component: 0, ws, wt)), CGFloat(qrStudioMeshSurface(lab, stride: 3, component: 1, ws, wt)), CGFloat(qrStudioMeshSurface(lab, stride: 3, component: 2, ws, wt)))
-            let i = (y * width + x) * 4
-            pixels[i] = UInt8(min(max(c.r * 255.0, 0.0), 255.0))
-            pixels[i + 1] = UInt8(min(max(c.g * 255.0, 0.0), 255.0))
-            pixels[i + 2] = UInt8(min(max(c.b * 255.0, 0.0), 255.0))
-        }
-    }
-    return qrStudioPixelsImage(pixels, width: width, height: height, premultipliedAlpha: false)
+    var bgra = [UInt8](repeating: 0, count: width * height * 4)
+    let length = bgra.count
+    guard telegram_qr_mesh_background(UInt64(height), mesh, mesh.count * 8, &bgra, length) == TELEGRAM_RUST_DONE else { return nil }
+    return LoomBitmap.image(bgra, width: width, height: height, bytesPerRow: width * 4, space: qrStudioSRGB)
 }
 
 func qrStudioMeshFrame(_ size: CGSize, at time: Double, stretch: CGSize = .zero, tilt: SIMD2<Double> = .zero) -> CGRect {

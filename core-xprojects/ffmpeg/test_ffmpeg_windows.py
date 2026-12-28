@@ -11,10 +11,17 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ffmpeg_windows as windows
+import calls
 import calls_windows
 
 
 class FFmpegWindowsTests(unittest.TestCase):
+    def licence_sources(self, output):
+        for path in calls.FFMPEG_LICENCES.values():
+            file = output / "build" / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+
     def setUp(self):
         self.mac = windows.PINS["ffmpeg"].read_text()
 
@@ -84,6 +91,7 @@ class FFmpegWindowsTests(unittest.TestCase):
             def build(name, *args):
                 if name == "ffmpeg":
                     real_build(name, *args)
+                    self.licence_sources(output)
 
             def copy_then_stop(source, target, *args, **kwargs):
                 result = real_copy(source, target, *args, **kwargs)
@@ -135,6 +143,8 @@ class FFmpegWindowsTests(unittest.TestCase):
         def build(name, destination, known, env, actual_arch):
             compilers = [Path(which(tool, env["PATH"])).parent for tool in ("clang", "clang-cl")]
             builds.append((name, actual_arch, env["PATH"], os.environ["PATH"], compilers))
+            if name == "ffmpeg":
+                self.licence_sources(destination)
         stack = ExitStack()
         self.addCleanup(stack.close)
         for replacement in (
@@ -247,9 +257,12 @@ class FFmpegWindowsTests(unittest.TestCase):
     def test_a_folder_outside_the_windows_code_page_can_hold_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder).resolve() / "\u041d"
+            def build(*_):
+                self.licence_sources(output)
+
             with patch.object(windows.sys, "platform", "win32"), patch.object(windows.sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "x64"]), \
                     patch.object(windows, "visual_studio"), patch.object(windows, "clean_environment", return_value={"PATH": ""}), \
-                    patch.object(windows.shutil, "which", return_value=str(output.parent / "tool")), patch.object(windows, "build"), patch("builtins.print"), patch.dict(os.environ), \
+                    patch.object(windows.shutil, "which", return_value=str(output.parent / "tool")), patch.object(windows, "build", build), patch("builtins.print"), patch.dict(os.environ), \
                     patch("io.text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252"):
                 windows.main()
             self.assertIn(output.as_posix(), (output / "pkg-config").read_text(encoding="utf-8"))

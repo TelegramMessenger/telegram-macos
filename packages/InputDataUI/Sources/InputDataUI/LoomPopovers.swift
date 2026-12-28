@@ -73,7 +73,7 @@ public final class LoomPopoverHandle {
     fileprivate let ready = MetaDisposable()
     fileprivate var place: () -> Void = {}
     private let anchor: () -> InteractionContentAnchor.Region?
-    private weak var previous: LoomFocusTarget?
+    private var restoreFocus: (() -> Bool)?
     private var observations: [PlatformObservation] = []
     private var exitCheck: DispatchWorkItem?, hoverOptions: LoomRecord?
     private var themeBinding: LoomChromeTheme?
@@ -136,7 +136,7 @@ public final class LoomPopoverHandle {
             if let controller { surface?.tint(controller.popoverBackgroundColor) }
         }
         control?.setAccessibilitySelected(true)
-        (isShown, previous) = (true, window.focusTarget)
+        (isShown, restoreFocus) = (true, window.focusRestorer())
         installHandlers(window, isStatic: isStatic)
         let responder = controller.becomeFirstResponder()
         let finish = { [weak self, weak controller, weak window] (_: Bool) in
@@ -216,7 +216,7 @@ public final class LoomPopoverHandle {
         control?.setAccessibilitySelected(false)
         controller.dismissPopover = nil
         controller.viewWillDisappear(fade)
-        if holds, let window, !(window.makeFirstResponder(previous) && window.contentHost.map(window.hasFocus) == true) { window.refocus() }
+        if holds, let window, !(restoreFocus?() == true && window.contentHost.map(window.hasFocus) == true) { window.refocus() }
         if fade, let surface { surface.fade { [weak self] in self?.finishClose() } } else { finishClose(animated: false) }
     }
 

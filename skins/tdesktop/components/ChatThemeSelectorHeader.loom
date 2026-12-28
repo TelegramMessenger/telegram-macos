@@ -1,0 +1,18 @@
+component ChatThemeSelectorHeader(peer, bubbled, tiles = 0) {
+    ZStack(alignment: .top) {
+        HStack(spacing: 0) {
+            Text(l10n("ChatTheme.Theme")).font(size: 16, weight: .semibold).color("boxTitle").lineLimit(1)
+            Spacer()
+        }.padding(leading: 22, trailing: 180).pixelCenter("round").fillWidth().frame(maxWidth: max(420, tiles * 90 + 22), height: 48)
+        HStack(spacing: 0) {
+            Spacer()
+            Text(l10n("ChatTheme.Colorful")).font(size: 13).color(.text).lineLimit(1)
+            ZStack {
+                RowSwitch(on: bubbled).accessibility(l10n("ChatTheme.Colorful"), role: "switch", value: bubbled)
+            }.margin(leading: 10, trailing: 6).onTap { emit("colorful") }.id("colorful")
+            IconAction(variant: .sheet, image: "icon.glassClose", size: 48)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("cancel") }.id("cancel")
+        }.pixelCenter("round").fillWidth().frame(height: 48)
+    }.fillWidth().frame(height: 44)
+}

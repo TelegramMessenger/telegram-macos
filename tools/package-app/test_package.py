@@ -769,11 +769,9 @@ class TelegramPackageTests(unittest.TestCase):
         app = package.App(HOST)
         build = package.load(app.script)
         sources = [(HOST / source.partition("#")[0]).resolve() for source in app.licenses.values()]
-        ffmpeg = build.FFMPEG.resolve()
-        for codec in package.load(build.CALLS).FFMPEG:
-            self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
+        self.assertCountEqual(app.ffmpeg_licenses.values(), package.load(build.CALLS).FFMPEG)
         submodules = ("packages/Loom", "submodules/telegram-ios", "submodules/telegram-ios/third-party/td/td", "submodules/tg_owt", "submodules/tgcalls", "submodules/tinyasr", "submodules/tlottie")
-        later = [ffmpeg, build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
+        later = [build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
         for source in (app.script, app.engine, *here, HOST / app.desktop["entry"], HOST / app.desktop["icon"]):
             self.assertTrue(source.is_file(), source)
@@ -1152,6 +1150,56 @@ class LinuxPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "points to a missing resource: .*zoneinfo.res"):
             package.copy_data(self.root, "data/*.res", self.output)
         self.assertEqual(list(self.output.iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("readlink"), "requires Linux and readlink")
+    def test_launcher_preserves_newlines_at_the_end_of_its_directory(self):
+        script = package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin").replace("@MULTIARCH@", "")
+        for suffix in ("", "\n", "\n\n"):
+            folder = f"Release{suffix}"
+            launcher = self.put(f"{folder}/Telegram", script)
+            launcher.chmod(0o755)
+            binary = launcher.with_name("Telegram.bin")
+            shutil.copy2(shutil.which("readlink"), binary)
+            link = self.root / f"link-{len(suffix)}"
+            link.symlink_to(launcher.relative_to(self.root))
+            for invocation in (str(launcher), f"./{folder}/Telegram", f"./{link.name}"):
+                with self.subTest(invocation=invocation):
+                    result = subprocess.run([invocation, "-f", "/proc/self/exe"], cwd=self.root, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, str(binary) + "\n")
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_checks_the_manifest_beside_its_own_script(self):
+        manifest = self.put(f"Release/{package.FILES}", "Telegram\n")
+        neighbor = self.put("Release/Telegram", "keep this file")
+        self.assertFalse((neighbor.parent / "add-to-menu").exists())
+        for folder in ("Release\n", "Release\n\n"):
+            self.output = self.root / folder
+            self.put(f"{folder}/uninstall", package.UNINSTALL.replace("@FILES@", package.FILES))
+            result = self.script("uninstall")
+            with self.subTest(folder=folder):
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{self.output / package.FILES} is missing", result.stderr)
+                self.assertEqual(manifest.read_text(), "Telegram\n")
+                self.assertEqual(neighbor.read_text(), "keep this file")
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_unrepresentable_menu_path_allows_only_a_noop_remove(self):
+        self.assertEqual(self.menu("Release").returncode, 0)
+        entry = self.root / "data/applications/telegram.desktop"
+        links = self.put("config/mimeapps.list", "[Default Applications]\nx-scheme-handler/tg=telegram.desktop;\n")
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", f"[Desktop Entry]\nTryExec={self.root / 'Release'}/Telegram\n")
+        original = {file: file.read_bytes() for file in (entry, links, autostart)}
+        self.output = self.root / "Release\n"
+        self.assertEqual(self.menu(self.output.name).returncode, 1)
+        self.assertEqual(self.script("add-to-menu", "--moved").returncode, 1)
+        self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+        self.output = self.root / "Other release"
+        self.output.mkdir()
+        package.add_menu_entry(self.root / "app", {"entry": "telegram.desktop", "icon": "logo.png"}, self.output)
+        self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+        for file, content in original.items():
+            self.assertEqual(file.read_bytes(), content)
 
     def test_the_listed_programs_and_real_files_are_collected(self):
         description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings", "data/zoneinfo"],

@@ -72,7 +72,6 @@ let screens: [Target] = [
             "PeerInfoUI",
             "PeerInfoRules",
             "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"),
-            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
             .product(name: "HostedRows", package: "HostedRows"),

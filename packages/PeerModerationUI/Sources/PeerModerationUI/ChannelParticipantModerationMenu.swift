@@ -24,8 +24,12 @@ final class ChannelParticipantModerationMenu {
     private let disposable = MetaDisposable()
     private(set) var isAuthorized = false
 
-    init(accountPeerId: PeerId, member: Peer, participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError>) {
+    init(accountPeerId: PeerId, member: Peer, participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError>, promoting: Bool = false) {
         let mayOffer = { (channel: TelegramChannel, participant: ChannelParticipant?) -> Bool in
+            if promoting {
+                guard let participant else { return channel.hasPermission(.addAdmins) && member.id != accountPeerId }
+                return participant.peerId == member.id && ModerationEligibility.mayPromote(moderationRole(participant, accountPeerId: accountPeerId), canAddAdmins: channel.hasPermission(.addAdmins), isSelf: member.id == accountPeerId, accountIsCreator: channel.flags.contains(.isCreator))
+            }
             let eligibility = ModerationEligibility(isChannel: channel.isChannel, canBanMembers: channel.hasPermission(.banMembers), isSelf: member.id == accountPeerId, isUserOrBot: member.isUser || member.isBot)
             guard let participant else { return eligibility.mayOffer }
             return participant.peerId == member.id && eligibility.mayModerate(moderationRole(participant, accountPeerId: accountPeerId), accountIsCreator: channel.flags.contains(.isCreator))
@@ -47,13 +51,24 @@ final class ChannelParticipantModerationMenu {
         }
         let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: "menu_restrict")
         let ban = ChannelParticipantModerationMenuItem(L.chat.contextBan, authorization: self, handler: ban, destructive: true, itemImage: "menu_ban")
-        disposable.set(authorizedParticipant.start(next: { [weak self, weak restrict, weak ban] participant in
+        return authorize([restrict, ban])
+    }
+
+    func promoteItems(channel: TelegramChannel, promote: @escaping () -> Void) -> [ContextMenuItem] {
+        guard mayOffer(channel, nil) else {
+            return []
+        }
+        return authorize([ChannelParticipantModerationMenuItem(L.channel.memberPromote, authorization: self, handler: promote, itemImage: "menu_promote")])
+    }
+
+    private func authorize(_ items: [ChannelParticipantModerationMenuItem]) -> [ContextMenuItem] {
+        let weakItems = items.map { item in { [weak item] in item } }
+        disposable.set(authorizedParticipant.start(next: { [weak self] participant in
             let isAuthorized = participant != nil
             self?.isAuthorized = isAuthorized
-            restrict?.updateAuthorization(isAuthorized)
-            ban?.updateAuthorization(isAuthorized)
+            weakItems.forEach { $0()?.updateAuthorization(isAuthorized) }
         }))
-        return [restrict, ban]
+        return items
     }
 
     deinit {
@@ -127,6 +142,29 @@ private enum ChannelParticipantModerationResult {
     case unauthorized
     case verified
     case unverified
+}
+
+func channelParticipantPromoteMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: Peer) -> [ContextMenuItem] {
+    let peerId = channel.id
+    let participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError> = context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: member.id)
+    |> map { (channel, $0) }
+    let menu = ChannelParticipantModerationMenu(accountPeerId: context.peerId, member: member, participant: participant, promoting: true)
+    let authorizedParticipant = menu.authorizedParticipant
+    return menu.promoteItems(channel: channel, promote: {
+        _ = authorizedParticipant.startStandalone(next: { participant in
+            guard let participant else {
+                LoomAppUI.info(L.unscoped.unknownError, for: context.hostWindow)
+                return
+            }
+            if let controller = LoomScreens.modal("channel.admin", context: context, native: [
+                "peerId": peerId,
+                "adminId": member.id,
+                "initialParticipant": participant,
+            ]) {
+                LoomScreens.present(controller, for: context.window)
+            }
+        })
+    })
 }
 
 public func channelParticipantModerationMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: Peer, participant: ChannelParticipant? = nil) -> [ContextMenuItem] {

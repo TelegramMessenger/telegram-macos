@@ -45,13 +45,14 @@ public final class DesktopFilePanels: OpenPanelPhotoPicker {
     }
 
     public func cancelAll() { registry.cancelAll() }
+    public func isOpen(over window: AnyObject) -> Bool { registry.isOpen(over: window) }
 }
 
 public final class DesktopFilePanelRegistry {
     private let deliver: (@escaping () -> Void) -> Void
     private let observeParentClose: (AnyObject, @escaping () -> Void) -> PlatformObservation?
     private let lock = NSLock()
-    private var active: [ObjectIdentifier: PlatformPanel] = [:]
+    private var active: [ObjectIdentifier: (panel: PlatformPanel, window: () -> AnyObject?)] = [:]
 
     public init(deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
                 observeParentClose: @escaping (AnyObject, @escaping () -> Void) -> PlatformObservation?) {
@@ -62,7 +63,7 @@ public final class DesktopFilePanelRegistry {
     deinit { cancelAll() }
 
     public func cancelAll() {
-        let panels = lock.withLock { Array(active.values) }
+        let panels = lock.withLock { active.values.map(\.panel) }
         panels.forEach { $0.cancel() }
     }
 
@@ -73,7 +74,9 @@ public final class DesktopFilePanelRegistry {
             self?.forget(panel)
             deliver { completion(outcome) }
         }
-        lock.withLock { active[ObjectIdentifier(panel)] = panel }
+        var parent: AnyObject?
+        if case let .sheet(window) = host { parent = window }
+        lock.withLock { active[ObjectIdentifier(panel)] = (panel, { [weak parent] in parent }) }
         if case let .sheet(window) = host, let observation = observeParentClose(window, { [weak panel] in panel?.cancel() }) {
             panel.keep(observation)
         }
@@ -83,6 +86,8 @@ public final class DesktopFilePanelRegistry {
         }
         return panel
     }
+
+    public func isOpen(over window: AnyObject) -> Bool { lock.withLock { active.values.contains { $0.window() === window } } }
 
     private func forget(_ panel: PlatformPanel) {
         lock.withLock { active[ObjectIdentifier(panel)] = nil }

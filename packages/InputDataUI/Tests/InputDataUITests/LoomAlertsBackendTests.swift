@@ -1,9 +1,17 @@
 import ColorPalette
 import LoomCore
 import LoomUI
+import PlatformServices
 import TelegramTheme
 import XCTest
 @testable import InputDataUI
+
+private final class Reader: DesktopAccessibilitySource {
+    var spoken: [String] = []
+    func currentState() -> DesktopAccessibilityState { DesktopAccessibilityState(screenReaderEnabled: true) }
+    func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    func announce(_ text: String) { spoken.append(text) }
+}
 
 final class LoomAlertsBackendTests: XCTestCase {
     override func setUp() { UITestBootstrap.install() }
@@ -57,11 +65,15 @@ final class LoomAlertsBackendTests: XCTestCase {
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { look in LoomUIEnvironment { LoomUIContext(theme: look.colors.isDark ? .dark : .light, localize: { $0 }) } })
         content.addSubview(page)
+        let reader = Reader(), usual = Platform.current
+        Platform.install(Platform.headless(accessibility: DesktopAccessibility(source: reader)))
+        defer { Platform.install(usual) }
         for pressable in [false, true] {
-            let close = try XCTUnwrap(LoomAlertsBackend.presentToast(ToastRequest(text: "Copied to Clipboard", callback: pressable ? { _ in } : nil), for: window))
+            let close = try XCTUnwrap(LoomAlertsBackend.presentToast(ToastRequest(text: "**Link** copied", title: pressable ? "Chat" : nil, button: pressable ? "Undo" : nil, callback: pressable ? { _ in } : nil), for: window))
             XCTAssertEqual(content.hitTest(CGPoint(x: content.bounds.midX, y: content.bounds.midY)) === page, !pressable, "pressable: \(pressable)")
             close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
         }
+        XCTAssertEqual(reader.spoken, ["Link copied", "Chat. Link copied. Undo"])
         defer { LoomSkinHost.official = false; LoomModals.closeAll(in: window) }
         (LoomSkinHost.official, _, _) = (true, LoomModals.darkStages.add(window), LoomAlertsBackend.presentToast(ToastRequest(text: "Copied to Clipboard"), for: window))
         LoomAppUI.ask("Delete this story?", for: window)

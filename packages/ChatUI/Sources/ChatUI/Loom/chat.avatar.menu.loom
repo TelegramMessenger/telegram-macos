@@ -11,7 +11,7 @@ func canEditTag(a) = !a.broadcast && ((a.isSelf && a.canEditRank) || a.canManage
 func adminRows(a) = [separator()] + present([
     canEditTag(a) ? entry(l10n("Channel.Member.EditTag"), "menu_tag_rename", "editTag") : nil,
     ["custom": "moderation"],
-    a.canAddAdmins ? entry(l10n("Channel.Member.Promote"), "menu_promote", "promote") : nil
+    a.canAddAdmins ? ["custom": "promote"] : nil
 ])
 
 func searchable(m) = (m.chatIsGroup || m.chatIsSupergroup) && !m.chatMonoForum && !m.log && m.historyMode

@@ -6,7 +6,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
-import TelegramMediaImages
 import TelegramMedia
 
 import InputDataUI
@@ -373,7 +372,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }))
     }
 
-    private func previewItem(for name: String) -> LoomMediaImages.Item? {
+    private func previewItem(for name: String) -> ChatListLoomRows.PreviewItem? {
         ChatListLoomRows.previewMediaItem(for: name, context: context) { rowKey in
             if rowKey == Self.rootKey {
                 return rootMessages.map { $0._asMessage() }

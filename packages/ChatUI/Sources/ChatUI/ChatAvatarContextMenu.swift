@@ -173,18 +173,8 @@ enum ChatAvatarContextMenu {
                     let items = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, peer, nil)) ?? []
                     return log ? items : Array(items.prefix(1))
                 }
-                actions["promote"] = {
-                    _ = fetchParticipant.start(next: { rendered in
-                        if let rendered = rendered {
-                            if let controller = LoomScreens.modal("channel.admin", context: context, native: [
-                                "peerId": peerId,
-                                "adminId": authorId,
-                                "initialParticipant": rendered.participant,
-                            ]) {
-                                LoomScreens.present(controller, for: context.window)
-                            }
-                        }
-                    })
+                custom["promote"] = {
+                    AppActions.perform(.featureParticipantPromoteMenuItems, context, (channel, peer)) ?? []
                 }
             }
             let items = LoomMenuHost.items("chat.avatar.menu", bundle: .module, data: facts.loomValue, custom: { fields in

@@ -1,7 +1,5 @@
 import AppKit
 import HostedRows
-import LoomUI
-import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {

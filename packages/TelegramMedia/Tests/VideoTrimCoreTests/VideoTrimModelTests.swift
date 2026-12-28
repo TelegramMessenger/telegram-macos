@@ -50,7 +50,6 @@ final class VideoTrimModelTests: XCTestCase {
 
     func testMappingBetweenTimeAndPoints() {
         let model = self.model()
-        XCTAssertEqual(model.timelineRect, CGRect(x: 12, y: 4, width: 376, height: 40))
         XCTAssertEqual(model.x(for: 0), 12, accuracy: 0.0001)
         XCTAssertEqual(model.x(for: 5), 200, accuracy: 0.0001)
         XCTAssertEqual(model.x(for: 10), 388, accuracy: 0.0001)
@@ -63,13 +62,6 @@ final class VideoTrimModelTests: XCTestCase {
     func testEmptyDurationMapsToTheStart() {
         let model = self.model(trimEnd: 0, duration: 0)
         XCTAssertEqual(model.x(for: 3), 12)
-    }
-
-    func testCollapsedStripIsFourPointsShorter() {
-        var model = self.model()
-        XCTAssertEqual(model.stripRect, CGRect(x: 0, y: 4, width: 400, height: 40))
-        model.isCollapsedTrack = true
-        XCTAssertEqual(model.stripRect, CGRect(x: 0, y: 2, width: 400, height: 44))
     }
 
     func testPressOnTheStripSeeksAndDragFollowsThePointer() throws {

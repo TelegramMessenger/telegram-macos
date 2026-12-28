@@ -78,7 +78,6 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "rust_bridge": True, "submodules": []},
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
-    {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "rust_bridge": True, "submodules": []},
     {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},

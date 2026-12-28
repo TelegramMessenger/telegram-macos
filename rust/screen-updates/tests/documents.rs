@@ -144,6 +144,14 @@ fn a_screen_is_listed_once() {
     let screen = format!("{{\"id\":\"a.b\",\"sha256\":\"{DIGEST}\",\"size\":5,\"added\":true}}");
     let once = Manifest::parse(manifest(&format!(",\"files\":[{screen}],\"skins\":[{screen}]")).as_bytes()).unwrap();
     assert_eq!((once.files[0].is_added, once.skins[0].is_added), (true, false));
+    assert_eq!(once.files[0].sha256, DIGEST.to_lowercase());
+    let duplicate = manifest(&format!(r#","files":[],"skins":[{screen},{screen}]"#));
+    assert_eq!(refusal(Manifest::parse(duplicate.as_bytes())), "the manifest lists a skin twice");
+    for size in [telegram_screen_updates::MAX_FILE, telegram_screen_updates::MAX_FILE + 1] {
+        let entry = format!(r#"{{"id":"chat.row","sha256":"{DIGEST}","size":{size}}}"#);
+        let text = manifest(&format!(r#","files":[{entry}]"#));
+        assert_eq!(Manifest::parse(text.as_bytes()).is_ok(), size == telegram_screen_updates::MAX_FILE);
+    }
     let twice = manifest(&format!(",\"files\":[{screen},{screen}]"));
     assert_eq!(refusal(Manifest::parse(twice.as_bytes())), "the manifest lists a screen twice");
 }
@@ -163,11 +171,41 @@ fn a_sources_manifest_keeps_forty_letters_of_the_commit() {
 
 #[test]
 fn names_and_paths_stay_inside_their_folder() {
-    for path in ["a", "a.b", "a..b", "A-Z_9+x/y.loom", &format!("{}b.c", "A+/".repeat(79))] {
+    for byte in 0..=127u8 {
+        let name = format!("a{}b", char::from(byte));
+        let allowed = byte.is_ascii_alphanumeric() || b"._-+/".contains(&byte);
+        assert_eq!(names::is_safe_source_path(&name), allowed, "{name:?}");
+    }
+    let long_id = "X".repeat(96);
+    assert!(ArchiveKind::Update.allows(&format!("{long_id}.loomb")));
+    for path in
+        ["components", "chat.default", "a+b", "a", "a.b", "a..b", "A-Z_9+x/y.loom", &format!("{}b.c", "A+/".repeat(79))]
+    {
         assert!(names::is_safe_source_path(path), "{path}");
         assert!(ArchiveKind::Sources.allows(&format!("sources/{path}")), "{path}");
     }
-    for path in ["", "/a", "a/", "a//b", "a/.", "a/../b", "../a", "..", "a/.hidden", "a\\b", "a b", "é", "a\0"] {
+    for path in [
+        ".hidden",
+        "a\u{301}",
+        "a\r\nb",
+        "x／y",
+        "a🐈b",
+        "a/b/.c",
+        &format!("{}b.cz", "A+/".repeat(79)),
+        "",
+        "/a",
+        "a/",
+        "a//b",
+        "a/.",
+        "a/../b",
+        "../a",
+        "..",
+        "a/.hidden",
+        "a\\b",
+        "a b",
+        "é",
+        "a\0",
+    ] {
         assert!(!names::is_safe_source_path(path), "{path}");
         assert!(!ArchiveKind::Sources.allows(&format!("sources/{path}")), "{path}");
     }
