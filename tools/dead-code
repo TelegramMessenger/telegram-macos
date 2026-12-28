@@ -13,6 +13,8 @@ sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from swift_masking import mask_source
 DEFAULT_CONFIG = os.path.join(HERE, "dead-code.yml")
 DEFAULT_CACHE = os.path.join(ROOT, ".build", "dead-code")
 DEFAULT_BASELINE = os.path.join(HERE, "dead-code.baseline.json")
@@ -243,10 +245,10 @@ def find_external_swift_importers(target_modules):
         return []
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as handle:
         for mod in sorted(target_modules):
-            handle.write(f"import {mod}\n")
+            handle.write(rf"import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?{re.escape(mod)}\b" + "\n")
         pattern_path = handle.name
     cmd = [
-        "-l", "-F", "-f", pattern_path,
+        "-l", "-f", pattern_path,
         "--glob", "*.swift",
         "--glob", "!**/.build/**",
         "--glob", "!**/DerivedData/**",
@@ -370,16 +372,20 @@ class SourceCache:
 
     def is_app_intents_file(self, rel_path):
         if rel_path not in self.app_intents_cache:
-            self.app_intents_cache[rel_path] = any(line.strip() == "import AppIntents" for line in self.lines(rel_path)[:30])
+            self.app_intents_cache[rel_path] = any(line.strip() == "import AppIntents" for line in self.lines(rel_path))
         return self.app_intents_cache[rel_path]
+
+    def _masked_lines(self, rel_path):
+        return mask_source("\n".join(self.lines(rel_path))).split("\n")
 
     def enclosing_struct(self, rel_path, line_no):
         lines = self.lines(rel_path)
         if line_no <= 0 or line_no > len(lines):
             return None
+        masked = self._masked_lines(rel_path)
         depth = 0
         for idx in range(line_no - 1, -1, -1):
-            text = lines[idx]
+            text = masked[idx]
             depth += text.count("}") - text.count("{")
             if depth < 0:
                 match = STRUCT_DECL.search(text)
@@ -392,9 +398,10 @@ class SourceCache:
         lines = self.lines(rel_path)
         if line_no <= 0 or line_no > len(lines):
             return None
+        masked = self._masked_lines(rel_path)
         depth = 0
         for idx in range(line_no - 1, -1, -1):
-            text = lines[idx]
+            text = masked[idx]
             depth += text.count("}") - text.count("{")
             if depth < 0:
                 match = TYPE_DECL.search(text)
@@ -445,11 +452,13 @@ def collect_inactive_conditional_idents():
         full = os.path.join(ROOT, rel)
         try:
             with open(full, encoding="utf-8", errors="ignore") as handle:
-                lines = handle.read().splitlines()
+                source = handle.read()
         except OSError:
             continue
+        lines = source.splitlines()
+        masked_lines = mask_source(source).splitlines()
         stack = []
-        for line in lines:
+        for line, masked in zip(lines, masked_lines):
             match = COND_DIRECTIVE.match(line)
             if match:
                 kw, rest = match.group(1), match.group(2)
@@ -473,7 +482,7 @@ def collect_inactive_conditional_idents():
                     stack.pop()
                 continue
             if any(frame[0] is False for frame in stack):
-                idents.update(IDENT_RE.findall(line))
+                idents.update(IDENT_RE.findall(masked))
     return idents
 
 
