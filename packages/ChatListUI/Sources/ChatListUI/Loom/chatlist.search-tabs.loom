@@ -96,6 +96,16 @@ on configureTabs(input) {
     selected = any(items, item => item.id == input.selected) ? input.selected : ""
 }
 
+on moveTab(backwards, pages, page) {
+    let order = filter(map(tabs, tab => tab.id), id => contains(pages, id))
+    let n = count(order)
+    let current = findIndex(order, id => id == pages[page])
+    if n > 0 {
+        let next = current < 0 ? (backwards ? n - 1 : 0) : (current + (backwards ? n - 1 : 1)) % n
+        emit("selectPage", findIndex(pages, id => id == order[next]))
+    }
+}
+
 component TopicIconTags() {
     HStack(spacing: 9) {
         for icon in slice(icons, 0, 5) key icon.id {

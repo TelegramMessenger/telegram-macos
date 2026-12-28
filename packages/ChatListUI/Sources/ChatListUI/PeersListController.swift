@@ -706,23 +706,23 @@ public class PeerListSession<Context: AccountContextProtocol> {
         self.searchPages = (tags, searchSection, false)
         searchSection.onSelect?(index)
 
-        let signal = searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue
-        searchReady.set(signal.start(next: { [weak searchSection, weak self] _ in
+        searchReady.set((searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak searchSection, weak self] _ in
             if let searchSection, let self, self.searchSection === searchSection {
-                let frame = self.pane.searchViewRect
-                let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: frame)
+                let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: self.pane.searchViewRect)
                 let slot = LoomHostedControl(tabs?.view ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
+                let ids = LoomCore.Value.list(tags.map { .string(String($0.rawValue)) })
+                let moveTab: ((Bool, Int) -> Void)? = tabs.map { panel in { [weak panel] back, page in _ = panel?.handle("moveTab", [.bool(back), ids, .int(page)]) } }
                 var mounted = false
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
                     guard let self, let searchSection, self.searchSection === searchSection else { return }
                     if action == "mountOverlay", let slot { mounted = true; self.pane.presentSearch(slot, animated: true); return }
-                    if action == "entered" { searchSection.appear(true, on: self.page); return }
+                    if action == "entered" { searchSection.appear(true, on: self.page, onTab: moveTab); return }
+                    if action == "selectPage", let index = args.first?.asInt { searchSection.send("select", index, true); return }
                     guard let id = args.first?.asString else { return }
                     if action == "selectTab", let raw = Int32(id), let tag = Tag(rawValue: raw) {
                         self.callbacks?.selectSearchTag(tag)
                     } else if action == "selectIcon", case .forum = target, id.isEmpty || Int64(id) != nil {
-                        let topics = ChatListSearchSession<Context>.binding(searchSection.pages.first)
-                        topics?.updateForumTopicIcon(Int64(id))
+                        ChatListSearchSession<Context>.binding(searchSection.pages.first)?.updateForumTopicIcon(Int64(id))
                     }
                 }
                 configurePeerSearchTabs(tabs, state: self.state ?? state)
@@ -735,7 +735,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     tabs.handle("enter", [LoomSkinHost.chat?.tokens ?? .null])
                 } else {
                     if !animated { self.completeUndefiedStates(animated: false) }
-                    searchSection.appear(animated, on: self.page)
+                    searchSection.appear(animated, on: self.page, onTab: moveTab)
                 }
                 self.searchTabs = tabs
                 if !mounted { self.pane.presentSearch(slot, animated: animated) }
