@@ -237,3 +237,7 @@ test "two quick taps before preferences update do not turn on every kind" {
     tap("toggle.groupChats")
     expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 2)
 }
+
+test "the used storage and a download limit write their sizes the same way" {
+    expect(usageLabel(1500000000) == "1" + substring(formatUnits(15, 1), 1, 2) + "5 GB" && categorySize(1610612736) == usageLabel(1500000000))
+}

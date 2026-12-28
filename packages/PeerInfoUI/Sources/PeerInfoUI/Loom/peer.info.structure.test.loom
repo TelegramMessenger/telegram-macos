@@ -2759,3 +2759,7 @@ test "Peer IDs show the same label and copy command for users, groups and channe
     handle("channelProfile", args: [["showId": true]])
     expect(result.roles.peerId == ["title": "PEER ID", "copy": "Copy Text"])
 }
+
+test "the commission takes the decimal mark of the region" {
+    expect(startsWith(affiliateTerms(["commission": 155]), "15" + substring(formatUnits(15, 1), 1, 2) + "5%, "))
+}

@@ -87,7 +87,7 @@ func quoteFor(raw, saleCurrency) {
     return [
         "amount": amount != nil && amount > 0 && value >= minimum && value <= maximum ? amount : nil,
         "usd": fiatEstimate(value, ton ? tonUsd() : (starRate ?? 0.013)),
-        "proceeds": value <= 0 ? (floor(percent) == percent ? fixed(percent, 0) : format.double(percent)) + "%"
+        "proceeds": value <= 0 ? (floor(percent) == percent ? fixed(percent, 0) : replace(format.double(percent), ".", amounts.decimalSeparator())) + "%"
             : ton ? amounts.ton(projected, 2) + " TON" : amounts.starsLabel(projected)
     ]
 }

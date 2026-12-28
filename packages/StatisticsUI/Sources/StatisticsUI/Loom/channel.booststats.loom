@@ -4,6 +4,7 @@ meta widthState = "screenWidth"
 requires account, peerId
 meta host = "StatisticsUI.StatisticsPage"
 
+import amounts from "telegram:amounts"
 import dates from "telegram:dates"
 import account
 import boosts
@@ -122,7 +123,7 @@ component Overview(status) {
     VStack(spacing: 8) {
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.Level"), value: str(status.level))
-            OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(floor(status.premiumValue ?? 0)), detail: format.percent(premiumFraction(status), 2))
+            OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(floor(status.premiumValue ?? 0)), detail: amounts.percent(premiumFraction(status), 2))
         }
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.ExistingBoosts"), value: format.number(status.boosts))

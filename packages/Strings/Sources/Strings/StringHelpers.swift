@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public extension String {
     static func prettySized(with size:Int64, afterDot: Int8 = 1, removeToken: Bool = false, round: Bool = false, forceDecimal: Bool = false) -> String {
@@ -27,7 +28,7 @@ public extension String {
         if converted.rounded() == converted && !(forceDecimal && factor > 0) {
             number = String(format: "%.0f", converted)
         }
-        return number + " " + tokens[factor]
+        return number.replacingOccurrences(of: ".", with: SystemLanguage.formats.decimalSeparator ?? ".") + " " + tokens[factor]
     }
 
     var trimmed: String {

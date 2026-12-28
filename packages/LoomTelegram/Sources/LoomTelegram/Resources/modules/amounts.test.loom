@@ -90,6 +90,7 @@ test "Dollars below a cent are zero" {
 
 test "Every amount is written as the region writes a number, and a field gets the plain digits" {
     expect(decimalSeparator() == substring(formatNumber(1.5), 1, 2))
+    expect(percent(0.0375, 2) == replace("3.75%", ".", decimalSeparator()) && percent(-0.0005, 1) == replace("-0.1%", ".", decimalSeparator()) && percent(1.0, 0) == "100%")
     expect(ton(12345670000000, 2) == formatNumber(12345.67))
     expect(stars(12500, 0) == formatNumber(12500))
     expect(stars(12345, 670000000) == formatNumber(12345.67))

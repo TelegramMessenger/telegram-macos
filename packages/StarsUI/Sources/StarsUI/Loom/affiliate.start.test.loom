@@ -244,3 +244,7 @@ test "the cards stand in the middle of a wide page" {
     scenario("wide")
     expect(element("view_existing").frame.x == 168 && element("view_existing").frame.width == 600)
 }
+
+test "a commission takes the decimal mark of the region" {
+    expect(affiliateCommission(155) == replace("15.5%", ".", substring(formatUnits(15, 1), 1, 2)) && affiliateCommission(100) == "10%")
+}

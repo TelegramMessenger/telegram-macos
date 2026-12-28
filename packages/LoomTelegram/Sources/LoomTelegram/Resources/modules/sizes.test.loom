@@ -22,6 +22,6 @@ test "a Premium limit is a whole number of thousands" {
     expect(whole(2097152000) == "2 GB" && whole(4194304000) == "4 GB")
 }
 
-test "a regional size takes the decimal mark of the region" {
-    expect(regional(1610612736) == "1" + substring(formatUnits(15, 1), 1, 2) + "5 GB" && regional(1048576) == "1 MB")
+test "every size takes the decimal mark of the region" {
+    expect(text(1610612736) == replace("1.5 GB", ".", substring(formatUnits(15, 1), 1, 2)) && precise(1048576) == replace("1.0 MB", ".", substring(formatUnits(15, 1), 1, 2)) && decimal(1500) == replace("1.5 KB", ".", substring(formatUnits(15, 1), 1, 2)))
 }
