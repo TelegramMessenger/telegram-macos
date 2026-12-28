@@ -23,6 +23,7 @@ SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 ENGINE = tuple(REPO / "packages" / name for name in ("TelegramCallsCore/Sources/CCallEngine", "TelegramCallsCore/Tests/CCallEngineTests", *(f"CallsMediaIsolation/{part}" for part in ("Sources/CCallMedia", "Sources/CCallParts", "audio", "channel", "include", "remote"))))
 WINDOWS_ONLY = {"calls_windows.py", "opus.py", "windows", "windows.cmake"}
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
+PKG_CONFIG_VARIABLES = ("PKG_CONFIG_LIBDIR", "PKG_CONFIG_PATH", "PKG_CONFIG_SYSROOT_DIR")
 LLVM_TOOLS = ("llvm-ar-18", "llvm-nm-18", "llvm-ranlib-18", "llvm-strip-18", "llvm-objcopy-18")
 TOOLS = {
     "clang-18": "clang-18",
@@ -177,8 +178,9 @@ def values(arch, jobs, output):
     target = f"{machine}-linux-gnu"
     known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "output": output, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}", "pkgconfig": HERE / "pkg-config", "formats": ffmpeg_formats()}
     tools = {name: shutil.which(f"llvm-{name}-18") for name in ("ar", "ranlib", "objcopy")}
-    emulator = "" if native(arch) else shutil.which(f"qemu-{machine}-static")
-    return known | {"toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
+    is_native = native(arch)
+    emulator = "" if is_native else shutil.which(f"qemu-{machine}-static")
+    return known | {"native": is_native, "toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
 
 
 def commands(name, known):
@@ -197,12 +199,13 @@ def own_files(others):
 
 
 def clean_environment(output, known):
-    kept = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR") if name in os.environ}
+    kept = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR", *PKG_CONFIG_VARIABLES) if name in os.environ}
+    if not known["native"]:
+        kept.setdefault("PKG_CONFIG_LIBDIR", f"/usr/lib/{known['target']}/pkgconfig:/usr/share/pkgconfig")
     return kept | {
         "LC_ALL": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "315532800", "GIT_CEILING_DIRECTORIES": str(output),
         "CC": known["c"], "CXX": known["cxx"], "LDFLAGS": "-fuse-ld=lld-18", "AR": "llvm-ar-18", "NM": "llvm-nm-18", "RANLIB": "llvm-ranlib-18",
         "CALLS_OUTPUT": str(output), "CALLS_CXX_LIBRARIES": "-lstdc++",
-        "PKG_CONFIG_LIBDIR": f"/usr/lib/{known['target']}/pkgconfig:/usr/share/pkgconfig",
     }
 
 
@@ -310,13 +313,14 @@ def main():
     output = options.output.resolve() / options.arch
     if not options.ffmpeg and " " in str(output):
         sys.exit("choose a folder without spaces, the compiler flags of the call libraries can't hold them")
-    built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, ffmpeg_formats())
+    known = values(options.arch, options.jobs, output)
+    environment = clean_environment(output, known)
+    pkg_config = {name: environment[name] for name in PKG_CONFIG_VARIABLES if name in environment}
+    built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, known["formats"], pkg_config)
     complete = libraries_present(output)
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
     check(options.arch, names)
-    known = values(options.arch, options.jobs, output)
-    environment = clean_environment(output, known)
     started = time.monotonic()
     if complete and not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
         (output / stamp.UNFINISHED).touch()
