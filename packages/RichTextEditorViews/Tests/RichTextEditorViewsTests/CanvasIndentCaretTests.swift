@@ -16,12 +16,9 @@ final class CanvasIndentCaretTests: AppKitTestCase {
     }
 
     func test_indentTwiceOnEmptyQuoteChild_caretSitsAtIndentInsideQuote() {
-        let v = DocumentCanvasSession()
-        v.setBlocks([.blockQuote(BlockQuote(id: BlockID("q"), children: [
+        let v = makeCanvas([.blockQuote(BlockQuote(id: BlockID("q"), children: [
             .paragraph(ParagraphBlock(id: BlockID("a"), runs: []))
-        ]))], width: 400)
-        _ = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
+        ]))], width: 400, host: true)
         guard let quote = v.boxes[0] as? BlockQuoteBox, let child = quote.children.boxes.first as? BlockBox else {
             return XCTFail("expected a block quote hosting one paragraph")
         }

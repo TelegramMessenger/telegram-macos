@@ -53,9 +53,8 @@ final class CanvasMediaGroupTests: AppKitTestCase {
         XCTAssertEqual(groups(vc).first?.mediaIDs, ["solo", "extra1", "extra2"])
         XCTAssertTrue(vc.boxes.compactMap { $0 as? MediaBlockBox }.isEmpty)
 
-        let vr = DocumentCanvasSession()
         let rid = BlockID("slider-round-trip")
-        vr.setModelBlocks([.mediaGroup(MediaGroupBlock(id: rid, kind: .collage, mediaIDs: ["a", "b"], spoilers: [true, false]))], width: 320)
+        let vr = makeCanvas([.mediaGroup(MediaGroupBlock(id: rid, kind: .collage, mediaIDs: ["a", "b"], spoilers: [true, false]))])
         for k in [MediaGroupKind.slideshow, .collage, .slideshow] {
             vr.setMediaGroupKind(groupID: rid, kind: k)
             guard case let .mediaGroup(ak, aids, _, sp)? = vr.outgoingBlocks().first else { return XCTFail() }

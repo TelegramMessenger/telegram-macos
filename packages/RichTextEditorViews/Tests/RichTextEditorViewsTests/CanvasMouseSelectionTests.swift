@@ -7,12 +7,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasMouseSelectionTests: AppKitTestCase {
     private func makeCanvas() -> (DocumentCanvasSession, TestWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("h"), runs: [TextRun(text: "Hello world")]))], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
-        let win = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
-        return (v, win)
+        host(blocks: [.paragraph(ParagraphBlock(id: BlockID("h"), runs: [TextRun(text: "Hello world")]))])
     }
 
     func test_mouseDrag_createsSelection_andBoldApplies() {

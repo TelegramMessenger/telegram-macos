@@ -12,8 +12,7 @@ final class CanvasEditingTests: AppKitTestCase {
 
     func testTypingAtParagraphEdgesBetweenButtonRowsKeepsFormattingAndUndo() throws {
         for offset in [0, 1, 3] {
-            let view = DocumentCanvasSession()
-            view.setBlocks([
+            let view = makeCanvas([
                 .buttonRow(ButtonRowBlock(id: BlockID("before"))),
                 .paragraph(ParagraphBlock(id: BlockID("body"), runs: [TextRun(text: "A😀")])),
                 .buttonRow(ButtonRowBlock(id: BlockID("after")))

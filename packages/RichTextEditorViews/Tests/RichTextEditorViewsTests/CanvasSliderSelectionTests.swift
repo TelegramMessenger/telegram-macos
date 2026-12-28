@@ -84,8 +84,7 @@ final class CanvasSliderSelectionTests: AppKitTestCase {
     }
 
     func test_collageAndSingleMediaKeepTheirControlIndex() {
-        let canvas = DocumentCanvasSession()
-        canvas.setModelBlocks([
+        let canvas = makeCanvas([
             .mediaGroup(MediaGroupBlock(id: BlockID("collage"), mediaIDs: ["a", "b", "c"])),
             .media(MediaBlock(id: BlockID("single"), kind: .image, mediaID: "image"))
         ], width: 320)

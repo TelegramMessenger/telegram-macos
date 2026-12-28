@@ -9,11 +9,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasMediaBlockTests: AppKitTestCase {
     private func seeded() -> (DocumentCanvasSession, TestWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks([para("p", "hello")], width: 400)
-        let win = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
-        return (v, win)
+        host(blocks: [para("p", "hello")])
     }
 
     private func modelCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320) -> DocumentCanvasSession {
