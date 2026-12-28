@@ -175,6 +175,10 @@ enum L {
         static var offsetAlreadyHave: String { Localization.translate(key: "Premium.Offset.AlreadyHave", hash: 0xa9eed116177fd7d2) }
     }
 
+    enum proxySettings {
+        static var invalidClipboard: String { Localization.translate(key: "ProxySettings.InvalidClipboard", hash: 0x08bf2a7f527edc37) }
+    }
+
     enum recentSessions {
         static var confirmTerminateOthers: String { Localization.translate(key: "RecentSessions.Confirm.TerminateOthers", hash: 0xced748b0d394fdf9) }
     }

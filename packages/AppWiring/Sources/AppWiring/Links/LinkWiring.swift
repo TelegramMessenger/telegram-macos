@@ -172,6 +172,13 @@ private func installLinkActions() {
     }
 }
 
+private func refusesProxyLink(_ url: String) -> Bool {
+    guard ["tg://proxy", "tg://socks", "tg://webproxy"].contains(where: url.lowercased().hasPrefix),
+          proxySettings(from: url).0.map({ !$0.host.isEmpty && (1 ... 65535).contains($0.port) }) != true else { return false }
+    LoomAppUI.info(L.proxySettings.invalidClipboard, for: AppLinks.shared.window())
+    return true
+}
+
 public func applyExternalProxy(_ server: ProxyServerSettings, accountManager: AccountManager<TelegramAccountManagerTypes>) {
     guard let context = AppLinks.shared.current else {
         guard LoomAppDataAccountBackend.acceptsProxy(server) else { return }
@@ -198,6 +205,7 @@ public extension AppLinks {
     }
 
     static func open(_ url: String, startsInteractively: Bool = false, in context: any AppAccountContext) {
+        if refusesProxyLink(url) { return }
         let link = inApp(for: url as NSString, context: context, openInfo: { peerId, _, postId, action in
             let initialAction: ChatInitialAction? = if startsInteractively, case let .start(parameter, _)? = action { .start(parameter: parameter, behavior: .interactive) } else { action }
             confirmLockdownChat(context: context, peerId: peerId) {
@@ -208,6 +216,7 @@ public extension AppLinks {
     }
 
     static func openSignedOut(_ url: String, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Bool {
+        if refusesProxyLink(url) { return true }
         let (proxy, isProxy) = proxySettings(from: url)
         if let proxy { applyExternalProxy(proxy, accountManager: accountManager) }
         guard let route = passportUnavailableRoute(url) else { return isProxy }
