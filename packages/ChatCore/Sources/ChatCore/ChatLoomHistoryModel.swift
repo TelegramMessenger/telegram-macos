@@ -4,7 +4,7 @@ import InputDataUI
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramMedia
-import ChatModeTypes
+import ChatModeTypes; import ChatHistoryModel
 import LoomUI
 import LoomCore
 import ChatHistoryPosition
@@ -151,7 +151,7 @@ final class ChatLoomHistoryRowNode: PlatformAccessibilityNode {
     }
 }
 
-public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewProtocol, QuickPreviewSource {
+public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewProtocol, InteractionContentClipping, QuickPreviewSource {
     public static let duration: Double = 0.2
     static let bottomPinTolerance: CGFloat = 0.01
 
@@ -378,7 +378,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if h.isNaN || h.isInfinite { return 1 }
         return max(ceil(h), 1)
     }
-
 
     private var rows: (offsets: [CGFloat], heights: [CGFloat], total: CGFloat) {
         if let geometry { return geometry }
@@ -782,7 +781,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let key = positionBridge.key(list[row])
         submitEngine(positionBridge.makeIntent(.reveal(key, animated: false)))
     }
-
 
     private var motionRange: NSRange {
         visibleRows(frame.height)
@@ -1325,7 +1323,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         attempt(0)
     }
 
-
     func containerDidMoveToWindow() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -1390,12 +1387,12 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
-        return InteractionContentAnchor(region: { [weak self] in
-            guard let self, let item = self.findItem(stableId) else { return nil }
-            return self.surface?.surfaceDrawnInteractionRegion(for: item, innerId: stableId)
-        })
+        InteractionContentAnchor(region: { [weak self] in self.flatMap { model in model.findItem(stableId).flatMap { model.surface?.surfaceDrawnInteractionRegion(for: $0, innerId: stableId) } } })
     }
 
+    public func contentInteractionClip(for _: AnyHashable) -> InteractionContentAnchor.Region? {
+        InteractionContentAnchor.Region(view: container, rect: CGRect(x: 0, y: container.isFlipped ? contentInsets.top : 0, width: container.bounds.width, height: max(0, container.bounds.height - contentInsets.top)))
+    }
     public func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
 
     public func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
