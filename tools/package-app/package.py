@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import zlib
 from collections import Counter
 from pathlib import Path
@@ -1062,13 +1063,25 @@ def publish(unfinished):
         raise
 
 
+def update_feed(value: str) -> str:
+    try:
+        address = urllib.parse.urlsplit(value)
+        if value.startswith("https://") and address.hostname and not any(char.isspace() for char in address.hostname):
+            return value
+        if value.startswith("file:") and address.path.startswith("/"):
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("use an HTTPS URL with a host or an absolute file URL")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the app for Linux or Windows and pack it")
     parser.add_argument("output", type=Path, metavar="new folder")
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
     parser.add_argument("--jobs", type=int, metavar="N", help="parallel build jobs (a positive integer, defaults to each build step's own limit)")
-    parser.add_argument("--feed", metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
+    parser.add_argument("--feed", type=update_feed, metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
     parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
     parser.add_argument("--oldest-system", action="store_true", help="Linux: stop when a file of the package needs a newer glibc or libstdc++ than \"oldest\" in package.json names")
     parser.add_argument("--setup", action="store_true", help="on Windows, make a setup program beside the zip; it needs Inno Setup 6")
