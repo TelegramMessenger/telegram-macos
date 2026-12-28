@@ -61,6 +61,25 @@ fi
                 override = subprocess.run(cli, env=dict(env, LOOM_BIN=str(path / "loomc-telegram")), capture_output=True, text=True, check=True)
                 self.assertEqual(override.stdout, "swift " + expected + "\n")
 
+    def test_compile_uses_the_native_target_even_with_an_old_compiler_beside_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            target = root / "rust output"
+            host = "x86_64-unknown-linux-gnu"
+            (target / host / "release").mkdir(parents=True)
+            (target / "release").mkdir()
+            write_script(path / "rustc", f"echo {host}")
+            write_script(path / "cargo", "exit 0")
+            write_script(target / "release/loomc", 'echo default')
+            write_script(target / host / "release/loomc", 'echo native')
+            env = dict(PATH=str(path), HOME=str(root), CARGO_TARGET_DIR=str(target))
+            cli = [str(root / "tools/loom/loom"), "page.loom"]
+            for options, wanted in [({}, "default"), ({"CARGO_BUILD_TARGET": host}, "native")]:
+                for cached in ("0", "1"):
+                    result = subprocess.run(cli, env=dict(env, **options, LOOM_CLI_NO_BUILD=cached),
+                                            capture_output=True, text=True, check=True)
+                    self.assertEqual(result.stdout.strip(), wanted)
+
     def test_portable_language_server_and_fuzzer_use_rust(self):
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
