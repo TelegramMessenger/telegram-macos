@@ -1188,7 +1188,7 @@ class LinuxPackageTests(unittest.TestCase):
             app.return_value.build.return_value = (self.root, None)
             app.return_value.collect.side_effect = lambda folder, *_: folder.with_name("new-symbols").mkdir()
             for _ in range(2):
-                with self.assertRaisesRegex(OSError, "no space left"):
+                with self.assertRaisesRegex(SystemExit, "could not archive new: no space left"):
                     package.main()
                 self.assertEqual(list(self.root.glob("*new*")), [])
             output.mkdir()
