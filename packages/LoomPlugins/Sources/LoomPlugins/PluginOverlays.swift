@@ -113,7 +113,7 @@ public final class LoomPluginOverlayView {
             let rect = view.renderedFrame(other)
             return total + max(0, rect.width) * max(0, rect.height)
         }
-        guard covered <= area * LoomPluginLimits.overlayInteractiveCoverage, let surface = element.renderObject as? PlatformSurface else { return false }
+        guard covered <= area * LoomPluginLimits.overlayInteractiveCoverage, let surface = view.layer(of: element) as? PlatformSurface else { return false }
         return admits(surface, within: view.platformHost?.compositingSurface)
     }
 

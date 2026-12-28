@@ -169,14 +169,14 @@ impl Arc {
     }
 }
 
-fn arcs() -> &'static [[Option<Arc>; 2]; COPIES] {
-    static ARCS: OnceLock<[[Option<Arc>; 2]; COPIES]> = OnceLock::new();
+fn arcs() -> &'static [[Option<Box<Arc>>; 2]; COPIES] {
+    static ARCS: OnceLock<[[Option<Box<Arc>>; 2]; COPIES]> = OnceLock::new();
     ARCS.get_or_init(|| {
         std::array::from_fn(|copy| {
             std::array::from_fn(|index| {
                 let [from, to] = [&PIECES[copy].position[index], &PIECES[copy].position[index + 1]];
                 let is_curved = from.leaving.iter().chain(&from.arriving).any(|tangent| *tangent != 0.0);
-                is_curved.then(|| Arc::new(from, to))
+                is_curved.then(|| Box::new(Arc::new(from, to)))
             })
         })
     })
@@ -203,7 +203,7 @@ fn timing(x: f64, [x1, y1, x2, y2]: [f64; 4]) -> f64 {
     coordinate(t, y1, y2)
 }
 
-fn value(keys: &[Key], frame: f64, arcs: Option<&[Option<Arc>; 2]>) -> [f64; 2] {
+fn value(keys: &[Key], frame: f64, arcs: Option<&[Option<Box<Arc>>; 2]>) -> [f64; 2] {
     let (first, last) = (&keys[0], &keys[keys.len() - 1]);
     if frame <= first.time {
         return first.value;

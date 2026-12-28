@@ -518,7 +518,7 @@ public final class LoomPluginRuntime {
 
     fileprivate func composeTo(_ session: LoomPluginSession, peerId: String, focus requested: Bool) {
         let grant = LoomPluginManifest.composePermission
-        let direct = session.liveView?.runtime.isHandlingDirectInput == true
+        let direct = session.liveView?.isHandlingDirectInput == true
         guard available, direct, !session.context.point.background, session.active, let composer = session.composer,
               session.checkCallBudget() else {
             registry.access(session.id, permission: grant, operation: "composer.target", allowed: false)
@@ -720,7 +720,7 @@ public final class LoomPluginRuntime {
 
     fileprivate func openChat(_ session: LoomPluginSession, peerId: String, messageId: String?, call: LoomCall) {
         guard !session.context.point.background, session.active,
-              session.context.point != .overlay || session.liveView?.runtime.isHandlingDirectInput == true else {
+              session.context.point != .overlay || session.liveView?.isHandlingDirectInput == true else {
             call.reply(.bool(false))
             return
         }
@@ -794,7 +794,7 @@ public final class LoomPluginRuntime {
     }
 
     fileprivate func copyText(_ session: LoomPluginSession, text: String) {
-        guard !session.context.point.background, session.active, session.liveView?.runtime.isHandlingDirectInput == true,
+        guard !session.context.point.background, session.active, session.liveView?.isHandlingDirectInput == true,
               session.context.peer.map({ session.canSeePeer($0.id) }) ?? true, !text.isEmpty, text.utf8.count <= 16 * 1024 else { return }
         guard session.authorize("clipboard", "plugin.copyText.destination") else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -854,9 +854,9 @@ public final class LoomPluginRuntime {
         guard available, !session.context.point.background, session.context.point != .overlay, session.active,
               let view = session.liveView, let record = registry.record(session.id), let shareAction,
               session.authorize(grant, "plugin.share.content") else { call.reply(.bool(false)); return }
-        let now = uptime(), pluginID = session.id, digest = session.digest, actions = view.runtime.userActions, snapshots = self.snapshots
+        let now = uptime(), pluginID = session.id, digest = session.digest, actions = view.userActions, snapshots = self.snapshots
         guard actions > 0, actions != session.lastShareAction,
-              ProcessInfo.processInfo.systemUptime - view.runtime.userActionUptime <= LoomPluginLimits.shareActionWindow,
+              ProcessInfo.processInfo.systemUptime - view.userActionUptime <= LoomPluginLimits.shareActionWindow,
               now - (lastShareCancel[pluginID] ?? -.infinity) >= LoomPluginLimits.shareCancelCooldown,
               pendingPrompt == nil,
               let request = LoomPluginShareRequest(content, snapshot: {
@@ -883,9 +883,9 @@ public final class LoomPluginRuntime {
         guard available, allowsNetwork, !session.context.point.background, session.context.point != .overlay, session.active,
               let view = session.liveView, let record = registry.record(session.id), let bot = record.manifest.bot,
               let paymentBackend, session.authorize(grant, "plugin.pay") else { call.reply(failed); return }
-        let pluginID = session.id, digest = session.digest, actions = view.runtime.userActions
+        let pluginID = session.id, digest = session.digest, actions = view.userActions
         guard actions > 0, actions != session.lastPayAction,
-              ProcessInfo.processInfo.systemUptime - view.runtime.userActionUptime <= LoomPluginPayments.actionWindow,
+              ProcessInfo.processInfo.systemUptime - view.userActionUptime <= LoomPluginPayments.actionWindow,
               uptime() - (lastPaymentCancel[pluginID] ?? -.infinity) >= LoomPluginPayments.cancelCooldown,
               let slug = link?.asString.flatMap(LoomPluginPayments.slug),
               let prompt = acquirePrompt() else {
@@ -1129,7 +1129,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     private let registry: LoomPluginRegistry
     private let package: LoomPluginPackage
     private let document: Document
-    private weak var runtime: LoomRuntime?
+    private weak var runtime: (any LoomStateSession)?
     private weak var view: LoomView?
     private var headless: LoomRuntime?
     private var completion: (() -> Void)?
@@ -1332,7 +1332,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
 
     func uiContext(theme: LoomTheme) -> LoomUIContext {
         Self.makeUIContext(theme: sessionTheme(theme), texts: package.texts(locale: activeLocale), locale: activeLocale,
-                           libraries: view?.runtime.libraries ?? libraries())
+                           libraries: view?.pageLibraries ?? libraries())
     }
 
     public func makeView(theme: LoomTheme, locale requested: Locale? = nil, frame: CGRect) -> LoomView? {
@@ -1365,8 +1365,8 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
             self?.allows(LoomPluginManifest.audioPermission) == true
         }
         self.view = view
-        runtime = view.runtime
-        view.runtime.defaultAwaitTimeout = 45
+        runtime = view.pageSession
+        view.defaultAwaitTimeout = 45
         view.onUpdate = { [weak self] metrics in
             self?.check(milliseconds: metrics.lastFlush + metrics.lastLayout + metrics.lastRender)
         }
@@ -1437,7 +1437,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         runtime?.stopSources()
         runtime?.cancelScheduledActions()
         runtime?.cancelPendingAwaits()
-        runtime?.delegate = nil
+        runtime?.detachDelegate()
         view?.removeFromSuperview()
         headless = nil
         pendingReads.removeAll()
@@ -1492,7 +1492,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
             fault("Extension exceeded its memory budget: more than \(elementLimit) elements on screen at once; use List in a ScrollView or show fewer rows")
             return
         }
-        if !LoomRuntimeLimits.fitsValueBudget(runtime.slots, maximum: LoomPluginLimits.stateBytes) {
+        if !runtime.fitsStateBudget(LoomPluginLimits.stateBytes) {
             fault("Extension exceeded its memory budget: more than \(LoomPluginLimits.stateBytes / (1024 * 1024)) MB kept in state; keep fewer items")
             return
         }
@@ -1631,7 +1631,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         for (name, point) in [("plugin.openPage", LoomPluginPoint.page), ("plugin.openModal", .modal)] {
             ownerAction(name) { owner, session, args in
                 guard let entry = args.first?.asString else { return }
-                let direct = !session.context.point.background && session.liveView?.runtime.isHandlingDirectInput == true
+                let direct = !session.context.point.background && session.liveView?.isHandlingDirectInput == true
                 let gesture = direct ? owner.userGesture(plugin: session.id) : nil
                 let payload = args.count > 1 ? args[1] : nil
                 DispatchQueue.main.async { [weak session, weak owner] in

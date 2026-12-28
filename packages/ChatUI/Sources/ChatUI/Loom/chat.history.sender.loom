@@ -1,0 +1,29 @@
+func playsPhoto(row, lite) = row.video && row.premium && !lite
+
+component SenderPicture(row, id, size, lite, selecting, loading) {
+    let inset = row.storyStats && row.groupMessage && !row.ownPeer ? 3 : 0
+    let side = size - 2 * inset
+    ZStack(alignment: .topLeading) {
+        if inset > 0 {
+            StoryRing(count: row.storyCount, unseen: row.storyUnseen, active: row.storyUnseen > 0, close: row.storyClose, live: row.storyLive, loading: loading == row.key, size: size)
+                .frame(width: size, height: size).hitThrough().id("ring:" + id)
+        }
+        RoundedFrame(width: side, height: side, radius: side / 2) {
+            Avatar(image: row.image, size: side).hitThrough().id("sender-image:\(row.key)")
+            if playsPhoto(row, lite) {
+                RoundMedia(name: "layer:sender:\(row.key):\(row.image)", size: side).hitThrough().id("live:" + id)
+            }
+        }.clip().margin(leading: inset, top: inset)
+    }.frame(width: size, height: size).pressScale(1.03).pressOpacity(1).tooltip(row.tooltip)
+        .accessibility(row.tooltip != nil && row.tooltip != "" ? row.tooltip : row.title, role: "button")
+        .onTap {
+            if row.storyStats && row.hasMessage { emit("senderStories", row.key) }
+            else if selecting == nil { emit("listSender", row.key) }
+            else if selecting { emit("selectMessage", row.key) }
+            else { emit("openAuthor", row.key) }
+        }
+        .onPress { emit("photoPress", row.key, pressed) }
+        .onLongPress { if row.menu { emit("photoHold", row.key) } }
+        .onMenu { if row.menu { emit("photoMenu", row.key) } }
+        .id("photo:" + id)
+}

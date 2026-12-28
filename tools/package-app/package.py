@@ -1083,6 +1083,13 @@ class App:
             add_menu_entry(self.tree, self.desktop, output)
 
 
+def archive_package(folder, kind):
+    try:
+        return Path(shutil.make_archive(str(folder), kind, folder.parent, folder.name))
+    except OSError as error:
+        sys.exit(f"could not archive {folder.name}: {error}")
+
+
 def publish(unfinished):
     moved = []
     try:
@@ -1206,7 +1213,7 @@ def main():
             run(folder / launched(app.programs), "--compile", folder / app.resources)
         if app.desktop and SYSTEM == "Linux":
             list_files(folder)
-        package = Path(shutil.make_archive(str(folder), kind, unfinished, folder.name)) if kind else folder
+        package = archive_package(folder, kind) if kind else folder
         if options.smoke:
             smoke(package, launched(app.programs), app.smoke)
         if options.setup:
@@ -1214,8 +1221,6 @@ def main():
     except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
         raise
-    # After a move, another process may have added files to the published tree.
-    # Keep it for inspection if publication fails and we move it back.
     publish(unfinished)
     shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)

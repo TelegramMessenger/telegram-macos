@@ -118,7 +118,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     var chatUpdate: (() -> Void)?
     private let loaded = LoomMediaCache<ObjectIdentifier, Loaded>(capacity: 6)
     private var installedPacks: [String: Pack] = [:]
-    private typealias PackItems = (hash: Int32, first: MediaId?, count: Int, items: [StickerPackItem]); private var packItems: [ItemCollectionId: PackItems] = [:]
+    private let packItems = Atomic(value: [ItemCollectionId: PickerEmojiData.CachedPack]())
     private var files: [Int64: TelegramMediaFile] = [:], searchFiles: [Int64: TelegramMediaFile] = [:]
     private var references: [String: StickerPackReference] = [:], searchReferences: [String: StickerPackReference] = [:]
     private let searchRequest = MetaDisposable(), prefetch = DisposableSet()
@@ -221,7 +221,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
                 self.categories = Dictionary((categories?.groups ?? []).map { (String($0.id), $0) }, uniquingKeysWith: { first, next in
                     self.mode == .intro && next.kind == .greeting && first.kind != .greeting ? next : first
                 })
-                update(categories.pickerRows)
+                update(categories?.pickerRows ?? [])
             }).dispose
         default: return {}
         }
@@ -329,8 +329,8 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     }
 
     var analyticsScreen: AnalyticsScreen? { viewport.analyticsScreen(mode: mode.rawValue).flatMap(AnalyticsScreen.init(rawValue:)) }
-    static func categoryLayer(_ element: Element, context: any AccountContextProtocol) -> LoomHostedLayer? {
-        Source.media(element.style.image) { _, _, _ in nil }.map { StickersPanelCell(context: context, source: $0) }
+    static func categoryLayer(_ element: any LoomMediaSlot, context: any AccountContextProtocol) -> LoomHostedLayer? {
+        Source.media(element.image) { _, _, _ in nil }.map { StickersPanelCell(context: context, source: $0) }
     }
 
     var layers: LoomHostedLayerFactory {
@@ -516,17 +516,17 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     }
 
     private func installed() -> Signal<[Pack], NoError> {
-        let namespace = Namespaces.ItemCollection.CloudStickerPacks, store = context.account.postbox
-        let key: PostboxViewKey = .itemCollectionInfos(namespaces: [namespace])
-        return store.combinedView(keys: [key]) |> mapToSignal { view in
+        let namespace = Namespaces.ItemCollection.CloudStickerPacks, key = PostboxViewKey.itemCollectionInfos(namespaces: [namespace]), store = context.account.postbox
+        return store.combinedView(keys: [key]) |> mapToSignal { [packItems] view in
             let entries = (view.views[key] as? ItemCollectionInfosView)?.entriesByNamespace[namespace] ?? []
             return store.transaction { transaction -> [Pack] in
-                var packs: [Pack] = [], fresh: [ItemCollectionId: PackItems] = [:]
+                var packs: [Pack] = [], next: [ItemCollectionId: PickerEmojiData.CachedPack] = [:]
                 for (i, entry) in entries.enumerated() {
                     guard let info = entry.info as? StickerPackCollectionInfo else { continue }
                     let first = (entry.firstItem as? StickerPackItem)?.file.fileId
-                    let files: [StickerPackItem]
-                    if let hit = self.packItems[entry.id], hit.hash == info.hash, hit.first == first, hit.count == Int(entry.count) { files = hit.items } else { files = transaction.getItemCollectionItems(collectionId: entry.id).compactMap { $0 as? StickerPackItem }; fresh[entry.id] = (info.hash, first, Int(entry.count), files) }
+                    let hit = packItems.with({ $0[entry.id] }).flatMap { $0.hash == info.hash && $0.first == first && $0.count == Int(entry.count) ? $0.items : nil }
+                    let files = hit ?? transaction.getItemCollectionItems(collectionId: entry.id).compactMap { $0 as? StickerPackItem }
+                    next[entry.id] = (info.hash, first, Int(entry.count), files.count, false, files)
                     let cover: Value = ["resource": .bool(info.thumbnail != nil), "fileId": .bool(info.thumbnailFileId != nil), "firstItem": .bool(entry.firstItem is StickerPackItem)]
                     let value: Value = ["packId": .string(Self.key(info.id)), "title": .string(info.title), "shortName": .string(info.shortName),
                                         "cover": cover, "items": .list(files.map { .record(Self.facts($0.file, false)) })]
@@ -536,7 +536,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
                     }
                     packs.append(Pack(entry: entry, info: info, value: value, positions: positions, pages: pages))
                 }
-                self.packItems = fresh
+                _ = packItems.swap(next)
                 return packs
             }
         }
@@ -717,7 +717,7 @@ fileprivate extension StickerGridSource where File == TelegramMediaFile, Pending
     }
 }
 
-private final class StickersPanelCell: LoomLayerProvider {
+private final class StickersPanelCell: LoomSlotLayer {
     private typealias Playback = StickerPlayback<LottiePlayPolicy>
     private static let plans: [StickerPlaybackKey: Playback] = {
         guard let document = try? LoomScreenSource.bundled(id: "entertainment.picker.playback", bundle: .module).bundledDocument() else { return [:] }
@@ -746,7 +746,7 @@ private final class StickersPanelCell: LoomLayerProvider {
     var playsMedia: Bool { true }
     private(set) var sticker: InlineStickerItemLayer?
     private weak var view: LoomView?
-    private weak var element: Element?
+    private weak var element: (any LoomMediaSlot)?
     private var playback: Playback?
     private var playable = false
     private let context: any AccountContextProtocol
@@ -777,7 +777,7 @@ private final class StickersPanelCell: LoomLayerProvider {
 
     func anchor() -> LoomPresentationHost? {
         guard let element, layer.superlayer != nil else { return nil }
-        return view?.popoverAnchor(id: element.style.id)
+        return view?.popoverAnchor(id: element.slotId)
     }
 
     func setPlayable(_ playable: Bool) {
@@ -786,10 +786,10 @@ private final class StickersPanelCell: LoomLayerProvider {
         updatePlayback()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ element: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         self.element = element
         guard size.width > 0, size.height > 0 else { return }
-        let tint = theme.colorOrNil(element.style.foreground)
+        let tint = theme.colorOrNil(element.foreground)
         guard size != self.size || tint != self.tint else { return }
         self.size = size
         self.tint = tint

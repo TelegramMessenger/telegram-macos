@@ -166,12 +166,6 @@ private final class FullExportRun {
         public let typeLabel: String
         public let jsonType: String
     }
-    private struct StoryMeta {
-        public let timestamp: Int32
-        public let text: String
-        public let mediaType: String
-        public let mediaPath: String?
-    }
 
     private static let topAbout = "Machine-readable JSON export of your Telegram data."
     private static let contactsAbout = "If you allow access, contacts are continuously synced with Telegram."
@@ -252,44 +246,38 @@ private final class FullExportRun {
             }
         }
 
+        func writeList<Item>(_ items: [Item], section: String, title: String, about: String,
+                             omitEmptyPage: Bool = false, showAbout: Bool = false,
+                             entry: (Item) -> ExportListEntry, record: (Item) -> [String: Any]) {
+            if let overview, !omitEmptyPage || !items.isEmpty {
+                let fileName = section + ".html"
+                overview.writeListPage(fileName: fileName, title: title, about: showAbout ? about : nil, entries: items.map(entry))
+                menu.append(ExportMenuItem(title: title, counter: String(items.count), href: fileName))
+            }
+            jsonWriter?.writeSection(section, object: ["about": about, "list": items.map(record)])
+        }
+
         if !isCancelled, settings.sections.contains(.contacts) {
             emitStage(.contacts, chatCount: chatCount)
-            let contacts = gatherContacts()
-            if overview != nil {
-                let entries = contacts.map { contact in
-                    ExportListEntry(colorIndex: contact.colorIndex, initials: contact.initials, title: contact.name, subtitle: contact.phone.flatMap { $0.isEmpty ? nil : "+\($0)" }, info: [], href: nil, photoSrc: contact.photoSrc)
-                }
-                overview?.writeListPage(fileName: "contacts.html", title: "Contacts", about: nil, entries: entries)
-                menu.append(ExportMenuItem(title: "Contacts", counter: "\(contacts.count)", href: "contacts.html"))
+            writeList(gatherContacts(), section: "contacts", title: "Contacts", about: Self.contactsAbout) { contact in
+                ExportListEntry(colorIndex: contact.colorIndex, initials: contact.initials, title: contact.name,
+                                subtitle: contact.phone.flatMap { $0.isEmpty ? nil : "+\($0)" }, photoSrc: contact.photoSrc)
+            } record: { contact in
+                ["first_name": contact.name, "last_name": "", "phone_number": contact.phone ?? ""]
             }
-            jsonWriter?.writeSection("contacts", object: [
-                "about": FullExportRun.contactsAbout,
-                "list": contacts.map { contact -> [String: Any] in
-                    return ["first_name": contact.name, "last_name": "", "phone_number": contact.phone ?? ""]
-                }
-            ])
-
-            let frequent = gatherFrequentContacts()
-            if overview != nil, !frequent.isEmpty {
-                let entries = frequent.map { fc in
-                    ExportListEntry(colorIndex: fc.colorIndex, initials: fc.initials, title: fc.name, subtitle: fc.category, info: fc.rating > 0 ? [String(format: "rating: %.2f", fc.rating)] : [], href: nil, photoSrc: fc.photoSrc)
-                }
-                overview?.writeListPage(fileName: "frequent_contacts.html", title: "Frequent contacts", about: nil, entries: entries)
-                menu.append(ExportMenuItem(title: "Frequent contacts", counter: "\(frequent.count)", href: "frequent_contacts.html"))
+            writeList(gatherFrequentContacts(), section: "frequent_contacts", title: "Frequent contacts", about: Self.frequentAbout, omitEmptyPage: true) { contact in
+                ExportListEntry(colorIndex: contact.colorIndex, initials: contact.initials, title: contact.name, subtitle: contact.category,
+                                info: contact.rating > 0 ? [String(format: "rating: %.2f", contact.rating)] : [], photoSrc: contact.photoSrc)
+            } record: { contact in
+                ["name": contact.name, "category": contact.category, "rating": contact.rating]
             }
-            jsonWriter?.writeSection("frequent_contacts", object: [
-                "about": FullExportRun.frequentAbout,
-                "list": frequent.map { fc -> [String: Any] in
-                    return ["name": fc.name, "category": fc.category, "rating": fc.rating]
-                }
-            ])
         }
 
         if !isCancelled, settings.sections.contains(.stories) {
             emitStage(.stories, chatCount: chatCount)
             let storyItems = gatherStoryItems()
             let peerReference = gatherPersonalInfo()?.user.flatMap(PeerReference.init)
-            var metas: [StoryMeta] = []
+            var records: [[String: Any]] = []
             var gridItems: [ExportStoryGridItem] = []
             for (index, item) in storyItems.enumerated() {
                 if isCancelled {
@@ -298,108 +286,79 @@ private final class FullExportRun {
                 emit(.progress(ExportProgress(stage: .stories, chatCount: chatCount, processed: index + 1, total: storyItems.count)))
                 let media = item.media._asMedia()
                 let isVideo = (media as? TelegramMediaFile)?.isVideo ?? false
-                let mediaType: String
-                if media is TelegramMediaImage {
-                    mediaType = "photo"
-                } else if isVideo {
-                    mediaType = "video"
-                } else if media is TelegramMediaFile {
-                    mediaType = "file"
-                } else {
-                    mediaType = ""
+                let paths = peerReference.map { downloadStoryMedia(item, index: index, peerReference: $0) }
+                if overview != nil {
+                    gridItems.append(ExportStoryGridItem(mediaSrc: paths?.mediaPath, thumbSrc: paths?.thumbPath ?? paths?.mediaPath,
+                        isVideo: isVideo, caption: item.text, dateBadge: formatDate(item.timestamp, template: "yMMMd"), colorIndex: colorIndexForInt(Int64(item.id))))
                 }
-                var mediaPath: String?
-                var thumbPath: String?
-                if let peerReference = peerReference {
-                    let paths = downloadStoryMedia(item, index: index, peerReference: peerReference)
-                    mediaPath = paths.mediaPath
-                    thumbPath = paths.thumbPath
+                if jsonWriter != nil {
+                    let mediaType = switch media {
+                    case is TelegramMediaImage: "photo"
+                    case is TelegramMediaFile: isVideo ? "video" : "file"
+                    default: ""
+                    }
+                    var record: [String: Any] = ["date": isoDate(item.timestamp), "date_unixtime": "\(item.timestamp)",
+                                                 "text": item.text, "media_type": mediaType]
+                    if let path = paths?.mediaPath {
+                        record["media"] = path
+                    }
+                    records.append(record)
                 }
-                metas.append(StoryMeta(timestamp: item.timestamp, text: item.text, mediaType: mediaType, mediaPath: mediaPath))
-                gridItems.append(ExportStoryGridItem(mediaSrc: mediaPath, thumbSrc: thumbPath ?? mediaPath, isVideo: isVideo, caption: item.text, dateBadge: formatDate(item.timestamp, template: "yMMMd"), colorIndex: colorIndexForInt(Int64(item.id))))
             }
-            if overview != nil {
-                overview?.writeStoriesGrid(fileName: "stories.html", title: "Story archive", about: nil, items: gridItems)
-                menu.append(ExportMenuItem(title: "Story archive", counter: "\(metas.count)", href: "stories.html"))
+            if let overview {
+                overview.writeStoriesGrid(fileName: "stories.html", title: "Story archive", about: nil, items: gridItems)
+                menu.append(ExportMenuItem(title: "Story archive", counter: String(gridItems.count), href: "stories.html"))
             }
-            jsonWriter?.writeSection("stories", object: metas.map { story -> [String: Any] in
-                var object: [String: Any] = ["date": isoDate(story.timestamp), "date_unixtime": "\(story.timestamp)", "text": story.text, "media_type": story.mediaType]
-                if let path = story.mediaPath {
-                    object["media"] = path
-                }
-                return object
-            })
+            jsonWriter?.writeSection("stories", object: records)
         }
 
-        if !isCancelled, settings.sections.contains(.sessions), let sessionsSignal = sessionsSignal {
+        if !isCancelled, settings.sections.contains(.sessions), let sessionsSignal {
             emitStage(.sessions, chatCount: chatCount)
-            let sessions = blockingFirst(sessionsSignal |> filter { !$0.isLoadingMore } |> take(1), timeout: 30.0)?.sessions ?? []
-            if overview != nil {
-                let entries = sessions.map { session -> ExportListEntry in
-                    let appTitle = [session.appName, session.appVersion].filter { !$0.isEmpty }.joined(separator: " ")
-                    let title = appTitle.isEmpty ? session.deviceModel : appTitle
-                    var info: [String] = []
-                    let device = [session.deviceModel, session.platform, session.systemVersion].filter { !$0.isEmpty }.joined(separator: ", ")
-                    if !device.isEmpty { info.append(device) }
-                    let location = [session.ip, session.country].filter { !$0.isEmpty }.joined(separator: " — ")
-                    if !location.isEmpty { info.append(location) }
-                    info.append("Last active: \(formatDate(session.activityDate))")
-                    return ExportListEntry(colorIndex: colorIndexForInt(session.hash), initials: initialsFor(title), title: session.isCurrent ? "\(title) (current)" : title, subtitle: nil, info: info, href: nil)
-                }
-                overview?.writeListPage(fileName: "sessions.html", title: "Active sessions", about: nil, entries: entries)
-                menu.append(ExportMenuItem(title: "Active sessions", counter: "\(sessions.count)", href: "sessions.html"))
+            func sessionInfo(_ device: [String], ip: String, location: String, active: Int32) -> [String] {
+                let details = device.filter { !$0.isEmpty }.joined(separator: ", ")
+                let address = [ip, location].filter { !$0.isEmpty }.joined(separator: " — ")
+                var info: [String] = []
+                if !details.isEmpty { info.append(details) }
+                if !address.isEmpty { info.append(address) }
+                info.append("Last active: \(formatDate(active))")
+                return info
             }
-            jsonWriter?.writeSection("sessions", object: [
-                "about": FullExportRun.sessionsAbout,
-                "list": sessions.map { session -> [String: Any] in
-                    return [
-                        "last_active": isoDate(session.activityDate),
-                        "last_active_unixtime": "\(session.activityDate)",
-                        "last_ip": session.ip,
-                        "last_country": session.country,
-                        "last_region": session.region,
-                        "application_name": session.appName,
-                        "application_version": session.appVersion,
-                        "device_model": session.deviceModel,
-                        "platform": session.platform,
-                        "system_version": session.systemVersion,
-                        "created": isoDate(session.creationDate),
-                        "created_unixtime": "\(session.creationDate)"
-                    ]
-                }
-            ])
-
-            if let webSessionsSignal = webSessionsSignal {
+            func sessionRecord(active: Int32, created: Int32, ip: String, region: String, platform: String) -> [String: Any] {
+                ["last_active": isoDate(active),
+                 "last_active_unixtime": "\(active)",
+                 "last_ip": ip,
+                 "last_region": region,
+                 "platform": platform,
+                 "created": isoDate(created),
+                 "created_unixtime": "\(created)"]
+            }
+            let sessions = blockingFirst(sessionsSignal |> filter { !$0.isLoadingMore } |> take(1), timeout: 30.0)?.sessions ?? []
+            writeList(sessions, section: "sessions", title: "Active sessions", about: Self.sessionsAbout) { session in
+                let appTitle = [session.appName, session.appVersion].filter { !$0.isEmpty }.joined(separator: " ")
+                let title = appTitle.isEmpty ? session.deviceModel : appTitle
+                let info = sessionInfo([session.deviceModel, session.platform, session.systemVersion], ip: session.ip, location: session.country, active: session.activityDate)
+                return ExportListEntry(colorIndex: colorIndexForInt(session.hash), initials: initialsFor(title), title: session.isCurrent ? "\(title) (current)" : title, subtitle: nil, info: info)
+            } record: { session in
+                var record = sessionRecord(active: session.activityDate, created: session.creationDate, ip: session.ip, region: session.region, platform: session.platform)
+                record["last_country"] = session.country
+                record["application_name"] = session.appName
+                record["application_version"] = session.appVersion
+                record["device_model"] = session.deviceModel
+                record["system_version"] = session.systemVersion
+                return record
+            }
+            if let webSessionsSignal {
                 let webSessions = blockingFirst(webSessionsSignal |> filter { !$0.isLoadingMore } |> take(1), timeout: 30.0)?.sessions ?? []
-                if overview != nil, !webSessions.isEmpty {
-                    let entries = webSessions.map { session -> ExportListEntry in
-                        var info: [String] = []
-                        let where_ = [session.browser, session.platform].filter { !$0.isEmpty }.joined(separator: ", ")
-                        if !where_.isEmpty { info.append(where_) }
-                        let location = [session.ip, session.region].filter { !$0.isEmpty }.joined(separator: " — ")
-                        if !location.isEmpty { info.append(location) }
-                        info.append("Last active: \(formatDate(session.dateActive))")
-                        return ExportListEntry(colorIndex: colorIndexForInt(session.hash), initials: initialsFor(session.domain.isEmpty ? "Web" : session.domain), title: session.domain.isEmpty ? "Website" : session.domain, subtitle: nil, info: info, href: nil)
-                    }
-                    overview?.writeListPage(fileName: "web_sessions.html", title: "Connected websites", about: FullExportRun.webSessionsAbout, entries: entries)
-                    menu.append(ExportMenuItem(title: "Connected websites", counter: "\(webSessions.count)", href: "web_sessions.html"))
+                writeList(webSessions, section: "web_sessions", title: "Connected websites", about: Self.webSessionsAbout, omitEmptyPage: true, showAbout: true) { session in
+                    let info = sessionInfo([session.browser, session.platform], ip: session.ip, location: session.region, active: session.dateActive)
+                    return ExportListEntry(colorIndex: colorIndexForInt(session.hash), initials: initialsFor(session.domain.isEmpty ? "Web" : session.domain),
+                                           title: session.domain.isEmpty ? "Website" : session.domain, subtitle: nil, info: info)
+                } record: { session in
+                    var record = sessionRecord(active: session.dateActive, created: session.dateCreated, ip: session.ip, region: session.region, platform: session.platform)
+                    record["domain_name"] = session.domain
+                    record["browser"] = session.browser
+                    return record
                 }
-                jsonWriter?.writeSection("web_sessions", object: [
-                    "about": FullExportRun.webSessionsAbout,
-                    "list": webSessions.map { session -> [String: Any] in
-                        return [
-                            "last_active": isoDate(session.dateActive),
-                            "last_active_unixtime": "\(session.dateActive)",
-                            "last_ip": session.ip,
-                            "last_region": session.region,
-                            "domain_name": session.domain,
-                            "browser": session.browser,
-                            "platform": session.platform,
-                            "created": isoDate(session.dateCreated),
-                            "created_unixtime": "\(session.dateCreated)"
-                        ]
-                    }
-                ])
             }
         }
 
@@ -538,9 +497,6 @@ private final class FullExportRun {
                 images = [TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])]
             }
         }
-        guard !images.isEmpty else {
-            return []
-        }
         var result: [String] = []
         for (index, image) in images.enumerated() {
             if isCancelled {
@@ -588,23 +544,14 @@ private final class FullExportRun {
     private func gatherChats() -> [ChatEntry] {
         let sections = settings.sections
         let signal = context.account.postbox.transaction { transaction -> [ChatEntry] in
-            var ids: [PeerId] = []
-            var seen = Set<PeerId>()
-            for id in transaction.chatListGetAllPeerIds(groupId: .root) + transaction.chatListGetAllPeerIds(groupId: Namespaces.PeerGroup.archive) {
-                if seen.insert(id).inserted {
-                    ids.append(id)
-                }
-            }
-            var result: [ChatEntry] = []
+            let ids = transaction.chatListGetAllPeerIds(groupId: .root) + transaction.chatListGetAllPeerIds(groupId: Namespaces.PeerGroup.archive)
             let visibility = HiddenChatsContext.context(for: self.context.account).current
-            for id in ids where visibility.isVisible(id) {
-                guard let peer = transaction.getPeer(id) else {
-                    continue
-                }
-                guard let categorized = self.categorize(peer) else {
-                    continue
-                }
-                guard sections.contains(categorized.section) else {
+            var seen = Set<PeerId>()
+            var result: [ChatEntry] = []
+            for id in ids where seen.insert(id).inserted && visibility.isVisible(id) {
+                guard let peer = transaction.getPeer(id),
+                      let categorized = self.categorize(peer),
+                      sections.contains(categorized.section) else {
                     continue
                 }
                 result.append(ChatEntry(peer: peer, title: peer.chatTitle(for: self.context.peerId), typeLabel: categorized.label, jsonType: categorized.jsonType))
@@ -699,17 +646,11 @@ private final class FullExportRun {
 
     private func gatherOtherData() -> (gifs: [OtherMediaItem], stickers: [OtherMediaItem]) {
         let listSignal = context.account.postbox.transaction { transaction -> ([TelegramMediaFile], [(TelegramMediaFile, [String])]) in
-            var gifFiles: [TelegramMediaFile] = []
-            for entry in transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs) {
-                if let item = entry.contents.get(RecentMediaItem.self) {
-                    gifFiles.append(item.media._parse())
-                }
+            let gifFiles = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs).compactMap { entry in
+                entry.contents.get(RecentMediaItem.self)?.media._parse()
             }
-            var stickerFiles: [(TelegramMediaFile, [String])] = []
-            for entry in transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers) {
-                if let item = entry.contents.get(SavedStickerItem.self) {
-                    stickerFiles.append((item.file._parse(), item.stringRepresentations))
-                }
+            let stickerFiles = transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers).compactMap { entry in
+                entry.contents.get(SavedStickerItem.self).map { ($0.file._parse(), $0.stringRepresentations) }
             }
             return (gifFiles, stickerFiles)
         }
@@ -739,15 +680,13 @@ private final class FullExportRun {
 
     private func gatherFrequentContacts() -> [FrequentContact] {
         let botsSignal = context.account.postbox.transaction { transaction -> [(Peer, String, Double)] in
-            var result: [(Peer, String, Double)] = []
-            for entry in transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentInlineBots) {
+            transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentInlineBots).compactMap { entry in
                 let peerId = RecentPeerItemId(entry.id).peerId
                 guard let peer = transaction.getPeer(peerId), let contents = entry.contents.get(RecentPeerItem.self) else {
-                    continue
+                    return nil
                 }
-                result.append((peer, "inline_bots", contents.rating))
+                return (peer, "inline_bots", contents.rating)
             }
-            return result
         }
         var raw = blockingFirst(botsSignal, timeout: 30.0) ?? []
         if let recent = blockingFirst(context.engine.peers.recentPeers() |> take(1), timeout: 30.0), case let .peers(peers) = recent {
@@ -755,13 +694,11 @@ private final class FullExportRun {
                 raw.append((peer, "people", 0))
             }
         }
-        var result: [FrequentContact] = []
-        for (peer, category, rating) in raw {
+        return raw.map { peer, category, rating in
             let name = peer.displayTitle
             let photoSrc = copyCachedAvatar(peer, fileName: "frequent_\(UInt64(bitPattern: peer.id.toInt64())).jpg")
-            result.append(FrequentContact(name: name, category: category, rating: rating, colorIndex: colorIndexFor(peer.id), initials: initialsFor(name), photoSrc: photoSrc))
+            return FrequentContact(name: name, category: category, rating: rating, colorIndex: colorIndexFor(peer.id), initials: initialsFor(name), photoSrc: photoSrc)
         }
-        return result
     }
 
     // MARK: - Helpers

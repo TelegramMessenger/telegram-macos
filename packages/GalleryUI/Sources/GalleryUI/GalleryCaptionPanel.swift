@@ -41,7 +41,7 @@ final class GalleryCaptionPanel {
         screen.externalScroll = { [weak self] event in
             if let self {
                 let height = GalleryCaptionScroll.documentHeight(content: self.contentSize, inset: self.inset)
-                _ = self.screen.view.runtime.handle("wheel", [
+                self.screen.view.dispatch("wheel", [
                     .double(event.scrollingDeltaY), .double(self.view.frame.height),
                     .double(height), .double(self.scrollOffset), .bool(self.folding.isActive),
                 ])
@@ -76,7 +76,7 @@ final class GalleryCaptionPanel {
     }
 
     var scrollOffset: CGFloat {
-        CGFloat(screen.view.runtime.value(of: "offset")?.asDouble ?? 0)
+        CGFloat(screen.view.value(of: "offset")?.asDouble ?? 0)
     }
 
     func containsContent(at windowPoint: NSPoint) -> Bool {
@@ -119,16 +119,11 @@ final class GalleryCaptionPanel {
         registry.removeAll()
         screen.view.nativeParagraphText = photo?.text ?? message.map { _ in LoomCoreTextBackend.Label.empty }
         var theme = screen.view.theme
-        let filter = message == nil ? nil : contentFilter
+        let filter = message == nil ? nil : presentation.hostTextContentFilter
         if theme.hostTextContentFilter?.id != filter?.id {
             theme.hostTextContentFilter = filter
             screen.view.performPresentationUpdate { screen.view.theme = theme }
         }
-    }
-
-    private var contentFilter: LoomHostTextContentFilter? {
-        let filter = presentation.contentFilter
-        return filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA)
     }
 
     func refresh(animated: Bool) {
@@ -152,7 +147,7 @@ final class GalleryCaptionPanel {
         setBox(GalleryCaptionFold.insets(of: measured(current), in: measured(union)))
         screen.view.updateNow()
         folding.move(to: final)
-        screen.view.runtime.animateNextFlush(0.2, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
+        screen.view.animateNextUpdate(0.2, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         setBox(GalleryCaptionFold.insets(of: measured(final), in: measured(union)), animated: true)
         refresh(animated: true)
         delay(0.2 + 1.0 / 60.0) { [weak self] in
@@ -169,7 +164,7 @@ final class GalleryCaptionPanel {
 
     private func setBox(_ insets: (top: CGFloat, bottom: CGFloat), animated: Bool = false) {
         let value = folding.box(insets)
-        screen.view.runtime.set("box", value, animation: animated ? 0.2 : 0)
+        screen.view.set("box", value, animation: animated ? 0.2 : 0)
     }
 
     private func scrollToTop() {
@@ -247,7 +242,7 @@ final class GalleryCaptionPanel {
             "photoHeight": .double(Double(photoSize.height)),
             "spoken": .string(spoken),
         ])
-        screen.view.runtime.set("caption", value, animation: animated ? 0.2 : 0)
+        screen.view.set("caption", value, animation: animated ? 0.2 : 0)
         screen.view.updateNow()
     }
 
@@ -316,8 +311,7 @@ final class GalleryCaptionPanel {
     private func sectionIndex(at event: PlatformInputEvent) -> Int? {
         let point = screen.view.convert(event.locationInWindow, from: nil)
         return keys.serials.firstIndex { serial in
-            guard let element = screen.view.element(id: LoomCaptionPanelKeys.sectionId(serial)) else { return false }
-            return screen.view.rect(of: element).contains(point)
+            return screen.view.pageRect(id: LoomCaptionPanelKeys.sectionId(serial))?.contains(point) == true
         }
     }
 

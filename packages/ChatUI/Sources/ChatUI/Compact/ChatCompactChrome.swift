@@ -119,19 +119,16 @@ enum ChatCompactChrome {
         hasStories || (peer.isPremium && peer.hasVideo)
     }
 
-    static func addFilledAvatar(_ avatar: FilledAvatar, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
+    static func addFilledAvatar(_ avatar: FilledAvatar, row: ChatHistoryMessageRow, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
         guard ChatLoomTextBubble.valid(avatar.frame) else { return false }
-        addAvatar(avatar.peer, message: avatar.message, frame: avatar.frame, hosted: hostsListAvatar(avatar.peer, hasStories: false), to: &chrome)
+        addAvatar(avatar.peer, message: avatar.message, frame: avatar.frame, hosted: hostsListAvatar(avatar.peer, hasStories: false), row: row as? any ChatFloatingAvatarRow, to: &chrome)
         return true
     }
 
-    static func addAvatar(_ peer: Peer, message: Message?, frame: CGRect, hosted: Bool, to chrome: inout ChatLoomDrawnRowChrome) {
-        if hosted {
-            chrome.hostedAvatars.append(frame)
-        } else {
-            chrome.avatars.append((peer: peer, message: message, name: ChatLoomDrawnChromeAvatars.name(peer, message: message),
-                                        frame: frame))
-        }
+    static func addAvatar(_ peer: Peer, message: Message?, frame: CGRect, hosted: Bool, row: (any ChatFloatingAvatarRow)? = nil, to chrome: inout ChatLoomDrawnRowChrome) {
+        let avatar = (peer: peer, message: message, name: ChatLoomDrawnChromeAvatars.name(peer, message: message), frame: frame)
+        if hosted { chrome.sender = (avatar, ChatHistoryPhotos.sender(peer, row: row)) }
+        else { chrome.avatars.append(avatar) }
         chrome.regions.append((.avatar, frame))
         chrome.families.insert(.avatars)
     }

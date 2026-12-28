@@ -9,57 +9,8 @@ import TelegramRust
 
 package let chatInputAnalyticsExcludedAttribute = NSAttributedString.Key(rawValue: "TelegramLocalInputAnalyticsExcluded")
 
-private struct MessagePartsReader {
-    let bytes: [UInt8]
-    var cursor = 0
 
-    mutating func number() -> Int? {
-        guard bytes.count - cursor >= 8 else { return nil }
-        var result = 0
-        for offset in 0 ..< 8 { result |= Int(bytes[cursor + offset]) << (8 * offset) }
-        cursor += 8
-        return result
-    }
 
-    mutating func string() -> String? {
-        guard let n = number(), n >= 0, n <= bytes.count - cursor else { return nil }
-        defer { cursor += n }
-        return String(decoding: bytes[cursor ..< cursor + n], as: UTF8.self)
-    }
-
-    mutating func marks(_ source: [ChatTextInputAttribute], length: Int) -> [ChatTextInputAttribute]? {
-        guard let n = number(), n >= 0, n <= (bytes.count - cursor) / 25 else { return nil }
-        var result = [ChatTextInputAttribute]()
-        result.reserveCapacity(n)
-        for _ in 0 ..< n {
-            guard cursor < bytes.count else { return nil }
-            let kind = bytes[cursor]
-            cursor += 1
-            guard let start = number(), let end = number(), start >= 0, start < end, end <= length else { return nil }
-            let range = start ..< end
-            if kind == 2 {
-                guard let language = string() else { return nil }
-                result.append(.pre(range, language))
-                continue
-            }
-            guard let index = number(), index >= 0 else { return nil }
-            switch kind {
-            case 0: result.append(.bold(range))
-            case 1: result.append(.italic(range))
-            case 3: result.append(.code(range))
-            case 4: result.append(.strikethrough(range))
-            case 7: result.append(.spoiler(range))
-            case 8: result.append(.underline(range))
-            case 12: result.append(.analyticsExcluded(range))
-            case 5, 6, 9, 10, 11:
-                guard source.indices.contains(index), source[index].weight == kind else { return nil }
-                result.append(source[index].updateRange(range))
-            default: return nil
-            }
-        }
-        return result
-    }
-}
 
 public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
     case bold(Range<Int>)
@@ -230,17 +181,6 @@ public extension ChatTextInputAttribute {
         case .quote, .animated:
             return false
         }
-    }
-
-    func intersectsOrAdjacent(with attribute: ChatTextInputAttribute) -> Bool {
-        return self.range.upperBound >= attribute.range.lowerBound && self.range.lowerBound <= attribute.range.upperBound
-    }
-
-    // Merge two attributes into one with a combined range
-    mutating func merge(with attribute: ChatTextInputAttribute) {
-        let newStart = min(self.range.lowerBound, attribute.range.lowerBound)
-        let newEnd = max(self.range.upperBound, attribute.range.upperBound)
-        self = self.updateRange(newStart..<newEnd)
     }
 
     public var range:Range<Int> {
@@ -532,31 +472,86 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         return ChatTextInputState(inputText: decoded.text, selectionRange: decoded.selection, attributes: decoded.attributes)
     }
 
-    public func messageParts(limit: Int) -> [ChatTextInputState]? {
-        guard limit >= 0 else { return nil }
-        let input = draftEditsInput(inputText, attributes)
-        guard let bytes = telegram_message_parts(UInt64(limit), input, input.count).bytes else { return nil }
-        var answer = MessagePartsReader(bytes: bytes)
-        guard let count = answer.number(), count > 0, count <= (bytes.count - answer.cursor) / 24 else { return nil }
-        let length = inputText.utf16.count
-        var parts = [ChatTextInputState]()
-        parts.reserveCapacity(count)
-        var offset = 0
-        for _ in 0 ..< count {
-            guard let end = answer.number(), end >= offset, end <= length, end > offset || length == 0,
-                  let text = answer.string(), let marks = answer.marks(attributes, length: text.utf16.count) else { return nil }
-            parts.append(ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: marks))
-            offset = end
+    private func splitWithRust(mode: UInt8, a: Int, b: Int) -> [(sourceEnd: Int, state: ChatTextInputState)] {
+        var input: [UInt8] = [mode]
+        func putU32(_ value: UInt32) {
+            for shift in stride(from: 0, to: 32, by: 8) { input.append(UInt8(truncatingIfNeeded: value >> shift)) }
         }
-        return answer.cursor == bytes.count && offset == length ? parts : nil
+        putU32(UInt32(clamping: max(0, a)))
+        if mode == 1 { putU32(UInt32(clamping: max(0, b))) }
+        draftEditsAppendInput(inputText, attributes, to: &input)
+        guard let bytes = telegram_message_parts_split(0, input, input.count).bytes else { return [] }
+        var c = 0
+        func nextU32() -> Int? {
+            guard bytes.count - c >= 4 else { return nil }
+            let v = UInt32(bytes[c]) | UInt32(bytes[c + 1]) << 8 | UInt32(bytes[c + 2]) << 16 | UInt32(bytes[c + 3]) << 24
+            c += 4
+            return Int(v)
+        }
+        guard let langCount = nextU32() else { return [] }
+        var outLanguages: [String] = []
+        outLanguages.reserveCapacity(langCount)
+        for _ in 0 ..< langCount {
+            guard let len = nextU32(), len <= bytes.count - c else { return [] }
+            outLanguages.append(String(decoding: bytes[c ..< c + len], as: UTF8.self))
+            c += len
+        }
+        guard let partCount = nextU32() else { return [] }
+        var parts: [(sourceEnd: Int, state: ChatTextInputState)] = []
+        parts.reserveCapacity(partCount)
+        for _ in 0 ..< partCount {
+            guard let sourceEnd = nextU32(), let textLen = nextU32(), textLen <= bytes.count - c else { return [] }
+            let text = String(decoding: bytes[c ..< c + textLen], as: UTF8.self)
+            c += textLen
+            guard let markCount = nextU32() else { return [] }
+            var outAttrs: [ChatTextInputAttribute] = []
+            outAttrs.reserveCapacity(markCount)
+            for _ in 0 ..< markCount {
+                guard c < bytes.count else { return [] }
+                let kind = bytes[c]; c += 1
+                guard let lo = nextU32(), let hi = nextU32(), let p = nextU32(), lo <= hi else { return [] }
+                let r = lo ..< hi
+                switch kind {
+                case 0: outAttrs.append(.bold(r))
+                case 1: outAttrs.append(.italic(r))
+                case 2: guard p < outLanguages.count else { return [] }; outAttrs.append(.pre(r, outLanguages[p]))
+                case 3: outAttrs.append(.code(r))
+                case 4: outAttrs.append(.strikethrough(r))
+                case 7: outAttrs.append(.spoiler(r))
+                case 8: outAttrs.append(.underline(r))
+                case 12: outAttrs.append(.analyticsExcluded(r))
+                case 5, 6, 9, 10, 11: guard p < attributes.count else { return [] }; outAttrs.append(attributes[p].updateRange(r))
+                default: return []
+                }
+            }
+            parts.append((sourceEnd, ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: outAttrs)))
+        }
+        return c == bytes.count ? parts : []
+    }
+
+    public func splitParts(limit: Int) -> [ChatTextInputState] {
+        splitWithRust(mode: 0, a: limit, b: 0).map(\.state)
+    }
+
+    public func splitPartsWithSource(limit: Int) -> [(source: String, state: ChatTextInputState)] {
+        let parts = splitWithRust(mode: 0, a: limit, b: 0)
+        if parts.count == 1 && parts[0].sourceEnd == inputText.utf16.count {
+            return [(inputText, parts[0].state)]
+        }
+        let units = Array(inputText.utf16)
+        var start = 0
+        return parts.map { part in
+            let end = min(units.count, max(start, part.sourceEnd))
+            let source = String(decoding: units[start ..< end], as: UTF16.self)
+            start = end
+            return (source, part.state)
+        }
     }
 
     public func subInputState(from range: NSRange) -> ChatTextInputState {
-        let length = inputText.utf16.count
-        guard range.location >= 0, range.location <= length, range.length >= 0, range.length <= length - range.location else { return self }
-        let source = range.length == length ? self : textInputState().fragment(in: range.location ..< NSMaxRange(range)).textInputState()
-        return source.messageParts(limit: 0)?.first ?? source
+        splitWithRust(mode: 1, a: range.location, b: NSMaxRange(range)).first?.state ?? ChatTextInputState()
     }
+
 
     public func messageTextEntities(_ detectLinks: [MessageTextEntityType] = [.Hashtag], extractDates extractDate: Bool = false) -> [MessageTextEntity] {
         var entities:[MessageTextEntity] = []

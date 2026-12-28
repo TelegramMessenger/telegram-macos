@@ -131,7 +131,7 @@ test "a late refusal names the submitted username and leaves both fields ready f
     expectCall("ui.info", args: ["@weather_helperbot\n\nThis username is already taken."], count: 1)
     expectCall("ui.done", count: 0)
     expect(!button.loading && canCreate())
-    type("bot_username", "s")
+    handle("input", args: ["bot_username", "weather_helpe"])
     type("bot_name", " News")
     expect(username.available && hasDraft())
     handle("primary")
@@ -191,6 +191,9 @@ test "a refusal cannot appear over the page behind Create Bot" {
     expectCall("peers.createBot", count: 1)
     expectCall("ui.info", count: 0)
     expectCall("ui.done", count: 0)
+    handle("willAppear")
+    handle("primary")
+    expectCall("peers.createBot", count: 2)
 }
 
 test "Configured endings are normalized and the longest typed ending wins" {

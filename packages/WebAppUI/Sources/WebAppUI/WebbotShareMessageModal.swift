@@ -87,7 +87,7 @@ final class WebbotShareMessage: LoomScreenLibrary {
     }
 }
 
-private final class WebbotShareMessagePreviewMedia: LoomHostProvider {
+private final class WebbotShareMessagePreviewMedia: LoomSlotControl {
     static func previewMessage(context: any AccountContextProtocol, bot: EnginePeer, result: ChatContextResult) -> Message {
         var text = ""
         var textAttributes: MessageAttribute?
@@ -172,7 +172,7 @@ private final class WebbotShareMessagePreviewMedia: LoomHostProvider {
         return host != nil
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) { _ = mount(width: element.frame.width) }
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { _ = mount(width: slot.frame.width) }
 
     func frame(for rect: CGRect) -> CGRect { host.frame(for: rect) }
 }

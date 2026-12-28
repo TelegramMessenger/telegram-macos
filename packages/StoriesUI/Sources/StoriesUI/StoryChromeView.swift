@@ -143,8 +143,7 @@ final class StoryChromeView {
     }
 
     func handle(_ name: String, _ arguments: [Value]) {
-        let runtime = screen.view.runtime
-        if runtime.handle(name, arguments), runtime.hasPendingChanges { commit() }
+        if screen.view.dispatch(name, arguments), screen.view.hasPendingUpdate { commit() }
     }
 
     func setLoading(_ value: StoryLoading) {
@@ -175,7 +174,7 @@ final class StoryChromeView {
     func put(_ slot: String, _ value: Value) {
         guard published[slot] != value else { return }
         published[slot] = value
-        screen.view.runtime.set(slot, value)
+        screen.view.set(slot, value)
     }
 
     func beginBatchUpdates() {

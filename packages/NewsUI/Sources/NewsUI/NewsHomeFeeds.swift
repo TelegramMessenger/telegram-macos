@@ -82,7 +82,7 @@ public final class NewsHomeFeeds {
     }
 
     private func installHeightHint(_ view: LoomView?) {
-        view?.runtime.rowHeightHint = { [weak self] _, row in
+        view?.rowHeightHint = { [weak self] _, row in
             NewsFeedRows.heightHint(row) ?? NewsReadingChannel.listRowHeight(row) ?? self?.modelHeight(row)
         }
     }

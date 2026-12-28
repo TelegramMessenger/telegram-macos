@@ -12,12 +12,8 @@ extension ConicPathMaskTests {
         return view
     }
 
-    private func gradient(_ view: LoomView, _ id: String) throws -> LoomGradientLayer {
-        try XCTUnwrap(Renderer.gradientLayers(layer(view, id)).first)
-    }
-
-    private func mask(_ view: LoomView, _ id: String) throws -> LoomPathMask {
-        try XCTUnwrap(Renderer.pathMask(layer(view, id)))
+    private func mask(_ view: LoomView, _ id: String) throws -> CAShapeLayer {
+        try XCTUnwrap(paintLayers(view, id).compactMap { ($0.mask as? CAShapeLayer) ?? ($0.mask?.mask as? CAShapeLayer) }.first)
     }
 
     private func assertPoint(_ value: Any?, _ x: CGFloat, _ y: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
@@ -34,17 +30,17 @@ extension ConicPathMaskTests {
             Rect().frame(width: 40, height: 40).gradient(type: "conic", colors: ["#ff0000", "#0000ff"], start: [0.5, 0.5], end: [0.5, 0]).id("raw")
         }
         """)
-        let legacy = try gradient(view, "legacy")
+        let legacy = try renderedGradient(view, "legacy")
         XCTAssertEqual(legacy.type.rawValue, "conic")
         XCTAssertEqual(legacy.startPoint, CGPoint(x: 0.5, y: 0.5))
         XCTAssertEqual(legacy.endPoint, CGPoint(x: 1, y: 0.5))
         XCTAssertEqual(legacy.locations, [0, 0.4, 1])
         XCTAssertEqual(legacy.colors?.count, 3)
-        let turned = try gradient(view, "turned")
+        let turned = try renderedGradient(view, "turned")
         XCTAssertEqual(turned.startPoint, CGPoint(x: 0.25, y: 0.75))
         XCTAssertEqual(turned.endPoint.x, 0.25, accuracy: 1e-9)
         XCTAssertEqual(turned.endPoint.y, 1.25, accuracy: 1e-9)
-        let raw = try gradient(view, "raw")
+        let raw = try renderedGradient(view, "raw")
         XCTAssertEqual(raw.startPoint, CGPoint(x: 0.5, y: 0.5))
         XCTAssertEqual(raw.endPoint, CGPoint(x: 0.5, y: 0))
     }
@@ -56,12 +52,12 @@ extension ConicPathMaskTests {
             Rect().frame(width: 40, height: 40).mask("circle").id("circle")
         }
         """)
-        let axial = try gradient(view, "axial")
+        let axial = try renderedGradient(view, "axial")
         XCTAssertEqual(axial.type.rawValue, CAGradientLayerType.axial.rawValue)
-        XCTAssertNil(try layer(view, "axial").mask)
-        let circle = try layer(view, "circle")
+        XCTAssertNil(try XCTUnwrap(view.attachmentLayer(id: "axial")).mask)
+        let circle = try XCTUnwrap(view.attachmentLayer(id: "circle"))
         XCTAssertFalse(circle.mask is LoomPathMask)
-        XCTAssertNil(Renderer.pathMask(circle))
+        XCTAssertNil(circle.mask?.mask as? CAShapeLayer)
     }
 
     func testGradientColorTrackPlaysTheAuroraFlow() throws {
@@ -70,7 +66,7 @@ extension ConicPathMaskTests {
             Rect().frame(width: 120, height: 40).gradient(type: "conic", colors: ["#111111", "#222222", "#333333", "#111111"]).keyframes(gradientColors: [["#111111", "#222222", "#333333", "#111111"], ["#222222", "#333333", "#111111", "#222222"], ["#333333", "#111111", "#222222", "#333333"], ["#111111", "#222222", "#333333", "#111111"]], gradientStops: [[0, 0.3, 0.6, 1], [0, 0.4, 0.7, 1], [0, 0.3, 0.6, 1], [0, 0.3, 0.6, 1]], duration: 9, repeat: true).id("aura")
         }
         """)
-        let g = try gradient(view, "aura")
+        let g = try renderedGradient(view, "aura")
         let colors = try XCTUnwrap(g.animation(forKey: "loom.kf.gradientColors") as? CAKeyframeAnimation)
         XCTAssertEqual(colors.keyPath, "colors")
         XCTAssertEqual(colors.values?.count, 4)
@@ -88,7 +84,7 @@ extension ConicPathMaskTests {
             Rect().frame(width: 40, height: 40).gradient(type: "conic", colors: ["#111111", "#222222"]).keyframes(gradientColors: [["#111111", "#222222", "#333333"], ["#333333", "#111111", "#222222"]], duration: 1).id("g")
         }
         """)
-        XCTAssertNil(try gradient(view, "g").animation(forKey: "loom.kf.gradientColors"))
+        XCTAssertNil(try renderedGradient(view, "g").animation(forKey: "loom.kf.gradientColors"))
     }
 
     func testStartAngleTurnsAlongTheCircle() throws {
@@ -97,7 +93,7 @@ extension ConicPathMaskTests {
             Rect().frame(width: 40, height: 40).gradient(type: "conic", colors: ["#ff0000", "#0000ff"]).keyframes(startAngle: [0, 6.283185307179586], duration: 2, repeat: true).id("spin")
         }
         """)
-        let g = try gradient(view, "spin")
+        let g = try renderedGradient(view, "spin")
         let a = try XCTUnwrap(g.animation(forKey: "loom.kf.startAngle") as? CAKeyframeAnimation)
         XCTAssertEqual(a.keyPath, "endPoint")
         XCTAssertEqual(a.values?.count, 25)
@@ -111,13 +107,11 @@ extension ConicPathMaskTests {
     }
 
     func testEasedStartAngleSegmentsAreSampled() {
-        let ease = CAMediaTimingFunction(name: .easeInEaseOut)
-        let (points, times) = Renderer.conicSamples([0, 0.1], times: nil, center: CGPoint(x: 0.5, y: 0.5), curve: { _ in ease })
-        XCTAssertEqual(points.count, 9)
-        XCTAssertEqual(times.first, 0)
-        XCTAssertEqual(times.last ?? 0, 1, accuracy: 1e-9)
-        let linear = CAMediaTimingFunction(name: .linear)
-        XCTAssertEqual(Renderer.conicSamples([0, 0.1], times: nil, center: .zero, curve: { _ in linear }).0.count, 2)
+        let samples = LoomKeyframeSamples.sweep([0, 0.1], times: nil) { _ in (0.42, 0, 0.58, 1) }
+        XCTAssertEqual(samples.count, 9)
+        XCTAssertEqual(samples.first?.time, 0)
+        XCTAssertEqual(samples.last?.time ?? 0, 1, accuracy: 1e-9)
+        XCTAssertEqual(LoomKeyframeSamples.sweep([0, 0.1], times: nil) { _ in (0, 0, 1, 1) }.count, 2)
     }
 
     func testStrokedPathMaskUsesElementPoints() throws {
@@ -132,7 +126,7 @@ extension ConicPathMaskTests {
         XCTAssertEqual(m.lineWidth, 1.8, accuracy: 1e-9)
         XCTAssertEqual(m.lineCap, .round)
         XCTAssertEqual(m.lineJoin, .round)
-        XCTAssertEqual(m.frame, try layer(view, "ribbon").bounds)
+        XCTAssertEqual(m.frame, try XCTUnwrap(view.attachmentLayer(id: "ribbon")).bounds)
         XCTAssertEqual(m.path?.boundingBoxOfPath, CGRect(x: 10, y: 10, width: 80, height: 20))
     }
 
@@ -166,7 +160,7 @@ extension ConicPathMaskTests {
         let width = try XCTUnwrap(m.animation(forKey: "loom.kf.lineWidth") as? CAKeyframeAnimation)
         XCTAssertEqual(width.keyPath, "lineWidth")
         XCTAssertEqual(width.values as? [NSNumber], [2, 4, 2])
-        XCTAssertNotNil(try layer(view, "ripple").animation(forKey: "loom.kf.opacity"))
+        XCTAssertNotNil(try XCTUnwrap(view.attachmentLayer(id: "ripple")).animation(forKey: "loom.kf.opacity"))
         let jump = try XCTUnwrap(try mask(view, "jump").animation(forKey: "loom.kf.path") as? CAKeyframeAnimation)
         XCTAssertEqual(jump.calculationMode, .discrete)
     }
@@ -179,8 +173,7 @@ extension ConicPathMaskTests {
         }
         """)
         let before = try mask(view, "m")
-        view.runtime.set("w", .int(3))
-        view.updateNow()
+        view.setAndUpdate("w", .int(3))
         let after = try mask(view, "m")
         XCTAssertTrue(before === after)
         XCTAssertEqual(after.lineWidth, 3, accuracy: 1e-9)
@@ -198,10 +191,9 @@ extension ConicPathMaskTests {
             }
         }
         """)
-        XCTAssertNotNil(try gradient(view, "a").animation(forKey: "loom.kf.gradientColors"))
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
-        let g = try gradient(view, "a")
+        XCTAssertNotNil(try renderedGradient(view, "a").animation(forKey: "loom.kf.gradientColors"))
+        view.setAndUpdate("on", .bool(false))
+        let g = try renderedGradient(view, "a")
         let m = try mask(view, "a")
         XCTAssertNil(g.animation(forKey: "loom.kf.gradientColors"))
         XCTAssertNil(g.animation(forKey: "loom.kf.startAngle"))
@@ -228,8 +220,7 @@ extension ConicPathMaskTests {
             Path("M0 0 L10 10").frame(width: 40, height: 40).border(.accent, 2).keyframes(path: ["M0 0 L10 10", "M0 10 L10 0"], lineWidth: [2, 4], duration: 1).id("p")
         }
         """)
-        let l = try layer(view, "p")
-        let shape = try XCTUnwrap(Renderer.pathLayers(l).first)
+        let shape = try XCTUnwrap(paintLayers(view, "p").compactMap { $0 as? CAShapeLayer }.first)
         let morph = try XCTUnwrap(shape.animation(forKey: "loom.kf.path") as? CAKeyframeAnimation)
         let first = (morph.values?.first as! CGPath)
         XCTAssertEqual(first.boundingBoxOfPath, shape.path?.boundingBoxOfPath)

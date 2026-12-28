@@ -178,7 +178,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         return openedChat
     }
 
-    func page(_ element: Element) -> LoomNativeControl? {
+    func page(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         guard let feature, pageController == nil else { return nil }
         let presentationScope = analyticsContext.beginPresentation()
         defer { presentationScope.end() }
@@ -192,7 +192,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
             self.accept(months: feature.months, call: call) { [weak self] in self?.closeScreen?() }
         }
         guard let controller = LoomScreens.controller("premium.features", context: context,
-            state: ["feature": .string(feature.value.rawValue), "offerButton": element.style.embedState],
+            state: ["feature": .string(feature.value.rawValue), "offerButton": element.embedState],
             native: ["theme": presentation, "stickers": stickers, "configuration": premiumConfiguration, "size": element.frame.size, "back": feature.back, "accept": accept]) as? LoomScreenController else { return nil }
         controller.analyticsContext = analyticsContext
         pageController = controller
@@ -249,8 +249,8 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         }
     }
 
-    func media(_ element: Element) -> LoomNativeControl? {
-        guard element.kind == .media, !element.frame.isEmpty else { return nil }
-        return element.style.image == "premiumBoarding:page" ? page(element) : nil
+    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+        guard element.isMedia, !element.frame.isEmpty else { return nil }
+        return element.image == "premiumBoarding:page" ? page(element) : nil
     }
 }

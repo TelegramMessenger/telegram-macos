@@ -2286,7 +2286,7 @@
     "StickerSearchStatus": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The loading and empty state over sticker search results.",
-      "parameters": ["searchLoading", "search", "category", "columns"],
+      "parameters": ["searchLoading", "search", "category", "columns", "side = 60"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "searchLoading: nil, search: nil, category: nil, columns: 5"
     },
@@ -3125,13 +3125,6 @@
       "parameters": ["b"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "b: [\"av\": \"peer:1\", \"star\": \"icon.star\", \"text\": \"5\", \"w\": 40, \"h\": 16]"
-    },
-    "StoryHeaderRuns": {
-      "family": "stories", "version": 1, "protected": false,
-      "summary": "Measured runs of the story header, captions and music line, on a base font size that keeps their line height equal to the measured one.",
-      "parameters": ["spans", "size"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "spans: [[\"text\": \"2 hours ago\", \"size\": 11, \"color\": \"white\"]], size: 11"
     },
     "StoryTemperature": {
       "family": "stories", "version": 1, "protected": false,

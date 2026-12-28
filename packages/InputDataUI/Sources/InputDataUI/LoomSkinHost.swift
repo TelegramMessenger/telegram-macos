@@ -387,7 +387,7 @@ public final class LoomSkinBoxChrome {
         page.barHeight == 0 && (page as? LoomScreenController).map { Self.text($0, "titleState")?.isEmpty != false && $0.defaultBarTitle.isEmpty } ?? true
     }
     private static func text(_ screen: LoomScreenController, _ key: String) -> String? {
-        screen.meta[key]?.asString.flatMap { screen.loomView?.runtime.value(of: $0)?.asString }
+        screen.meta[key]?.asString.flatMap { screen.loomView?.value(of: $0)?.asString }
     }
     private func observe(_ top: LoomScreenHost) {
         guard let screen = top as? LoomScreenController, !observedScreens.contains(screen) else { return }
@@ -397,7 +397,7 @@ public final class LoomSkinBoxChrome {
             if navigation.stack.count == 1, let title = Self.acceptTitle(screen, screen.meta) { navigation.modalOptions.chromeFooter?.updateFooter { ($0.title, $0.loading) = (title, Self.button(screen)["loading"]?.isTruthy == true) } }
             navigation.modal?.updateHeader(animated: false)
         }
-        ["titleState", "subtitleState", "doneState", "buttonState", "boxMenu", "rightButton", "barButtons"].compactMap { screen.meta[$0]?.asString }.forEach { screen.observe($0) { _ in refresh() } }
+        ["titleState", "subtitleState", "doneState", "doneEnabled", "buttonState", "boxMenu", "rightButton", "barButtons"].compactMap { screen.meta[$0]?.asString }.forEach { screen.observe($0) { _ in refresh() } }
         guard case let .record(spec)? = placement, spec["kind"]?.asString == "layer" || spec["top"] != nil, screen.onContentHeight == nil else { return }
         var last = screen.listHeight
         screen.onContentHeight = { height in if height != last { last = height; refresh() } }

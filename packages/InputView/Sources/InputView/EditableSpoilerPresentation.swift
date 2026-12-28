@@ -7,7 +7,6 @@ final class EditableSpoilerPresentation {
     private static let batchSize = 128
 
     let view: LoomView
-    private var runtime: LoomRuntime { view.runtime }
     private var layers: [EditableSpoilerLayer] = []
     init?() {
         guard let document = Self.document else { return nil }
@@ -32,8 +31,8 @@ final class EditableSpoilerPresentation {
 
     private func place(_ frame: CGRect) {
         view.performPresentationUpdate {
-            runtime.set("emitterCount", .int(layers.count))
-            runtime.set("surfaceSize", .list([.double(frame.width), .double(frame.height)]))
+            view.set("emitterCount", .int(layers.count))
+            view.set("surfaceSize", .list([.double(frame.width), .double(frame.height)]))
             if view.frame != frame { view.frame = frame }
             view.updateNow()
         }
@@ -41,7 +40,7 @@ final class EditableSpoilerPresentation {
 
     func update(spans: [[CGRect]], origin: CGPoint, frame: CGRect, color: LoomColor) {
         let previousCount = layers.count
-        runtime.handle("reset")
+        view.dispatch("reset")
         let position: [Value] = [.double(origin.x), .double(origin.y)]
         var count = 0
         var words: [CGRect] = []
@@ -51,7 +50,7 @@ final class EditableSpoilerPresentation {
                 layer.setPlayable(false)
                 layers.append(layer)
             }
-            let rate = Float(runtime.value(of: "sealedRate")?.asDouble ?? 0)
+            let rate = Float(view.value(of: "sealedRate")?.asDouble ?? 0)
             layers[count].update(size: frame.size, color: color, words: words, rate: rate)
             count += 1
             words = []
@@ -59,15 +58,15 @@ final class EditableSpoilerPresentation {
 
         for span in spans {
             let shaped = batches(of: span).flatMap { batch -> [CGRect] in
-                runtime.handle("shape", [.list(batch.map(Self.encode))] + position)
-                return (runtime.value(of: "rects")?.asList ?? []).map(Self.decode)
+                view.dispatch("shape", [.list(batch.map(Self.encode))] + position)
+                return (view.value(of: "rects")?.asList ?? []).map(Self.decode)
             }
-            runtime.handle("placeSpan")
-            if runtime.value(of: "newEmitter")?.isTruthy == true { appendLayer() }
+            view.dispatch("placeSpan")
+            if view.value(of: "newEmitter")?.isTruthy == true { appendLayer() }
             words.append(contentsOf: shaped)
         }
         if !words.isEmpty {
-            runtime.handle("finish")
+            view.dispatch("finish")
             appendLayer()
         }
         layers.removeLast(layers.count - count)
@@ -78,8 +77,8 @@ final class EditableSpoilerPresentation {
         let position: [Value] = [.double(point.x), .double(point.y)]
         return layers.contains { layer in
             batches(of: layer.words).contains { batch in
-                runtime.handle("press", [.list(batch.map(Self.encode))] + position, directInput: true)
-                return runtime.value(of: "hit")?.isTruthy == true
+                view.dispatch("press", [.list(batch.map(Self.encode))] + position, directInput: true)
+                return view.value(of: "hit")?.isTruthy == true
             }
         }
     }
@@ -103,7 +102,7 @@ final class EditableSpoilerPresentation {
     }
 }
 
-final class EditableSpoilerLayer: LoomLayerProvider {
+final class EditableSpoilerLayer: LoomFixedLayer {
     private let particles = SpoilerDust.make()
     var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
@@ -112,8 +111,6 @@ final class EditableSpoilerLayer: LoomLayerProvider {
     private var size: CGSize?
     private(set) var color: LoomColor?
     private(set) var rate: Float = 0
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 
     func resize(_ size: CGSize, color: LoomColor) {
         update(size: size, color: color, words: words, rate: rate)

@@ -816,6 +816,7 @@ state photoPage = nil
 state senderRows = []
 state senderRuns = []
 state senderPhotos = []
+state senderLoading = nil
 state photoSerial = 0
 state photoMoves = nil
 state photoSettles = false
@@ -823,6 +824,7 @@ state photosNear = [0, -1]
 state photosEntering = false
 
 func dateShown(id) = pinsScrolling || datePointed == id || pinsFloating[id] == "near"
+func topicShown(id) = pinsScrolling || datePointed != nil || pinsFloating[id] == "near"
 func headerFacts() = [...headerPage, "w": s.w]
 func photoFacts() = [...photoPage, "w": s.w]
 func photoLine() = s.h - photoRise
@@ -983,12 +985,12 @@ component EmptyHistory() {
     }
 }
 
-component SenderPhotos(live) {
+component SenderPhotos() {
     if photoPage != nil {
         let page = photoFacts()
-        for photo in filter(slice(senderPhotos, 0, 60), photo => livePhoto(photo.row, page) == live) key photo.id {
+        for photo in slice(senderPhotos, 0, 60) key photo.id {
             ZStack(alignment: .topLeading) {
-                FloatingPhoto(photo: photo, page: page, x: photoX(photo, page, photoLine(), photoMoves), settling: photoSettles)
+                FloatingPhoto(photo: photo, page: page, x: photoX(photo, page, photoLine(), photoMoves), settling: photoSettles, loading: senderLoading)
             }.frame(width: s.w, height: page.size).transition(photosEntering ? "" : "none")
                 .rowPin(id: photo.id, from: photo.first, to: photo.last, line: photoRise, edge: .bottom, top: photoInset, bottom: photoGap(photo.row, page))
         }
@@ -996,13 +998,14 @@ component SenderPhotos(live) {
 }
 
 component HistoryPins() {
-    SenderPhotos(live: false)
+    SenderPhotos()
     if headerPage != nil {
         let page = headerFacts()
         for h in slice(nearHeaders(headerRows, "topic", pinsNear), 0, 60) key h.id {
             ZStack(alignment: .topLeading) {
                 if pinsFloating[h.id] != nil {
-                    TopicSeparatorContent(row: topicRow(h, page))
+                    TopicSeparatorContent(row: [...topicRow(h, page), "enabled": h.enabled && topicShown(h.id)])
+                        .opacity(topicShown(h.id) ? 1 : 0).animation(duration: dateFade(page, pinsScrolling), curve: "easeOut")
                 }
             }.frame(width: s.w, height: h.h).rowPin(id: h.id, from: h.key, until: h.until, line: headerLine, level: 1)
         }
@@ -3606,9 +3609,6 @@ ZStack(alignment: .topLeading) {
             .frame(width: max(0, s.w), height: max(0, s.h))
             .accessibility(role: covered() ? "none" : "")
             .id("screen.empty")
-        ZStack(alignment: .topLeading) { SenderPhotos(live: true) }
-            .frame(width: max(0, s.w), height: max(0, s.h))
-            .accessibility(role: covered() ? "none" : "")
         ZStack(alignment: .topLeading) { HistoryPins() }
             .frame(width: max(0, s.w), height: max(0, s.h))
             .clip()

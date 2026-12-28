@@ -675,7 +675,7 @@ public final class ChatHistoryPositionBridge {
         return makeIntent(.promptHold(key(candidate), gapPx: gap))
     }
 
-    private func displayedHold(_ snapshot: Snapshot, _ decision: Decision) -> (item: HostedRowItem, rowTop: CGFloat)? {
+    private func displayedHold(_ snapshot: Snapshot, _ decision: Decision) -> ChatHistoryRowPosition? {
         guard tracking == nil, decision.mode.kind == .pinned, decision.mode.navigating == nil, decision.mode.tracking == nil,
               abs(snapshot.presentedOffsetPx - snapshot.modelOffsetPx) > engine.lines.epsilonPx,
               let top = snapshot.top, let item = item(top.key) else { return nil }
@@ -686,7 +686,7 @@ public final class ChatHistoryPositionBridge {
         displayed?.sequence == decision.sequence
     }
 
-    public func hold(for decision: Decision) -> (item: HostedRowItem, rowTop: CGFloat)? {
+    public func hold(for decision: Decision) -> ChatHistoryRowPosition? {
         if decision.mode.tracking == .trackpad,
            let view = model.surface?.surfaceView,
            let scroll = view.firstScroll(),
@@ -711,7 +711,7 @@ public final class ChatHistoryPositionBridge {
         return nil
     }
 
-    func followHold(for decision: Decision) -> (item: HostedRowItem, rowTop: CGFloat)? {
+    func followHold(for decision: Decision) -> ChatHistoryRowPosition? {
         guard let follow = decision.pinFollow, tracking == nil else { return nil }
         if let displayed, displayed.sequence == decision.sequence {
             return displayed.hold
@@ -833,7 +833,7 @@ public final class ChatHistoryPositionBridge {
         let token = glideToken
         glide = Glide(id: id, startedAt: PlatformClock.now, duration: duration)
         var starting = true
-        model.startEngineGlide(to: loomDistance(for: target), duration: duration, timing: timing) { [weak self] landed in
+        model.moveEngineOffset(to: target, duration: duration, timing: timing) { [weak self] landed in
             let finish = { [weak self] in
                 guard let self, self.glideToken == token else { return }
                 self.glide = nil
@@ -856,6 +856,13 @@ public final class ChatHistoryPositionBridge {
     public func distance(forEngineOffset offset: Px) -> CGFloat {
         let distance = model.listHeight + model.contentInsets.bottom - model.frame.height - CGFloat(engine.lines.scale.points(offset))
         return max(0, distance)
+    }
+
+    func jumpPosition(for target: Px) -> ChatHistoryRowPosition? {
+        let mode = engine.summary
+        guard let key = mode.navigationPlacement?.key ?? (mode.hold == .jump ? mode.anchor?.key : nil),
+              let item = item(key), let top = engine.topPx(of: key) else { return nil }
+        return (item, CGFloat(engine.lines.scale.points(top - target)))
     }
 
     func loomDistance(for target: Px) -> CGFloat? {

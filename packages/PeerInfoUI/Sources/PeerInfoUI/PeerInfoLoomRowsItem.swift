@@ -230,11 +230,11 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         }
     }
 
-    func readDocumentHeights(_ element: (String) -> Element?) -> Bool {
+    func readDocumentHeights(_ rowFrame: (String) -> CGRect?) -> Bool {
         var changed = false
         for (index, row) in rows.enumerated() {
             guard row is TextAndLabelItem || row is PeerInfoLocationRowItem || row is PeerInfoActionRowItem || row is UnofficialWarningItem,
-                  let frame = element(row is PeerInfoActionRowItem || row is UnofficialWarningItem ? rowId(at: index) : localRowId(index))?.frame,
+                  let frame = rowFrame(row is PeerInfoActionRowItem || row is UnofficialWarningItem ? rowId(at: index) : localRowId(index)),
                   frame.height > 0, row.documentHeight != frame.height else { continue }
             row.documentHeight = frame.height
             changed = true

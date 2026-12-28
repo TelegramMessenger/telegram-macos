@@ -190,7 +190,7 @@ pub struct Names<'a> {
 }
 
 impl<'a> Names<'a> {
-    fn component(&mut self, suffix: &str) -> String {
+    pub fn component(&mut self, suffix: &str) -> String {
         let available = self.available - self.unit.length(suffix);
         let keeps_extension = self.extension_length < available;
         let limit = if keeps_extension { available - self.extension_length } else { available };

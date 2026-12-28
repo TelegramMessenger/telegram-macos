@@ -150,7 +150,8 @@ public struct Updated_ChatTextInputState: Equatable {
     init(normalized string: String, attributes: [ChatTextInputAttribute], selectionRange: Range<Int>) { (self.string, self.attributes, self.selectionRange) = (string, attributes, selectionRange) }
 
     public var fencingPreBlocks: Updated_ChatTextInputState {
-        let input = draftEditsInput(string, attributes)
+        var input: [UInt8] = []
+        draftEditsAppendInput(string, attributes, to: &input)
         guard let bytes = telegram_draft_fence(0, input, input.count).bytes, let decoded = draftEditsDecode(bytes, attributes: attributes) else { return self }
         return Updated_ChatTextInputState(normalized: decoded.text, attributes: decoded.attributes, selectionRange: decoded.selection)
     }
@@ -266,160 +267,92 @@ public enum ChatTextInputStyle: Equatable {
     }
 }
 
-private func chatTextInputValueKey(_ attribute: ChatTextInputAttribute) -> Int? {
-    switch attribute {
-    case .url: return 0
-    case .uid: return 1
-    case .date: return 2
-    case .pre: return 3
-    case .quote: return 4
-    case .animated: return 5
-    default: return nil
-    }
-}
-
-private func chatTextInputOverlappingValues(_ attributes: [ChatTextInputAttribute]) -> Set<Int> {
-    var values: [(key: Int, range: Range<Int>, index: Int)] = []
-    for (index, attribute) in attributes.enumerated() {
-        if let key = chatTextInputValueKey(attribute) { values.append((key, attribute.range, index)) }
-    }
-    values.sort { $0.key != $1.key ? $0.key < $1.key : $0.range.lowerBound < $1.range.lowerBound }
-    var overlapping: Set<Int> = []
-    var end = 0
-    for (previous, value) in zip(values, values.dropFirst()) {
-        guard previous.key == value.key else {
-            end = 0
-            continue
-        }
-        end = max(end, previous.range.upperBound)
-        if previous.range.upperBound > value.range.lowerBound { overlapping.insert(previous.index) }
-        if end > value.range.lowerBound { overlapping.insert(value.index) }
-    }
-    return overlapping
-}
-
-private func chatTextInputResolvedOverlaps(_ attributes: [ChatTextInputAttribute]) -> [ChatTextInputAttribute] {
-    let overlapping = chatTextInputOverlappingValues(attributes)
-    guard !overlapping.isEmpty else { return attributes }
-    var resolved: [ChatTextInputAttribute] = []
-    resolved.reserveCapacity(attributes.count)
-    for (index, attribute) in attributes.enumerated() {
-        if overlapping.contains(index), let key = chatTextInputValueKey(attribute), resolved.contains(where: { chatTextInputValueKey($0) == key && $0.range.overlaps(attribute.range) && !$0.isSameAttribute(attribute) }) {
-            let range = attribute.range
-            resolved = resolved.flatMap { earlier -> [ChatTextInputAttribute] in
-                guard chatTextInputValueKey(earlier) == key, earlier.range.overlaps(range), !earlier.isSameAttribute(attribute) else { return [earlier] }
-                var pieces: [ChatTextInputAttribute] = []
-                if earlier.range.lowerBound < range.lowerBound { pieces.append(earlier.updateRange(earlier.range.lowerBound ..< range.lowerBound)) }
-                if earlier.range.upperBound > range.upperBound { pieces.append(earlier.updateRange(range.upperBound ..< earlier.range.upperBound)) }
-                return pieces
-            }
-        }
-        resolved.append(attribute)
-    }
-    return resolved
-}
-
-private func chatTextInputJoinedRanges(_ ranges: [Range<Int>]) -> [Range<Int>] {
-    var joined: [Range<Int>] = []
-    for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
-        if let last = joined.last, last.upperBound >= range.lowerBound {
-            joined[joined.count - 1] = last.lowerBound ..< max(last.upperBound, range.upperBound)
-        } else {
-            joined.append(range)
-        }
-    }
-    return joined
-}
-
-private func chatTextInputPieces(of range: Range<Int>, outside blocks: [Range<Int>]) -> [Range<Int>] {
-    var low = 0, high = blocks.count
-    while low < high {
-        let middle = (low + high) / 2
-        if blocks[middle].upperBound <= range.lowerBound { low = middle + 1 } else { high = middle }
-    }
-    var pieces: [Range<Int>] = []
-    var start = range.lowerBound
-    for block in blocks[low...] {
-        guard block.lowerBound < range.upperBound else { break }
-        if start < block.lowerBound { pieces.append(start ..< block.lowerBound) }
-        start = block.upperBound
-    }
-    if start < range.upperBound { pieces.append(start ..< range.upperBound) }
-    return pieces
-}
-
 package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttribute], length: Int) -> [ChatTextInputAttribute] {
-    guard !attributes.isEmpty else { return [] }
-    var clipped: [ChatTextInputAttribute] = []
-    clipped.reserveCapacity(attributes.count)
-    var pres: [Range<Int>] = []
-    for attribute in attributes {
-        let lower = max(0, attribute.range.lowerBound)
-        let upper = min(length, attribute.range.upperBound)
-        guard lower < upper else { continue }
-        var attribute = lower == attribute.range.lowerBound && upper == attribute.range.upperBound ? attribute : attribute.updateRange(lower ..< upper)
-        if case let .pre(range, language) = attribute {
-            if language == nil {
-                attribute = .pre(range, "")
-            }
-            pres.append(range)
+    guard !attributes.isEmpty, length > 0 else { return [] }
+    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+    var input: [Int64] = []
+    input.reserveCapacity(2 + attributes.count * 4)
+    input.append(Int64(length))
+    input.append(0)
+    for (i, attr) in attributes.enumerated() {
+        let payload: Int
+        switch attr {
+        case let .pre(_, lang): let k = lang ?? ""; payload = pres[k] ?? { pres[k] = i; return i }()
+        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
+        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
+        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
+        case .quote, .animated: payload = i
+        default: payload = 0
         }
-        clipped.append(attribute)
+        input.append(Int64(attr.weight))
+        input.append(Int64(attr.range.lowerBound))
+        input.append(Int64(attr.range.upperBound))
+        input.append(Int64(payload))
     }
-    clipped = chatTextInputResolvedOverlaps(clipped)
-    if !pres.isEmpty {
-        let blocks = chatTextInputJoinedRanges(pres)
-        clipped = clipped.flatMap { attribute -> [ChatTextInputAttribute] in
-            guard case .code = attribute else { return [attribute] }
-            return chatTextInputPieces(of: attribute.range, outside: blocks).map { attribute.updateRange($0) }
-        }
-    }
-    clipped.sort { lhs, rhs in
-        if lhs.weight != rhs.weight { return lhs.weight < rhs.weight }
-        if lhs.range.lowerBound != rhs.range.lowerBound { return lhs.range.lowerBound < rhs.range.lowerBound }
-        return lhs.range.upperBound < rhs.range.upperBound
-    }
+    var output = [Int64](repeating: 0, count: 1 + max(1, attributes.count * 3) * 4)
+    guard telegram_draft_marks_normalize(0, input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else { return [] }
+    let count = Int(output[0])
+    guard count >= 0, 1 + count * 4 <= output.count else { return [] }
     var merged: [ChatTextInputAttribute] = []
-    merged.reserveCapacity(clipped.count)
-    for attribute in clipped {
-        if var last = merged.last, last.isSameAttribute(attribute), last.intersectsOrAdjacent(with: attribute) {
-            last.merge(with: attribute)
-            merged[merged.count - 1] = last
-        } else {
-            merged.append(attribute)
+    merged.reserveCapacity(count)
+    for i in 0 ..< count {
+        let b = 1 + i * 4
+        let r = Int(output[b + 1]) ..< Int(output[b + 2])
+        let p = Int(output[b + 3])
+        switch output[b] {
+        case 0: merged.append(.bold(r))
+        case 1: merged.append(.italic(r))
+        case 2: if case let .pre(_, lang) = attributes[p] { merged.append(.pre(r, lang ?? "")) }
+        case 3: merged.append(.code(r))
+        case 4: merged.append(.strikethrough(r))
+        case 7: merged.append(.spoiler(r))
+        case 8: merged.append(.underline(r))
+        case 12: merged.append(.analyticsExcluded(r))
+        case 5, 6, 9, 10, 11: merged.append(attributes[p].updateRange(r))
+        default: break
         }
     }
     return merged
 }
 
+package func draftTypingInCode(_ text: NSString, length: Int, listStart: Int? = nil) -> Bool {
+    guard length > 0 else { return listStart != nil }
+    guard length <= text.length else { return true }
+    var units = [UInt16](repeating: 0, count: length)
+    text.getCharacters(&units, range: NSRange(location: 0, length: length))
+    let id: UInt64
+    if let start = listStart {
+        guard start >= 0 else { return true }
+        id = UInt64(start) + 1
+    } else {
+        id = 0
+    }
+    var result: UInt8 = 1
+    guard telegram_draft_typing_in_code(id, units, units.count * 2, &result, 1) == TELEGRAM_RUST_DONE else { return true }
+    return result != 0
+}
+
 func draftEditsPut(_ value: UInt64, _ out: inout [UInt8]) { for s in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> s)) } }
 func draftEditsPut(_ value: String, _ out: inout [UInt8]) { draftEditsPut(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
-func draftEditsInput(_ text: String, _ attributes: [ChatTextInputAttribute]) -> [UInt8] {
-    var input = [UInt8]()
-    input.reserveCapacity(text.utf8.count + attributes.count * 25 + 24)
+func draftEditsAppendInput(_ text: String, _ attributes: [ChatTextInputAttribute], to input: inout [UInt8]) {
+    input.reserveCapacity(input.count + text.utf8.count + attributes.count * 25 + 24)
     draftEditsPut(text, &input)
     var languages = [String](), indices = [[UInt8]: Int]()
     for case let .pre(_, lang) in attributes {
-        let language = lang ?? ""
-        let key = Array(language.utf8)
-        if indices[key] == nil {
-            indices[key] = languages.count
-            languages.append(language)
-        }
+        let language = lang ?? "", key = Array(language.utf8)
+        if indices[key] == nil { indices[key] = languages.count; languages.append(language) }
     }
     draftEditsPut(UInt64(languages.count), &input)
     for language in languages { draftEditsPut(language, &input) }
     draftEditsPutMarks(attributes, languages: indices, &input)
-    return input
 }
-
 func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [[UInt8]: Int]?, _ out: inout [UInt8]) {
-    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+    var pres: [[UInt8]: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
     draftEditsPut(UInt64(attributes.count), &out)
     for (i, attr) in attributes.enumerated() {
         let payload: Int
         switch attr {
-        case let .pre(_, lang): let k = lang ?? ""; payload = languages?[Array(k.utf8)] ?? pres[k] ?? { pres[k] = i; return i }()
+        case let .pre(_, lang): let k = Array((lang ?? "").utf8); payload = languages?[k] ?? pres[k] ?? { pres[k] = i; return i }()
         case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
         case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
         case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()

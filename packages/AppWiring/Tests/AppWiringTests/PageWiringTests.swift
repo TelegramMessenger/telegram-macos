@@ -116,6 +116,83 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("The server has both") { sending == [] }
     }
 
+    private func answerPrivacy(_ server: PendingPageServer, _ rules: [Api.PrivacyRule]) {
+        let users = [72, 73].map { id in Api.User.user(.init(flags: 3, flags2: 0, id: id, accessHash: 1, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: nil, status: nil, botInfoVersion: nil, restrictionReason: nil,
+            botInlinePlaceholder: nil, langCode: nil, emojiStatus: nil, usernames: nil, storiesMaxId: nil, color: nil, profileColor: nil, botActiveUsers: nil, botVerificationIcon: nil, sendPaidMessagesStars: nil, linkedCommunityId: nil)) }
+        for request in server.pending.swap([]) {
+            let name = request.shortMetadata.description
+            let result: [Any] = name.contains("lobalPrivacy") ? [Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 0, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0))))]
+                : name.contains("AccountTTL") ? [Api.AccountDaysTTL.accountDaysTTL(.init(days: 365))] : name.contains("TTL") ? [Api.DefaultHistoryTTL.defaultHistoryTTL(.init(period: 0))]
+                : [Api.account.PrivacyRules.privacyRules(.init(rules: rules, chats: [], users: users))]
+            request.completed(.success(NetworkEngineResponse(result: BoxedMessage(result[0]), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
+        }
+    }
+
+    private func lastSeen(_ rules: [Api.InputPrivacyRule]) -> [Data] { [Api.functions.account.setPrivacy(key: .inputPrivacyKeyStatusTimestamp, rules: rules).1.makeData()] }
+
+    func testShowingMyLastSeenKeepsThePeopleWhoNeverSeeIt() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server)
+        defer { context.cleanup() }
+        var shown: [Value] = []
+        let call = LoomCall(trust: .app, token: LoomCallToken { if case let .success(value) = $0 { shown.append(value) } }, send: { _, _ in })
+        let libraries = try XCTUnwrap(LoomScreens.configuration("premium.privacy_upsell", account: context, state: [:])?.libraries)
+        XCTAssertNil(libraries.invokeAsync("premiumPrivacy.update", [false, .peerKey(PeerId(72))], call))
+        waitUntil("The server is asked for the rule") { server.requestCount > 15 }
+        answerPrivacy(server, [.privacyValueDisallowUsers(.init(users: [72, 73])), .privacyValueAllowContacts])
+        waitUntil("Only the person whose page it is leaves the list") { server.pending.with { $0.map(\.payload) } == lastSeen([.inputPrivacyValueDisallowUsers(.init(users: [.inputUser(.init(userId: 73, accessHash: 1))])), .inputPrivacyValueAllowAll]) }
+        XCTAssertEqual(shown, [])
+        waitUntil("The rule is read again before it is called shown") {
+            answerPrivacy(server, [.privacyValueDisallowUsers(.init(users: [73])), .privacyValueAllowAll])
+            return !shown.isEmpty
+        }
+        XCTAssertEqual(shown, [true])
+    }
+
+    func testALaterPrivacyChangeInAnotherWindowTakesThePlaceOfOneThatIsNotSaved() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server)
+        let other = WiredAccount(context.account, shared: context.sharedContext, window: window, environment: environment, isExternal: true)
+        defer { [context, other].forEach { $0.cleanup() } }
+        let contacts: [Api.PrivacyRule] = [.privacyValueAllowContacts]
+        for (account, change, rule) in [(other, SelectivePrivacySettings.enableEveryone(disableFor: [:]), Api.InputPrivacyRule.inputPrivacyValueAllowAll), (context, .disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false), .inputPrivacyValueDisallowAll)] {
+            account.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { $0.presence = change }
+            if account === context {
+                settle()
+                XCTAssertEqual(server.pending.with { $0.map(\.payload) }, lastSeen([.inputPrivacyValueAllowAll]))
+            }
+            waitUntil("The server is asked for the rule") { server.requestCount > 15 }
+            answerPrivacy(server, contacts)
+            waitUntil("Only the last change is sent") { server.pending.with { $0.map(\.payload) } == lastSeen([rule]) }
+        }
+        context.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { $0.globalSettings.hideReadTime = true }
+        waitUntil("The server is asked once more") { server.requestCount > 15 }
+        answerPrivacy(server, contacts)
+        let hidden = Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 0b1101000, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0))))
+        waitUntil("The change before it is sent with it") { server.pending.with { Set($0.map(\.payload)) } == Set(lastSeen([.inputPrivacyValueDisallowAll]) + [Api.functions.account.setGlobalPrivacySettings(settings: hidden).1.makeData()]) }
+    }
+
+    func testALaterPrivacyChangeIsSentAfterTheAnswerToTheEarlierOne() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server), contacts: [Api.PrivacyRule] = [.privacyValueAllowContacts]
+        defer { context.cleanup() }
+        func sent(_ rule: Api.InputPrivacyRule, _ flags: Int32) -> Set<Data> {
+            let global = Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: flags, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0))))
+            return Set(lastSeen([rule]) + [Api.functions.account.setGlobalPrivacySettings(settings: global).1.makeData()])
+        }
+        func change(_ rule: SelectivePrivacySettings, _ hidden: Bool) {
+            context.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { ($0.presence, $0.globalSettings.hideReadTime) = (rule, hidden) }
+        }
+        change(.enableEveryone(disableFor: [:]), true)
+        waitUntil("The server is asked for the rule") { server.requestCount > 15 }
+        answerPrivacy(server, contacts)
+        waitUntil("The first change is sent") { server.pending.with { Set($0.map(\.payload)) } == sent(.inputPrivacyValueAllowAll, 0b1101000) }
+        change(.enableContacts(enableFor: [:], disableFor: [:], enableForPremium: false, enableForBots: false), false)
+        settle()
+        XCTAssertEqual(server.pending.with { Set($0.map(\.payload)) }, sent(.inputPrivacyValueAllowAll, 0b1101000))
+        answerPrivacy(server, contacts)
+        waitUntil("The server is asked again after its answer") { server.requestCount > 15 }
+        answerPrivacy(server, contacts)
+        waitUntil("The later change is sent, also over an old answer") { server.pending.with { Set($0.map(\.payload)) } == sent(.inputPrivacyValueAllowContacts, 0b1100000) }
+    }
+
     private func channelAccount(_ id: PeerId, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {
         let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
             transaction.updatePeersInternal([wiringUser(OfflineAccount.ownId, "Owner", "One"), TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }

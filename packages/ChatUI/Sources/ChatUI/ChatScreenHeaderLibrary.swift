@@ -171,7 +171,7 @@ enum ChatScreenHeaderLibrary {
 
 extension ChatControllerView {
     var panelsHeight: CGFloat {
-        guard case let .record(placed)? = view.runtime.value(of: "laidOut") else { return 0 }
+        guard case let .record(placed)? = view.value(of: "laidOut") else { return 0 }
         return placed.number("headerHeight")
     }
 

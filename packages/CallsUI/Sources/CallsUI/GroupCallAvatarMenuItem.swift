@@ -12,7 +12,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-private final class ParticipantPhotoLayer: LoomLayerProvider {
+private final class ParticipantPhotoLayer: LoomSlotLayer {
     private let content = SimpleLayer(), imageLayer = LoomImageLoad()
     var nativeContent: LoomHostLayer { content }
     private let videoSurface: MediaPlayerSurface?
@@ -42,7 +42,7 @@ private final class ParticipantPhotoLayer: LoomLayerProvider {
 
     deinit { fetch.dispose() }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         imageLayer.layer.frame = size.bounds
         videoSurface?.layer.frame = size.bounds
         videoSurface?.bounds = size.bounds
@@ -88,8 +88,8 @@ private final class ParticipantPhotoGallery {
         let account = context.account
         request.set((peerPhotos(context: context, peerId: peer.id, force: true) |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(next: { [weak loom, weak self] photos in
             guard let loom, let self else { return }
-            loom.runtime.handle("photosLoaded", [.list(photos.map { .bool(!$0.image.videoRepresentations.isEmpty) })])
-            guard let indices = loom.runtime.value(of: "photoIndices")?.asList else { return }
+            loom.dispatch("photosLoaded", [.list(photos.map { .bool(!$0.image.videoRepresentations.isEmpty) })])
+            guard let indices = loom.value(of: "photoIndices")?.asList else { return }
             self.layers = Dictionary(uniqueKeysWithValues: indices.compactMap { value in
                 guard let index = value.asInt, photos.indices.contains(index) else { return nil }
                 return (index, ParticipantPhotoLayer(size: size, peer: peer, photo: photos[index], account: account))
@@ -97,9 +97,9 @@ private final class ParticipantPhotoGallery {
         }))
     }
 
-    func layer(for element: Element) -> LoomHostedLayer? {
+    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
         let prefix = "participantPhoto:"
-        let source = element.style.image
+        let source = element.image
         guard source.hasPrefix(prefix), let index = Int(source.dropFirst(prefix.count)) else { return nil }
         return index == -1 ? fallback : layers[index]
     }

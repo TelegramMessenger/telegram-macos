@@ -39,12 +39,12 @@ public final class LoomAppHost {
     }
 
     func willTerminate() {
-        view?.runtime.stopSources()
+        view?.stopSources()
         channel.close()
     }
 
     func windowWillClose() {
-        view?.runtime.stopSources()
+        view?.stopSources()
     }
 
     private func handle(_ frame: LoomAppFrame) {
@@ -170,7 +170,7 @@ public final class LoomAppHost {
     private func settle() {
         guard let view else { return }
         for _ in 0..<3 {
-            _ = view.runtime.flush()
+            view.flushState()
             view.updateNow()
         }
     }

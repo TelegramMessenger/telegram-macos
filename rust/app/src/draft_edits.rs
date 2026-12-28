@@ -1,8 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{
-    Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks, literal_ranges,
-};
+use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks, literal_ranges};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -19,6 +17,11 @@ impl<'a> Reader<'a> {
         Some(self.take(1)?[0])
     }
 
+    fn u32(&mut self) -> Option<u32> {
+        let bytes: [u8; 4] = self.take(4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(bytes))
+    }
+
     fn u64(&mut self) -> Option<u64> {
         let bytes: [u8; 8] = self.take(8)?.try_into().ok()?;
         Some(u64::from_le_bytes(bytes))
@@ -31,6 +34,10 @@ impl<'a> Reader<'a> {
 
     fn len(&mut self) -> Option<usize> {
         self.u64()?.try_into().ok()
+    }
+
+    fn len32(&mut self) -> Option<usize> {
+        self.u32()?.try_into().ok()
     }
 
     fn str(&mut self) -> Option<&'a str> {
@@ -57,12 +64,7 @@ impl<'a> Reader<'a> {
             let start = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let end = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let payload = self.len()?;
-            marks.push(Mark {
-                kind,
-                start,
-                end,
-                payload,
-            });
+            marks.push(Mark { kind, start, end, payload });
         }
         Some(marks)
     }
@@ -103,6 +105,10 @@ fn kind_code(kind: Kind) -> u8 {
         Kind::Quote => 11,
         Kind::AnalyticsExcluded => 12,
     }
+}
+
+fn push_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_le_bytes());
 }
 
 fn push_u64(out: &mut Vec<u8>, value: u64) {
@@ -165,12 +171,7 @@ pub fn expand(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         if !reader.rest.is_empty() {
             return None;
         }
-        Some(encode_draft(expand_shortcuts(
-            text,
-            &marks,
-            sel_start..sel_end,
-            &table,
-        )))
+        Some(encode_draft(expand_shortcuts(text, &marks, sel_start..sel_end, &table)))
     })
 }
 
@@ -187,10 +188,20 @@ pub fn fence(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn message_parts(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn message_parts(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let mut reader = Reader { rest: input };
-        let text = reader.str()?;
+        let mode = reader.u8()?;
+        let (limit, slice) = match mode {
+            0 => (reader.len32()?, None),
+            1 => {
+                let start = reader.len32()?;
+                let end = reader.len32()?;
+                (0, Some(start..end))
+            }
+            _ => return None,
+        };
+        let draft = reader.str()?;
         let languages = reader.languages()?;
         let marks = reader.marks()?;
         if !reader.rest.is_empty() {
@@ -198,39 +209,49 @@ pub fn message_parts(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         if marks.iter().any(|m| match m.kind {
             Kind::Pre => m.payload >= languages.len(),
-            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => marks
-                .get(m.payload)
-                .is_none_or(|source| source.kind != m.kind),
+            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => {
+                marks.get(m.payload).is_none_or(|source| source.kind != m.kind)
+            }
             _ => false,
         }) {
             return None;
         }
-        let messages =
-            telegram_message_parts::split(text, &marks, &languages, limit.try_into().ok()?);
-        let capacity =
-            8 + messages.parts.len() * 24 + messages.text.len() + messages.marks.len() * 25;
-        let mut out = Vec::with_capacity(capacity);
-        push_u64(&mut out, messages.parts.len() as u64);
-        let ascii = text.is_ascii();
-        for part in messages.parts {
-            push_u64(&mut out, part.source_end as u64);
-            let units = &messages.text[part.text];
-            if ascii {
-                push_u64(&mut out, units.len() as u64);
-                out.extend(units.iter().map(|&u| u as u8));
+        let messages = match slice {
+            Some(range) => telegram_message_parts::split_range(draft, range, &marks, &languages)?,
+            None => telegram_message_parts::split(draft, &marks, &languages, limit),
+        };
+        let mut out = Vec::with_capacity(
+            16 + messages.languages.len() * 12
+                + messages.parts.len() * 16
+                + messages.text.len()
+                + messages.marks.len() * 13,
+        );
+        push_u32(&mut out, u32::try_from(messages.languages.len()).ok()?);
+        for lang in &messages.languages {
+            let b = lang.as_bytes();
+            push_u32(&mut out, u32::try_from(b.len()).ok()?);
+            out.extend_from_slice(b);
+        }
+        push_u32(&mut out, u32::try_from(messages.parts.len()).ok()?);
+        for part in &messages.parts {
+            push_u32(&mut out, u32::try_from(part.source_end).ok()?);
+            let slice = &messages.text[part.text.clone()];
+            if slice.iter().all(|&u| u < 128) {
+                push_u32(&mut out, u32::try_from(slice.len()).ok()?);
+                out.extend(slice.iter().map(|&u| u as u8));
             } else {
-                push_bytes(&mut out, String::from_utf16(units).ok()?.as_bytes());
+                let text = String::from_utf16_lossy(slice);
+                let tb = text.as_bytes();
+                push_u32(&mut out, u32::try_from(tb.len()).ok()?);
+                out.extend_from_slice(tb);
             }
-            push_u64(&mut out, part.marks.len() as u64);
-            for mark in &messages.marks[part.marks] {
-                out.push(kind_code(mark.kind));
-                push_u64(&mut out, mark.start as u64);
-                push_u64(&mut out, mark.end as u64);
-                if mark.kind == Kind::Pre {
-                    push_bytes(&mut out, messages.languages.get(mark.payload)?.as_bytes());
-                } else {
-                    push_u64(&mut out, mark.payload as u64);
-                }
+            let pmarks = &messages.marks[part.marks.clone()];
+            push_u32(&mut out, u32::try_from(pmarks.len()).ok()?);
+            for m in pmarks {
+                out.push(kind_code(m.kind));
+                push_u32(&mut out, u32::try_from(m.start).ok()?);
+                push_u32(&mut out, u32::try_from(m.end).ok()?);
+                push_u32(&mut out, u32::try_from(m.payload).ok()?);
             }
         }
         Some(out)
@@ -346,10 +367,7 @@ mod tests {
         let found_data = find::<Vec<u8>>(found_id).unwrap();
         let mut mr = Reader { rest: &found_data };
         assert_eq!(mr.len(), Some(1));
-        assert_eq!(
-            (mr.len(), mr.len(), mr.str()),
-            (Some(7), Some(13), Some("😁"))
-        );
+        assert_eq!((mr.len(), mr.len(), mr.str()), (Some(7), Some(13), Some("😁")));
         assert!(mr.rest.is_empty());
 
         let mut lit = Vec::new();
@@ -360,5 +378,42 @@ mod tests {
         let mut lr = Reader { rest: &lit_data };
         assert_eq!(lr.len(), Some(1));
         assert_eq!((lr.len(), lr.len()), (Some(3), Some(4)));
+    }
+
+    #[test]
+    fn splits_draft_and_subrange_and_refuses_malformed() {
+        let mut req = vec![0u8];
+        push_u32(&mut req, 0);
+        let text = b"  **bold** and ```swift\ncode```  ";
+        push_bytes(&mut req, text);
+        push_u64(&mut req, 0);
+        push_u64(&mut req, 0);
+        let id = answer_id(message_parts(0, &req)).unwrap();
+        let data = find::<Vec<u8>>(id).unwrap();
+        let mut r = Reader { rest: &data };
+        assert_eq!(r.len32(), Some(1));
+        let lang_len = r.len32().unwrap();
+        assert_eq!(str::from_utf8(r.take(lang_len).unwrap()), Ok("swift"));
+        assert_eq!(r.len32(), Some(1));
+        assert_eq!(r.len32(), Some(text.len()));
+        let text_len = r.len32().unwrap();
+        assert_eq!(str::from_utf8(r.take(text_len).unwrap()), Ok("bold and code"));
+        assert_eq!(r.len32(), Some(2));
+        assert!(answer_id(message_parts(0, &req[..req.len() - 1])).is_none());
+
+        let mut rreq = vec![1u8];
+        push_u32(&mut rreq, 2);
+        push_u32(&mut rreq, 10);
+        push_bytes(&mut rreq, text);
+        push_u64(&mut rreq, 0);
+        push_u64(&mut rreq, 0);
+        let rid = answer_id(message_parts(0, &rreq)).unwrap();
+        let rdata = find::<Vec<u8>>(rid).unwrap();
+        let mut rr = Reader { rest: &rdata };
+        assert_eq!(rr.len32(), Some(0));
+        assert_eq!(rr.len32(), Some(1));
+        assert_eq!(rr.len32(), Some(10));
+        let rlen = rr.len32().unwrap();
+        assert_eq!(str::from_utf8(rr.take(rlen).unwrap()), Ok("bold"));
     }
 }

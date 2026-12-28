@@ -10,16 +10,26 @@ private func autoreleasepool(invoking body: () -> Void) { body() }
 #endif
 
 final class RunningExportTests: XCTestCase {
-    func testSecondExportIsRefusedWhileOneRuns() {
-        let running = RunningExport()
-        let first = Session()
-        XCTAssertTrue(running.claim(first))
-        XCTAssertFalse(running.claim(Session()))
-        XCTAssertTrue(running.session === first)
+    private lazy var running = RunningExport()
+
+    func testOnlyTheRunningSessionCanFreeTheExportSlot() {
+        let owner = Session()
+        for finished in [nil, Session(), owner] {
+            let slot = RunningExport()
+            XCTAssertTrue(slot.claim(owner))
+            if let finished { slot.release(finished) }
+            if finished === owner {
+                XCTAssertNil(slot.session)
+                XCTAssertTrue(slot.claim(Session()))
+            } else {
+                XCTAssertTrue(slot.session === owner)
+                XCTAssertFalse(slot.claim(Session()))
+                XCTAssertTrue(slot.session === owner)
+            }
+        }
     }
 
     func testRunningExportStaysAliveWithoutOtherOwners() {
-        let running = RunningExport()
         weak var session: Session?
         autoreleasepool {
             let created = Session()
@@ -29,25 +39,7 @@ final class RunningExportTests: XCTestCase {
         XCTAssertNotNil(session)
     }
 
-    func testFinishedExportFreesTheSlot() {
-        let running = RunningExport()
-        let first = Session()
-        XCTAssertTrue(running.claim(first))
-        running.release(first)
-        XCTAssertNil(running.session)
-        XCTAssertTrue(running.claim(Session()))
-    }
-
-    func testFinishingAnotherSessionKeepsTheRunningOne() {
-        let running = RunningExport()
-        let first = Session()
-        XCTAssertTrue(running.claim(first))
-        running.release(Session())
-        XCTAssertTrue(running.session === first)
-    }
-
     func testPreparationHoldsTheSlotUntilTheExportStarts() {
-        let running = RunningExport()
         let preparation = RunningExport.Preparation()
         XCTAssertTrue(running.claim(preparation))
         XCTAssertFalse(running.claim(RunningExport.Preparation()))
@@ -61,7 +53,7 @@ final class RunningExportTests: XCTestCase {
     }
 
     func testLogOutEndsOnlyARunningExport() {
-        let running = RunningExport(), loggedIn = ValuePromise(true), first = Session()
+        let loggedIn = ValuePromise(true), first = Session()
         var ended = 0
         XCTAssertTrue(running.claim(first, while: loggedIn.get()) { ended += 1 })
         running.release(first)

@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 import NeuralActivityViews
 
-final class AIAssistantActivityLayer: LoomLayerProvider {
+final class AIAssistantActivityLayer: LoomSlotLayer {
     private let activity: ChatNeuralActivitySurface?
     private let mosaic: ChatNeuralMosaicSurface?
     let nativeContent: LoomHostLayer
@@ -29,8 +29,8 @@ final class AIAssistantActivityLayer: LoomLayerProvider {
         mosaic?.setPlaying(playable)
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        activity?.update(size: size, scale: scale, tint: theme.color(element.style.foreground, default: "text"), space: space)
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        activity?.update(size: size, scale: scale, tint: theme.color(slot.foreground, default: "text"), space: space)
         mosaic?.update(size: size, scale: scale, space: space)
     }
 

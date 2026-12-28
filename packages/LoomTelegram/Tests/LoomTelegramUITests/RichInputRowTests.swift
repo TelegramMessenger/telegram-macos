@@ -144,8 +144,7 @@ final class RichInputRowTests: XCTestCase {
         input.changed(.record(["text": .string("👍🥳"), "entities": .list([])]))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "text"), .string("👍🥳"))
-        view.runtime.set("level", .int(2))
-        view.updateNow()
+        view.setAndUpdate("level", .int(2))
         guard case let .record(levelled) = view.element(id: "emojies")?.style.rich else { return XCTFail("no rich options") }
         XCTAssertEqual(levelled["level"], .int(2))
         XCTAssertEqual(input.rich, view.element(id: "emojies")?.style.rich)

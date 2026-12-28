@@ -1,7 +1,7 @@
 use super::{Input, MAX_MESSAGE, MAX_PAGE};
 use crate::{
     Node,
-    bodies::{BodyFormat, Scratch, segments},
+    bodies::{BodyFormat, segments},
     json::Writer,
 };
 use Node::{Bool, Integer, List, Number, Object, Text};
@@ -13,7 +13,6 @@ pub fn chat_json(data: &[u8]) -> Option<Vec<u8>> {
     let mut input = Input(data);
     let mut previous = input.bit()?;
     let mut writer = Writer::default();
-    let mut scratch = Scratch::default();
     let mut out = Vec::new();
     let mut count = 0;
     while !input.0.is_empty() {
@@ -23,7 +22,7 @@ pub fn chat_json(data: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
         let mut record = Input(row);
-        message(&mut record, &mut writer, &mut scratch, &mut out, previous)?;
+        message(&mut record, &mut writer, &mut out, previous)?;
         if !record.0.is_empty() || out.len() > MAX_PAGE {
             return None;
         }
@@ -208,13 +207,7 @@ impl<'a> Fields<'a> {
     }
 }
 
-fn message<'a>(
-    input: &mut Input<'a>,
-    writer: &mut Writer,
-    scratch: &mut Scratch<'a>,
-    out: &mut Vec<u8>,
-    previous: bool,
-) -> Option<()> {
+fn message(input: &mut Input<'_>, writer: &mut Writer, out: &mut Vec<u8>, previous: bool) -> Option<()> {
     let id = input.int()?;
     let time = input.int()?.to_string();
     let mut fields = Fields::default();
@@ -244,9 +237,9 @@ fn message<'a>(
     if input.bit()? {
         fields.put("edited", Bool(true));
     }
-    let body = segments(input.record()?, BodyFormat::Json, out, scratch)?;
+    let body = segments(input.record()?, BodyFormat::Json, out)?;
     fields.put("text", Text(body.text));
-    if let Some(runs) = body.runs {
+    if let Some(runs) = &body.runs {
         let mut nodes = vec![List(runs.len())];
         for run in runs {
             run.nodes(&mut nodes);

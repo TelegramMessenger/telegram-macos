@@ -456,7 +456,7 @@ extension TelegramLoomPlugins {
     }
 
     fileprivate static func overlayScreenId(_ controller: LoomScreenController) -> String? {
-        if controller.screenId == "audio.profileplayer", controller.loomView?.runtime.value(of: "chatQueue") == .bool(true) {
+        if controller.screenId == "audio.profileplayer", controller.loomView?.value(of: "chatQueue") == .bool(true) {
             return "audio.playerlist"
         }
         return controller.screenId
@@ -856,8 +856,8 @@ final class PluginMount: LoomScreenLibrary {
         page?.close()
     }
 
-    private func content(_ element: Element) -> LoomNativeControl? {
-        guard element.style.image == "plugin:content" else { return nil }
+    private func content(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+        guard element.image == "plugin:content" else { return nil }
         if let widgets, let item {
             if let view = widgetView { return LoomDocumentModalView.HostedControl(view: view) }
             guard let session = try? widgets.runtime.open(item, context: .widget(nil, size: item.widgetSize ?? .medium)) else { return nil }
@@ -873,7 +873,7 @@ final class PluginMount: LoomScreenLibrary {
             session.onCancel = { [weak self] in self?.ended() }
             return LoomDocumentModalView.HostedControl(view: view)
         }
-        if page == nil, let item, let context, case let .record(insets) = element.style.playback {
+        if page == nil, let item, let context, case let .record(insets) = element.playback {
             page = TelegramLoomPlugins.makeTabPage(context, item: item, size: element.frame.size, leadingInset: insets["leading"]?.asDouble ?? 0)
             page?.onDismiss = { [weak self] in self?.ended() }
             if page == nil { ended() }

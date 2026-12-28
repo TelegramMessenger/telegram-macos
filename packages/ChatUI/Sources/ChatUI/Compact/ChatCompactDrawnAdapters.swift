@@ -185,7 +185,7 @@ extension ChatLoomDrawnChrome {
             }
         }
         if let avatar = avatar {
-            guard ChatCompactChrome.addFilledAvatar(avatar, to: &rowChrome) else { return nil }
+            guard ChatCompactChrome.addFilledAvatar(avatar, row: row, to: &rowChrome) else { return nil }
         }
         families.formUnion(rowChrome.families)
         var time: ChatLoomTextBubble.Text?

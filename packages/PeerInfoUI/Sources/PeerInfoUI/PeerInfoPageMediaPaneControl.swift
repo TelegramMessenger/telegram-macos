@@ -6,7 +6,7 @@ import LoomCore
 import LoomUI
 import PeerInfoLayout
 
-final class PeerInfoPageMediaPaneControl: LoomHostProvider {
+final class PeerInfoPageMediaPaneControl: LoomSlotControl {
     private let paneScreen: LoomScreenController
     private weak var page: PeerInfoLoomPage?
     private weak var block: (any PeerMediaProfileBlock)?
@@ -38,8 +38,8 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
         block.setProfileBlockVisible(false)
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let page, let item = page.item(media: element.style.image), let pane = item as? PeerMediaBlockRowItem,
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        guard let page, let item = page.item(media: slot.image), let pane = item as? PeerMediaBlockRowItem,
               let block, block === pane.controller else { return }
         paneItem = item
         paneScreen.view.isHidden = !pane.isMediaVisible

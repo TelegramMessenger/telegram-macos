@@ -54,10 +54,10 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
         screen.isEmbeddedPage = true
     }
 
-    private func layer(_ element: Element) -> LoomHostedLayer? {
-        if element.style.image == "premiumScene:dataRain" { return rain }
-        let parts = element.style.image.split(separator: ":")
-        guard element.kind == .media, parts.count == 3, parts[0] == "premiumFeatures", let i = Int(parts[2]), stickers.indices.contains(i) else { return nil }
+    private func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        if element.image == "premiumScene:dataRain" { return rain }
+        let parts = element.image.split(separator: ":")
+        guard element.isMedia, parts.count == 3, parts[0] == "premiumFeatures", let i = Int(parts[2]), stickers.indices.contains(i) else { return nil }
         switch parts[1] {
         case "sticker":
             let sticker = InlineStickerItemLayer(account: context.account, file: stickers[i], size: element.frame.size, playPolicy: .loop, shimmerColor: .init(color: .clear))

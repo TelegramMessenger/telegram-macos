@@ -116,13 +116,13 @@ final class StudioSandbox {
                 guard let element = view.findTappable(target) ?? element(view, target) else { notes.append("nothing tappable matches \"\(target)\""); continue }
                 view.tap(element)
             } else if let values = action["set"] as? [String: Any] {
-                for (key, value) in values { view.runtime.set(key, StudioJSON.value(value)) }
+                for (key, value) in values { view.set(key, StudioJSON.value(value)) }
             } else if allowsInput, let typing = action["type"] as? [Any], typing.count == 2, let id = typing[0] as? String, let text = typing[1] as? String {
                 guard let element = element(view, id) ?? view.findTappable(id), view.automationType(text, into: element) else { notes.append("cannot type into \"\(id)\""); continue }
             } else if allowsInput, let dy = (action["scroll"] as? NSNumber)?.doubleValue, let scroll = view.elements(where: { $0.kind.isScroll }, limit: 1).first {
                 view.scroll(scroll, by: CGFloat(dy))
             } else if allowsInput, let handler = action["handle"] as? String {
-                _ = view.runtime.handle(handler, ((action["args"] as? [Any]) ?? []).map { StudioJSON.value($0) })
+                view.dispatch(handler, ((action["args"] as? [Any]) ?? []).map { StudioJSON.value($0) })
             }
             view.updateNow()
         }
@@ -163,7 +163,7 @@ final class StudioSandbox {
             }
             do {
                 let rendering = try render(entryID: entry.id, dark: false, size: CGSize(width: 360, height: 480))
-                let elements = rendering.view.runtime.liveElements
+                let elements = rendering.view.elementCount
                 rendering.session.cancel()
                 results.append(["entry": entry.id, "point": entry.point.rawValue, "ok": true, "elements": elements])
             } catch let error as StudioError {
@@ -199,11 +199,10 @@ enum StudioCapture {
     }
 
     static func state(_ view: LoomView) -> [String: Any] {
-        let runtime = view.runtime
-        let redactor = runtime.redactor()
+        let redactor = view.redactor()
         var out: [String: Any] = [:]
-        for slot in runtime.document.state.prefix(64) {
-            let value = runtime.value(of: slot.name).map { redactor.slot(slot.name, $0) } ?? .null
+        for slot in view.pageDocument.state.prefix(64) {
+            let value = view.value(of: slot.name).map { redactor.slot(slot.name, $0) } ?? .null
             out[slot.name] = StudioJSON.any(trimmed(value, depth: 0))
         }
         return out
@@ -220,7 +219,7 @@ enum StudioCapture {
 
     static func perf(_ view: LoomView) -> [String: Any] {
         let metrics = view.metrics
-        return ["elements": view.runtime.liveElements, "layers": metrics.liveLayers, "flushMs": round(metrics.lastFlush * 100) / 100,
+        return ["elements": view.elementCount, "layers": metrics.liveLayers, "flushMs": round(metrics.lastFlush * 100) / 100,
                 "layoutMs": round(metrics.lastLayout * 100) / 100, "renderMs": round(metrics.lastRender * 100) / 100]
     }
 }

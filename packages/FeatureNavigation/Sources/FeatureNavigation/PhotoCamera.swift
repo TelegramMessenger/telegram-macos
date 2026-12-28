@@ -7,13 +7,6 @@ import PlatformServices
 import TelegramTheme
 
 final class PhotoCamera: LoomScreenLibrary {
-    private final class Preview: LoomLayerProvider {
-        let nativeContent: LoomHostLayer
-
-        init(_ layer: LoomHostLayer) { nativeContent = layer }
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-    }
-
     private let camera: PlatformStoryCamera?, queue = DispatchQueue(label: "PhotoCamera")
     private var isClosed = false, photo: Data?
 
@@ -27,7 +20,7 @@ final class PhotoCamera: LoomScreenLibrary {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        let preview = (camera?.previewLayer as? LoomHostLayer).map(Preview.init)
+        let preview = (camera?.previewLayer as? LoomHostLayer).map { LoomHostedArtwork($0, playsMedia: false) }
         screen.layers = { $0.style.image == "camera" ? preview : nil }
     }
 

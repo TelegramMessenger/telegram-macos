@@ -12,7 +12,7 @@ extension PlatformCoordinate {
     var loomValue: Value { .record(["latitude": .double(latitude), "longitude": .double(longitude)]) }
 }
 
-final class LocationMapView: LoomHostedControl {
+final class LocationMapView: LoomSlotView {
     static let prefix = "location-preview:"
     private let map: PlatformPreviewMap, changed: (Value) -> Void, initialPeer: Peer?
     private let author: (PeerId) -> Signal<Peer?, NoError>, avatar: (Peer, CGFloat) -> Signal<LoomPixelImage?, NoError>
@@ -53,8 +53,8 @@ final class LocationMapView: LoomHostedControl {
         isSettingRegion = false
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let source = element.style.image
+    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let source = element.image
         guard source.hasPrefix(Self.prefix) else { return }
         let parts = source.dropFirst(Self.prefix.count).split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count <= 2, let pin = parts.first?.split(separator: ",", omittingEmptySubsequences: false),
@@ -70,9 +70,9 @@ final class LocationMapView: LoomHostedControl {
             span = delta
         }
         updatePin(coordinate, Int64(pin[2]).map(PeerId.init))
-        map.setAccessibilityLabel(element.style.accessibilityLabel)
+        map.setAccessibilityLabel(element.accessibilityLabel)
         map.setAppearance(isDark: theme.isDark)
-        let radius = theme.colors["background"] == theme.colors["card"] ? 0 : element.style.cornerRadius
+        let radius = theme.colors["background"] == theme.colors["card"] ? 0 : element.cornerRadius
         if self.radius != radius { self.radius = radius; map.roundCorners(radius) }
         guard request?.center != center || request?.span != span || request?.revision != revision else { return }
         pending = (center, span, request != nil && (animated || request?.revision != revision))

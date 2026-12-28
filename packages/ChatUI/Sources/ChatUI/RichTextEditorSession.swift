@@ -743,14 +743,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
     private func showContextMenu(_ items: [ContextMenuItem], elementId: String, in view: LoomView) {
         guard !items.isEmpty, let window = view.hostWindow else { return }
-        let rect = view.element(id: elementId).map { view.rect(of: $0) } ?? NSRect(x: 0, y: 0, width: 30, height: 30)
+        let rect = view.pageRect(id: elementId) ?? NSRect(x: 0, y: 0, width: 30, height: 30)
         guard let event = Platform.current.input.pressEvent(in: window, at: view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)) else { return }
         LoomMenuHost.present(items, event: event, for: view, presentation: presentation.colors)
     }
 }
 
 @available(macOS 12, *)
-final class RichTextEditorCanvasControl: LoomHostedControl {
+final class RichTextEditorCanvasControl: LoomSlotView {
     static func clipTop(_ name: String) -> CGFloat? {
         let source = "richTextEditor.canvas:"
         return name.hasPrefix(source) ? Double(name.dropFirst(source.count)).map { CGFloat($0) } : nil
@@ -763,8 +763,8 @@ final class RichTextEditorCanvasControl: LoomHostedControl {
         super.init(editor.view)
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        legacyClipTop = RichTextEditorCanvasControl.clipTop(element.style.image)
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        legacyClipTop = RichTextEditorCanvasControl.clipTop(slot.image)
     }
 
     override func frame(for rect: CGRect) -> CGRect {

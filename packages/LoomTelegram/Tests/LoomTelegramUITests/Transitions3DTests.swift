@@ -28,8 +28,7 @@ final class Transitions3DTests: WindowTestCase {
         let host = try XCTUnwrap(view.element(id: "card")?.renderObject as? LoomLayer)
         let superlayer = try XCTUnwrap(host.superlayer)
         let frame = host.frame
-        view.runtime.set("side", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("side", .bool(false))
         let flip = try XCTUnwrap(LoomCardFlip.running(on: host))
         XCTAssertFalse(host.superlayer === superlayer)
         let container = try XCTUnwrap(host.superlayer?.superlayer)
@@ -49,8 +48,7 @@ final class Transitions3DTests: WindowTestCase {
     func testFlipEndsByItself() throws {
         let view = try makeView(card)
         let host = try XCTUnwrap(view.element(id: "card")?.renderObject as? LoomLayer)
-        view.runtime.set("side", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("side", .bool(false))
         XCTAssertNotNil(LoomCardFlip.running(on: host))
         let deadline = Date().addingTimeInterval(3)
         while LoomCardFlip.running(on: host) != nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
@@ -61,13 +59,11 @@ final class Transitions3DTests: WindowTestCase {
         let view = try makeView(card.replacingOccurrences(of: #".contentTransition("flip")"#, with: #".contentTransition("flipOrFade")"#))
         let host = try XCTUnwrap(view.element(id: "card")?.renderObject as? LoomLayer)
         let parent = try XCTUnwrap(host.superlayer)
-        view.runtime.set("side", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("side", .bool(false))
         let flip = try XCTUnwrap(LoomCardFlip.running(on: host))
         let incoming = try XCTUnwrap(host.superlayer)
 
-        view.runtime.set("side", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("side", .bool(true))
         XCTAssertTrue(LoomCardFlip.running(on: host) === flip)
         XCTAssertTrue(host.superlayer === incoming)
         XCTAssertNotNil(incoming.animation(forKey: "flipRotation"))
@@ -83,8 +79,7 @@ final class Transitions3DTests: WindowTestCase {
         let view = try makeView("state b = false\nVStack { Rect().frame(width: 20, height: 20).backface(b).id(\"r\") }")
         let l = try XCTUnwrap(view.element(id: "r")?.renderObject as? LoomLayer)
         XCTAssertFalse(l.isDoubleSided)
-        view.runtime.set("b", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("b", .bool(true))
         XCTAssertTrue(l.isDoubleSided)
     }
 
@@ -119,14 +114,12 @@ final class Transitions3DTests: WindowTestCase {
         let c = try XCTUnwrap(view.element(id: "c")?.renderObject as? LoomLayer)
         let a = try XCTUnwrap(view.element(id: "a")?.renderObject as? LoomLayer)
         XCTAssertNil(c.animation(forKey: "cube"))
-        view.runtime.set("p", .double(1))
-        view.updateNow()
+        view.setAndUpdate("p", .double(1))
         let settle = try XCTUnwrap(c.animation(forKey: "cube") as? CABasicAnimation)
         XCTAssertEqual(settle.duration, 0.25)
         XCTAssertEqual(a.opacity, 0)
         XCTAssertNotNil(a.animation(forKey: "cubeFade"))
-        view.runtime.set("p", .double(0.3))
-        view.updateNow()
+        view.setAndUpdate("p", .double(0.3))
         XCTAssertEqual(a.opacity, 0.7, accuracy: 1e-6)
     }
 }

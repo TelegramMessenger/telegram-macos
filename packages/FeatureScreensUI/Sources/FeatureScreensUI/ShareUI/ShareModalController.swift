@@ -80,7 +80,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         self.avatars = LeftSidebar.folderImages(share.context, fallback: preview)
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
-            if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
+            if let shareJourney { if share is ShareDeliveryObject { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
             commentAssistant = ShareUIHooks.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
         }
     }
@@ -99,12 +99,12 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         let preparedResult: ((String) -> Void)? = arguments.native("preparedResult")
         var origin = shareAnalyticsContext(context, inherited: arguments.native("analyticsContext") ?? (share as? ForwardMessagesObject)?.forwardingAnalyticsContext)
         if !origin.isExcluded, origin.scope != nil, let forward = share as? ForwardMessagesObject { origin = shareAnalyticsContext(context, inherited: forward.forwardingAnalyticsContext) }
-        if let delivery = share as? ShareDeliveryProviding { origin = delivery.sharingAnalyticsContext(origin) }
+        if let delivery = share as? ShareDeliveryObject { origin = delivery.sharingAnalyticsContext(origin) }
         self.init(share: share, presentation: arguments.native("presentation"), origin: origin, completion: arguments.native("completion"), resultCompletion: preparedResult.map { send in { send($0.rawValue) } }, forwardJourney: arguments.native("forwardJourney"), shareJourney: arguments.native("shareJourney"))
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        let isShare = share is ShareDeliveryProviding || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject, prefill = share as? ShareImageObject
+        let isShare = share is ShareDeliveryObject || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject, prefill = share as? ShareImageObject
         screen.environment = presentation.flatMap(InputDataUIHooks.loomEnvironment)
         if !share.hasCaptionView && share.hasInteraction { screen.buttonTitle = share.interactionOk }
         (screen.layers, screen.images) = (makeTopicLayers(), avatars)
@@ -168,7 +168,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             let select = { [weak self] (paid: [PeerId: StarsAmount], balance: Int64?) -> Void in
                 self?.selectRecipient(id, threadId: Int64(threadId), comment: ChatTextRecords.state(comment, .list(entities)), activation: activation, prices: paid, balance: balance, reply: send(event))
             }
-            guard share is ShareDeliveryProviding else { select([:], nil); break }
+            guard share is ShareDeliveryObject else { select([:], nil); break }
             pendingAction.set((combineLatest(queue: .mainQueue(), paidMessageStars([id]), balance) |> take(1)).start(next: { select($0, $1) }))
         case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
             let ids = Self.peerIds(peers), selects = share is SelectCallbackObject, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
@@ -236,7 +236,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
                 guard let self, !self.pickerClosed else { return .single(.cancelled) }
                 return self.performShare(to: [pid], threadId: threadId, comment: state, sendPaidMessageStars: paid, analyticsContext: actionOrigin, activation: act)
             }
-            guard self.share is ShareDeliveryProviding else { return run([:]) }
+            guard self.share is ShareDeliveryObject else { return run([:]) }
             return self.confirmPayment(prices, comment: state, origin: actionOrigin, balance: balance, cancelled: .cancelled, perform: run)
         }, onNext: { [weak self] outcome in
             if outcome == .done { self?.success = true } else if outcome == .incomplete { self?.success = false }
@@ -271,7 +271,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
                     return self.performShare(to: ids, threadId: singleThread, comment: state, sendPaidMessageStars: paid, analyticsContext: submitOrigin, activation: act) |> map { [weak self] result in
                         guard let self else { return .record(["status": .string("cancelled")]) }
                         if result == .done { self.commentAssistant?.close(); self.success = true } else if result == .incomplete { self.success = false }
-                        let toast = result == .done && !ids.isEmpty ? self.share.successText : ""
+                        let toast = result == .done && !ids.isEmpty && ![.draftPrepared, .destinationReady].contains(self.deliveryResult) ? self.share.successText : ""
                         return .record(["status": .string(result.rawValue), "toast": .string(toast)])
                     }
                 }
@@ -281,13 +281,13 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
 
     private func confirmPayment<Outcome>(_ prices: [PeerId: StarsAmount], comment: ChatTextInputState, origin: AnalyticsContext, balance: Int64?, cancelled: Outcome, perform: @escaping ([PeerId: StarsAmount]) -> Signal<Outcome, String>) -> Signal<Outcome, String> {
         let perMessage = prices.values.reduce(Int64(0)) { $0 + $1.value }
-        let count = (share as? ShareDeliveryProviding)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1))
+        let count = (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + (comment.inputText.isEmpty ? 0 : 1))
         guard perMessage > 0, count > 0 else { return perform(prices) }
         let total = perMessage * Int64(count)
-        guard let runtime = screen?.loomView?.runtime, runtime.handle("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
-              let header = runtime.value(of: "paymentHeader")?.asString, !header.isEmpty,
-              let info = runtime.value(of: "paymentInfo")?.asString, !info.isEmpty,
-              let ok = runtime.value(of: "paymentButton")?.asString, !ok.isEmpty else { return .single(cancelled) }
+        guard let pageClient = screen?.loomView, pageClient.dispatch("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
+              let header = pageClient.value(of: "paymentHeader")?.asString, !header.isEmpty,
+              let info = pageClient.value(of: "paymentInfo")?.asString, !info.isEmpty,
+              let ok = pageClient.value(of: "paymentButton")?.asString, !ok.isEmpty else { return .single(cancelled) }
         analyticsShareJourney?.paymentConfirmationOpened()
         return origin.preservingPresentation(sharePickerConfirmation(context: origin, window: context.window, header: header, information: info, ok: ok))
             |> afterDisposed { [j = analyticsShareJourney] in j?.paymentConfirmationEnded() } |> castError(String.self)
@@ -314,7 +314,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             let restricted = analyticsContext.restricting(peerId: peerId), journey = analyticsForwardJourney
             return restricted.withPresentation {
                 let ended = journey?.beginSubmission(topic: threadId != nil, activation: activation)
-                let outcome = restricted.preservingPresentation(forward.performObserved(to: peerId, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars))
+                let outcome = restricted.preservingPresentation(forward.performObserved(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars))
                     |> mapToSignal { [weak self] result -> Signal<PerformOutcome, String> in
                         guard let self, !self.pickerClosed else { return .complete() }
                         return restricted.withPresentation {
@@ -325,7 +325,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
                 return shareFirstResult(outcome, or: .restricted)
             }
         }
-        if let delivery = share as? ShareDeliveryProviding {
+        if let delivery = share as? ShareDeliveryObject {
             var restricted = delivery.sharingAnalyticsContext(analyticsContext)
             for pid in peerIds { restricted = restricted.restricting(peerId: pid) }
             let journey = analyticsShareJourney

@@ -102,7 +102,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     public func attach(_ screen: LoomScreenController) {
         screen._frameRect = NSMakeRect(0, 0, 350, 350)
         categories.set((context.engine.stickers.emojiSearchCategories(kind: .emoji) |> deliverOnMainQueue).start(next: { [weak screen] categories in
-            screen?.set("groups", categories.pickerRows)
+            screen?.set("groups", categories?.pickerRows ?? [])
         }))
         lifecycle.attach(release: { [weak self, weak screen] in
             self?.request("", nil)
@@ -173,8 +173,8 @@ private final class AnimationPlayback: EntertainmentHostedPageControl, LoomNativ
 
     func setPlayable(_ playable: Bool) { gif.setPlayable(playable) }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let size = element.frame.size
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let size = slot.frame.size
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
         gif.update(with: reference, size: size, context: context)

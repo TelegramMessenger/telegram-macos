@@ -1,0 +1,5 @@
+state nested = false
+ZStack {
+    ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("innerMember") }.glassGroup(spacing: nested ? 5 : nil).id("inner")
+    ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("outerMember")
+}.glassGroup(spacing: 5).id("group")

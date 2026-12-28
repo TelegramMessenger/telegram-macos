@@ -81,7 +81,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let choice = saves.choose()
         if data.angle == 0 && !data.isHorizontalFlipped && data.paintings.isEmpty && data.entities.isEmpty {
             preview = image
-            view.runtime.set("photo", "canvas:photo:0")
+            view.set("photo", "canvas:photo:0")
             view.updateNow()
             return
         }
@@ -91,7 +91,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 guard let self, self.saves.isCurrent(choice) else { return }
                 guard let result else { self.fail(); return }
                 self.preview = result
-                self.view.runtime.set("photo", .string("canvas:photo:\(choice.number)"))
+                self.view.set("photo", .string("canvas:photo:\(choice.number)"))
                 self.view.updateNow()
             }
         }
@@ -168,7 +168,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }
     }
 
-    private var revision: Value? { view.runtime.value(of: "revision") }
+    private var revision: Value? { view.value(of: "revision") }
 
     private func export(_ rect: CGRect, _ size: CGSize) {
         status(["isExporting": true])
@@ -247,7 +247,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
             guard let self, element.style.image == "editImage.canvas" else { return nil }
-            return LoomHostedControl(self.view) { [weak self] element in self?.view.runtime.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
+            return LoomHostedControl(self.view) { [weak self] element in self?.view.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
         }
     }
 

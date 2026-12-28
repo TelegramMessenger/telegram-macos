@@ -1,5 +1,7 @@
 import Foundation
 import Colors
+import PlatformServices
+import TelegramRust
 
 public struct PaletteFile {
     public enum Error: Swift.Error, Equatable {
@@ -21,58 +23,79 @@ public struct PaletteFile {
     }
 
     public init(json data: Data) throws {
-        guard case let .object(members) = try PaletteJSON.parse(data) else {
+        let input = [UInt8](data)
+        guard let raw = telegram_palette_file_read(0, input, input.count).bytes, !raw.isEmpty else {
             throw Error.invalid("json")
         }
-        var name: String?
-        var parent = TelegramBuiltinTheme.dayClassic
-        var isDark = false
-        var tinted = false
-        var wallpaper: PaletteWallpaper?
-        var copyright = "Telegram"
-        var accentList: [PaletteAccentColor] = []
-        var colors: [(name: String, color: PlatformColor)] = []
-        var outgoing: [PlatformColor] = []
-        for (key, value) in members {
-            switch (key, value) {
-            case let ("name", .string(text)):
-                name = text
-            case let ("parent", .string(text)):
-                parent = TelegramBuiltinTheme(rawValue: text) ?? .dayClassic
-            case let ("isDark", .bool(flag)):
-                isDark = flag
-            case let ("tinted", .bool(flag)):
-                tinted = flag
-            case let ("wallpaper", .string(text)):
-                wallpaper = try PaletteFile.required(PaletteWallpaper(text), key)
-            case let ("copyright", .string(text)):
-                copyright = text
-            case let ("accentList", .array(list)):
-                accentList = try list.map(PaletteFile.accent)
-            case let ("colors", .object(entries)):
-                colors.reserveCapacity(entries.count)
-                for (key, value) in entries {
-                    switch value {
-                    case let .string(text):
-                        colors.append((key, try PaletteFile.required(PaletteFile.color(text), key)))
-                    case let .array(list) where key == "bubbleBackground_outgoing":
-                        outgoing = try list.map { try PaletteFile.required($0.string.flatMap(PaletteFile.color), key) }
-                    default:
-                        throw Error.invalid(key)
-                    }
-                }
-            default:
-                throw Error.invalid(key)
-            }
+        var reader = PaletteReader(bytes: raw, offset: 1)
+        if raw[0] == 1 {
+            throw Error.invalid(reader.string() ?? "json")
         }
-        self.name = try PaletteFile.required(name, "name")
-        self.parent = parent
-        self.isDark = isDark
-        self.tinted = tinted
+        guard raw[0] == 0,
+              let name = reader.string(),
+              let parentCode = reader.u8(),
+              let flags = reader.u8(),
+              let wallpaperTag = reader.u8() else {
+            throw Error.invalid("json")
+        }
+        let wallpaper: PaletteWallpaper?
+        switch wallpaperTag {
+        case 0: wallpaper = nil
+        case 1: wallpaper = PaletteWallpaper.none
+        case 2: wallpaper = PaletteWallpaper.builtin
+        case 3:
+            guard let url = reader.string() else { throw Error.invalid("wallpaper") }
+            wallpaper = PaletteWallpaper.url(url)
+        case 4:
+            guard let value = reader.color() else { throw Error.invalid("wallpaper") }
+            wallpaper = PaletteWallpaper.color(value)
+        default:
+            throw Error.invalid("wallpaper")
+        }
+        guard let copyright = reader.string(),
+              let accentCount = reader.u32().map(Int.init) else {
+            throw Error.invalid("json")
+        }
+        var accents: [PaletteAccentColor] = []
+        accents.reserveCapacity(accentCount)
+        for _ in 0 ..< accentCount {
+            guard let accent = reader.color(), let hasMessages = reader.u8() else { throw Error.invalid("accentList") }
+            var messages: [PlatformColor]?
+            if hasMessages != 0 {
+                guard let count = reader.u32().map(Int.init) else { throw Error.invalid("accentList") }
+                var list: [PlatformColor] = []
+                list.reserveCapacity(count)
+                for _ in 0 ..< count {
+                    guard let value = reader.color() else { throw Error.invalid("accentList") }
+                    list.append(value)
+                }
+                messages = list
+            }
+            accents.append(PaletteAccentColor(accent, messages))
+        }
+        guard let entryCount = reader.u32().map(Int.init) else { throw Error.invalid("json") }
+        var entries: [(name: String, color: PlatformColor)] = []
+        entries.reserveCapacity(entryCount)
+        for _ in 0 ..< entryCount {
+            guard let key = reader.string(), let value = reader.color() else { throw Error.invalid("json") }
+            entries.append((key, value))
+        }
+        guard let outgoingCount = reader.u32().map(Int.init) else { throw Error.invalid("json") }
+        var outgoing: [PlatformColor] = []
+        outgoing.reserveCapacity(outgoingCount)
+        for _ in 0 ..< outgoingCount {
+            guard let value = reader.color() else { throw Error.invalid("json") }
+            outgoing.append(value)
+        }
+        let themes: [TelegramBuiltinTheme] = [.day, .dayClassic, .dark, .nightAccent, .system, .monochrome, .monochromeDark]
+        self.name = name
+        self.parent = Int(parentCode) < themes.count ? themes[Int(parentCode)] : .dayClassic
+        self.isDark = (flags & 1) != 0
+        self.tinted = (flags & 2) != 0
         self.wallpaper = wallpaper
         self.copyright = copyright
-        self.accentList = accentList
-        self.entries = colors
+        self.accentList = accents
+        self.entries = entries
         self.outgoing = outgoing
     }
 
@@ -86,18 +109,22 @@ public struct PaletteFile {
     }
 
     public static func patched(_ base: ColorPalette, hexColors: [String: String], accentList: [PaletteAccentColor]? = nil) -> ColorPalette {
-        var parsed = [String: PlatformColor]()
+        guard !hexColors.isEmpty else { return base }
+        var input: [UInt8] = []
+        PaletteReader.pushU32(&input, UInt32(hexColors.count))
         for (key, value) in hexColors {
-            let digits = value.dropFirst()
-            let text: String
-            if value.hasPrefix("#"), digits.count == 8, digits.suffix(2).allSatisfy(\.isHexDigit), let alpha = UInt8(digits.suffix(2), radix: 16) {
-                text = "#" + digits.prefix(6) + ":" + String(Double(alpha) / 255)
-            } else {
-                text = value
-            }
-            parsed[key] = color(text)
+            PaletteReader.pushStr(&input, key)
+            PaletteReader.pushStr(&input, value)
         }
-        guard !parsed.isEmpty else { return base }
+        guard let raw = telegram_palette_file_patched(0, input, input.count).bytes else { return base }
+        var reader = PaletteReader(bytes: raw)
+        guard let count = reader.u32().map(Int.init), count > 0 else { return base }
+        var parsed: [String: PlatformColor] = [:]
+        parsed.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let key = reader.string(), let value = reader.color() else { return base }
+            parsed[key] = value
+        }
         let outgoing = parsed["bubbleBackground_outgoing"].map { [$0] } ?? []
         return makeThemePalette(isNative: false, isDark: base.isDark, tinted: base.tinted, name: base.name, parent: base.parent,
                                 wallpaper: base.wallpaper, copyright: base.copyright, accentList: accentList ?? base.accentList,
@@ -105,55 +132,11 @@ public struct PaletteFile {
     }
 
     public static func color(_ text: String) -> PlatformColor? {
-        let utf8 = text.utf8
-        guard utf8.first == UInt8(ascii: "#") else {
-            return darker(text)
-        }
-        var rgb: UInt32 = 0
-        var digits = 0
-        for byte in utf8.dropFirst().prefix(6) {
-            guard let digit = hexDigit(byte) else {
-                return nil
-            }
-            rgb = rgb << 4 | digit
-            digits += 1
-        }
-        guard digits == 6 else {
-            return nil
-        }
-        let rest = utf8.dropFirst(7)
-        guard let separator = rest.first else {
-            return PlatformColor(rgb)
-        }
-        guard separator == UInt8(ascii: ":"), let alpha = Double(String(decoding: rest.dropFirst(), as: UTF8.self)), alpha >= 0, alpha <= 1 else {
-            return nil
-        }
-        return PlatformColor(rgb, CGFloat(alpha))
-    }
-
-    private static func darker(_ text: String) -> PlatformColor? {
-        guard text.hasPrefix("darker("), text.hasSuffix(")") else {
-            return nil
-        }
-        let arguments = text.dropFirst("darker(".count).dropLast().split(separator: ",", omittingEmptySubsequences: false)
-        guard arguments.count == 2, let base = color(arguments[0].trimmingCharacters(in: .whitespaces)),
-              let amount = Double(arguments[1].trimmingCharacters(in: .whitespaces)), amount.isFinite else {
-            return nil
-        }
-        return base.darker(amount: CGFloat(amount))
-    }
-
-    fileprivate static func hexDigit(_ byte: UInt8) -> UInt32? {
-        switch byte {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"):
-            return UInt32(byte - UInt8(ascii: "0"))
-        case UInt8(ascii: "a")...UInt8(ascii: "f"):
-            return UInt32(byte - UInt8(ascii: "a") + 10)
-        case UInt8(ascii: "A")...UInt8(ascii: "F"):
-            return UInt32(byte - UInt8(ascii: "A") + 10)
-        default:
-            return nil
-        }
+        let input = Array(text.utf8)
+        var out = [UInt8](repeating: 0, count: 32)
+        guard telegram_palette_file_color(0, input, input.count, &out, 32) == TELEGRAM_RUST_DONE else { return nil }
+        var reader = PaletteReader(bytes: out)
+        return reader.color()
     }
 
     func builtinPalette() throws -> ColorPalette {
@@ -164,9 +147,12 @@ public struct PaletteFile {
         guard !outgoing.isEmpty else {
             throw Error.invalid("bubbleBackground_outgoing")
         }
+        guard let wallpaper else {
+            throw Error.invalid("wallpaper")
+        }
         let info = PaletteInfo(
             isNative: true, isDark: isDark, tinted: tinted, name: name, parent: parent,
-            wallpaper: try PaletteFile.required(wallpaper, "wallpaper"), copyright: copyright, accentList: accentList
+            wallpaper: wallpaper, copyright: copyright, accentList: accentList
         )
         return ColorPalette(normalizing: info, colors: entries.map(\.color), outgoing: outgoing)
     }
@@ -174,7 +160,14 @@ public struct PaletteFile {
     static func builtin(_ resource: String) -> ColorPalette {
         do {
             let embedded = Bundle.main.resourceURL?.appendingPathComponent("ColorPalette_ColorPalette.bundle/Contents/Resources/Palettes/\(resource).json", isDirectory: false)
-            let data = try embedded.flatMap { try? Data(contentsOf: $0) } ?? Data(contentsOf: required(resourceBundle.url(forResource: resource, withExtension: "json", subdirectory: "Palettes"), resource))
+            let data: Data
+            if let loaded = embedded.flatMap({ try? Data(contentsOf: $0) }) {
+                data = loaded
+            } else if let url = resourceBundle.url(forResource: resource, withExtension: "json", subdirectory: "Palettes") {
+                data = try Data(contentsOf: url)
+            } else {
+                throw Error.invalid(resource)
+            }
             return try PaletteFile(json: data).builtinPalette()
         } catch {
             fatalError("Built-in palette \(resource) can't be loaded: \(error)")
@@ -188,219 +181,55 @@ public struct PaletteFile {
         #endif
         return .module
     }()
-
-    private static func accent(_ value: PaletteJSON) throws -> PaletteAccentColor {
-        switch value {
-        case let .string(text):
-            return PaletteAccentColor(try required(color(text), "accentList"))
-        case let .object(members):
-            var accent: PlatformColor?
-            var messages: [PlatformColor]?
-            for (key, value) in members {
-                switch (key, value) {
-                case let ("accent", .string(text)):
-                    accent = try required(color(text), "accentList")
-                case let ("messages", .array(list)):
-                    messages = try list.map { try required($0.string.flatMap(color), "accentList") }
-                default:
-                    throw Error.invalid("accentList")
-                }
-            }
-            return PaletteAccentColor(try required(accent, "accentList"), messages)
-        default:
-            throw Error.invalid("accentList")
-        }
-    }
-
-    private static func required<T>(_ value: T?, _ key: String) throws -> T {
-        guard let value = value else {
-            throw Error.invalid(key)
-        }
-        return value
-    }
 }
 
-enum PaletteJSON {
-    case string(String)
-    case bool(Bool)
-    case array([PaletteJSON])
-    case object([(String, PaletteJSON)])
+private struct PaletteReader {
+    let bytes: [UInt8]
+    var offset: Int = 0
 
-    var string: String? {
-        if case let .string(text) = self {
-            return text
-        }
-        return nil
+    static func pushU32(_ out: inout [UInt8], _ value: UInt32) {
+        out.append(UInt8(truncatingIfNeeded: value))
+        out.append(UInt8(truncatingIfNeeded: value >> 8))
+        out.append(UInt8(truncatingIfNeeded: value >> 16))
+        out.append(UInt8(truncatingIfNeeded: value >> 24))
     }
 
-    static func parse(_ data: Data) throws -> PaletteJSON {
-        var reader = Reader(bytes: [UInt8](data))
-        let value = try reader.value()
-        reader.skipSpace()
-        guard reader.index == reader.bytes.count else {
-            throw reader.failure
-        }
-        return value
+    static func pushStr(_ out: inout [UInt8], _ text: String) {
+        let utf8 = Array(text.utf8)
+        pushU32(&out, UInt32(utf8.count))
+        out.append(contentsOf: utf8)
     }
 
-    private struct Reader {
-        let bytes: [UInt8]
-        var index = 0
+    mutating func u8() -> UInt8? {
+        guard offset < bytes.count else { return nil }
+        defer { offset += 1 }
+        return bytes[offset]
+    }
 
-        var failure: PaletteFile.Error {
-            return .invalid("json at byte \(index)")
-        }
+    mutating func u32() -> UInt32? {
+        guard offset + 4 <= bytes.count else { return nil }
+        let v = UInt32(bytes[offset])
+            | (UInt32(bytes[offset + 1]) << 8)
+            | (UInt32(bytes[offset + 2]) << 16)
+            | (UInt32(bytes[offset + 3]) << 24)
+        offset += 4
+        return v
+    }
 
-        mutating func value() throws -> PaletteJSON {
-            skipSpace()
-            guard index < bytes.count else {
-                throw failure
-            }
-            switch bytes[index] {
-            case UInt8(ascii: "{"):
-                index += 1
-                var members: [(String, PaletteJSON)] = []
-                while try next(closing: UInt8(ascii: "}"), first: members.isEmpty) {
-                    skipSpace()
-                    let key = try string()
-                    skipSpace()
-                    try expect(UInt8(ascii: ":"))
-                    members.append((key, try value()))
-                }
-                return .object(members)
-            case UInt8(ascii: "["):
-                index += 1
-                var items: [PaletteJSON] = []
-                while try next(closing: UInt8(ascii: "]"), first: items.isEmpty) {
-                    items.append(try value())
-                }
-                return .array(items)
-            case UInt8(ascii: "\""):
-                return .string(try string())
-            default:
-                if consume("true") {
-                    return .bool(true)
-                }
-                if consume("false") {
-                    return .bool(false)
-                }
-                throw failure
-            }
-        }
+    mutating func f64() -> Double? {
+        guard let lo = u32(), let hi = u32() else { return nil }
+        return Double(bitPattern: UInt64(lo) | (UInt64(hi) << 32))
+    }
 
-        mutating func skipSpace() {
-            while index < bytes.count {
-                switch bytes[index] {
-                case 0x20, 0x0a, 0x0d, 0x09:
-                    index += 1
-                default:
-                    return
-                }
-            }
-        }
+    mutating func string() -> String? {
+        guard let count = u32().map(Int.init), offset + count <= bytes.count else { return nil }
+        let start = offset
+        offset += count
+        return String(decoding: bytes[start ..< offset], as: UTF8.self)
+    }
 
-        private mutating func next(closing: UInt8, first: Bool) throws -> Bool {
-            skipSpace()
-            if index < bytes.count, bytes[index] == closing {
-                index += 1
-                return false
-            }
-            if !first {
-                try expect(UInt8(ascii: ","))
-            }
-            return true
-        }
-
-        private mutating func expect(_ byte: UInt8) throws {
-            guard index < bytes.count, bytes[index] == byte else {
-                throw failure
-            }
-            index += 1
-        }
-
-        private mutating func consume(_ word: String) -> Bool {
-            let end = index + word.utf8.count
-            guard end <= bytes.count, bytes[index ..< end].elementsEqual(word.utf8) else {
-                return false
-            }
-            index = end
-            return true
-        }
-
-        private mutating func string() throws -> String {
-            try expect(UInt8(ascii: "\""))
-            let start = index
-            while index < bytes.count, bytes[index] != UInt8(ascii: "\""), bytes[index] != UInt8(ascii: "\\"), bytes[index] >= 0x20 {
-                index += 1
-            }
-            if index < bytes.count, bytes[index] == UInt8(ascii: "\"") {
-                index += 1
-                return String(decoding: bytes[start ..< index - 1], as: UTF8.self)
-            }
-            var text = [UInt8](bytes[start ..< index])
-            while index < bytes.count {
-                let byte = bytes[index]
-                index += 1
-                switch byte {
-                case UInt8(ascii: "\""):
-                    return String(decoding: text, as: UTF8.self)
-                case UInt8(ascii: "\\"):
-                    text.append(contentsOf: try escape().utf8)
-                case 0 ..< 0x20:
-                    throw failure
-                default:
-                    text.append(byte)
-                }
-            }
-            throw failure
-        }
-
-        private mutating func escape() throws -> String {
-            guard index < bytes.count else {
-                throw failure
-            }
-            let byte = bytes[index]
-            index += 1
-            switch byte {
-            case UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "/"):
-                return String(UnicodeScalar(byte))
-            case UInt8(ascii: "n"):
-                return "\n"
-            case UInt8(ascii: "t"):
-                return "\t"
-            case UInt8(ascii: "r"):
-                return "\r"
-            case UInt8(ascii: "b"):
-                return "\u{08}"
-            case UInt8(ascii: "f"):
-                return "\u{0C}"
-            case UInt8(ascii: "u"):
-                var scalar = try hex4()
-                if (0xD800 ..< 0xDC00).contains(scalar), consume("\\u") {
-                    let low = try hex4()
-                    if (0xDC00 ..< 0xE000).contains(low) {
-                        scalar = 0x10000 + ((scalar - 0xD800) << 10) + (low - 0xDC00)
-                    }
-                }
-                guard let unicode = Unicode.Scalar(scalar) else {
-                    throw failure
-                }
-                return String(Character(unicode))
-            default:
-                throw failure
-            }
-        }
-
-        private mutating func hex4() throws -> UInt32 {
-            var value: UInt32 = 0
-            for _ in 0 ..< 4 {
-                guard index < bytes.count, let digit = PaletteFile.hexDigit(bytes[index]) else {
-                    throw failure
-                }
-                value = value << 4 | digit
-                index += 1
-            }
-            return value
-        }
+    mutating func color() -> PlatformColor? {
+        guard let r = f64(), let g = f64(), let b = f64(), let a = f64() else { return nil }
+        return PlatformColor(red: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: CGFloat(a))
     }
 }

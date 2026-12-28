@@ -72,9 +72,9 @@ on done() {
                 if photo != "" { ui.publish([peerId, photo]) }
                 ui.done(peerId)
             } catch err {
-                if !visible { return }
                 creating = false
                 bar = ["loading": false]
+                if !visible { return }
                 if err == "limit" { ui.publish("inactiveChannels") }
                 else if err != "cancelled" { ui.alert(err.message ?? l10n("UnknownError")) }
             }

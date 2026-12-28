@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import TelegramRust
 
 public enum LoomTelegramLibraries {
     public static func mediaPicker(peek: @escaping (LoomCall) -> Void, commit: @escaping (String, String, Bool, Bool, LoomCall) -> Bool) -> LoomLibraries {
@@ -46,14 +47,13 @@ public enum LoomTelegramLibraries {
     public static func binding(_ name: String) -> String? { bundledCatalog.byName[name]?.binding }
 
     public static let declarations = bundledCatalog.declarations
-
     public static let shared: Set<String> = ["ui", "navigate", "format", "time", "text", "peers", "motion", "account"]
 
     public static func registry() -> LoomLibraries { bundledCatalog.registry() }
 
     #if DEBUG
+    public static func compileCheckout(_ request: [UInt8]) -> [UInt8]? { telegram_compile_checkout(0, request, request.count).bytes }
     public static let repositoryPath = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
-
     public static func registry(catalog data: Data) throws -> LoomLibraries { try TelegramLibraryCatalog(data: data).registry() }
     #endif
 

@@ -162,6 +162,12 @@ fn runs_of_equal_alpha_have_the_pixels_of_the_formula() {
 
 #[test]
 fn turned_frames_of_every_size_have_the_pixels_of_swift() {
+    let thread = std::thread::Builder::new();
+    let thread = if cfg!(debug_assertions) { thread } else { thread.stack_size(64 * 1024) };
+    thread.spawn(check_turns).unwrap().join().unwrap();
+}
+
+fn check_turns() {
     for (seed, answer) in (1..).zip(RECORDED_TURNS.lines()) {
         let mut random = Random(SPREAD.wrapping_mul(seed));
         let format = [Format::Bgra, Format::VideoRange, Format::FullRange, Format::VideoRangeAlpha][random.next(4)];

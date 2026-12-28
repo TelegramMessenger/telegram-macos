@@ -6,7 +6,9 @@ import LoomTelegram
 
 final class LoadingStateTests: WindowTestCase {
     func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> LoomView {
-        try drawnTestView(source, size.width, size.height)
+        let view = try drawnTestView(source, size.width, size.height)
+        _ = view.layoutPage(in: view.bounds.size)
+        return view
     }
 
     func elements(_ view: LoomView, _ kind: NodeKind) -> [Element] {
@@ -75,8 +77,7 @@ final class LoadingStateTests: WindowTestCase {
         VStack { if on { Spinner() } }
         """)
         let layer = try XCTUnwrap(spinnerLayer(view))
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         XCTAssertNil(layer.superlayer)
         XCTAssertNil(layer.contents)
         XCTAssertNil(layer.animation(forKey: "spin"))
@@ -118,6 +119,8 @@ final class LoadingStateTests: WindowTestCase {
         let scroll = try XCTUnwrap(view.firstScroll())
         let fill = try XCTUnwrap(scroll.layoutChildren.first { $0.style.maxHeight == .infinity })
         let search = try XCTUnwrap(elements(view, .text).first { $0.style.text == "Search" })
+        func fillingChild() -> Element? { view.elements(where: { $0.node != scroll.node && $0.style.maxHeight == .infinity }, limit: 1).first }
+        XCTAssertEqual(fillingChild()?.node, fill.node)
         XCTAssertEqual(fill.frame.minY, 20 + 41)
         XCTAssertEqual(fill.frame.maxY, 600)
         XCTAssertEqual(scroll.contentSize.height, 620)
@@ -128,11 +131,10 @@ final class LoadingStateTests: WindowTestCase {
         XCTAssertEqual(body.frame.minY, ((fill.frame.height - body.frame.height) / 2).rounded(.down))
         XCTAssertEqual((header.layoutParent?.frame.minY ?? 0) + header.frame.maxY, body.frame.minY)
 
-        view.runtime.set("empty", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("empty", .bool(false))
         XCTAssertTrue(elements(view, .text).first { $0.style.text == "Search" } === search)
         XCTAssertGreaterThan(scroll.contentSize.height, 1000)
-        XCTAssertNil(scroll.layoutChildren.first { $0.style.maxHeight == .infinity })
+        XCTAssertNil(fillingChild())
     }
 
     func testLoadingStateCentresA35ptSpinner() throws {
@@ -151,15 +153,13 @@ final class LoadingStateTests: WindowTestCase {
         Screen { Card { Row(id: "en") { RowTitle(text: "English"); Spacer(); if loading { RowLoading() } else { RowCheck(on: true) } } } }
         """)
         let check = try XCTUnwrap(elements(view, .image).first?.renderObject as? CALayer)
-        view.runtime.set("loading", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("loading", .bool(true))
         XCTAssertNil(check.superlayer)
         XCTAssertNil(check.animation(forKey: "retire"))
         let spinner = try XCTUnwrap(spinnerLayer(view))
         XCTAssertNotNil(spinner.superlayer)
         XCTAssertNil(spinner.animation(forKey: "appear"))
-        view.runtime.set("loading", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("loading", .bool(false))
         XCTAssertNil(spinner.superlayer)
         XCTAssertNil(spinner.animation(forKey: "spin"))
         XCTAssertNotNil((elements(view, .image).first?.renderObject as? CALayer)?.superlayer)
@@ -176,8 +176,7 @@ final class LoadingStateTests: WindowTestCase {
         let oldLayer = try XCTUnwrap(old.renderObject as? CALayer)
         let oldFrame = try XCTUnwrap(view.renderer.layerFrameInRoot(old))
         let live = view.metrics.liveLayers
-        view.runtime.set("picked", .string("b"))
-        view.updateNow()
+        view.setAndUpdate("picked", .string("b"))
         XCTAssertFalse(view.hasPendingUpdate)
         XCTAssertNil(old.renderObject, "the old check goes in the same commit")
         XCTAssertNil(oldLayer.animation(forKey: "retire"))

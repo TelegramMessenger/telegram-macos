@@ -27,7 +27,7 @@ public protocol HostProvider: AnyObject {
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool)
     func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool)
-    func stage(_ view: LoomView, springPivot: @escaping (Element, LoomPlatformView) -> CGPoint?)
+    func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?)
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
@@ -162,7 +162,7 @@ extension LoomHostLayer {
     var drawn: LoomPlatformLayer? { self as? LoomPlatformLayer }
 }
 
-private final class HandlerPlugin: LoomViewPlugin {
+private final class HandlerPlugin: LoomPagePressPlugin {
     let handler: PointerHandler
     let blocksScrollFastPath = false
     init(_ handler: PointerHandler) { self.handler = handler }

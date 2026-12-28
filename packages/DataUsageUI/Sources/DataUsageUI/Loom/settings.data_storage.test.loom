@@ -101,6 +101,13 @@ test "the proxy row follows the system choice unless a custom server is active" 
     expect(contains(element("proxy").text, "Disabled"))
 }
 
+test "the usage icons are gray in a monochrome theme" {
+    set(theme: ["monochrome": false])
+    expect(usageIcon("storage") == "icon.dataStorageUsage" && usageIcon("network") == "icon.dataNetworkUsage")
+    set(theme: ["monochrome": true])
+    expect(usageIcon("storage") == "gray:icon.dataStorageUsage" && usageIcon("network") == "gray:icon.dataNetworkUsage")
+}
+
 test "switching a chat type off and on restores its previous kinds without turning on files" {
     set(groupedDownloads: true, savedSources: [:])
     tap("toggle.groupChats")
@@ -161,13 +168,6 @@ test "switching on with nothing saved uses the default photo and video choices a
     expectCall("store.remove", args: ["savedSources"], count: 1)
     expectCall("dataStorage.reset", count: 1)
     expect(state("savedSources") == [:])
-}
-
-test "the usage icons are gray in a monochrome theme" {
-    set(theme: ["monochrome": false])
-    expect(usageIcon("storage") == "icon.dataStorageUsage" && usageIcon("network") == "icon.dataNetworkUsage")
-    set(theme: ["monochrome": true])
-    expect(usageIcon("storage") == "gray:icon.dataStorageUsage" && usageIcon("network") == "gray:icon.dataNetworkUsage")
 }
 
 test "enabling and disabling a kind on the detail page clears stale saved choices" {
@@ -240,4 +240,10 @@ test "two quick taps before preferences update do not turn on every kind" {
 
 test "the used storage and a download limit write their sizes the same way" {
     expect(usageLabel(1500000000) == "1" + substring(formatUnits(15, 1), 1, 2) + "5 GB" && categorySize(1610612736) == usageLabel(1500000000))
+}
+
+test "a refused sensitive content switch says so" {
+    scenario("refused")
+    handle("toggle", args: ["sensitive"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }

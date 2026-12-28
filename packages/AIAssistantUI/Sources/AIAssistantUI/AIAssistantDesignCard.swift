@@ -22,7 +22,7 @@ extension AssistantEmbeddedCard {
 
     func measure(width: CGFloat) -> CGFloat {
         guard let view = makeScreen(width: width)?.view else { return estimatedHeight(for: width) }
-        let size = view.layoutEngine.size(view.runtime.root, CGSize(width: width, height: .infinity))
+        let size = view.measurePage(in: CGSize(width: width, height: .infinity))
         let height = size.height.isFinite ? ceil(size.height) : estimatedHeight(for: width)
         heightLock.lock()
         heights[width] = height
@@ -79,7 +79,7 @@ final class AIAssistantDesignCard: AssistantEmbeddedCard {
         heights.removeAll()
         heightLock.unlock()
         guard let view = screen?.view else { return }
-        view.runtime.set("card", state)
+        view.set("card", state)
         view.updateNow()
     }
 

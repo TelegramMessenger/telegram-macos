@@ -17,29 +17,28 @@ extension ChatControllerView {
             .bool(channel?.participationStatus == .left), .bool(community?.participationStatus == .member), dragging.map(Value.bool) ?? .null)
     }
 
-    func syncHistoryInset(_ height: CGFloat) {
+    func syncHistoryInset(_ height: CGFloat, animated: Bool = false) {
         guard let plan = screenLayout?.request("inputInset", [
             .double(height), .double(Double(chatInteraction.bottomInset.with { $0 }))
-        ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
+        ]), plan["changed"]?.isTruthy == true, let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
-        guard plan["changed"]?.isTruthy == true else { return }
-        loomHistoryList.pins.move(animated: window != nil) { screenHost.flush() }
-        guard let item = history.item(stableId: ChatHistoryEntryId.bottom),
-              let index = history.index(of: item) else { return }
-        if item.view != nil || history.historyRowIsRealized(index) {
-            history.noteHeightOfRowWithVerticalAnimation(index)
-        } else {
-            Platform.current.compositor.begin(animated: nil)
-            history.noteHeightOfRow(index, false)
-            Platform.current.compositor.commit()
+        let slides = animated && window != nil
+        loomHistoryList.pins.move(animated: slides) {
+            screenHost.flush()
+            guard let index = history.item(stableId: ChatHistoryEntryId.bottom).flatMap(history.index(of:)) else { return }
+            if slides && (history.positionBridge.isPinned || history.visibleRows().contains(index)) {
+                history.noteHeightOfRowWithVerticalAnimation(index)
+            } else {
+                history.noteHeightOfRow(index, false)
+            }
         }
     }
 
     public func inputChanged(height: CGFloat, animated: Bool) {
-        if view.superview != nil {
-            moveComposer(animated: animated)
+        Platform.current.compositor.batch {
+            if view.superview != nil { moveComposer(animated: animated) }
+            syncHistoryInset(height, animated: animated)
         }
-        syncHistoryInset(height)
     }
 
     func updateTextInputSuggestions(_ files: [TelegramMediaFile], range: NSRange, animated: Bool) {

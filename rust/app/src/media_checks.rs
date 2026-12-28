@@ -10,34 +10,23 @@ fn words<const N: usize>(input: &[u8]) -> Option<[i64; N]> {
         return None;
     }
     let chunks = bytes.as_chunks::<8>().0;
-    Some(std::array::from_fn(|index| {
-        i64::from_le_bytes(chunks[index])
-    }))
+    Some(std::array::from_fn(|index| i64::from_le_bytes(chunks[index])))
 }
 
 fn surface_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            if id != 0 {
-                return None;
-            }
-            let [
-                max_bytes,
-                max_surface,
-                max_per_owner,
-                max_resident,
-                initial_resident,
-            ] = words::<5>(input)?;
-            Some(Mutex::new(SurfaceBudgetCore::new(
-                max_bytes,
-                max_surface,
-                max_per_owner,
-                max_resident,
-                initial_resident,
-            )))
-        },
-    )
+    keep(|_| 0, || {
+        if id != 0 {
+            return None;
+        }
+        let [max_bytes, max_surface, max_per_owner, max_resident, initial_resident] = words::<5>(input)?;
+        Some(Mutex::new(SurfaceBudgetCore::new(
+            max_bytes,
+            max_surface,
+            max_per_owner,
+            max_resident,
+            initial_resident,
+        )))
+    })
 }
 
 fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -59,10 +48,7 @@ fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let result: Option<[u8; 8]> = match op {
         0 => rest.is_empty().then(|| core.reserved_bytes().to_le_bytes()),
         1 => words::<6>(rest).map(|[lo, hi, bytes, headroom, resident, _]| {
-            pack(
-                core.reserve_working(owner(lo, hi), bytes, headroom, || resident),
-                false,
-            )
+            pack(core.reserve_working(owner(lo, hi), bytes, headroom, || resident), false)
         }),
         2 => words::<7>(rest).map(|[lo, hi, bytes, has_headroom, headroom, resident, _]| {
             let hr = (has_headroom != 0).then_some(headroom);
@@ -76,10 +62,7 @@ fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         4 => words::<2>(rest).map(|[lo, hi]| pack(true, core.materialize_working(owner(lo, hi)))),
         5 => words::<2>(rest).map(|[lo, hi]| pack(true, core.release_working(owner(lo, hi)))),
         6 => words::<5>(rest).map(|[lo, hi, bytes, resident, _]| {
-            pack(
-                core.reserve_allocation(owner(lo, hi), bytes, || resident),
-                false,
-            )
+            pack(core.reserve_allocation(owner(lo, hi), bytes, || resident), false)
         }),
         7 => words::<2>(rest).map(|[lo, hi]| pack(true, core.release_allocation(owner(lo, hi)))),
         8 => words::<6>(rest).map(|[lo, hi, surface, bytes, resident, _]| {
@@ -175,19 +158,11 @@ mod tests {
     fn media_checks_border_validates_inputs_and_budgets() {
         assert!(id(surface_open(1, &pack(&[100, 100, 64, 100, 0]))).is_none());
         assert!(id(surface_open(0, &pack(&[100, 100, 64]))).is_none());
-        let budget = id(surface_open(
-            0,
-            &pack(&[i64::MAX, i64::MAX, 64, i64::MAX, 0]),
-        ))
-        .unwrap();
+        let budget = id(surface_open(0, &pack(&[i64::MAX, i64::MAX, 64, i64::MAX, 0]))).unwrap();
         let mut out = [0u8; 8];
         assert!(!surface_op(budget, &[], &mut out));
         assert!(!surface_op(budget, &pack(&[0]), &mut [0; 7]));
-        assert!(surface_op(
-            budget,
-            &pack(&[1, 1, 0, i64::MAX / 2 + 1, i64::MAX / 2, 0, 0]),
-            &mut out
-        ));
+        assert!(surface_op(budget, &pack(&[1, 1, 0, i64::MAX / 2 + 1, i64::MAX / 2, 0, 0]), &mut out));
         assert_eq!(u64::from_le_bytes(out) & 1, 1);
         assert!(surface_op(budget, &pack(&[6, 1, 0, 100, 0, 0]), &mut out));
         assert_eq!(u64::from_le_bytes(out) & 1, 1);

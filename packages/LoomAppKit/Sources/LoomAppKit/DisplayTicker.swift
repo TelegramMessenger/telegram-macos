@@ -31,7 +31,8 @@ public extension CALayer {
     }
 }
 
-public final class LoomHostedMetalLayer: LoomHostedLayer {
+public final class LoomHostedMetalLayer: LoomSlotLayer {
+    public var nativeContent: LoomHostLayer { layer }
     public let layer: CALayer
     private let metal = CAMetalLayer()
     private let onResize: (CGSize) -> Void
@@ -54,7 +55,7 @@ public final class LoomHostedMetalLayer: LoomHostedLayer {
         }
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         onResize(size)
     }
 

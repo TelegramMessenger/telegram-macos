@@ -177,6 +177,55 @@ impl Pcm {
         first < end
     }
 
+    pub fn mix_slice(
+        &mut self,
+        block: PcmBlock<'_>,
+        start: f64,
+        total_samples: usize,
+        scratch: &mut Vec<f32>,
+    ) -> Option<(usize, usize)> {
+        let PcmBlock {
+            data,
+            channels,
+            sample_count,
+            sample_rate,
+            pts,
+        } = block;
+        if !pts.is_finite()
+            || !start.is_finite()
+            || (pts - start).abs() >= 1e9
+            || !(1..=8).contains(&channels)
+            || !(8000..=192_000).contains(&sample_rate)
+            || !(1..=262_144).contains(&sample_count)
+            || data.len() != sample_count * channels * 2
+        {
+            return None;
+        }
+        let length = i64::try_from(total_samples).ok()?;
+        let output_limit = self.first_sample.checked_add(length)?;
+        let inputs_per_output = f64::from(sample_rate) / RATE;
+        let offset = (pts - start) * RATE;
+        let resets = self.input_rate != sample_rate
+            || self.channels != channels
+            || ((offset - self.origin) * inputs_per_output - self.received as f64).abs() > 0.5;
+        let (first, origin, base) = if resets {
+            (self.first_sample.max(offset.round() as i64), offset, 0i64)
+        } else {
+            (self.output_index, self.origin, self.received)
+        };
+        let received = base.checked_add(sample_count as i64)?;
+        let end = output_limit.min((origin + received as f64 / inputs_per_output).round() as i64);
+        let written = (end - first).max(0) as usize;
+        let extra = usize::from(end < output_limit && first <= output_limit);
+        let needed = written.saturating_add(extra);
+        scratch.resize(needed, 0.0);
+        let saved_first = self.first_sample;
+        self.first_sample = first;
+        let changed = self.mix(block, start, &mut scratch[..needed]);
+        self.first_sample = saved_first;
+        changed.then_some(((first - saved_first) as usize, written))
+    }
+
     fn downsample(
         &mut self,
         input: &[[u8; 2]],

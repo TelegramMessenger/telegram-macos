@@ -8,6 +8,7 @@ meta modalWidthState = "modalWidth"
 meta modalBackgroundState = "modalBackground"
 meta borderState = "modalBorder"
 meta headerState = "modalHeader"
+meta titleState = "modalTitle"
 meta closeButtonState = "modalClose"
 
 import entities from "telegram:entities"
@@ -28,6 +29,7 @@ state modalWidth = 0
 state modalBackground = ""
 state modalBorder = false
 state modalHeader = false
+state modalTitle = nil
 state titleInset = nil
 state modalClose = false
 state data = ["ready": false]
@@ -98,6 +100,7 @@ func applyModalChrome() {
     modalBackground = alertModalBackground(data)
     modalBorder = alertMonochrome(data)
     modalHeader = alertHasHeader(data) && !untitled()
+    modalTitle = modalHeader ? ["text": data.title] : nil
     titleInset = data.headerId == "ask.username" ? modalHeaderHeight / 2 + 8 : nil
     modalClose = modalHeader && data.hasClose == true
 }
@@ -127,12 +130,6 @@ func syncData() {
 
 on appear() {
     syncData()
-}
-
-on change(name) {
-    if name == "data" {
-        syncData()
-    }
 }
 
 on input(id, raw, list) {
@@ -304,4 +301,4 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
         }
     }.fillWidth()
         .accessibility(untitled() ? data.title : nil, role: untitled() ? "groupWithChildren" : nil)
-}
+}.onChange(of: data) { syncData() }

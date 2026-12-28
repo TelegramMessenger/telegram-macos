@@ -39,7 +39,7 @@ final class WalletCollectibleHeroTests: XCTestCase {
         runtime.delegate = sink
         runtime.activateSources()
         _ = runtime.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 400, height: 600))
+        FixedMeasurer().layout(runtime, in: CGSize(width: 400, height: 600))
         var images: [String] = []
         runtime.root.forEachDescendant { if $0.kind == .image || $0.kind == .media { images.append($0.style.image) } }
         return (runtime, sink, images)

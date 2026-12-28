@@ -49,7 +49,7 @@ extension ChatLoomDrawnService {
 }
 
 @available(macOS 10.15, *)
-final class ChatLoomWalletTransferControl: LoomHostedControl {
+final class ChatLoomWalletTransferControl: LoomSlotView {
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
     private let card: ChatWalletTransferSurface
@@ -73,10 +73,10 @@ final class ChatLoomWalletTransferControl: LoomHostedControl {
         apply(item, data: data, animated: false)
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatLoomHistoryServiceItem,
               let data = item.walletTransferData else { return }
-        card.updateSize(element.frame.size)
+        card.updateSize(slot.frame.size)
         apply(item, data: data, animated: animated)
     }
 

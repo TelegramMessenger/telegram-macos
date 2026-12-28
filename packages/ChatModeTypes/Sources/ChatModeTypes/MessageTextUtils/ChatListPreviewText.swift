@@ -60,24 +60,35 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public init(draft: EngineChatList.Draft) {
-        self.init(draft.entities.reduce(draft.text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 })
+        self.init(draft.text.concealingSpoilers(draft.entities.compactMap { $0.type == .Spoiler ? $0.range : nil }))
         embedEmoji(draft.entities, associatedMedia: [:], ignoreSpoiler: true)
     }
 
     public var length: Int { text.utf16.count }
 
     public var coalescedMarks: [Mark] {
-        var result: [Mark] = []
-        for mark in marks.sorted(by: { $0.location < $1.location }) {
+        guard marks.count > 1 else { return marks }
+        var styles: [Style] = []
+        var input: [UInt32] = []; input.reserveCapacity(marks.count * 4)
+        for mark in marks {
+            let isEmoji: UInt32
+            let styleId: UInt32
             if case .emoji = mark.style {
-                result.append(mark)
-                continue
-            }
-            if let index = result.lastIndex(where: { $0.style == mark.style }), result[index].end >= mark.location {
-                result[index].length = max(result[index].end, mark.end) - result[index].location
+                isEmoji = 1; styleId = UInt32(styles.count); styles.append(mark.style)
             } else {
-                result.append(mark)
+                isEmoji = 0
+                if let existing = styles.firstIndex(of: mark.style) { styleId = UInt32(existing) } else { styleId = UInt32(styles.count); styles.append(mark.style) }
             }
+            input.append(UInt32(max(0, mark.location))); input.append(UInt32(max(0, mark.end))); input.append(styleId); input.append(isEmoji)
+        }
+        var output = [UInt32](repeating: 0, count: 1 + marks.count * 4)
+        guard telegram_message_preview_coalesced(0, input, input.count * 4, &output, output.count * 4) == TELEGRAM_RUST_DONE else { return marks }
+        let count = Int(output[0])
+        var result: [Mark] = []; result.reserveCapacity(count)
+        for i in 0 ..< count {
+            let b = 1 + i * 4
+            let lo = Int(output[b]), hi = Int(output[b + 1])
+            result.append(Mark(location: lo, length: hi - lo, style: styles[Int(output[b + 2])]))
         }
         return result
     }

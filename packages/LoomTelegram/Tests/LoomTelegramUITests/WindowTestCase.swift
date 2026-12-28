@@ -1,5 +1,4 @@
 import AppKit
-import LoomCompiler; import LoomTelegram
 @testable import LoomCore
 @testable import LoomUI
 import XCTest
@@ -10,8 +9,8 @@ typealias TestControl = LoomNativeControl
 typealias TestMouse = NSEvent.EventType
 typealias TestModifiers = NSEvent.ModifierFlags
 
-func makeTestWindow(showing view: TestHostView) -> TestWindow {
-    let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+func makeTestWindow(showing view: TestHostView, titled: Bool = false) -> TestWindow {
+    let window = NSWindow(contentRect: view.frame, styleMask: titled ? [.titled] : [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = view
     return window
@@ -28,11 +27,12 @@ enum OffscreenWindow {
     case hidden, orderedFront
 }
 
-func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false, offscreen: OffscreenWindow? = nil) -> LoomView {
+func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false, offscreen: OffscreenWindow? = nil, adoptingBacking: Bool = false) -> LoomView {
     let frame = offscreen == nil ? view.frame : CGRect(origin: CGPoint(x: -12000, y: -12000), size: view.bounds.size)
-    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: offscreen == nil)
+    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: offscreen == nil && !adoptingBacking)
     window.isReleasedWhenClosed = false
     if sRGB { window.colorSpace = .sRGB }
+    if adoptingBacking { view.adoptBacking(of: window) }
     window.contentView = view
     if offscreen == .orderedFront { window.orderFrontRegardless() }
     windows.append(window)
@@ -40,43 +40,51 @@ func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = fal
     return view
 }
 
-class WindowTestCase: XCTestCase {
-    var windows: [NSWindow] = []
-
-    func closeTestWindows(detach: Bool = false) {
-        for window in windows {
-            if detach { window.contentView = nil }
-            window.close()
-        }
-        windows = []
-    }
-
-    override func tearDown() {
-        closeTestWindows()
-        super.tearDown()
-    }
-}
-
-extension XCTestCase {
-    func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
-        return found
-    }
-}
-
 func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-    try XCTUnwrap(try XCTUnwrap(view.element(id: id), id).renderObject as? LoomLayer, id)
+    try XCTUnwrap(view.glassLayer(id: id) ?? view.attachmentLayer(id: id) as? LoomLayer, id)
 }
 
-func text(_ view: LoomView, prefix: String) -> Element {
-    var found: Element?
-    view.runtime.root.forEachDescendant { if found == nil, $0.kind == .text, $0.style.text.hasPrefix(prefix) { found = $0 } }
-    return found!
+func paintLayers(_ view: LoomView, _ id: String, includingMasks: Bool = false) -> [CALayer] {
+    let roots = view.showsRustRows ? view.attachmentLayers(id: id) : [view.attachmentLayer(id: id)].compactMap { $0 }
+    func collect(_ layer: CALayer) -> [CALayer] {
+        let children = (layer.sublayers ?? []).flatMap(collect)
+        return [layer] + children + (includingMasks ? layer.mask.map(collect) ?? [] : [])
+    }
+    return roots.flatMap(collect)
+}
+
+func renderedGradient(_ view: LoomView, _ id: String) throws -> CAGradientLayer {
+    try XCTUnwrap(paintLayers(view, id).compactMap { $0 as? CAGradientLayer }.first, id)
+}
+
+func chartLayer(_ view: LoomView, _ id: String, _ kind: NodeKind) -> CALayer? {
+    guard view.pageElement(id: id)?.kind == kind else { return nil }
+    return paintLayers(view, id).first
+}
+
+func text(_ view: LoomView, prefix: String) throws -> Element {
+    let label = try XCTUnwrap(view.elements(where: { $0.kind == .text && $0.style.text.hasPrefix(prefix) }, limit: 1).first, prefix)
+    guard label.style.selectable, view.rustOnly, view.rustDeferredLayout, let page = view.rustPage else { return label }
+    let point = CGPoint(x: label.frame.midX, y: label.frame.midY)
+    guard let hit = page.text(at: point), hit.element.node == label.node, hit.element.style.text == label.style.text else { return label }
+    return hit.element
+}
+
+func drawnSelection(_ view: LoomView, _ element: Element) throws -> NSRange? {
+    guard let page = view.rustPage, page.isLive else { return try XCTUnwrap(element.renderObject as? TextLayer).selection?.range }
+    guard page.selectionMark.superlayer != nil else { return nil }
+    let selected = try XCTUnwrap(view.activeTextSelection)
+    XCTAssertTrue(selected.element === element)
+    let path = try XCTUnwrap(view.textBox(element)?.selectionPath(selected.range))
+    XCTAssertEqual(page.selectionMark.path, path)
+    return selected.range
 }
 
 func makeWindowedView(_ source: String) throws -> (LoomView, NSWindow) {
-    let view = try testView(source)
+    try makeWindowedView(testView(source))
+}
+
+func makeWindowedView(_ view: LoomView) -> (LoomView, NSWindow) {
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = view
     view.updateNow()

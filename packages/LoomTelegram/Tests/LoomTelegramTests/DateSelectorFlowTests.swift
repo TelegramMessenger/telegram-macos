@@ -63,9 +63,7 @@ final class DateSelectorFlowTests: XCTestCase {
     ]
 
     private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int?, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.date_picker.loom"), encoding: .utf8)
+        let file = featureLoomFile("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.date_picker.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("app.dateMoment") { args in fixture.moment(args[0].asInt ?? Int(args[0].asDouble ?? 0)) }
         libraries.implement("app.now") { _ in .double(fixture.now) }
@@ -82,7 +80,7 @@ final class DateSelectorFlowTests: XCTestCase {
         }
         libraries.implementAction("ui.done") { args, _ in fixture.results.append(args.first ?? .null) }
         LoomTelegramModules.register()
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(document.meta["presentation"], "modal")
         XCTAssertEqual(document.meta["analytics"], "app.date_picker")
         XCTAssertEqual(document.meta["closeButton"], true)
@@ -388,7 +386,7 @@ final class DateSelectorFlowTests: XCTestCase {
     func testLayoutKeepsTheRowsAsWideAsThePickers() throws {
         let fixture = Fixture()
         let runtime = try screen(fixture, start: fixture.today + 86400)
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 330, height: 400))
+        FixedMeasurer().layout(runtime, in: CGSize(width: 330, height: 400))
         let day = try XCTUnwrap(element("day", in: runtime))
         let time = try XCTUnwrap(element("time", in: runtime))
         let repeatRow = try XCTUnwrap(element("repeat", in: runtime))

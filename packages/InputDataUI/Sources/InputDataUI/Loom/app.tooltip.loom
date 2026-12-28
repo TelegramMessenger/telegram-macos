@@ -16,7 +16,8 @@ state anchorShift = 0
 state shown = false
 state reduced = false
 state box = ["width": 0, "height": 0]
-state placement = ["x": 0, "y": 0, "duration": 0.2, "curve": "easeOut"]
+state viewport = ["width": 1000, "height": 1000]
+state placement = ["x": 0, "y": 0, "below": false, "duration": 0.2, "curve": "easeOut"]
 
 func tailWidth() = 28.62
 func tailHeight() = 9.34
@@ -24,14 +25,15 @@ func padH() = tooltipPadH
 func padV() = tooltipPadV
 func bodyHeight() = max(0, box.height - tailHeight())
 func radius() = min(floor(bodyHeight() / 2), 14)
-func textWidth() = max(1, min(600, maxWidth))
+func bubbleWidthLimit() = max(40, viewport.width - 2 * tooltipEdge)
+func textWidth() = max(1, min(min(600, maxWidth), bubbleWidthLimit() - 2 * padH()))
 func textAlignment() = align == "left" ? "natural" : (align == "right" ? "trailing" : "center")
 
 func tailCenter(width, r, shift) = width < 2 * r + tailWidth() ? width / 2 : min(max(width / 2 + shift, r + tailWidth() / 2), width - r - tailWidth() / 2)
 
 func n(x) = str(round(x * 100) / 100)
 
-func pt(x, y) = n(x) + " " + n(y) + " "
+func pt(x, y) = n(x) + " " + n(placement.below ? box.height - y : y) + " "
 
 func outline(w, h, r, c) = outlineBody(w, h - tailHeight(), r, r * 0.5523, c)
 
@@ -52,8 +54,14 @@ func outlineBody(w, b, r, k, c) = "M" + pt(r, 0)
     + "C" + pt(0, r - k) + pt(r - k, 0) + pt(r, 0) + "Z"
 
 func tooltipPlacement(a, w) {
-    let x = min(max(floor((a.midX - w / 2) * a.scale) / a.scale, tooltipEdge), a.windowWidth - w - tooltipEdge)
-    return ["x": x, "y": a.maxY + tooltipGap + a.offset, "shift": round(a.pointer - x - w / 2), "duration": 0.2, "curve": "easeOut"]
+    let x = min(max(floor((a.midX - w / 2) * a.scale) / a.scale, tooltipEdge), viewport.width - w - tooltipEdge)
+    let h = ceil(box.height)
+    let gap = tooltipGap + a.offset
+    let bottom = a.maxY - a.anchorHeight
+    let limit = viewport.height - h - tooltipEdge
+    let below = a.maxY + gap > limit && bottom > viewport.height - a.maxY
+    let y = max(tooltipEdge, min(below ? bottom - gap - h : a.maxY + gap, limit))
+    return ["x": x, "y": y, "below": below, "shift": round(a.pointer - x - w / 2), "duration": 0.2, "curve": "easeOut"]
 }
 
 on place(a, w) {
@@ -84,12 +92,12 @@ ZStack(alignment: .topLeading) {
                 .id("button")
         }
     }
-    .padding(leading: padH(), trailing: padH(), top: padV(), bottom: padV() + tailHeight())
-    .frame(minWidth: 40, minHeight: button != "" ? 32 + tailHeight() : 0)
+    .padding(leading: padH(), trailing: padH(), top: padV() + (placement.below ? tailHeight() : 0), bottom: padV() + (placement.below ? 0 : tailHeight()))
+    .frame(minWidth: 40, maxWidth: bubbleWidthLimit(), minHeight: button != "" ? 32 + tailHeight() : 0)
     .geometry($box)
     .id("content")
 }
 .opacity(shown ? 1 : 0)
-.offsetY(shown || reduced ? 0 : -5)
+.offsetY(shown || reduced ? 0 : (placement.below ? 5 : -5))
 .animation(duration: 0.2, curve: "easeOut")
 .id("tooltip")

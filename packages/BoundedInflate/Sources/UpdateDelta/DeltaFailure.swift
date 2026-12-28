@@ -9,6 +9,10 @@ public struct DeltaFailure: Error, Equatable {
         message = Array(before.utf8) + path + Array(after.utf8)
     }
 
+    init(message: [UInt8]) {
+        self.message = message
+    }
+
     public var text: String { String(decoding: message, as: UTF8.self) }
 }
 

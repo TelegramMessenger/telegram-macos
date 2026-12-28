@@ -88,7 +88,7 @@ public protocol TexturePainter: AnyObject {
     func paint(_ frame: TextureEffectFrame, done: @escaping (Bool) -> Void)
 }
 
-final class TextureEffect: LoomLayerProvider {
+final class TextureEffect: LoomSlotLayer {
     private let painter: TexturePainter
     private let frame: (Double, Double, Double, Double) -> TextureEffectFrame?
     private let start = PlatformClock.now
@@ -107,7 +107,7 @@ final class TextureEffect: LoomLayerProvider {
 
     deinit { link?.invalidate() }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         self.size = size
         if size.width.isFinite, size.height.isFinite, painter.layer.bounds.size != size { painter.layer.bounds.size = size }
         painter.layer.contentsScale = scale.isFinite && scale > 0 ? scale : 1

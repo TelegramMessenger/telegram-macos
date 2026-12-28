@@ -103,7 +103,7 @@ fn read(level: Levels) -> Color {
 }
 
 pub(super) fn level(color: Color) -> Levels {
-    let highest = if color[3] >= 0.0 { color[3].min(1.0) } else { 0.0 };
+    let highest = color[3].max(0.0).min(1.0);
     color.map(|value| rounded_level(value.max(0.0).min(highest) * 65535.0))
 }
 
@@ -280,12 +280,13 @@ impl Film {
         if self.linear == linear {
             return Some(self.clone());
         }
+        let levels = curve_for(linear);
         self.mapped(self.area, linear, budget, 3, |light| {
             let alpha = light[3];
             if alpha <= 0.0 || light[..3].iter().all(|&value| value <= 0.0) {
                 return light;
             }
-            let tone = tone(linear, light.map(|value| value / alpha));
+            let tone = apply_curve(levels, light.map(|value| value / alpha));
             tone.map(|value| value * alpha)
         })
     }
@@ -296,27 +297,37 @@ impl Film {
         }
         let hold = budget.hold(self.area.count().checked_mul(4)?)?;
         let bytes =
-            self.pixels().iter().flat_map(|&pixel| read(pixel).map(|value| (value * 255.0 + 0.5) as u8)).collect();
+            self.pixels().iter().flat_map(|&pixel| pixel.map(|value| ((u32::from(value) + 128) / 257) as u8)).collect();
         Some(TexturePixels { size: self.area.size(), bytes, _hold: hold })
     }
 }
 
 const PARTS: usize = 4096;
 
-fn curve(change: impl Fn(f64) -> f64) -> [f32; PARTS + 2] {
-    std::array::from_fn(|index| change((index as f64 / PARTS as f64).min(1.0)) as f32)
+type Curve = Box<[f32; PARTS + 2]>;
+
+fn curve(change: impl Fn(f64) -> f64) -> Curve {
+    let levels: Vec<_> = (0..PARTS + 2).map(|index| change((index as f64 / PARTS as f64).min(1.0)) as f32).collect();
+    levels.try_into().unwrap_or_else(|_| unreachable!())
 }
 
-static LINEAR: LazyLock<[f32; PARTS + 2]> =
+static LINEAR: LazyLock<Curve> =
     LazyLock::new(|| curve(|value| if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }));
-static SCREEN: LazyLock<[f32; PARTS + 2]> = LazyLock::new(|| {
+static SCREEN: LazyLock<Curve> = LazyLock::new(|| {
     curve(|value| if value <= 0.0031308 { value * 12.92 } else { 1.055 * value.powf(1.0 / 2.4) - 0.055 })
 });
 
 pub(super) fn tone(linear: bool, color: Color) -> Color {
-    let levels = if linear { &*LINEAR } else { &*SCREEN };
+    apply_curve(curve_for(linear), color)
+}
+
+fn curve_for(linear: bool) -> &'static [f32; PARTS + 2] {
+    if linear { &LINEAR } else { &SCREEN }
+}
+
+fn apply_curve(levels: &[f32; PARTS + 2], color: Color) -> Color {
     let [a, b, c, _] = color.map(|value| {
-        let place = (if value < 1.0 { value.max(0.0) } else { 1.0 }) * PARTS as f32;
+        let place = value.min(1.0).max(0.0) * PARTS as f32;
         let index = place as usize;
         levels[index] + (levels[index + 1] - levels[index]) * (place - index as f32)
     });

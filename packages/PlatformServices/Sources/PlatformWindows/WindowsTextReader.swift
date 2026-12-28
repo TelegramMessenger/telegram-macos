@@ -91,9 +91,14 @@ public final class WindowsTextReader {
 
     private static func isLikelier(_ latin: WindowsTextPage, in languages: [String], than page: WindowsTextPage) -> Bool {
         let doubtful = page.lines.joined().filter { $0.text.unicodeScalars.contains(where: lookalikes.contains) }
-        let same = latin.lines.joined().filter { word in doubtful.contains { word.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } }
+        let same = latin.lines.joined().filter { word in doubtful.contains { isMiddle(of: $0.frame, in: word.frame) } }
         guard let own = likelihood(of: doubtful, in: hasOtherScript), let other = likelihood(of: same, in: { code in languages.contains { $0.hasPrefix(code) } }) else { return false }
         return other > own
+    }
+
+    private static func isMiddle(of inner: CGRect, in outer: CGRect) -> Bool {
+        let x = inner.origin.x + inner.size.width / 2 - outer.origin.x, y = inner.origin.y + inner.size.height / 2 - outer.origin.y
+        return x >= 0 && x < outer.size.width && y >= 0 && y < outer.size.height
     }
 
     private static func likelihood(of words: [WindowsTextWord], in isAsked: (String) -> Bool) -> Double? {
@@ -119,14 +124,15 @@ public final class WindowsTextReader {
         let text = words.dropFirst().reduce(first.text) { text, word in
             text + (isUnspaced(text.unicodeScalars.last) && isUnspaced(word.text.unicodeScalars.first) ? "" : " ") + word.text
         }
-        let frame = words.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+        let across = words.flatMap { [$0.frame.origin.x, $0.frame.origin.x + $0.frame.size.width] }.sorted(), down = words.flatMap { [$0.frame.origin.y, $0.frame.origin.y + $0.frame.size.height] }.sorted()
+        let (left, right, top, bottom) = (across[0], across[across.count - 1], down[0], down[down.count - 1])
         let turn = (angle.isFinite ? angle : 0) * .pi / 180, middle = CGPoint(x: Double(picture.width) / 2, y: Double(picture.height) / 2)
         func place(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             let x = Double(x - middle.x), y = Double(y - middle.y)
             return CGPoint(x: min(1, max(0, 0.5 + (x * cos(turn) - y * sin(turn)) / Double(picture.width))),
                            y: min(1, max(0, 0.5 - (x * sin(turn) + y * cos(turn)) / Double(picture.height))))
         }
-        let (topLeft, topRight, bottomLeft, bottomRight) = (place(frame.minX, frame.minY), place(frame.maxX, frame.minY), place(frame.minX, frame.maxY), place(frame.maxX, frame.maxY))
+        let (topLeft, topRight, bottomLeft, bottomRight) = (place(left, top), place(right, top), place(left, bottom), place(right, bottom))
         let xs = [topLeft.x, topRight.x, bottomLeft.x, bottomRight.x].sorted(), ys = [topLeft.y, topRight.y, bottomLeft.y, bottomRight.y].sorted()
         return (text, topLeft, topRight, bottomLeft, bottomRight, CGRect(origin: CGPoint(x: xs[0], y: ys[0]), size: CGSize(width: xs[3] - xs[0], height: ys[3] - ys[0])))
     }

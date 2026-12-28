@@ -1,4 +1,3 @@
-"""The new app Rust build folders must not become source inputs."""
 import os
 import tempfile
 import time
@@ -41,7 +40,6 @@ class NativeOutputTests(unittest.TestCase):
         self.addCleanup(patches.stop)
 
     def settled(self, fingerprint):
-        # NTFS directory metadata can settle after a freshly-created fixture.
         previous = fingerprint()
         for _ in range(10):
             time.sleep(0.02)

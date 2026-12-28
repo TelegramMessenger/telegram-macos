@@ -5,31 +5,17 @@ public struct SpeechLanguageVerdict: Sendable {
     public let probabilities: [String: Float]
     public let speechSeconds: Double
 
-    package init(probabilities: [String: Float], speechSeconds: Double) {
-        self.probabilities = probabilities
-        self.speechSeconds = speechSeconds
-    }
+    package init(probabilities: [String: Float], speechSeconds: Double) { (self.probabilities, self.speechSeconds) = (probabilities, speechSeconds) }
 
     public func language(minimum: Float? = nil, previous: String? = nil) -> String? {
-        guard let top = probabilities.sorted(by: { lhs, rhs in
-            lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
-        }).first, top.key != "other", top.key != "nospeech" else {
-            return nil
-        }
-        let threshold: Float
-        if let minimum = minimum {
-            threshold = minimum
-        } else {
-            switch speechSeconds {
-            case ..<1: return nil
-            case ..<2: threshold = 0.85
-            case ..<5: threshold = 0.75
-            case ..<10: threshold = 0.60
-            default: threshold = 0.50
-            }
-        }
-        let switching = previous.map { $0 != top.key } ?? false
-        return top.value >= (switching ? max(threshold, 0.80) : threshold) ? top.key : nil
+        var req: [UInt8] = []
+        SpeechWire.putDouble(speechSeconds, to: &req)
+        req.append(minimum != nil ? 1 : 0); SpeechWire.putFloat(minimum ?? 0, to: &req)
+        req.append(previous != nil ? 1 : 0); if let previous { SpeechWire.putStr(previous, to: &req) }
+        SpeechWire.putProbs(probabilities, to: &req)
+        guard let raw = telegram_speech_routing_verdict(0, req, req.count).bytes, !raw.isEmpty, raw[0] == 1 else { return nil }
+        var at = 1
+        return SpeechWire.getStr(raw, at: &at)
     }
 
     public static func speechOnly(_ pcm: [Float]) -> [Float] {
@@ -44,34 +30,23 @@ public struct SpeechLanguageVerdict: Sendable {
 }
 
 package struct CaptionLanguageSelection {
-    private var confirmed: String?
-    private var rating = 0
-    private var pending: String?
-    private var evidence = 0
-    private var elapsed = 0
-
+    private var confirmed: String?, pending: String?
+    private var rating = 0, evidence = 0, elapsed = 0
     package init() {}
 
     package mutating func route(_ verdict: SpeechLanguageVerdict, remembered: String?, current: SpeechRoute,
-                        resolve: (String, SpeechRoute) -> SpeechRoute?) -> SpeechRoute? {
-        if confirmed == nil, let remembered, resolve(remembered, current) != nil {
-            confirmed = remembered
-            rating = 6000
-        }
+                                resolve: (String, SpeechRoute) -> SpeechRoute?) -> SpeechRoute? {
+        if confirmed == nil, let remembered, resolve(remembered, current) != nil { (confirmed, rating) = (remembered, 6000) }
         guard let language = verdict.language(previous: confirmed), let route = resolve(language, current) else { return nil }
-        let duration = Int((verdict.speechSeconds * 1000).rounded())
-        let delta = max(0, duration - elapsed)
+        let duration = Int((verdict.speechSeconds * 1000).rounded()), delta = max(0, duration - elapsed)
         elapsed = duration
         if let confirmed, confirmed != language {
             evidence = (pending == language ? evidence : 0) + delta
             pending = language
             guard 4 * evidence >= rating else { return nil }
             rating = min(30000, evidence)
-        } else {
-            rating = min(30000, rating + delta)
-        }
-        pending = nil
-        confirmed = language
+        } else { rating = min(30000, rating + delta) }
+        (pending, confirmed) = (nil, language)
         return route
     }
 }
@@ -83,146 +58,131 @@ public struct SpeechRoute: Equatable, Sendable {
     let variants: [String: String]
 
     package init(key: String, candidates: [String], languages: [String], variants: [String: String]) {
-        self.key = key
-        self.candidates = candidates
-        self.languages = languages
-        self.variants = variants
+        (self.key, self.candidates, self.languages, self.variants) = (key, candidates, languages, variants)
     }
-
-    package func recognitionCodes(in codes: [String]) -> [String] {
-        SpeechLanguageCodes.resolve(languages, in: codes, variants: variants)
-    }
-
+    package func recognitionCodes(in codes: [String]) -> [String] { SpeechLanguageCodes.resolve(languages, in: codes, variants: variants) }
     public var modelKey: String { key }
-
-    public static func == (lhs: SpeechRoute, rhs: SpeechRoute) -> Bool {
-        lhs.key == rhs.key && lhs.languages == rhs.languages && lhs.variants == rhs.variants
-    }
+    public static func == (lhs: SpeechRoute, rhs: SpeechRoute) -> Bool { lhs.key == rhs.key && lhs.languages == rhs.languages && lhs.variants == rhs.variants }
 }
 
 package struct SpeechRouting {
-    let groups: [String: [String]]
-    let installed: Set<String>
-    package var variants: [String: String]
+    private final class Handle: @unchecked Sendable {
+        let id: UInt64
+        init(_ id: UInt64) { self.id = id }
+        deinit { if id != 0 { _ = loom_bridge_free(id) } }
+    }
+
+    let groups: [String: [String]], installed: Set<String>
+    package var variants: [String: String] { didSet { handle = Self.open(groups: groups, installed: installed, variants: variants) } }
+    private var handle: Handle?
 
     package init(groups: [String: [String]], installed: Set<String>, variants: [String: String] = [:]) {
-        self.groups = groups
-        self.installed = installed
-        self.variants = variants
+        (self.groups, self.installed, self.variants) = (groups, installed, variants)
+        self.handle = Self.open(groups: groups, installed: installed, variants: variants)
     }
 
-    package func startingCaptions(_ languages: [String]) -> SpeechRoute? {
-        let matches = languages.compactMap(captionRoute(language:))
-        if let local = matches.first(where: { installed.contains($0.key) }) { return local }
-        if installed.isDisjoint(with: groups.keys), let first = matches.first { return first }
-        return starting(candidates: [], fallback: true)
+    private static func open(groups: [String: [String]], installed: Set<String>, variants: [String: String]) -> Handle? {
+        var req: [UInt8] = []
+        SpeechWire.putU32(UInt32(groups.count), to: &req)
+        for (key, langs) in groups { SpeechWire.putStr(key, to: &req); SpeechWire.putStrs(langs, to: &req) }
+        SpeechWire.putStrs(Array(installed), to: &req)
+        SpeechWire.putPairs(variants, to: &req)
+        return telegram_speech_routing_open(0, req, req.count).object.map(Handle.init)
     }
 
-    package func captionRoute(language: String) -> SpeechRoute? {
-        guard let label = speechLanguageCode(language) else { return nil }
-        var routing = self
-        routing.variants = variants.filter { $0.key == label }
-        return routing.starting(candidates: [label], fallback: false)
-    }
-
-    package func starting(candidates: [String], fallback: Bool) -> SpeechRoute? {
-        var seen = Set<String>()
-        let candidates = candidates.compactMap(speechLanguageCode).filter { seen.insert($0).inserted }
-        guard let first = candidates.first(where: { language in groups.values.contains { $0.contains(language) } }) else {
-            guard fallback, let key = ranked(groups.keys, candidates: []).first,
-                  let language = groups[key]?.first else { return nil }
-            return SpeechRoute(key: key, candidates: candidates, languages: [language], variants: variants)
-        }
-        guard let key = ranked(groups.keys.filter { groups[$0]?.contains(first) == true }, candidates: candidates).first,
-              let supported = groups[key] else { return nil }
-        return SpeechRoute(key: key, candidates: candidates, languages: candidates.filter { supported.contains($0) }, variants: variants)
-    }
-
+    package func startingCaptions(_ languages: [String]) -> SpeechRoute? { callRoute(0) { SpeechWire.putStrs(languages, to: &$0) } }
+    package func captionRoute(language: String) -> SpeechRoute? { callRoute(1) { SpeechWire.putStr(language, to: &$0) } }
+    package func starting(candidates: [String], fallback: Bool) -> SpeechRoute? { callRoute(2) { $0.append(fallback ? 1 : 0); SpeechWire.putStrs(candidates, to: &$0) } }
     package func route(for language: String, current: SpeechRoute, sure: Bool) -> SpeechRoute? {
-        guard language != "other", language != "nospeech" else { return nil }
-        if groups[current.key]?.contains(language) == true {
-            return SpeechRoute(key: current.key, candidates: current.candidates, languages: [language], variants: variants)
-        }
-        let keys = groups.keys.filter { groups[$0]?.contains(language) == true }
-        guard let key = ranked(keys, candidates: current.candidates).first,
-              installed.contains(key) || sure || current.candidates.contains(language) else { return nil }
-        return SpeechRoute(key: key, candidates: current.candidates, languages: [language], variants: variants)
+        callRoute(3, fallbackCandidates: current.candidates) { $0.append(sure ? 1 : 0); SpeechWire.putStr(language, to: &$0); SpeechWire.putRoute(current, to: &$0) }
     }
-
     package func route(among probabilities: [String: Float], current: SpeechRoute, live: Bool) -> SpeechRoute? {
-        let languages = probabilities.filter { language, probability in
-            language != "other" && language != "nospeech" && probability >= 0.10 &&
-            (!live || current.candidates.contains(language) || current.languages.contains(language))
-        }.sorted { lhs, rhs in
-            lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
-        }
-        let scores = groups.compactMapValues { group -> Float? in
-            let score = languages.filter { group.contains($0.key) }.reduce(Float.zero) { $0 + $1.value }
-            return score > 0 ? score : nil
-        }
-        guard let key = ranked(scores.keys, candidates: current.candidates).max(by: {
-            (scores[$0] ?? 0) < (scores[$1] ?? 0)
-        }), let supported = groups[key] else { return nil }
-        var selected = languages.map(\.key).filter { supported.contains($0) }
-        if let active = current.languages.first, supported.contains(active), !selected.contains(active) {
-            selected.append(active)
-        }
-        return SpeechRoute(key: key, candidates: current.candidates, languages: selected, variants: variants)
+        callRoute(4, fallbackCandidates: current.candidates) { $0.append(live ? 1 : 0); SpeechWire.putRoute(current, to: &$0); SpeechWire.putProbs(probabilities, to: &$0) }
     }
 
-    private func ranked<Keys: Sequence>(_ keys: Keys, candidates: [String]) -> [String] where Keys.Element == String {
-        return keys.sorted { left, right in
-            if installed.contains(left) != installed.contains(right) { return installed.contains(left) }
-            let leftMatches = candidates.filter { groups[left]?.contains($0) == true }.count
-            let rightMatches = candidates.filter { groups[right]?.contains($0) == true }.count
-            return leftMatches == rightMatches ? left < right : leftMatches > rightMatches
+    private func callRoute(_ op: UInt8, fallbackCandidates: [String] = [], extra: (inout [UInt8]) -> Void) -> SpeechRoute? {
+        guard let id = handle?.id else { return nil }
+        var req: [UInt8] = [op]; req.reserveCapacity(128); extra(&req)
+        var size = 256
+        while size <= 1 << 20 {
+            var out = [UInt8](repeating: 0, count: size)
+            if telegram_speech_routing_route(id, req, req.count, &out, size) == TELEGRAM_RUST_DONE {
+                guard out[0] == 1 else { return nil }
+                var at = 1
+                guard let key = SpeechWire.getStr(out, at: &at), let candidates = op <= 2 ? SpeechWire.getStrs(out, at: &at) : fallbackCandidates,
+                      let languages = SpeechWire.getStrs(out, at: &at), let vars = op <= 1 ? SpeechWire.getPairs(out, at: &at) : variants else { return nil }
+                return SpeechRoute(key: key, candidates: candidates, languages: languages, variants: vars)
+            }
+            size *= 4
         }
+        return nil
     }
 }
 
 package func speechLanguageCode(_ identifier: String) -> String? {
-    let base = identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() ?? ""
-    guard (2...3).contains(base.count), base.utf8.allSatisfy({ (97...122).contains($0) }) else { return nil }
-    return base == "nb" || base == "nn" ? "no" : base
+    guard !identifier.isEmpty else { return nil }
+    let utf8 = Array(identifier.utf8)
+    guard let raw = telegram_speech_routing_codes(0, utf8, utf8.count).bytes, !raw.isEmpty, raw[0] == 1 else { return nil }
+    var at = 1; return SpeechWire.getStr(raw, at: &at)
 }
 
 package enum SpeechLanguageCodes {
     package static func resolve(_ languages: [String], in codes: [String], variants: [String: String]) -> [String] {
-        languages.compactMap { language in
-            let choices = SpeechLanguageCodes.ordered(language, in: codes)
-            if let picked = variants[language], let match = choices.first(where: { $0.caseInsensitiveCompare(picked) == .orderedSame }) {
-                return match
-            }
-            return choices.first
-        }
+        var req: [UInt8] = []
+        SpeechWire.putU32(UInt32(languages.count), to: &req)
+        for lang in languages { SpeechWire.putStr(lang, to: &req); SpeechWire.putStr(script(for: lang), to: &req) }
+        SpeechWire.putStrs(codes, to: &req); SpeechWire.putPairs(variants, to: &req)
+        guard let raw = telegram_speech_routing_codes(3, req, req.count).bytes else { return [] }
+        var at = 0; return SpeechWire.getStrs(raw, at: &at) ?? []
     }
 
     package static func labels(_ codes: [String]) -> [String]? {
-        var labels: [String] = []
-        for code in codes {
-            let parts = code.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "-" || $0 == "_" })
-            guard let label = speechLanguageCode(code), parts.first?.isEmpty == false,
-                  parts.dropFirst().allSatisfy({ part in
-                      !part.isEmpty && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-                  }) else { return nil }
-            if !labels.contains(label) { labels.append(label) }
-        }
-        return labels.isEmpty ? nil : labels
+        var req: [UInt8] = []; SpeechWire.putStrs(codes, to: &req)
+        guard let raw = telegram_speech_routing_codes(1, req, req.count).bytes, !raw.isEmpty, raw[0] == 1 else { return nil }
+        var at = 1; return SpeechWire.getStrs(raw, at: &at)
     }
 
     package static func ordered(_ language: String, in codes: [String]) -> [String] {
-        var seen = Set<String>()
-        let own = codes.filter { speechLanguageCode($0) == language && seen.insert($0.lowercased()).inserted }
-        guard own.count > 1 else { return own }
-        let script: String
-        if #available(macOS 13.0, *) {
-            script = Locale.Language(identifier: language).maximalIdentifier.split(separator: "-").dropFirst().first(where: { $0.count == 4 })?.lowercased() ?? ""
-        } else {
-            script = "latn"
-        }
-        let preferred = own.first { $0.lowercased() == language } ?? own.first {
-            $0.lowercased().replacingOccurrences(of: "_", with: "-") == language + "-" + script
-        } ?? own[0]
-        return [preferred] + own.filter { $0 != preferred }
+        var req: [UInt8] = []
+        SpeechWire.putStr(language, to: &req); SpeechWire.putStr(script(for: language), to: &req); SpeechWire.putStrs(codes, to: &req)
+        guard let raw = telegram_speech_routing_codes(2, req, req.count).bytes else { return [] }
+        var at = 0; return SpeechWire.getStrs(raw, at: &at) ?? []
+    }
+
+    private static func script(for language: String) -> String {
+        if #available(macOS 13.0, *) { return Locale.Language(identifier: language).maximalIdentifier.split(separator: "-").dropFirst().first(where: { $0.count == 4 })?.lowercased() ?? "" }
+        return "latn"
+    }
+}
+
+enum SpeechWire {
+    static func putU32(_ v: UInt32, to b: inout [UInt8]) { b.append(contentsOf: [UInt8(truncatingIfNeeded: v), UInt8(truncatingIfNeeded: v >> 8), UInt8(truncatingIfNeeded: v >> 16), UInt8(truncatingIfNeeded: v >> 24)]) }
+    static func putFloat(_ v: Float, to b: inout [UInt8]) { putU32(v.bitPattern, to: &b) }
+    static func putDouble(_ v: Double, to b: inout [UInt8]) { let bits = v.bitPattern; putU32(UInt32(truncatingIfNeeded: bits), to: &b); putU32(UInt32(truncatingIfNeeded: bits >> 32), to: &b) }
+    static func putStr(_ s: String, to b: inout [UInt8]) { putU32(UInt32(s.utf8.count), to: &b); b.append(contentsOf: s.utf8) }
+    static func putStrs(_ list: [String], to b: inout [UInt8]) { putU32(UInt32(list.count), to: &b); for s in list { putStr(s, to: &b) } }
+    static func putPairs(_ dict: [String: String], to b: inout [UInt8]) { putU32(UInt32(dict.count), to: &b); for (k, v) in dict { putStr(k, to: &b); putStr(v, to: &b) } }
+    static func putProbs(_ dict: [String: Float], to b: inout [UInt8]) { putU32(UInt32(dict.count), to: &b); for (k, v) in dict { putStr(k, to: &b); putFloat(v, to: &b) } }
+    static func putRoute(_ r: SpeechRoute, to b: inout [UInt8]) { putStr(r.key, to: &b); putStrs(r.candidates, to: &b); putStrs(r.languages, to: &b) }
+    static func getU32(_ b: [UInt8], at i: inout Int) -> Int? {
+        guard i + 4 <= b.count else { return nil }
+        defer { i += 4 }
+        return Int(UInt32(b[i]) | (UInt32(b[i + 1]) << 8) | (UInt32(b[i + 2]) << 16) | (UInt32(b[i + 3]) << 24))
+    }
+    static func getStr(_ b: [UInt8], at i: inout Int) -> String? {
+        guard let len = getU32(b, at: &i), i + len <= b.count else { return nil }
+        defer { i += len }; return String(decoding: b[i ..< i + len], as: UTF8.self)
+    }
+    static func getStrs(_ b: [UInt8], at i: inout Int) -> [String]? {
+        guard let count = getU32(b, at: &i) else { return nil }
+        var out: [String] = []; out.reserveCapacity(count)
+        for _ in 0 ..< count { guard let s = getStr(b, at: &i) else { return nil }; out.append(s) }
+        return out
+    }
+    static func getPairs(_ b: [UInt8], at i: inout Int) -> [String: String]? {
+        guard let count = getU32(b, at: &i) else { return nil }
+        var out: [String: String] = [:]; out.reserveCapacity(count)
+        for _ in 0 ..< count { guard let k = getStr(b, at: &i), let v = getStr(b, at: &i) else { return nil }; out[k] = v }
+        return out
     }
 }

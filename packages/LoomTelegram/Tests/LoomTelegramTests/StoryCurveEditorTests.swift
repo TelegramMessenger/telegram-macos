@@ -11,9 +11,9 @@ final class StoryCurveEditorTests: XCTestCase {
         for rightToLeft in [false, true] {
             let runtime = LoomRuntime(document: document)
             _ = runtime.flush()
-            let engine = LayoutEngine(measurer: FixedMeasurer())
+            let engine = FixedMeasurer()
             engine.rightToLeft = rightToLeft
-            engine.layout(runtime.root, in: CGSize(width: 200, height: 100))
+            engine.layout(runtime, in: CGSize(width: 200, height: 100))
             XCTAssertEqual(runtime.root.rightToLeft, rightToLeft)
             var points: [CGPoint] = []
             runtime.root.forEachDescendant { if $0.kind == .circle { points.append(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } }

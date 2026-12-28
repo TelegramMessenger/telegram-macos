@@ -1,0 +1,5 @@
+state panels = true
+ZStack(alignment: .topLeading) {
+    ZStack {}.frame(width: 40, height: 40).glass(radius: 20, fadesOut: true).margin(leading: 12, top: 12).id("back")
+    if panels { ZStack {}.frame(width: 300, height: 36).glass(radius: 20, fadesOut: true).margin(leading: 12, top: 62).transition("|fade/0.2").id("panels") }
+}.frame(width: 400, height: 100).glassGroup(spacing: 5).id("group")

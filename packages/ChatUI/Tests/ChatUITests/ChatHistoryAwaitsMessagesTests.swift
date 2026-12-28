@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramContext
 import ChatCore
 @testable import ChatHistoryModel
+@testable import ChatUI
 
 final class ChatHistoryAwaitsMessagesTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(100))
@@ -14,9 +15,7 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
 
     private func message(_ action: TelegramMediaActionType? = nil, replyingTo target: Message? = nil, in peerId: PeerId? = nil, threadId: Int64 = 1) -> Message {
         var associated = SimpleDictionary<MessageId, Message>()
-        if let target {
-            associated[target.id] = target
-        }
+        if let target { associated[target.id] = target }
         let id: Int32 = target == nil ? 1 : 2
         return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: action == nil ? "Message" : "", attributes: [], media: action.map { [TelegramMediaAction(action: $0)] } ?? [], peers: SimpleDictionary(), associatedMessages: associated, associatedMessageIds: target.map { [$0.id] } ?? [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
@@ -58,14 +57,15 @@ final class ChatHistoryAwaitsMessagesTests: XCTestCase {
 
     func testMonoforumAndForumBotGroupCreatedRootsUseSameFilter() {
         let root = message(.groupCreated(title: "Topic"))
-        for peer in [channel(mono: true) as Peer, bot(forum: true) as Peer] {
-            XCTAssertTrue(chatHistoryMessageIsUndisplayedForumRoot(root, location: location(), peer: peer))
-            XCTAssertTrue(chatHistoryViewAwaitsMessages(view([root], later: true), location: location(), peer: peer))
+        for (peer, matches) in [(channel(mono: true) as Peer, true), (bot(forum: true) as Peer, true), (channel(mono: false) as Peer, false), (bot(forum: false) as Peer, false)] {
+            XCTAssertEqual(chatHistoryMessageIsUndisplayedForumRoot(root, location: location(), peer: peer), matches)
+            XCTAssertEqual(chatHistoryViewAwaitsMessages(view([root], later: true), location: location(), peer: peer), matches)
         }
-        for peer in [channel(mono: false) as Peer, bot(forum: false) as Peer] {
-            XCTAssertFalse(chatHistoryMessageIsUndisplayedForumRoot(root, location: location(), peer: peer))
-            XCTAssertFalse(chatHistoryViewAwaitsMessages(view([root], later: true), location: location(), peer: peer))
-        }
+    }
+
+    func testDustRequiresACompleteClear() {
+        XCTAssertTrue([view([]), view([message(.historyCleared)])].allSatisfy(ChatReadingHelpers.isCleared))
+        XCTAssertFalse([view([], loading: true), view([], earlier: true), view([], later: true), view([message()]), view([message(.historyCleared), message()])].contains(where: ChatReadingHelpers.isCleared))
     }
 
     func testOrdinaryEmptyChatsAndCommentThreadsNeverWaitOnPersistentHole() {

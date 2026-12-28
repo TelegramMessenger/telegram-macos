@@ -219,6 +219,7 @@ final class MenuPresenterTests: XCTestCase {
         let items: Value = .list([.record(["title": .string("Maya"), "nameMark": mark])])
         let view = LoomView(document: Self.iconDocument, initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 200, height: 52), trust: .app)
         view.updateNow()
+        _ = view.layoutPage(in: view.bounds.size)
         let row = try XCTUnwrap(view.element(id: "menu.0"))
         var title: Element?
         var media: Element?

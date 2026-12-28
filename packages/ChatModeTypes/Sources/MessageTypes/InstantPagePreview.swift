@@ -1,74 +1,40 @@
 import Foundation
 import TelegramCore
-import FoundationUtils
+import TelegramRust
 
 let markdownTaskListUncheckedNumber = "\u{001f}tg-md-task:unchecked"
 let markdownTaskListCheckedNumber = "\u{001f}tg-md-task:checked"
 
-private func explicitListNumber(_ number: String?) -> String? {
-    guard let number, !number.isEmpty, number != markdownTaskListCheckedNumber, number != markdownTaskListUncheckedNumber else { return nil }
-    return number
-}
+private struct PreviewEncoder {
+    var out: [UInt8] = []
 
-private let previewWhitespace = CharacterSet.whitespacesAndNewlines
-private let formulaPreviewGlyph = "𝑓𝑥"
-
-private func isPreviewWhitespace(_ unit: UInt16) -> Bool {
-    if unit < 0x80 {
-        return unit == 0x20 || (unit >= 0x09 && unit <= 0x0D)
-    }
-    guard let scalar = Unicode.Scalar(unit) else { return false }
-    return previewWhitespace.contains(scalar)
-}
-
-private struct InstantPagePreviewBuilder {
-    var out = ""
-    var utf16Length = 0
-    var entities: [MessageTextEntity] = []
-    let concealSpoilers: Bool
-    let recordEntities: Bool
-
-    mutating func append(_ string: String) {
-        guard !string.isEmpty else { return }
-        out.append(string)
-        utf16Length += string.utf16.count
+    mutating func put32(_ value: Int) {
+        let u = UInt32(value)
+        out.append(UInt8(truncatingIfNeeded: u)); out.append(UInt8(truncatingIfNeeded: u >> 8))
+        out.append(UInt8(truncatingIfNeeded: u >> 16)); out.append(UInt8(truncatingIfNeeded: u >> 24))
     }
 
-    mutating func tryAppend(_ body: (inout Self) -> Bool) -> Bool {
-        let startIndex = out.endIndex
-        let startLength = utf16Length
-        let startEntities = entities.count
-        if body(&self) {
-            return true
-        }
-        out.removeSubrange(startIndex...)
-        utf16Length = startLength
-        entities.removeSubrange(startEntities...)
-        return false
+    mutating func put64(_ value: Int64) {
+        let u = UInt64(bitPattern: value)
+        for shift in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: u >> shift)) }
     }
 
-    mutating func appendSeparated(_ separator: String, emitted: inout Bool, _ body: (inout Self) -> Bool) -> Bool {
-        let added = tryAppend { builder in
-            if emitted {
-                builder.append(separator)
-            }
-            return body(&builder)
-        }
-        if added {
-            emitted = true
-        }
-        return added
+    mutating func putString(_ string: String) {
+        put32(string.utf8.count)
+        out.append(contentsOf: string.utf8)
     }
 
-    @discardableResult
-    mutating func appendRichText(_ richText: RichText) -> Bool {
+    mutating func putEmpty() {
+        out.append(0)
+        put32(0)
+    }
+
+    mutating func encodeRich(_ richText: RichText) {
         switch richText {
         case .empty, .image:
-            return false
+            putEmpty()
         case let .plain(string):
-            guard !string.isEmpty else { return false }
-            append(string)
-            return true
+            out.append(0); putString(string)
         case let .bold(text), let .italic(text), let .underline(text), let .strikethrough(text),
              let .fixed(text), let .superscript(text), let .`subscript`(text), let .marked(text),
              let .url(text, _, _), let .email(text, _), let .phone(text, _), let .anchor(text, _),
@@ -76,210 +42,112 @@ private struct InstantPagePreviewBuilder {
              let .textBankCard(text), let .textTonAddress(text), let .textBotCommand(text),
              let .textCashtag(text), let .textHashtag(text), let .textMention(text),
              let .textMentionName(text, _), let .textDate(text, _, _):
-            return appendRichText(text)
+            encodeRich(text)
         case let .textSpoiler(text):
-            guard concealSpoilers else {
-                return appendRichText(text)
-            }
-            var inner = InstantPagePreviewBuilder(concealSpoilers: true, recordEntities: false)
-            guard inner.appendRichText(text) else { return false }
-            append(inner.out.spoiler(NSRange(location: 0, length: inner.utf16Length)))
-            return true
+            out.append(3); encodeRich(text)
         case let .concat(texts):
-            var emitted = false
-            for text in texts {
-                if appendRichText(text) {
-                    emitted = true
-                }
-            }
-            return emitted
+            out.append(4); put32(texts.count)
+            for text in texts { encodeRich(text) }
         case let .textButton(button):
-            return appendRichText(button.text)
+            encodeRich(button.text)
         case .formula:
-            append(formulaPreviewGlyph)
-            return true
+            out.append(2)
         case let .textCustomEmoji(fileId, alt):
-            guard !alt.isEmpty else { return false }
-            let lower = utf16Length
-            append(alt)
-            if recordEntities {
-                entities.append(MessageTextEntity(range: lower ..< utf16Length, type: .CustomEmoji(stickerPack: nil, fileId: fileId)))
-            }
-            return true
+            out.append(1); put64(fileId); putString(alt)
         }
     }
 
-    @discardableResult
-    mutating func appendBlocks(_ blocks: [InstantPageBlock]) -> Bool {
-        var emitted = false
-        for block in blocks {
-            _ = appendSeparated(" ", emitted: &emitted) { $0.appendBlock(block) }
-        }
-        return emitted
+    mutating func encodeBlocks(_ blocks: [InstantPageBlock]) {
+        out.append(5); put32(blocks.count)
+        for block in blocks { encodeBlock(block) }
     }
 
-    @discardableResult
-    mutating func appendBlock(_ block: InstantPageBlock) -> Bool {
+    mutating func encodeBlock(_ block: InstantPageBlock) {
         switch block {
         case let .title(text), let .subtitle(text), let .authorDate(text, _),
              let .header(text), let .subheader(text), let .heading(text, _),
              let .paragraph(text), let .preformatted(text, _), let .footer(text),
              let .kicker(text), let .relatedArticles(text, _):
-            return appendRichText(text)
+            encodeRich(text)
         case .formula:
-            append(formulaPreviewGlyph)
-            return true
+            out.append(2)
         case let .list(items, ordered):
-            let hasExplicitNumbers = ordered && items.contains { explicitListNumber($0.num) != nil }
-            var counter = 0
-            for item in items {
-                let added = tryAppend { builder in
-                    let number: String?
-                    let checked: Bool?
-                    switch item {
-                    case let .text(_, n, c), let .blocks(_, n, c):
-                        number = n
-                        checked = c
-                    case .unknown:
-                        return false
-                    }
-                    if counter > 0 {
-                        builder.append(", ")
-                    }
-                    let nextNumber = counter + 1
-                    let isChecked = checked ?? [markdownTaskListCheckedNumber: true, markdownTaskListUncheckedNumber: false][number ?? ""]
-                    if let isChecked {
-                        builder.append(isChecked ? "☑ " : "☐ ")
-                    } else if ordered {
-                        builder.append(hasExplicitNumbers ? explicitListNumber(number).map { "\($0). " } ?? "" : "\(nextNumber). ")
-                    } else {
-                        builder.append("• ")
-                    }
-                    switch item {
-                    case let .text(text, _, _):
-                        return builder.appendRichText(text)
-                    case let .blocks(blocks, _, _):
-                        return builder.appendBlocks(blocks)
-                    case .unknown:
-                        return false
-                    }
-                }
-                if added {
-                    counter += 1
+            let valid = items.filter { if case .unknown = $0 { return false }; return true }
+            out.append(7); out.append(ordered ? 1 : 0); put32(valid.count)
+            for item in valid {
+                switch item {
+                case let .text(text, number, checked):
+                    if let number { out.append(1); putString(number) } else { out.append(0) }
+                    out.append(checked.map { $0 ? 2 : 1 } ?? 0)
+                    encodeRich(text)
+                case let .blocks(blocks, number, checked):
+                    if let number { out.append(1); putString(number) } else { out.append(0) }
+                    out.append(checked.map { $0 ? 2 : 1 } ?? 0)
+                    encodeBlocks(blocks)
+                case .unknown:
+                    break
                 }
             }
-            return counter > 0
         case let .blockQuote(blocks, caption, _):
-            return appendBlocks(blocks) || appendRichText(caption)
+            out.append(6); put32(2); encodeBlocks(blocks); encodeRich(caption)
         case let .pullQuote(text, caption):
-            return appendRichText(text) || appendRichText(caption)
+            out.append(6); put32(2); encodeRich(text); encodeRich(caption)
         case let .cover(inner):
-            return appendBlock(inner)
+            encodeBlock(inner)
         case let .table(title, rows, _, _, _):
-            if appendRichText(title) {
-                return true
-            }
-            var emitted = false
-            for row in rows {
-                for cell in row.cells {
-                    if let cellText = cell.text {
-                        _ = appendSeparated(" ", emitted: &emitted) { $0.appendRichText(cellText) }
-                    }
-                }
-            }
-            return emitted
+            let cellTexts = rows.flatMap(\.cells).compactMap(\.text)
+            out.append(6); put32(2); encodeRich(title)
+            out.append(5); put32(cellTexts.count)
+            for cellText in cellTexts { encodeRich(cellText) }
         case let .details(title, blocks, _):
-            return appendRichText(title) || appendBlocks(blocks)
+            out.append(6); put32(2); encodeRich(title); encodeBlocks(blocks)
         case let .postEmbed(_, _, _, author, _, blocks, caption):
-            if appendBlocks(blocks) || appendRichText(caption.text) {
-                return true
-            }
-            guard !author.isEmpty else { return false }
-            append(author)
-            return true
+            out.append(6); put32(3); encodeBlocks(blocks); encodeRich(caption.text); out.append(0); putString(author)
         case let .collage(items, caption), let .slideshow(items, caption):
-            return appendBlocks(items) || appendRichText(caption.text)
+            out.append(6); put32(2); encodeBlocks(items); encodeRich(caption.text)
         case let .buttonRow(_, buttons):
-            var emitted = false
-            for button in buttons {
-                _ = appendSeparated(" ", emitted: &emitted) { $0.appendRichText(button.text) }
-            }
-            return emitted
+            out.append(5); put32(buttons.count)
+            for button in buttons { encodeRich(button.text) }
         case let .image(_, caption, _, _, _),
              let .video(_, caption, _, _, _),
              let .audio(_, caption),
              let .document(_, caption),
              let .webEmbed(_, _, _, caption, _, _, _),
              let .map(_, _, _, _, caption):
-            return appendRichText(caption.text)
+            encodeRich(caption.text)
         default:
-            return false
+            putEmpty()
         }
     }
 }
 
 private func instantPagePreviewInternal(_ instantPage: InstantPage, concealSpoilers: Bool, recordEntities: Bool) -> (text: String, entities: [MessageTextEntity]) {
-    var out = ""
-    var outUTF16 = 0
-    var entities: [MessageTextEntity] = []
-    var total = 0
-    var fragment = InstantPagePreviewBuilder(concealSpoilers: concealSpoilers, recordEntities: recordEntities)
-    for block in instantPage.blocks {
-        fragment.out.removeAll(keepingCapacity: true)
-        fragment.utf16Length = 0
-        if recordEntities {
-            fragment.entities.removeAll(keepingCapacity: true)
-        }
-        guard fragment.appendBlock(block), fragment.utf16Length > 0 else {
-            continue
-        }
-        let utf16 = fragment.out.utf16
-        var startIdx = utf16.startIndex
-        var startOffset = 0
-        while startIdx < utf16.endIndex, isPreviewWhitespace(utf16[startIdx]) {
-            startIdx = utf16.index(after: startIdx)
-            startOffset += 1
-        }
-        var endIdx = utf16.endIndex
-        var endOffset = fragment.utf16Length
-        while endIdx > startIdx {
-            let prev = utf16.index(before: endIdx)
-            if !isPreviewWhitespace(utf16[prev]) {
-                break
-            }
-            endIdx = prev
-            endOffset -= 1
-        }
-        let trimmedLen = endOffset - startOffset
-        if trimmedLen == 0 {
-            continue
-        }
-        if outUTF16 > 0 {
-            out.append(" ")
-            outUTF16 += 1
-        }
-        let base = outUTF16
-        if startOffset == 0 && endOffset == fragment.utf16Length {
-            out.append(fragment.out)
-        } else {
-            out.append(contentsOf: fragment.out[startIdx ..< endIdx])
-        }
-        outUTF16 += trimmedLen
-        if recordEntities, !fragment.entities.isEmpty {
-            for entity in fragment.entities {
-                let lo = entity.range.lowerBound - startOffset
-                let hi = entity.range.upperBound - startOffset
-                if lo >= 0, hi <= trimmedLen, lo < hi {
-                    entities.append(MessageTextEntity(range: (base + lo) ..< (base + hi), type: entity.type))
-                }
-            }
-        }
-        total += trimmedLen
-        if total > 140 {
-            break
-        }
+    guard !instantPage.blocks.isEmpty else { return ("", []) }
+    var encoder = PreviewEncoder()
+    encoder.out.append((concealSpoilers ? 1 : 0) | (recordEntities ? 2 : 0))
+    encoder.put32(instantPage.blocks.count)
+    for block in instantPage.blocks { encoder.encodeBlock(block) }
+    guard let bytes = telegram_message_preview(0, encoder.out, encoder.out.count).bytes else { return ("", []) }
+    var c = 0
+    func next32() -> Int? {
+        guard bytes.count - c >= 4 else { return nil }
+        let v = UInt32(bytes[c]) | (UInt32(bytes[c + 1]) << 8) | (UInt32(bytes[c + 2]) << 16) | (UInt32(bytes[c + 3]) << 24)
+        c += 4; return Int(v)
     }
-    return (out, entities)
+    func next64() -> Int64? {
+        guard bytes.count - c >= 8 else { return nil }
+        let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[c + $1]) << ($1 * 8) }
+        c += 8; return Int64(bitPattern: v)
+    }
+    guard let textLen = next32(), bytes.count - c >= textLen else { return ("", []) }
+    let text = String(decoding: bytes[c ..< c + textLen], as: UTF8.self); c += textLen
+    guard let count = next32() else { return (text, []) }
+    var entities: [MessageTextEntity] = []; entities.reserveCapacity(count)
+    for _ in 0 ..< count {
+        guard let lo = next32(), let hi = next32(), let fileId = next64(), lo <= hi else { return (text, []) }
+        entities.append(MessageTextEntity(range: lo ..< hi, type: .CustomEmoji(stickerPack: nil, fileId: fileId)))
+    }
+    return (text, entities)
 }
 
 public func instantPagePreview(_ instantPage: InstantPage, concealSpoilers: Bool = false) -> (text: String, entities: [MessageTextEntity]) {

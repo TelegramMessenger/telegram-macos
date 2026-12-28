@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 package struct VideoCaptionAudioWindow {
     package static let timescale: Int32 = 16000
@@ -11,95 +12,62 @@ package struct VideoCaptionAudioWindow {
     }
 
     package init?(_ range: Range<Double>, origin: Double? = nil) {
-        let start = origin ?? range.lowerBound
-        guard start >= 0, range.lowerBound >= start, !range.isEmpty, range.upperBound - start <= 91 else { return nil }
-        let first = Int(((range.lowerBound - start) * Double(Self.timescale)).rounded())
-        let end = Int(((range.upperBound - start) * Double(Self.timescale)).rounded())
-        guard first < end else { return nil }
-        self.range = range
-        self.origin = start
-        self.sampleRange = first ..< end
+        let input: [UInt64] = [range.lowerBound.bitPattern, range.upperBound.bitPattern, origin == nil ? 0 : 1, (origin ?? 0).bitPattern]
+        var out = [UInt64](repeating: 0, count: 5)
+        guard telegram_video_captions_window(0, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+        self.range = Double(bitPattern: out[0]) ..< Double(bitPattern: out[1])
+        self.origin = Double(bitPattern: out[2])
+        self.sampleRange = Int(out[3]) ..< Int(out[4])
     }
 
     package func segment(start: Double, end: Double) -> Self? {
-        guard start <= end, end > range.lowerBound, start < range.upperBound else { return nil }
-        return Self(max(range.lowerBound, start - 1) ..< min(range.upperBound, end + 1), origin: origin)
+        let input: [UInt64] = [range.lowerBound.bitPattern, range.upperBound.bitPattern, origin.bitPattern, start.bitPattern, end.bitPattern]
+        var out = [UInt64](repeating: 0, count: 5)
+        guard telegram_video_captions_window(1, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+        return Self(Double(bitPattern: out[0]) ..< Double(bitPattern: out[1]), origin: Double(bitPattern: out[2]))
     }
 }
 
 package struct VideoCaptionPCM {
-    private let firstSample: Int
-    private var inputRate = 0
-    private var channelCount = 0
-    private var origin = 0.0
-    private var received = 0
-    private var outputIndex = 0
-    private var partialSum = 0
-    private var partialCount = 0
+    private final class Handle {
+        let id: UInt64
+        init(_ id: UInt64) { self.id = id }
+        deinit { _ = loom_bridge_free(id) }
+        func clone() -> Handle? {
+            let none: [UInt8] = []
+            return telegram_video_captions_pcm_open(id, none, 0).object.map(Handle.init)
+        }
+    }
+
+    private var handle: Handle?
+    private var buffer: [UInt8] = []
+    private var scratch: [Float] = []
 
     package init(window: VideoCaptionAudioWindow? = nil) {
-        firstSample = window?.sampleRange.lowerBound ?? 0
+        let input: [UInt64] = [
+            window == nil ? 0 : 1,
+            (window?.range.lowerBound ?? 0).bitPattern,
+            (window?.range.upperBound ?? 0).bitPattern,
+            (window?.origin ?? 0).bitPattern,
+        ]
+        handle = telegram_video_captions_pcm_open(0, input, input.count * 8).object.map(Handle.init)
     }
 
     package mutating func mix(_ data: Data, channels: Int, sampleCount: Int, sampleRate: Int, pts: Double, start: Double, into samples: inout [Float]) -> Bool {
-        guard pts.isFinite, start.isFinite, abs(pts - start) < 1e9, (1...8).contains(channels),
-              (8000...192000).contains(sampleRate), (1...262144).contains(sampleCount),
-              data.count == sampleCount * channels * 2 else { return false }
-        let rate = Double(VideoCaptionAudioWindow.timescale)
-        let inputsPerOutput = Double(sampleRate) / rate
-        let offset = (pts - start) * rate
-        if inputRate != sampleRate || channelCount != channels || abs((offset - origin) * inputsPerOutput - Double(received)) > 0.5 {
-            inputRate = sampleRate
-            channelCount = channels
-            origin = offset
-            received = 0
-            outputIndex = max(firstSample, Int(offset.rounded()))
-            partialSum = 0
-            partialCount = 0
+        guard channels >= 0, sampleCount > 0, sampleRate >= 8000 else { return false }
+        if !isKnownUniquelyReferenced(&handle), let cloned = handle?.clone() { handle = cloned }
+        guard let id = handle?.id else { return false }
+        buffer.removeAll(keepingCapacity: true)
+        buffer.reserveCapacity(48 + data.count)
+        for word in [UInt64(channels), UInt64(sampleCount), UInt64(sampleRate), pts.bitPattern, start.bitPattern, UInt64(samples.count)] {
+            for shift in 0 ..< 8 { buffer.append(UInt8(truncatingIfNeeded: word >> (shift * 8))) }
         }
-
-        func channelSum(_ lower: Int, _ upper: Int) -> Int {
-            var value = 0
-            for sample in lower * channels ..< upper * channels {
-                let byte = data.startIndex + sample * 2
-                value += Int(Int16(bitPattern: UInt16(data[byte]) | UInt16(data[byte + 1]) << 8))
-            }
-            return value
-        }
-
-        let base = received
-        received += sampleCount
-        let outputLimit = firstSample + samples.count
-        let end = min(outputLimit, Int((origin + Double(received) / inputsPerOutput).rounded()))
-        let first = outputIndex
-        if inputsPerOutput < 1 {
-            for index in 0 ..< sampleCount {
-                if outputIndex >= end { break }
-                let next = min(end, Int((origin + Double(base + index + 1) / inputsPerOutput).rounded()))
-                guard outputIndex < next else { continue }
-                let value = Float(channelSum(index, index + 1)) / Float(channels * 32768)
-                while outputIndex < next {
-                    samples[outputIndex - firstSample] = value
-                    outputIndex += 1
-                }
-            }
-        } else {
-            while outputIndex < outputLimit {
-                let lower = max(0, Int(((Double(outputIndex) - origin) * inputsPerOutput).rounded()) - base)
-                guard lower < sampleCount else { break }
-                let upper = Int(((Double(outputIndex + 1) - origin) * inputsPerOutput).rounded()) - base
-                let limit = min(upper, sampleCount)
-                partialSum += channelSum(lower, limit)
-                partialCount += (limit - lower) * channels
-                if outputIndex < end {
-                    samples[outputIndex - firstSample] = Float(partialSum) / Float(partialCount * 32768)
-                }
-                guard upper <= sampleCount else { break }
-                outputIndex += 1
-                partialSum = 0
-                partialCount = 0
-            }
-        }
-        return first < end
+        buffer.append(contentsOf: data)
+        let estimate = min(samples.count, (sampleCount * 16000 + sampleRate - 1) / sampleRate + 4) + 2
+        if scratch.count < estimate { scratch = [Float](repeating: 0, count: estimate) }
+        guard telegram_video_captions_pcm_mix(id, buffer, buffer.count, &scratch, estimate * 4) == TELEGRAM_RUST_DONE else { return false }
+        let startAt = Int(scratch[0].bitPattern), written = Int(scratch[1].bitPattern)
+        for offset in 0 ..< written { samples[startAt + offset] = scratch[2 + offset] }
+        return true
     }
 }

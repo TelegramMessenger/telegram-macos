@@ -92,7 +92,7 @@ final class AIFloatingPanelView {
         guard image !== avatar.image else { return }
         avatarRevision += 1
         avatar = (image == nil ? "" : "panel-avatar:\(avatarRevision)", image)
-        content.runtime.set("avatar", .string(avatar.name))
+        content.set("avatar", .string(avatar.name))
         content.updateNow()
     }
 
@@ -127,7 +127,7 @@ final class AIFloatingPanelView {
     }
 
     private var plan: LoomRecord? {
-        guard case let .record(plan)? = content.runtime.value(of: "plan") else { return nil }
+        guard case let .record(plan)? = content.value(of: "plan") else { return nil }
         return plan
     }
 

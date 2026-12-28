@@ -491,7 +491,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     private var declaredSectionIds: [String]? {
-        guard case let .record(tabs)? = screenProvider()?.loomView?.runtime.value(of: "tabs") else { return nil }
+        guard case let .record(tabs)? = screenProvider()?.loomView?.value(of: "tabs") else { return nil }
         return tabs["ids"]?.asList?.compactMap(\.asString)
     }
 
@@ -811,7 +811,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             if id.asString == "select" { self?.startSelection() }
         }
         guard !items.isEmpty else { return }
-        screen.showMenu(items)
+        screen.loomView?.showMenu(items)
     }
 
     private var myStoriesController: PeerMediaMyStoriesPage? {

@@ -26,9 +26,7 @@ final class TextMenuTests: XCTestCase {
         }
         let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300),
                             trust: hostTextRegistry == nil ? .untrusted : .app, hostTextRegistry: hostTextRegistry)
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
+        let (_, window) = makeWindowedView(view)
         return (view, window, box)
     }
 
@@ -37,10 +35,10 @@ final class TextMenuTests: XCTestCase {
         var names: [String] = []
     }
 
-    func point(_ view: LoomView, _ e: Element, at needle: String, offset: Int = 1) -> CGPoint {
-        let box = e.textLayout as! TextBox
+    func point(_ view: LoomView, _ e: Element, at needle: String, offset: Int = 1) throws -> CGPoint {
+        let box = try XCTUnwrap(view.textBox(e))
         let index = box.string.range(of: needle).location + offset
-        let line = (0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) }!
+        let line = try XCTUnwrap((0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) })
         let x = box.origins[line].x + CTLineGetOffsetForStringIndex(box.lines[line], index, nil) + 1
         let local = CGPoint(x: x, y: box.origins[line].y - 3)
         let zero = view.textPoint(e, box, root: .zero)
@@ -54,8 +52,8 @@ final class TextMenuTests: XCTestCase {
     func testRightClickOnAFooterWordShowsTheMenuWithThatWordWithoutStoringIt() throws {
         let (view, window, box) = try makeView("Screen { Footer(text: \"Plain footer that cannot be selected\") }")
         view.onEmit = { [weak box] name, _ in box?.names.append(name) }
-        let footer = text(view, prefix: "Plain")
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "cannot")))
+        let footer = try text(view, prefix: "Plain")
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "cannot")))
         XCTAssertEqual(box.shown.map(\.text), ["cannot"])
         XCTAssertNil(box.shown.first?.link)
         XCTAssertEqual(box.shown.first?.type, .rightMouseDown)
@@ -63,7 +61,7 @@ final class TextMenuTests: XCTestCase {
         XCTAssertNil(view.menuEvent)
         XCTAssertFalse(view.textSelection.hasSelection)
         XCTAssertEqual(box.names, [])
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "selected")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "selected")))
         XCTAssertEqual(box.shown.map(\.text), ["cannot", "selected"])
         _ = window
     }
@@ -71,8 +69,8 @@ final class TextMenuTests: XCTestCase {
     func testOptedInNonselectableParagraphReportsTheExactMenuOccurrence() throws {
         let sentence = "Premium notice for Premium"
         let (view, window, recorded) = try makeView("Screen { Footer(text: \"\(sentence)\") }")
-        let element = text(view, prefix: "Premium")
-        let target = point(view, element, at: "for Premium", offset: 6)
+        let element = try text(view, prefix: "Premium")
+        let target = try point(view, element, at: "for Premium", offset: 6)
         view.rightMouseDown(with: event(.rightMouseDown, view, target))
         XCTAssertEqual(recorded.shown.last?.text, "Premium")
         XCTAssertEqual(recorded.shown.last?.selectionRange, (sentence as NSString).range(of: "Premium", options: .backwards))
@@ -110,29 +108,29 @@ final class TextMenuTests: XCTestCase {
         view.addSubview(editor)
 
         XCTAssertTrue(window.makeFirstResponder(editor))
-        view.mouseDown(with: event(.leftMouseDown, view, point(view, passive, at: "Passive")))
+        view.mouseDown(with: event(.leftMouseDown, view, try point(view, passive, at: "Passive")))
         XCTAssertTrue(window.firstResponder === view)
 
         view.selectionOnlyTextMenu = { $0 === passive || $0 === active }
         XCTAssertTrue(window.makeFirstResponder(editor))
-        let passivePoint = point(view, passive, at: "Passive")
+        let passivePoint = try point(view, passive, at: "Passive")
         view.mouseDown(with: event(.leftMouseDown, view, passivePoint))
         view.mouseUp(with: event(.leftMouseUp, view, passivePoint))
         XCTAssertTrue(window.firstResponder === editor)
         XCTAssertEqual(observer.downCount, 0)
         XCTAssertEqual(observer.upCount, 0)
 
-        view.mouseDown(with: event(.leftMouseDown, view, point(view, active, at: "Selectable")))
+        view.mouseDown(with: event(.leftMouseDown, view, try point(view, active, at: "Selectable")))
         XCTAssertTrue(window.firstResponder === view)
     }
 
     func testRightClickOverALinkCopiesTheTarget() throws {
         let (view, window, box) = try makeView("Screen { Footer(text: \"Read [the docs](https://telegram.org/faq) today\") }")
-        let footer = text(view, prefix: "Read")
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "docs")))
+        let footer = try text(view, prefix: "Read")
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "docs")))
         XCTAssertEqual(box.shown.first?.text, "the docs")
         XCTAssertEqual(box.shown.first?.link, "https://telegram.org/faq")
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "today")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "today")))
         XCTAssertEqual(box.shown.last?.text, "today")
         XCTAssertNil(box.shown.last?.link)
         _ = window
@@ -150,8 +148,8 @@ final class TextMenuTests: XCTestCase {
         view.onEmit = { [weak recorded] name, _ in recorded?.names.append(name) }
         XCTAssertTrue(window.makeFirstResponder(editor))
 
-        let link = point(view, footer, at: "BotFather")
-        let body = point(view, footer, at: "manage")
+        let link = try point(view, footer, at: "BotFather")
+        let body = try point(view, footer, at: "manage")
         view.mouseDown(with: event(.leftMouseDown, view, link))
         view.mouseUp(with: event(.leftMouseUp, view, body))
         XCTAssertTrue(window.firstResponder === editor)
@@ -184,7 +182,7 @@ final class TextMenuTests: XCTestCase {
         view.setTextSelection(note, NSRange(location: 0, length: 8))
         XCTAssertEqual(view.selectedText, "Selected")
 
-        let hidden = point(view, caption, at: "hidden")
+        let hidden = try point(view, caption, at: "hidden")
         view.mouseDown(with: event(.leftMouseDown, view, hidden))
         view.mouseUp(with: event(.leftMouseUp, view, hidden))
         XCTAssertTrue(layer.revealed)
@@ -230,14 +228,14 @@ final class TextMenuTests: XCTestCase {
 
     func testSelectableFooterSelectsTheWordAndKeepsAnExistingSelection() throws {
         let (view, window, box) = try makeView("Screen { Footer(text: \"First words here and more\", selectable: true) }")
-        let footer = text(view, prefix: "First")
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "words")))
+        let footer = try text(view, prefix: "First")
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "words")))
         XCTAssertEqual(box.shown.map(\.text), ["words"])
         XCTAssertTrue(view.textSelection.element === footer)
         XCTAssertEqual(view.selectedText, "words")
-        XCTAssertNotNil((footer.renderObject as? TextLayer)?.selection)
+        XCTAssertNotNil(try drawnSelection(view, footer))
         view.setTextSelection(footer, NSRange(location: 0, length: 11))
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "more")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "more")))
         XCTAssertEqual(box.shown.last?.text, "First words")
         XCTAssertEqual(view.textSelection.range, NSRange(location: 0, length: 11))
         _ = window
@@ -245,8 +243,8 @@ final class TextMenuTests: XCTestCase {
 
     func testPastTheEndOfALineTheMenuCopiesTheWholeText() throws {
         let (view, window, box) = try makeView("Screen { Footer(text: \"A long first line that wraps onto a second line because it is long enough for the width\") }")
-        let footer = text(view, prefix: "A long")
-        let tb = try XCTUnwrap(footer.textLayout as? TextBox)
+        let footer = try text(view, prefix: "A long")
+        let tb = try XCTUnwrap(view.textBox(footer))
         XCTAssertGreaterThan(tb.lines.count, 1)
         let last = tb.lines.count - 1
         let lastWidth = tb.lineFrame(last).width
@@ -263,7 +261,7 @@ final class TextMenuTests: XCTestCase {
         Text("A location on Long Market Street\\nSuite 4").selectable().id("address").onLink { emit("link", url) }
         """)
         let element = try XCTUnwrap(view.element(id: "address"))
-        let box = try XCTUnwrap(element.textLayout as? TextBox)
+        let box = try XCTUnwrap(view.textBox(element))
         let zero = view.textPoint(element, box, root: .zero)
         let last = box.lines.count - 1
         XCTAssertGreaterThan(last, 0)
@@ -286,7 +284,7 @@ final class TextMenuTests: XCTestCase {
         XCTAssertNil(menus.shown.last?.selectionRange)
         XCTAssertNil(menus.shown.last?.attributedText)
 
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, element, at: "Market")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, element, at: "Market")))
         XCTAssertEqual(menus.shown.last?.text, "Market")
         XCTAssertEqual(menus.shown.last?.attributedText?.string, "Market")
         XCTAssertEqual(menus.shown.last?.selectionRange?.length, 6)
@@ -311,7 +309,7 @@ final class TextMenuTests: XCTestCase {
         view.setTextSelection(date, range)
         XCTAssertTrue(view.hasTextSelection(in: date))
         XCTAssertFalse(view.hasTextSelection(in: other))
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, date, at: "October")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, date, at: "October")))
         XCTAssertEqual(menus.shown.last?.attributedText, original.attributedSubstring(from: range))
         var copied: NSAttributedString?
         view.copyAttributedText = { copied = $0; return true }
@@ -388,10 +386,9 @@ final class TextMenuTests: XCTestCase {
                                                       lineHeight: shaped.lineHeight, string: text,
                                                       paletteIdentity: view.theme.identity, supported: true, links: [(link, "example")]))
         let generation = registry.register("fixture", layout)
-        view.runtime.set("content", .list([.record(["text": .string(contents), "host": .string("fixture"), "gen": .int(Int(generation))])]))
-        view.updateNow()
+        view.setAndUpdate("content", .list([.record(["text": .string(contents), "host": .string("fixture"), "gen": .int(Int(generation))])]))
         let element = try XCTUnwrap(view.element(id: "paragraph"))
-        let box = try XCTUnwrap(element.textLayout as? TextBox)
+        let box = try XCTUnwrap(view.textBox(element))
         let last = box.lines.count - 1
         XCTAssertGreaterThan(last, 0)
         let zero = view.textPoint(element, box, root: .zero)
@@ -434,7 +431,7 @@ final class TextMenuTests: XCTestCase {
         XCTAssertEqual(view.nativeParagraphLink(at: linkStart)?.target, "example")
 
         view.setTextSelection(element, link)
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, element, at: "ending")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, element, at: "ending")))
         let menuSelection = try XCTUnwrap(recordedMenu.shown.last?.attributedText)
         var clipboard: NSAttributedString?
         view.copyAttributedText = { clipboard = $0; return true }
@@ -468,12 +465,12 @@ final class TextMenuTests: XCTestCase {
         let (view, window, box) = try makeView(source)
         var emitted: [(String, [Value])] = []
         view.onEmit = { name, args in emitted.append((name, args)) }
-        let footer = text(view, prefix: "Footer")
+        let footer = try text(view, prefix: "Footer")
         let frame = view.frameInRoot(footer)
         view.rightMouseDown(with: event(.rightMouseDown, view, CGPoint(x: frame.minX + 10, y: frame.midY)))
         XCTAssertTrue(box.shown.isEmpty)
         XCTAssertTrue(emitted.isEmpty)
-        let title = text(view, prefix: "Link")
+        let title = try text(view, prefix: "Link")
         let r = view.frameInRoot(title)
         view.rightMouseDown(with: event(.rightMouseDown, view, CGPoint(x: r.midX, y: r.midY)))
         XCTAssertTrue(box.shown.isEmpty)
@@ -485,8 +482,8 @@ final class TextMenuTests: XCTestCase {
     func testControlClickTakesTheSamePathAndNeverOpensTheLink() throws {
         let (view, window, box) = try makeView("Screen { Footer(text: \"Read [the docs](https://telegram.org/faq) today\") }")
         view.onEmit = { [weak box] name, _ in box?.names.append(name) }
-        let footer = text(view, prefix: "Read")
-        let p = point(view, footer, at: "docs")
+        let footer = try text(view, prefix: "Read")
+        let p = try point(view, footer, at: "docs")
         view.mouseDown(with: event(.leftMouseDown, view, p, flags: .control))
         view.mouseUp(with: event(.leftMouseUp, view, p, flags: .control))
         XCTAssertEqual(box.shown.map(\.link), ["https://telegram.org/faq"])
@@ -505,16 +502,16 @@ final class TextMenuTests: XCTestCase {
         """
         let (view, window, box) = try makeView(source)
         view.onEmit = { [weak box] name, _ in box?.names.append(name) }
-        let value = text(view, prefix: "+1")
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, value, at: "555")))
+        let value = try text(view, prefix: "+1")
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, value, at: "555")))
         XCTAssertTrue(box.shown.isEmpty)
         XCTAssertEqual(box.names, ["menu"])
         XCTAssertFalse(view.textSelection.hasSelection)
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, value, at: "site")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, value, at: "site")))
         XCTAssertEqual(box.shown.map(\.link), ["https://telegram.org"])
         XCTAssertEqual(view.selectedText, "site")
         view.setTextSelection(value, NSRange(location: 0, length: 6))
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, value, at: "0100")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, value, at: "0100")))
         XCTAssertEqual(box.shown.last?.text, "+1 555")
         XCTAssertNil(box.shown.last?.link)
         XCTAssertEqual(box.names, ["menu"])
@@ -530,8 +527,8 @@ final class TextMenuTests: XCTestCase {
         """
         let (view, window, box) = try makeView(source)
         view.onEmit = { [weak box] name, _ in box?.names.append(name) }
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, text(view, prefix: "Custom"), at: "words")))
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, text(view, prefix: "Plain"), at: "words")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, text(view, prefix: "Custom"), at: "words")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, text(view, prefix: "Plain"), at: "words")))
         XCTAssertTrue(box.shown.isEmpty)
         XCTAssertEqual(box.names, ["menu"])
         _ = window
@@ -540,8 +537,8 @@ final class TextMenuTests: XCTestCase {
     func testWithoutAPresenterNothingChanges() throws {
         let (view, window, box) = try makeView("Screen { Footer(text: \"First words here\", selectable: true) }", presenter: false)
         view.onEmit = { [weak box] name, _ in box?.names.append(name) }
-        let footer = text(view, prefix: "First")
-        view.rightMouseDown(with: event(.rightMouseDown, view, point(view, footer, at: "words")))
+        let footer = try text(view, prefix: "First")
+        view.rightMouseDown(with: event(.rightMouseDown, view, try point(view, footer, at: "words")))
         XCTAssertFalse(view.textSelection.hasSelection)
         XCTAssertTrue(box.shown.isEmpty)
         XCTAssertEqual(box.names, [])
@@ -557,7 +554,7 @@ final class TextMenuTests: XCTestCase {
         context.copyText = { copied.append($0); return true }
         view.update(context: context)
         XCTAssertNotNil(view.textMenu)
-        view.setTextSelection(text(view, prefix: "First"), NSRange(location: 6, length: 5))
+        view.setTextSelection(try text(view, prefix: "First"), NSRange(location: 6, length: 5))
         view.copy(nil)
         XCTAssertEqual(copied, ["words"])
         view.update(context: LoomUIContext(theme: .light, localize: { $0 }))

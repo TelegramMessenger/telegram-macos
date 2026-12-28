@@ -24,7 +24,7 @@ private struct AIAssistantSidebarDrag {
     private(set) var geometry: Value = .null
     mutating func update(in view: LoomView, dy: CGFloat, visible: [String], call: LoomCall) {
         let headers: [Value] = visible.compactMap { k in view.element(id: "section:" + k).map { let r = view.rect(of: $0); return .record(["key": .string(k), "top": .double(r.minY), "middle": .double(r.midY)]) } }
-        let endY = view.element(id: "sidebar-end").map { view.rect(of: $0).minY }
+        let endY = view.pageRect(id: "sidebar-end")?.minY
         geometry = .record(["section": .string(section), "top": .double(frame.minY), "width": .double(frame.width), "height": .double(frame.height), "startY": .double(startY ?? frame.midY), "dy": .double(dy), "headers": .list(headers), "endY": endY.map { Value.double(Double($0)) } ?? .null])
         call.send("sectionDrag", [geometry])
     }
@@ -71,9 +71,9 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
         drag?.update(in: view, dy: dy, visible: visible, call: call)
     }
 
-    func layer(for element: Element) -> LoomHostedLayer? {
-        if element.style.image == "sidebar:busy" { return AIAssistantActivityLayer() }
-        let prefix = "sidebar:avatar:", img = element.style.image
+    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+        if element.image == "sidebar:busy" { return AIAssistantActivityLayer() }
+        let prefix = "sidebar:avatar:", img = element.image
         guard img.hasPrefix(prefix), let (av, file) = animatedAvatars[String(img.dropFirst(prefix.count))] else { return nil }
         let key = String(img.dropFirst(prefix.count))
         return AIAgentAvatarStickerLayer(account: context.account, file: file, avatar: av, fadesOut: false, finished: { [weak self] in self?.onAvatarFinished?(key) })

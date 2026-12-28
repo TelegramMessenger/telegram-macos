@@ -6,7 +6,7 @@ import XCTest
 
 final class PressScaleTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
-        try makeButtonTestView(source, windows: &windows, size: NSSize(width: 200, height: 200))
+        try makeButtonTestView(source, size: NSSize(width: 200, height: 200))
     }
 
     func testPressScaleCompilesAndGivesTheViewItsOwnLayer() throws {

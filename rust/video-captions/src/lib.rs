@@ -5,7 +5,7 @@ mod chunks;
 mod pcm;
 mod phrases;
 
-pub use chunks::{Chunks, Recognition, cut, kept, recognized};
+pub use chunks::{Chunks, Recognition, cut, cut_ne_bytes, cut_window, kept, recognized, recognized_range};
 pub use pcm::{AudioWindow, Pcm, PcmBlock, SAMPLE_RATE};
 pub use phrases::{CaptionWord, Phrase, line_phrases};
 

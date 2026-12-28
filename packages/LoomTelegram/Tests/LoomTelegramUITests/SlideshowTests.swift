@@ -53,8 +53,7 @@ final class SlideshowTests: XCTestCase {
         VStack(alignment: .leading) { PageDots(count: 10, page: page, width: 300, height: 60) Spacer() }.frame(width: 300, height: 100)
         """
         let view = try drawnTestView(source, 300, 100)
-        view.runtime.set("page", .int(6))
-        view.updateNow()
+        view.setAndUpdate("page", .int(6))
         var stepped: [CAKeyframeAnimation] = []
         var smooth = 0
         view.runtime.root.forEachDescendant { e in

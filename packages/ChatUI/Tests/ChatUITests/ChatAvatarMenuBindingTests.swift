@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import InputDataUI
 import XCTest
 import LoomSignalBridge; import FoundationUtils; import Colors
@@ -6,7 +7,7 @@ import Postbox
 import TelegramCore
 import ChatModeTypes
 import ChatHistoryModel
-import LoomUI
+import LoomCore; import LoomUI
 import TelegramTheme
 import TelegramUtils
 @testable import ChatUI
@@ -176,35 +177,33 @@ extension ChatHistoryMediaModeTests {
         let text = try XCTUnwrap(ChatCompactTextItem(size, entry: entry(1, withStories: true), interaction: interaction, presentation: theme, channelCommentButton: nil))
         let stickerFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 4101), resource: LocalFileMediaResource(fileId: 4101), mimeType: "image/webp", size: 64, attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 36, height: 36))])
         let sticker = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(2, media: [stickerFile]), interaction: interaction, presentation: theme))
-        _ = text.makeSize(width, oldWidth: 0); XCTAssertTrue(text.textRowLayout(width: width, textOffset: 0)?.chrome?.hostedAvatars.isEmpty == false)
-        _ = sticker.makeSize(width, oldWidth: 0); XCTAssertFalse(sticker.drawnChrome().hostedAvatars.isEmpty)
-
-        let owner = ChatLoomDrawnRows(textOffset: 0), side = CGSize(width: 36, height: 36)
-        owner.rowItem = { $0 == 1 ? text : sticker }
-        let textControl = try XCTUnwrap(ChatLoomDrawnRowChrome.control(source: "chatchrome:avatar:1", owner: owner, size: side))
-        let stickerControl = try XCTUnwrap(ChatLoomDrawnRowChrome.control(source: "chatchrome:avatar:2", owner: owner, size: side))
-        let textView = try XCTUnwrap(textControl.view as? LoomView), stickerView = try XCTUnwrap(stickerControl.view as? LoomView)
-        for view in [textView, stickerView] {
-            XCTAssertEqual(view.frame.size, side); XCTAssertTrue(view.nativeSubviews.isEmpty)
-            let image = try XCTUnwrap(view.element(id: "preview-avatar-image"))
-            XCTAssertNil(view.nativeView(for: image)); XCTAssertNil(view.element(id: "preview-avatar-video"))
-        }
-        XCTAssertEqual(textView.rect(of: try XCTUnwrap(textView.element(id: "preview-avatar-ring"))).size, side)
-        XCTAssertEqual(textView.rect(of: try XCTUnwrap(textView.element(id: "preview-avatar-image"))).size, CGSize(width: 30, height: 30))
-        XCTAssertNil(stickerView.element(id: "preview-avatar-ring"))
-
+        _ = text.makeSize(width, oldWidth: 0); _ = sticker.makeSize(width, oldWidth: 0)
+        let frame = CGRect(x: 0, y: 0, width: width, height: 320), side = CGSize(width: 36, height: 36)
+        let window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        let root = list.root
+        window.mount(list.view)
         var opened = [MessageId](), toggled = 0
         interaction.openChatPeerStories = { message, peer, _ in XCTAssertEqual(peer, text.peer?.id); opened.append(message) }
         interaction.toggleUnderMouseMessage = { toggled += 1 }
         interaction.update(animated: false) { $0.withSelectionState() }
-        let window = UITestBootstrap.window(size: CGSize(width: 80, height: 36), deferred: false); defer { window.close() }
-        stickerView.setFrameOrigin(CGPoint(x: 44, y: 0))
-        window.mount(textView); window.mount(stickerView)
-        try textView.pressForScreenReader(isFirst: true); XCTAssertEqual(opened, [try XCTUnwrap(text.message?.id)]); XCTAssertEqual(toggled, 0)
-        try stickerView.pressForScreenReader(isFirst: true); XCTAssertEqual(toggled, 1)
-        owner.rowItem = { _ in sticker }
-        textControl.update(try XCTUnwrap(textView.element(id: "preview-avatar")), theme: textView.theme, animated: false)
-        XCTAssertTrue(textControl.view === textView); XCTAssertNil(textView.element(id: "preview-avatar-ring"))
-        try textView.pressForScreenReader(isFirst: true); XCTAssertEqual(toggled, 2)
+        list.set(newestFirst: [text], animated: false, drawnWidth: .init(points: width, epoch: 1, isSettled: true))
+        let key = list.key(for: text), picture = try XCTUnwrap(root.element(id: "sender-image:\(key)"))
+        XCTAssertEqual(root.rect(of: try XCTUnwrap(root.element(id: "ring:\(key)"))).size, side)
+        XCTAssertTrue(root.rect(of: picture).size == CGSize(width: 30, height: 30) && root.nativeView(for: picture) == nil)
+        try root.pressForScreenReader(try XCTUnwrap(root.element(id: "photo:\(key)")).style.accessibilityLabel)
+        XCTAssertEqual(opened, [try XCTUnwrap(text.message?.id)]); XCTAssertEqual(toggled, 0)
+        list.set(newestFirst: [sticker], animated: false, drawnWidth: .init(points: width, epoch: 1, isSettled: true))
+        let next = list.key(for: sticker)
+        XCTAssertNil(root.element(id: "ring:\(key)")); XCTAssertNil(root.element(id: "ring:\(next)"))
+        let image = try XCTUnwrap(root.element(id: "sender-image:\(next)"))
+        XCTAssertTrue(root.rect(of: image).size == side && root.nativeView(for: image) == nil && root.element(id: "live:\(next)") == nil)
+        let label = try XCTUnwrap(root.element(id: "photo:\(next)")).style.accessibilityLabel
+        try root.pressForScreenReader(label); XCTAssertEqual(toggled, 1)
+        LiteMode.current = { (.standart, 100) }
+        list.set(newestFirst: [sticker], animated: false, drawnWidth: .init(points: width, epoch: 2, isSettled: true))
+        let movie = try XCTUnwrap(root.element(id: "live:\(next)"))
+        XCTAssertTrue(root.nativeView(for: movie) == nil && root.rect(of: movie) == root.rect(of: image))
+        try root.pressForScreenReader(label); XCTAssertEqual(toggled, 2)
     }
 }

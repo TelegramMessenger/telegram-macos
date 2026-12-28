@@ -16,8 +16,7 @@ final class PeerInfoHostedLayerTests: XCTestCase {
     }
 
     private func avatarPage(move: Bool = false) throws -> (page: PeerInfoLoomPage, screen: LoomScreenController, view: LoomView) {
-        let page = testPage()
-        let screen = try XCTUnwrap(page.screen), view = try XCTUnwrap(screen.loomView)
+        let page = testPage(), screen = try XCTUnwrap(page.screen), view = try XCTUnwrap(screen.loomView)
         screen.view.setFrameSize(CGSize(width: 400, height: 600))
         let row: [String: Value] = ["media": .string("peerinfo-row:1"), "height": .double(320)]
         screen.set("rows", .list([record(row.merging(["id": .double(1)]) { $1 })]))
@@ -38,11 +37,12 @@ final class PeerInfoHostedLayerTests: XCTestCase {
             for scale in [1.05, 1.03, 1.01, 1.04] {
                 screen.set("avatarLight", record(["scale": .double(scale), "rim": .list([-7, -7, 134, 134].map { .double($0) })]))
                 view.updateNow()
-                let area = try XCTUnwrap(view.element(id: "peerHeader:avatar")?.renderObject as? CALayer), beat = try XCTUnwrap(area.sublayers?.first)
+                let beat = try XCTUnwrap(view.attachmentLayer(id: "peerHeader:avatar:beat")), area = try XCTUnwrap(beat.superlayer)
+                XCTAssertEqual(view.pageRect(id: "peerHeader:avatar"), CGRect(x: 140, y: 20, width: 120, height: 120))
                 XCTAssertTrue(CATransform3DIsIdentity(area.transform))
                 XCTAssertEqual(beat.affineTransform().a, scale, accuracy: 0.0001)
                 XCTAssertEqual((area.animationKeys() ?? []) + (beat.animationKeys() ?? []), [], "move \(move)")
-                let rim = try XCTUnwrap(view.element(id: "peerHeader:avatar:rim")?.renderObject as? CALayer)
+                let rim = try XCTUnwrap(view.attachmentLayer(id: "peerHeader:avatar:rim"))
                 XCTAssertTrue(rim.superlayer === beat)
                 XCTAssertEqual(rim.animationKeys() ?? [], [])
             }
@@ -55,16 +55,16 @@ final class PeerInfoHostedLayerTests: XCTestCase {
             driver.lightAvatar(beat: 1.02, lights: .list(on ? [60, 0, 20, 1, 1, 1, 1].map { .double($0) } : []),
                                rim: ["x": .double(-7), "y": .double(-7), "w": .double(134), "h": .double(134), "radius": .double(60), "opacity": .double(0.75)])
             view.updateNow()
-            return view.element(id: "peerHeader:avatar:rim")?.renderObject as? CALayer
+            return view.attachmentLayer(id: "peerHeader:avatar:rim")
         }
         func shown(_ layer: CALayer?, _ driver: ProfileGiftOrbitDriver) -> Bool {
-            layer != nil && driver.avatarRim?.layer.superlayer?.superlayer === layer
+            guard let layer, let rim = driver.avatarRim?.layer else { return false }
+            return sequence(first: rim, next: { $0.superlayer }).contains { $0 === layer }
         }
 
         let first = ProfileGiftOrbitDriver()
         first.updateViewport(planes)
-        first.resetGifts()
-        first.lightAvatar()
+        first.resetGifts(); first.lightAvatar()
         XCTAssertNil(light(first, on: false))
         XCTAssertNil(planes.rim.host)
 

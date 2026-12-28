@@ -85,6 +85,15 @@ class ManifestTests(unittest.TestCase):
                 patch('builtins.open', mock_open(read_data='// show(.gift)\n/* show(.gift) */')):
             self.assertFalse(manifest.used_before_login('gift'))
 
+    def test_prelogin_swift_strings_never_hide_a_reference(self):
+        files = [('AuthUI', [], ['A.swift'])]
+        for src in ('let u = "https://x"; show(.gift)', 'let a = """\n 5" // x\n"""\nlet u = "https://x"; show(.gift)',
+                    'let a = #"\\"#; let u = "https://x"; show(.gift)', 'let a = "\\(f("http://x"))"; show(.gift)', 'show("gift")'):
+            with self.subTest(src=src):
+                with patch.object(manifest.os, 'walk', return_value=files), \
+                        patch('builtins.open', mock_open(read_data=src)):
+                    self.assertTrue(manifest.used_before_login('gift'))
+
     def test_check_rejects_remote_animation_newly_used_before_login(self):
         catalog = manifest.load(manifest.MANIFEST)
         gift = next(entry for entry in catalog['entries'] if entry['name'] == 'gift')

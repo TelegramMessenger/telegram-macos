@@ -225,8 +225,8 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
         }
     }
 
-    func layer(for element: Element) -> LoomHostedLayer? {
-        let parts = element.style.image.split(separator: ":")
+    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+        let parts = element.image.split(separator: ":")
         guard parts.count >= 3, parts[0] == "storyViewers", let item = rows[String(parts[2])] else { return nil }
         switch parts[1] {
         case "mark":

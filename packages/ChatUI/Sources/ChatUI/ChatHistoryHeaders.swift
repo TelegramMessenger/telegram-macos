@@ -60,9 +60,9 @@ final class ChatHistoryHeaders {
         return .record(["image": .string(ChatLoomDrawnServiceAssets.name(.topicAvatar, key: key, item: topic))])
     }
 
-    func layer(_ element: Element) -> LoomHostedLayer? {
-        guard let key = ChatLoomDrawnService.topicEmojiKey(element.style.image), let topic = list?.item(for: key) as? ChatLoomHistoryTopicItem else { return nil }
-        return ChatLoomDrawnService.hostedTopicEmoji(row: topic, source: element.style.image, size: element.frame.size, tint: ink)
+    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        guard let key = ChatLoomDrawnService.topicEmojiKey(element.image), let topic = list?.item(for: key) as? ChatLoomHistoryTopicItem else { return nil }
+        return ChatLoomDrawnService.hostedTopicEmoji(row: topic, source: element.image, size: element.frame.size, tint: ink)
     }
 
     func perform(_ name: String, _ arguments: [Value]) -> Bool {

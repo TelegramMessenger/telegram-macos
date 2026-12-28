@@ -150,13 +150,13 @@ final class LeakTests: XCTestCase {
             ChartPreview(type: .line, series: ss, x: xs, range: $r, visible: $v).id("p")
             ChartLegend(series: ss, visible: $v).id("l")
         }
-        """, prelude: nil, size: NSSize(width: 420, height: 360)) { v, _ in
-            let c = try XCTUnwrap(v.element(id: "c")?.renderObject as? ChartLayer)
-            let p = try XCTUnwrap(v.element(id: "p")?.renderObject as? ChartPreviewLayer)
-            let l = try XCTUnwrap(v.element(id: "l")?.renderObject as? ChartLegendLayer)
-            c.hover(at: CGPoint(x: 200, y: 120))
-            _ = l.toggle(index: 1)
-            c.applyInteractiveRange(0.15...0.75, dragging: true)
+        """, prelude: nil, size: NSSize(width: 420, height: 360)) { v, w in
+            let c = try XCTUnwrap(chartLayer(v, "c", .chart))
+            let p = try XCTUnwrap(chartLayer(v, "p", .chartPreview))
+            let l = try XCTUnwrap(chartLayer(v, "l", .chartLegend))
+            v.mouseMoved(with: self.mouse(.mouseMoved, in: v, window: w, at: CGPoint(x: 200, y: 120)))
+            v.setAndUpdate("v", .list([.string("y0")]))
+            v.setAndUpdate("r", .list([.double(0.15), .double(0.75)]))
             return [WeakBox(c, "ChartLayer"), WeakBox(p, "ChartPreviewLayer"), WeakBox(l, "ChartLegendLayer")]
         }
 
@@ -180,8 +180,7 @@ final class LeakTests: XCTestCase {
         state deadline = 0
         VStack { FireTimer(deadline: deadline, timeout: 30, colors: ["green", "red"], disc: 36).id("timer").onChange { emit("timer", newValue) } }
         """, size: NSSize(width: 100, height: 100)) { v, _ in
-            v.runtime.set("deadline", .double(Date().timeIntervalSince1970 + 20))
-            v.updateNow()
+            v.setAndUpdate("deadline", .double(Date().timeIntervalSince1970 + 20))
             let layer = try XCTUnwrap(v.element(id: "timer")?.renderObject as? FireTimerLayer)
             XCTAssertTrue(layer.painter.isRunning)
             XCTAssertNotNil(layer.wakeAt)
@@ -201,8 +200,7 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("state revealed = false\nZStack { Rect().frame(width: 200, height: 120) ZStack { Rect().frame(width: 80, height: 30).cornerRadius(15) }.particles(style: \"spoiler\", revealed: revealed).fillWidth().fillHeight().id(\"d\") }", prelude: nil) { v, _ in
-            v.runtime.set("revealed", .bool(true))
-            v.updateNow()
+            v.setAndUpdate("revealed", .bool(true))
             let dust = (v.element(id: "d")?.renderObject as? CALayer)?.sublayers?.first { $0 is LoomMediaDustLayer }
             XCTAssertNotNil(dust)
             return [WeakBox(dust, "LoomMediaDustLayer")]
@@ -274,8 +272,7 @@ final class LeakTests: XCTestCase {
                 if pendingPlacement {
                     v.renderer.glassPlacementClock = { 100 }
                     v.renderer.scheduleGlassPlacement = { _, work in scheduled = work }
-                    v.runtime.set("width", .int(60))
-                    v.updateNow()
+                    v.setAndUpdate("width", .int(60))
                     XCTAssertFalse(try XCTUnwrap(scheduled).isCancelled)
                 }
                 if pressed {
@@ -290,8 +287,7 @@ final class LeakTests: XCTestCase {
                     v.renderer.pressGlassGroups(card, scale: 1.1, on: true)
                 }
                 if retire {
-                    v.runtime.set("on", .bool(false))
-                    v.updateNow()
+                    v.setAndUpdate("on", .bool(false))
                     XCTAssertTrue(blend.tiers.isEmpty)
                     XCTAssertNil(member.group)
                 }
@@ -308,8 +304,7 @@ final class LeakTests: XCTestCase {
         """, size: NSSize(width: 300, height: 120), context: ctx) { v, w in
             let slot = try XCTUnwrap((v.element(id: "g")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
             let pooled = try XCTUnwrap((v.element(id: "p")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
-            v.runtime.set("on", .bool(false))
-            v.updateNow()
+            v.setAndUpdate("on", .bool(false))
             let e = try XCTUnwrap(v.element(id: "g"))
             v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: e.frame.midX, y: e.frame.midY)))
             return [WeakBox(try XCTUnwrap(slot.glass.view.superview), "host"), WeakBox(try XCTUnwrap(pooled.glass.view.superview), "pooled"), WeakBox(slot.glass.view, "glass")]
@@ -320,8 +315,7 @@ final class LeakTests: XCTestCase {
         try assertViewFreed("state n = 18\nVStack { Text(\"\\(n)\").counter().id(\"c\") }", prelude: nil, size: NSSize(width: 200, height: 60)) { v, _ in
             let l = try XCTUnwrap(v.element(id: "c")?.renderObject as? CounterLayer)
             let eight = l.clip.sublayers?.last
-            v.runtime.set("n", .int(19))
-            v.updateNow()
+            v.setAndUpdate("n", .int(19))
             XCTAssertEqual(l.outgoingCount, 1)
             return [WeakBox(l, "CounterLayer"), WeakBox(eight, "digit")]
         }
@@ -343,8 +337,7 @@ final class LeakTests: XCTestCase {
             let element = try XCTUnwrap(view.element(id: "hosted"))
             XCTAssertEqual((element.textLayout as? TextBox)?.key.host?.generation, generation)
             registry.register(id, host)
-            view.runtime.set("ink", .string("#334455"))
-            view.updateNow()
+            view.setAndUpdate("ink", .string("#334455"))
             XCTAssertTrue(view.hasPendingUpdate)
             weakView = view; weakRoot = view.runtime.root; weakText = element
         }
@@ -358,8 +351,7 @@ final class LeakTests: XCTestCase {
             v.onEmit = { _, _ in _ = v.metrics }
             v.onEmit = nil
             v.hostedViewsFollowScroll = true
-            v.runtime.set("on", .bool(false))
-            v.updateNow()
+            v.setAndUpdate("on", .bool(false))
             if let scroll = v.firstScroll() {
                 v.scroll(scroll, by: 300)
                 v.scroll(scroll, toOffset: 0, animated: true)
@@ -383,8 +375,7 @@ final class LeakTests: XCTestCase {
         state level = 0
         Screen { VStack { Rect().frame(width: 100, height: 4).anchor(.leading).scale(x: level > 0 ? 1 : 0).background(level > 0 ? "red" : "secondary").animation(stiffness: 260, damping: 28, delay: level * 0.06).colorAnimation(.easeOut); Text(level > 0 ? "Weak" : "").contentTransition(reduce ? "fade" : "push") } }
         """, size: NSSize(width: 300, height: 400)) { v, _ in
-            v.runtime.set("level", .int(1))
-            v.updateNow()
+            v.setAndUpdate("level", .int(1))
             return [WeakBox(v.runtime, "runtime")]
         }
 
@@ -394,12 +385,9 @@ final class LeakTests: XCTestCase {
         """, prelude: nil, size: NSSize(width: 300, height: 400)) { v, _ in
             v.structuralAnimation = 0.2
             func rows(_ ids: [Int], tall: Int = -1) -> Value { .list(ids.map { .record(["id": .int($0), "h": .double($0 == tall ? 88 : 44)]) }) }
-            v.runtime.set("items", rows(Array(0..<2000)))
-            v.updateNow()
-            v.runtime.set("items", rows([0, 1, 9999] + Array(2..<2000)))
-            v.updateNow()
-            v.runtime.set("items", rows([0, 1] + Array(3..<2000), tall: 5))
-            v.updateNow()
+            v.setAndUpdate("items", rows(Array(0..<2000)))
+            v.setAndUpdate("items", rows([0, 1, 9999] + Array(2..<2000)))
+            v.setAndUpdate("items", rows([0, 1] + Array(3..<2000), tall: 5))
             return [WeakBox(v.runtime, "runtime")]
         }
 
@@ -409,8 +397,7 @@ final class LeakTests: XCTestCase {
         ZStack { RadialProgress(s, progress: p, cutout: true).frame(width: 40, height: 40).background("#ffffff").id("r"); InfiniteProgress(nil).frame(width: 20, height: 20) }
         """, prelude: nil, size: NSSize(width: 100, height: 100)) { v, _ in
             v.runtime.set("s", .string("fetching"))
-            v.runtime.set("p", .double(0.4))
-            v.updateNow()
+            v.setAndUpdate("p", .double(0.4))
             let ticker = RadialTicker.ticker(for: v)
             XCTAssertNotNil(ticker)
             return [WeakBox(ticker, "RadialTicker"), WeakBox(v.element(id: "r")?.renderObject as? RadialProgressLayer, "RadialProgressLayer")]
@@ -419,9 +406,9 @@ final class LeakTests: XCTestCase {
         try assertViewFreed("""
         state items = [["id": 1, "count": 3, "color": "#3478F6"], ["id": 2, "count": 1, "color": "#FF9500"]]
         ZStack { PieChart(items, text: "4 B").frame(width: 200, height: 200).id("c") }
-        """, prelude: nil, size: NSSize(width: 200, height: 200)) { v, _ in
-            let l = try XCTUnwrap(v.element(id: "c")?.renderObject as? PieChartLayer)
-            l.hover(CGPoint(x: 30, y: 100))
+        """, prelude: nil, size: NSSize(width: 200, height: 200)) { v, w in
+            let l = try XCTUnwrap(chartLayer(v, "c", .pieChart))
+            v.mouseMoved(with: self.mouse(.mouseMoved, in: v, window: w, at: CGPoint(x: 30, y: 100)))
             let sec = l.sublayers?.first?.sublayers?.first
             XCTAssertNotNil(sec)
             return [WeakBox(l, "PieChartLayer"), WeakBox(sec, "section")]
@@ -440,8 +427,7 @@ final class LeakTests: XCTestCase {
             v.mouseDown(with: mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: 150, y: 20)))
             v.mouseDragged(with: mouse(.leftMouseDragged, in: v, window: w, at: CGPoint(x: 190, y: 20)))
             v.mouseUp(with: mouse(.leftMouseUp, in: v, window: w, at: CGPoint(x: 190, y: 20)))
-            v.runtime.set("a", .bool(false))
-            v.updateNow()
+            v.setAndUpdate("a", .bool(false))
             return [WeakBox(ax, "accessibility"), WeakBox(v.renderer, "renderer"), WeakBox(w, "window")]
         }
 
@@ -467,8 +453,7 @@ final class LeakTests: XCTestCase {
             let surface = (v.element(id: "r")?.renderObject as? LoomLayer)?.surface
             XCTAssertNotNil(sprite)
             XCTAssertNotNil(surface)
-            v.runtime.set("on", .bool(false))
-            v.updateNow()
+            v.setAndUpdate("on", .bool(false))
             return [WeakBox(sprite, "sprite"), WeakBox(surface, "surface")]
         }
 
@@ -479,8 +464,7 @@ final class LeakTests: XCTestCase {
             view.updateNow()
             view.revealWhenReady(id: "never")
             view.revealWhenReady(id: "late")
-            view.runtime.set("late", .bool(true))
-            view.updateNow()
+            view.setAndUpdate("late", .bool(true))
             XCTAssertTrue(view.pendingRevealScheduled)
             pendingView = view
         }
@@ -644,8 +628,7 @@ final class LeakTests: XCTestCase {
                 view.runtime.root.forEachDescendant { if found == nil { found = ($0.renderObject as? LoomLayer)?.shader } }
                 weakState = found
                 XCTAssertEqual(LoomShaders.live, live + 2)
-                view.runtime.set("on", .bool(false))
-                view.updateNow()
+                view.setAndUpdate("on", .bool(false))
             }
             drain { weakState == nil && LoomShaders.live == live && !LoomShaderTicker.shared.isRunning }
             XCTAssertNil(weakState)

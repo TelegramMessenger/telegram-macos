@@ -80,24 +80,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
         return measuredRows
     }
 
-    private struct EditorViewport {
-        let y: CGFloat
-        let height: CGFloat
-
-        init?(_ element: Element) {
-            var ancestor: Element? = element
-            var documentY: CGFloat = 0
-            while let node = ancestor, !node.kind.isScroll {
-                documentY += node.frame.minY
-                ancestor = node.layoutParent
-            }
-            guard let scroll = ancestor else { return nil }
-            y = documentY - scroll.scrollOffset.y
-            height = scroll.frame.height
-        }
-    }
-
-    private final class Control: LoomHostedControl {
+    private final class Control: LoomSlotView {
         private let preview: ChatLoomAppearancePreview
         private let owner: ChatLoomDrawnRows
         private let loom: LoomView
@@ -133,7 +116,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             loom.passesThroughUnpainted = !preview.scrollsPreview
             loom.onScroll = { [weak loom] scroll in
                 guard scroll.style.id == "preview-scroll" else { return }
-                loom?.runtime.set("scrollY", .double(scroll.scrollOffset.y))
+                loom?.set("scrollY", .double(scroll.scrollOffset.y))
             }
             loom.onEmit = { [weak self] action, args in
                 guard let self, let index = args.first?.asInt, self.rows.indices.contains(index) else { return }
@@ -162,14 +145,14 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             sampleMenu.dispose()
         }
 
-        override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
             let size = element.frame.size
             guard size.width > 0, size.height > 0, let presentation = preview.presentation else { return }
-            let editor = preview.layout == .editor && presentation.bubbled ? EditorViewport(element) : nil
+            let editor = preview.layout == .editor && presentation.bubbled ? element.scrollViewport : nil
             if renderedRevision == preview.revision, renderedSize == size, editorHeight == editor?.height {
                 if let editor, editorY != editor.y {
                     editorY = editor.y
-                    loom.runtime.set("editorY", .double(editor.y))
+                    loom.set("editorY", .double(editor.y))
                     loom.updateNow()
                 }
                 return
@@ -283,12 +266,12 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                 if reload { scroll?.sticksToBottom = true }
                 loom.theme = drawingTheme
                 loom.setFrameSize(size)
-                loom.runtime.set("rows", .list(values))
-                loom.runtime.set("scrollY", .double(scrollY))
+                loom.set("rows", .list(values))
+                loom.set("scrollY", .double(scrollY))
                 if preview.layout == .editor {
-                    loom.runtime.set("editorY", editor.map { .double($0.y) } ?? .null)
+                    loom.set("editorY", editor.map { .double($0.y) } ?? .null)
                 }
-                if preview.offersSampleMenus && reload { loom.runtime.set("sampleMenuRow", .null) }
+                if preview.offersSampleMenus && reload { loom.set("sampleMenuRow", .null) }
                 loom.updateNow()
             }
         }
@@ -325,13 +308,13 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                     menu.options.onShow = { [weak self, weak menu] in
                         guard let self, let menu, self.preview.revision == revision else { return }
                         self.shownSampleMenu = menu
-                        self.loom.runtime.set("sampleMenuRow", .int(index))
+                        self.loom.set("sampleMenuRow", .int(index))
                         self.loom.updateNow()
                     }
                     menu.options.onClose = { [weak self, weak menu] in
                         guard let self, let menu, self.shownSampleMenu === menu else { return }
                         self.shownSampleMenu = nil
-                        self.loom.runtime.set("sampleMenuRow", .null)
+                        self.loom.set("sampleMenuRow", .null)
                         self.loom.updateNow()
                         self.preview.interaction.focusInputField()
                     }

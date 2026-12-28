@@ -51,11 +51,7 @@ mod tests {
             ("a-παράδειγμα.com", "xn--a--x8btblgi0b5a1bn.com"),
             ("example.org", "example.org"),
         ] {
-            assert_eq!(
-                convert(input.as_bytes()).as_deref(),
-                Some(expected),
-                "{input}"
-            );
+            assert_eq!(convert(input.as_bytes()).as_deref(), Some(expected), "{input}");
         }
     }
 

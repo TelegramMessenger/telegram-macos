@@ -243,7 +243,6 @@ final class HiddenSpaceStoreTests: HiddenSpaceTestCase {
         return try XCTUnwrap(self.opened(path, sharing: sharing))
     }
 
-    // Lets go as soon as the store has written a new file beside the held one, or at the end.
     private func whileHeld(_ url: URL, _ body: () throws -> Void) throws {
         let holder = try self.hold(url.path, sharing: 0), finished = DispatchSemaphore(value: 0)
         let release = DispatchWorkItem {

@@ -212,7 +212,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         screen.view.frame = initialFrame
         screen.view.autoresizingMask = []
         self.screen = screen
-        _ = screen.loomView?.runtime.handle("updatePinnedHeader", [pendingPinnedHeaderIdentity])
+        screen.loomView?.dispatch("updatePinnedHeader", [pendingPinnedHeaderIdentity])
         if let view = screen.loomView {
             view.mediaFollowsScroll = true
             view.liftsContentOverMedia = true
@@ -308,18 +308,18 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     func updateHeaderPhotoMorph(for item: HostedRowItem, started: Bool) {
         guard items.first === item, let key = keys[item.stableId] else { return }
-        _ = screen?.loomView?.runtime.handle("headerPhotoMorph", [.string(Self.media(key)), .bool(started)])
+        screen?.loomView?.dispatch("headerPhotoMorph", [.string(Self.media(key)), .bool(started)])
     }
 
     func showProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.show(pattern) || fadingProfilePattern else { return }
         fadingProfilePattern = false
-        _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(PlatformClock.now) : .null])
+        screen?.loomView?.dispatch("profilePattern", [.bool(true), animated ? .double(PlatformClock.now) : .null])
     }
 
     func hideProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.pattern === pattern else { return }
-        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(PlatformClock.now)]) == true
+        fadingProfilePattern = animated && screen?.loomView?.dispatch("profilePattern", [.bool(false), .double(PlatformClock.now)]) == true
         if !fadingProfilePattern { coverPattern.show(nil) }
     }
 
@@ -362,7 +362,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         headerUpload = nil
         guard headerFacts != .null else { return }
         headerFacts = .null
-        _ = screen?.loomView?.runtime.handle("headerFacts", [.null])
+        screen?.loomView?.dispatch("headerFacts", [.null])
     }
 
     func setHeaderAvatarPeers(_ item: HostedRowItem, peers: [Peer]) {
@@ -375,12 +375,12 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     var headerAvatarEditable: Bool {
-        guard case let .record(avatar)? = screen?.loomView?.runtime.value(of: "headerAvatar") else { return false }
+        guard case let .record(avatar)? = screen?.loomView?.value(of: "headerAvatar") else { return false }
         return avatar["edit"]?.isTruthy == true
     }
 
     func setHeaderFacts(_ item: HostedRowItem, _ facts: LoomRecord, upload: PeerInfoUpdatingPhotoState?, open: @escaping () -> Void) -> LoomRecord {
-        guard items.first === item, let runtime = screen?.loomView?.runtime else { return [:] }
+        guard items.first === item, let pageClient = screen?.loomView else { return [:] }
         headerPhoto = open
         if let image = upload?.image {
             if headerUpload?.image !== image {
@@ -399,9 +399,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         let next = Value.record(fields)
         if next != headerFacts {
             headerFacts = next
-            _ = runtime.handle("headerFacts", [next])
+            _ = pageClient.dispatch("headerFacts", [next])
         }
-        guard case let .record(geometry)? = runtime.value(of: "headerGeometry") else { return [:] }
+        guard case let .record(geometry)? = pageClient.value(of: "headerGeometry") else { return [:] }
         return geometry
     }
 
@@ -410,7 +410,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
-        guard let runtime = screen?.loomView?.runtime else { return (.null, false) }
+        guard let pageClient = screen?.loomView else { return (.null, false) }
         func num(_ x: CGFloat?) -> Value { x.map { .double(Double($0)) } ?? .null }
         let input: LoomRecord = [
             "top": num(top), "cx": num(centerX), "nameTop": num(nameTop), "scale": num(headerBackingScale),
@@ -419,12 +419,12 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             "media": media.map { .record(["text": .string($0.text), "size": num($0.size), "tab": $0.tabId.map { .int(Int($0)) } ?? .null, "index": $0.tabIndex.map { .int($0) } ?? .null]) } ?? .null,
             "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(PlatformClock.now),
         ]
-        _ = runtime.handle("placeHeaderIdentity", [.record(input)])
-        func placed() -> LoomRecord? { if case let .record(result)? = runtime.value(of: "headerIdentityPlaced") { return result }; return nil }
+        _ = pageClient.dispatch("placeHeaderIdentity", [.record(input)])
+        func placed() -> LoomRecord? { if case let .record(result)? = pageClient.value(of: "headerIdentityPlaced") { return result }; return nil }
         if let serial = placed()?["capture"]?.asInt {
             let snapshot = captureSelection()
             headerSubtitleImages = snapshot.map { ["peerActions:subtitle:\(serial)": $0] } ?? [:]
-            _ = runtime.handle("headerIdentitySnapshot", [.int(serial), .bool(snapshot != nil)])
+            _ = pageClient.dispatch("headerIdentitySnapshot", [.int(serial), .bool(snapshot != nil)])
         }
         guard let result = placed(), let record = result["record"] else { return (.null, false) }
         if let backdrop = result["backdrop"]?.asDouble { navigationBackdropAlpha = CGFloat(backdrop) }
@@ -452,7 +452,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             self?.selectedHeaderSubtitleSnapshot()
         }
         pendingPinnedHeaderIdentity = result.record
-        _ = screen?.loomView?.runtime.handle("updatePinnedHeader", [result.record])
+        screen?.loomView?.dispatch("updatePinnedHeader", [result.record])
         setPinnedHeaderIdentityVisible(visible)
         return result.pinned
     }
@@ -479,7 +479,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         guard pendingPinnedHeaderIdentity != .null else { return }
         pendingPinnedHeaderIdentity = .null
         headerSubtitleImages = [:]
-        _ = screen?.loomView?.runtime.handle("updatePinnedHeader", [.null])
+        screen?.loomView?.dispatch("updatePinnedHeader", [.null])
     }
 
     func setPinnedHeaderIdentityVisible(_ visible: Bool) {
@@ -515,7 +515,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         let refreshed = refreshCards()
         guard let screen else { return }
         updateEdit(in: screen)
-        _ = screen.loomView?.runtime.handle("updatePage", [rowsValue(), headerValue(), .double(bounds.width), .double(backingScaleFactor)])
+        screen.loomView?.dispatch("updatePage", [rowsValue(), headerValue(), .double(bounds.width), .double(backingScaleFactor)])
         if let view = screen.loomView {
             if !changed.isEmpty {
                 view.invalidateMedia { changed.contains($0) }
@@ -672,16 +672,12 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
     }
 
-    private var scrollElement: Element? {
-        screen?.loomView?.firstScroll()
-    }
-
     private var contentHeight: CGFloat {
         tops.last.map { $0 + (items.last?.height ?? 0) } ?? 0
     }
 
     var liveDocumentOffset: NSPoint {
-        guard let scroll = scrollElement else { return .zero }
+        guard let scroll = screen?.loomView?.firstScroll() else { return .zero }
         return NSPoint(x: 0, y: scroll.scrollOffset.y - scroll.contentInsetTop)
     }
 
@@ -818,7 +814,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         if view.hasPendingUpdate {
             view.updateNow()
         }
-        guard let scroll = scrollElement else {
+        guard let scroll = view.firstScroll() else {
             completion(false)
             return
         }
@@ -864,7 +860,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         if view.hasPendingUpdate {
             view.updateNow()
         }
-        guard let scroll = scrollElement else { return }
+        guard let scroll = view.firstScroll() else { return }
         let target = min(max(0, y), max(0, contentHeight - bounds.height))
         view.scroll(scroll, toOffset: target + scroll.contentInsetTop, animated: true, completion: { [weak self] _ in
             self?.didScroll()
@@ -1178,13 +1174,13 @@ extension PeerInfoLoomPage {
         let point = view.convert(request.event.locationInWindow, from: nil)
         let name = view.element(id: Self.headerIdentityNameID)
         let onName = name.map { view.rect(of: $0).contains(point) } == true
-        let onStatus = view.element(id: Self.headerIdentityStatusID).map { view.rect(of: $0).contains(point) } == true
+        let onStatus = view.pageRect(id: Self.headerIdentityStatusID)?.contains(point) == true
         guard onName || onStatus else { return false }
         let interactions = onName ? headerBinding?.nameInteractions : nil
         let selected = view.selectedText
         guard onName || selected != nil else { return false }
         let text = selected ?? {
-            guard case let .record(source)? = view.runtime.value(of: "headerIdentitySource"),
+            guard case let .record(source)? = view.value(of: "headerIdentitySource"),
                   case let .record(fields)? = source["text"] else { return nil }
             return fields["title"]?.asString
         }()
@@ -1287,7 +1283,7 @@ extension PeerInfoLoomPage {
             records.append(editRecords[card.key]?.record ?? .null)
         }
         let session = cards.lazy.compactMap(\.item.editSession).first
-        _ = screen.loomView?.runtime.handle("updateEdit", [cards.isEmpty ? .null : .record([
+        screen.loomView?.dispatch("updateEdit", [cards.isEmpty ? .null : .record([
             "session": session.map { .int($0.id) } ?? .null, "saving": .bool(session?.hasPendingLoomSubmission == true),
             "themeChanged": .bool(themeChanged), "cards": .list(records)
         ])])
@@ -1297,18 +1293,18 @@ extension PeerInfoLoomPage {
         guard let factory = context.makeNativeControl else { return }
         context.makeNativeControl = { [weak self] element, changed in
             let control = factory(element, changed)
-            self?.configureEditInput(control, element: element)
+            self?.configureEditInput(control, id: element.style.id)
             return control
         }
     }
 
-    private func configureEditInput(_ control: LoomNativeControl?, element: Element) {
+    private func configureEditInput(_ control: LoomNativeControl?, id: String) {
         guard let card = fieldEditCard, let editSession = card.item.editSession else { return }
         if let input = control as? LoomMutableTextInput {
             input.allowsTextMutation = { [weak editSession] in
                 editSession?.acceptsInput(savingData: false) == true
             }
-        } else if element.style.id == card.ns + PeerInfoEditFieldId.note.rawValue, let input = control as? LoomRichInputControl {
+        } else if id == card.ns + PeerInfoEditFieldId.note.rawValue, let input = control as? LoomRichInputControl {
             let editing = card.item.editing
             input.allowsContentMutation = { [weak self, weak input] in
                 guard let self, let input, let window = self.window,
@@ -1368,22 +1364,10 @@ extension PeerInfoLoomPage {
         orderedEditCards.first { $0.ns == ns }
     }
 
-    private func elements(_ ids: Set<String>, in view: LoomView) -> [String: Element] {
-        guard !ids.isEmpty else { return [:] }
-        var found: [String: Element] = [:]
-        view.runtime.root.forEachDescendant { element in
-            let id = element.style.id
-            if !id.isEmpty, ids.contains(id), found[id] == nil {
-                found[id] = element
-            }
-        }
-        return found
-    }
-
     private func measureInfoCards(in view: LoomView) {
         guard !measuringInfo else { return }
         var changed = false
-        for card in orderedCards where card.item.containsInfoText { changed = card.item.readDocumentHeights { view.element(id: $0) } || changed }
+        for card in orderedCards where card.item.containsInfoText { changed = card.item.readDocumentHeights { view.element(id: $0)?.frame } || changed }
         guard changed else { return }
         measuringInfo = true; defer { measuringInfo = false }
         publish(); fireScrollListeners()
@@ -1421,9 +1405,9 @@ extension PeerInfoLoomPage {
             (card, card.item.expectedFields.map { card.ns + $0.rawValue })
         }
         guard !pending.isEmpty else { return }
-        let found = elements(Set(pending.flatMap { $0.1 }), in: view)
+        let found = view.placements(Set(pending.flatMap { $0.1 }))
         for (card, ids) in pending {
-            guard ids.allSatisfy({ found[$0]?.kind == .textField }) else { continue }
+            guard ids.allSatisfy({ found[$0]?.isTextField == true }) else { continue }
             editValidated[card.key] = ObjectIdentifier(card.item)
             guard !ids.isEmpty else { continue }
             card.item.editSession?.hasMountedLoom = true
@@ -1436,8 +1420,8 @@ extension PeerInfoLoomPage {
         if let view = screen?.loomView, !editNeedsMeasure.isEmpty {
             measureEditCards(in: view, force: false)
         }
-        guard editAppearance != nil, let runtime = screen?.loomView?.runtime else { return }
-        if editSpaces.isEmpty || runtime.value(of: "editGradientFull") == .bool(false) {
+        guard editAppearance != nil, let pageClient = screen?.loomView else { return }
+        if editSpaces.isEmpty || pageClient.value(of: "editGradientFull") == .bool(false) {
             applyEditGradients(force: false)
         }
     }
@@ -1460,21 +1444,20 @@ extension PeerInfoLoomPage {
             editSpaces.removeAll()
             return
         }
-        let runtime = view.runtime
-        if runtime.value(of: "editGradientFull") == .bool(false) {
-            _ = runtime.handle("editViewport", [.double(liveDocumentOffset.y)])
-            if runtime.value(of: "editGradientFull") == .bool(false), !editSpaces.isEmpty, !force { return }
+        if view.value(of: "editGradientFull") == .bool(false) {
+            _ = view.dispatch("editViewport", [.double(liveDocumentOffset.y)])
+            if view.value(of: "editGradientFull") == .bool(false), !editSpaces.isEmpty, !force { return }
         }
-        let full = runtime.value(of: "editGradientFull") == .bool(true)
-        let names = (runtime.value(of: "editGradientRows")?.asList ?? []).compactMap { value -> (String, String)? in
+        let full = view.value(of: "editGradientFull") == .bool(true)
+        let names = (view.value(of: "editGradientRows")?.asList ?? []).compactMap { value -> (String, String)? in
             guard case let .record(row) = value, let id = row["id"]?.asString, let name = row["space"]?.asString else { return nil }
             return (id, name)
         }
-        let found = elements(Set(names.map(\.0)), in: view)
+        let found = view.placements(Set(names.map(\.0)))
         var offset: CGFloat?
         for (id, _) in names {
-            guard let element = found[id], view.isRendered(element) else { continue }
-            offset = frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
+            guard let element = found[id], element.isRendered else { continue }
+            offset = frame.minY + element.frame.minY - element.rect.minY
             break
         }
         guard let offset else { return }
@@ -1482,7 +1465,7 @@ extension PeerInfoLoomPage {
         for (id, name) in names {
             live.insert(name)
             if !full, let element = found[id] {
-                let color = fill(frame.minY + view.absoluteFrame(element).minY)
+                let color = fill(frame.minY + element.frame.minY)
                 view.setGradientSpace(name, offset: 0) { _ in color }
             } else {
                 view.setGradientSpace(name, offset: offset, color: fill)
@@ -1499,8 +1482,8 @@ extension PeerInfoLoomPage {
         let point = view.convert(request.event.locationInWindow, from: nil)
         for card in orderedEditCards where !card.item.footers.isEmpty {
             let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
-            let found = elements(Set(ids.keys), in: view)
-            guard let entry = found.first(where: { view.absoluteFrame($0.value).contains(point) }), let index = ids[entry.key],
+            let found = view.placements(Set(ids.keys))
+            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
                   let footer = card.item.footers[index] else { continue }
             showSelectionMenu(request, in: view, linkValue: request.link.flatMap(card.item.linkValue),
                               selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
@@ -1514,10 +1497,10 @@ extension PeerInfoLoomPage {
         let footers = orderedEditCards.flatMap { card in card.item.footers.keys.map { (card.ns + "a\($0)", card.ns + Self.editFooterTextID + "\($0)") } }
         guard !footers.isEmpty else { return false }
         let point = view.convert(windowPoint, from: nil)
-        let found = elements(Set(footers.flatMap { [$0.0, $0.1] }), in: view)
+        let found = view.placements(Set(footers.flatMap { [$0.0, $0.1] }))
         return footers.contains { row, label in
             guard let row = found[row], let label = found[label] else { return false }
-            return view.absoluteFrame(row).contains(point) && !view.absoluteFrame(label).contains(point)
+            return row.frame.contains(point) && !label.frame.contains(point)
         }
     }
 
@@ -1569,7 +1552,7 @@ extension PeerInfoLoomPage {
     var peerInfoEditInputViews: [PlatformHost] {
         guard let view = screen?.loomView else { return [] }
         let ids = Set(orderedEditCards.filter { !$0.item.isStandaloneFooter }.flatMap { card in card.item.expectedFields.map { card.ns + $0.rawValue } })
-        return elements(ids, in: view).values.compactMap { view.nativeView(for: $0) }
+        return view.placements(ids).values.compactMap(\.nativeView)
     }
 
     func peerInfoEditMorphSource(stableId: AnyHashable) -> PlatformHost? {

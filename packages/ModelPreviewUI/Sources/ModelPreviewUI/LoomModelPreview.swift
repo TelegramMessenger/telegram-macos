@@ -62,7 +62,7 @@ final class LoomModelPreviewView: PlatformModelPreviewView {
 
     func currentImage() -> AnyObject? {
         guard let scene, let orbit else { return nil }
-        return scene.picture(view.runtime.document, isWireframe: isWireframe, orbit: orbit, lighting: lighting, isDark: isDark, angle: view.runtime.value(of: "angle") ?? 0,
+        return scene.picture(view.pageDocument, isWireframe: isWireframe, orbit: orbit, lighting: lighting, isDark: isDark, angle: view.value(of: "angle") ?? 0,
                              size: view.bounds.size, scale: view.hostWindow?.backingScaleFactor ?? 1)?.image
     }
 

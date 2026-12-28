@@ -384,8 +384,8 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(self.helpers(), ["FilmService"])
             self.assertEqual(self.helpers(), [])
 
-    def test_standalone_service_builds_keep_the_engine_but_choose_the_bridge(self):
-        for package in ("CallsMediaIsolation", "DocumentXPC", "LoomApps", "TelegramXPC"):
+    def test_helper_builds_keep_the_engine_but_choose_the_bridge(self):
+        for package in ("DocumentXPC", "TelegramXPC", "LoomApps"):
             with self.subTest(package=package):
                 (self.root / "packages" / package).mkdir()
                 with patch.dict(os.environ, TELEGRAM_ENGINE="engine"), patch.object(build, "run", wraps=self.run_command) as runner:
@@ -426,6 +426,19 @@ class BuildTests(unittest.TestCase):
             os.environ.pop("CLIENT_CALLS_LIBRARY", None)
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
+
+    def test_helper_is_relinked_only_when_the_app_rust_bridge_is_newer(self):
+        program = self.output / build.PROGRAM("PhotoService")
+        program.touch(0o755)
+        bridge = self.root / "rust/app/build" / stamp.NAME
+        self.write("rust/app/build/" + stamp.NAME, "one")
+        newer = int(program.stat().st_mtime) + 10
+        os.utime(program, (newer, newer))
+        build.forget_older(program)
+        self.assertTrue(program.is_file())
+        os.utime(bridge, (newer + 1, newer + 1))
+        build.forget_older(program)
+        self.assertFalse(program.exists())
 
     def test_call_library_stamp_controls_helpers_that_read_client_calls_library(self):
         self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
@@ -1454,7 +1467,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.jobs, self.began, self.films, self.commands = 4, [], [], []
         self.machine, self.present = "AMD64", {"git", "swift", "cargo"}
         self.engine = self.root / "engine"
-        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat"):
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat"):
             self.write(path)
         changed = {"ROOT": self.root, **window_fixture(self.root), "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,

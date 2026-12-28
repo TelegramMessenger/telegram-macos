@@ -50,8 +50,8 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         push(.record(fields))
     }
 
-    override func hostedLayer(_ element: Element) -> LoomHostedLayer? {
-        switch element.style.image {
+    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        switch element.image {
         case "title:left": return left
         case "title:right": return right
         case let name where name.hasPrefix("title:topic:"): return topic
@@ -64,7 +64,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         for slot in [left, right] {
             let badge = peer.flatMap {
                 PremiumStatusLayer.layer($0, account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                         left: slot === left, isSelected: false, cached: slot.content as? PremiumStatusLayer, animated: animated)
+                                         left: slot === left, isSelected: false, cached: slot.content, animated: animated)
             }
             badge?.visibilityView = document?.view
             slot.replace(badge)

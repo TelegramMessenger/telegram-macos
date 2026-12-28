@@ -44,9 +44,9 @@ private final class FlowSurface: ChatHistoryTestSurface {
         if !morphing.isEmpty { morphSignals.append(morphing) }
     }
 
-    override func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
+    override func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition?, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
         animations.append((distance, start)); log.append("animate"); distancesBeforeAnimations.append(self.distance); animationDurations.append(duration)
-        surfaceShow(distance: distance)
+        surfaceShow(distance: distance, position: position)
         if completesScrollAnimations { completion(true) }
     }
 

@@ -160,13 +160,9 @@ extension StoryChromeView {
     }
 
     private func applyCaptionContentFilter() {
-        let filter = presentation.contentFilter
-        let hostFilter: LoomHostTextContentFilter? = filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA)
-        var theme = view.theme
-        guard theme.hostTextContentFilter?.id != hostFilter?.id else { return }
-        theme.hostTextContentFilter = hostFilter
-        let view = self.view
-        view.performPresentationUpdate { view.theme = theme }
+        let view = self.view, filter = presentation.hostTextContentFilter
+        guard view.theme.hostTextContentFilter?.id != filter?.id else { return }
+        view.performPresentationUpdate { view.theme.hostTextContentFilter = filter }
     }
 
     func handleCaptionEvent(_ name: String, _ arguments: [Value]) -> Bool {

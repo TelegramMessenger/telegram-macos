@@ -98,12 +98,34 @@ on toggle(id) {
         let before = price
         price = before != nil ? nil : lastPrice ?? (deferChanges ? min(10, data.maxStars) : 500)
         lastPrice = before
-        if !deferChanges { peers.setPaidMessagePrice(peerId, price) }
+        if !deferChanges { emit("sendPrice", price) }
     } else if id == "restrictBoosters" {
         let before = boosters
         boosters = before != nil ? nil : lastBoosters ?? 1
         lastBoosters = before
-        if !deferChanges { peers.setBoostsToUnrestrict(peerId, boosters) }
+        if !deferChanges { emit("sendBoosters", boosters) }
+    }
+}
+
+on sendPrice(sent) {
+    try {
+        await peers.setPaidMessagePrice(peerId, sent)
+    } catch err {
+        if price == sent && err != "cancelled" {
+            price = data.price
+            ui.info(l10n("UnknownError"))
+        }
+    }
+}
+
+on sendBoosters(sent) {
+    try {
+        await peers.setBoostsToUnrestrict(peerId, sent)
+    } catch err {
+        if boosters == sent && err != "cancelled" {
+            boosters = data.boosters
+            ui.info(l10n("UnknownError"))
+        }
     }
 }
 
@@ -167,7 +189,7 @@ on select(id, index) {
         }
     } else if id == "boostCount" {
         boosters = index + 1
-        if !deferChanges { peers.setBoostsToUnrestrict(peerId, boosters) }
+        if !deferChanges { emit("sendBoosters", boosters) }
     }
 }
 
@@ -186,8 +208,8 @@ on primary() {
             if seconds != (data.slowMode ?? 0) { upgraded = await peers.setSlowMode(peerId, seconds) }
             let target = upgraded ?? peerId
             if rights != nil { await peers.setDefaultRights(target, rights) }
-            if boosts != data.boosters { peers.setBoostsToUnrestrict(target, boosts) }
-            if paidAvailable() && price != data.price { peers.setPaidMessagePrice(target, price) }
+            if boosts != data.boosters { await peers.setBoostsToUnrestrict(target, boosts) }
+            if paidAvailable() && price != data.price { await peers.setPaidMessagePrice(target, price) }
             if upgraded != nil { emit("upgraded", upgraded) } else { navigate.back() }
         } catch err {
             slowBusy = false
@@ -200,7 +222,7 @@ on primary() {
 on update(id, value) {
     if id == "price" {
         price = 1 + floor(value * (data.maxStars - 1))
-        if !deferChanges { peers.setPaidMessagePrice(peerId, price) }
+        if !deferChanges { emit("sendPrice", price) }
     }
 }
 

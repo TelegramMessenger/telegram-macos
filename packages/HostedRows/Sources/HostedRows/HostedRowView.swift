@@ -50,7 +50,7 @@ public final class HostedRowView {
         let fill = item.backdorColor.loomSRGBHex
         if fill != appliedFill {
             appliedFill = fill
-            view.runtime.set("fill", .string(fill))
+            view.set("fill", .string(fill))
         }
         Hosts.current.setAccessibility(view, role: Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil, actions: item.accessibilityCustomActions)
         view.setAccessibilityLabel(item.accessibilitySpokenLabel)

@@ -104,7 +104,7 @@ final class WalletCollectablesStage {
     private func tutorialAnswer(offered: String?) -> LoomRecord? {
         guard let view = gridView?.coordinateView else { return nil }
         let facts = WalletStickerTutorialFacts(stage: self.facts, accepts: card?.acceptsStickers == true, seen: tutorial.seen, visible: gridView?.visibleIds ?? [], offered: offered)
-        guard view.handle("stickerTutorial", [facts.loomValue]), case let .record(answer)? = view.runtime.value(of: "stickerTutorialAnswer") else { return nil }
+        guard view.handle("stickerTutorial", [facts.loomValue]), case let .record(answer)? = view.value(of: "stickerTutorialAnswer") else { return nil }
         return answer
     }
 
@@ -284,7 +284,7 @@ final class WalletCollectablesStage {
 
     private func canPlace(_ id: String, color: Bool) -> Bool {
         guard let view = gridView?.coordinateView, view.handle("askStickerPlace", [.string(id), .bool(color)]) else { return false }
-        return view.runtime.value(of: "stickerPlaceAnswer")?.isTruthy == true
+        return view.value(of: "stickerPlaceAnswer")?.isTruthy == true
     }
 
     func menuAction(_ id: String, color: Bool) {
@@ -648,19 +648,18 @@ final class WalletStickerOverlay {
         self.overlay = overlay
         self.presenter = presenter
         let view = overlay.view
-        view.runtime.environment = presenter.runtime.environment
-        view.runtime.refreshEnvironment()
+        view.inheritEnvironment(from: presenter)
         view.setAccessibilityElement(false)
         view.onEmit = { [weak self] name, arguments in
             self?.event?(name, arguments)
         }
-        view.runtime.set("wave", .bool(walletDrawsDiamond && LoomShaders.isAvailable))
+        view.set("wave", .bool(walletDrawsDiamond && LoomShaders.isAvailable))
     }
 
     private func updateBackingScale() {
         let scale = Double(view.window?.backingScaleFactor ?? 2)
-        if view.runtime.value(of: "backingScale")?.asDouble != scale {
-            view.runtime.set("backingScale", .double(scale))
+        if view.value(of: "backingScale")?.asDouble != scale {
+            view.set("backingScale", .double(scale))
         }
     }
 
@@ -681,7 +680,7 @@ final class WalletStickerOverlay {
     }
 
     private func send(_ name: String, _ arguments: [Value]) {
-        _ = view.runtime.handle(name, arguments)
+        view.dispatch(name, arguments)
     }
 
     private var now: Value { .double(PlatformClock.now) }
@@ -712,7 +711,7 @@ final class WalletStickerOverlay {
     }
 
     var carried: Value {
-        view.runtime.value(of: "carried") ?? .list([])
+        view.value(of: "carried") ?? .list([])
     }
 
     var carriedIds: [String] {

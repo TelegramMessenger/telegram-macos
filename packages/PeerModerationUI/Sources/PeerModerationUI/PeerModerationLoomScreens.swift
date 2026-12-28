@@ -85,29 +85,28 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         return .record(fields)
     }
 
-    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard context?.account === backend.engine.account else { return false }
-        let peers = backend.engine.peers
-        func update(_ key: String, _ run: @escaping (PeerId) -> Void) {
-            guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return }
-            backend.whenVisible(id) { run(id) }
-        }
-        switch action.fields {
-        case let .setBoostsToUnrestrict(key, boosts):
-            update(key) { _ = peers.updateChannelBoostsToUnlockRestrictions(peerId: $0, boosts: Int32(boosts ?? 0)).startStandalone() }
-        case let .setPaidMessagePrice(key, price):
-            let stars = price.map { StarsAmount(value: Int64($0), nanos: 0) }
-            update(key) { _ = peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars, broadcastMessagesAllowed: false).startStandalone() }
-        default: return false
-        }
-        return true
-    }
-
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard let context, context.account === backend.engine.account else { return false }
         let peers = backend.engine.peers
         let operation: (PeerId) -> Signal<Void, ConvertGroupToSupergroupError>
+        func confirm(_ key: String, _ request: @escaping (PeerId) -> Signal<Never, NoError>, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) {
+            guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return call.fail("failed") }
+            let signal = backend.engine.confirmed(request(id), in: id, holds) |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) }
+            backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
+        }
         switch write.fields {
+        case let .setBoostsToUnrestrict(key, boosts):
+            let boosts = Int32(boosts ?? 0)
+            confirm(key, { peers.updateChannelBoostsToUnlockRestrictions(peerId: $0, boosts: boosts) }) { _, cached in
+                ((cached as? CachedChannelData)?.boostsToUnrestrict ?? 0) == boosts
+            }
+            return true
+        case let .setPaidMessagePrice(key, price):
+            let stars = price.map { StarsAmount(value: Int64($0), nanos: 0) }
+            confirm(key, { peers.updateChannelPaidMessagesStars(peerId: $0, stars: stars, broadcastMessagesAllowed: false) }) { peer, _ in
+                ((peer as? TelegramChannel)?.sendPaidMessageStars?.value ?? 0) == stars?.value ?? 0
+            }
+            return true
         case let .setDefaultRights(key, mask):
             guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { call.fail("failed"); return true }
             let signal = context.setDefaultRights(.init(flags: .init(rawValue: Int32(clamping: mask)), untilDate: .max), in: id)
@@ -260,7 +259,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             if let raw = args.first?.asString.flatMap(Int64.init), let participant = participants[PeerId(raw)] { openEditTag(participant) }
         case "search":
             let manager = context.peerChannelMemberCategoriesContextsManager
-            let data = screen.loomView?.runtime.value(of: "data")
+            let data = screen.loomView?.value(of: "data")
             let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
             let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self] peer, closeSearch in
                 guard let participant = participants.with({ $0[peer.id] }) else {

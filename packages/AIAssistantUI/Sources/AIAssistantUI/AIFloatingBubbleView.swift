@@ -129,7 +129,7 @@ final class AIFloatingBubbleView {
         ) else {
             return
         }
-        source.onChange = { [weak screen] value in screen?.view.runtime.set("bubble", value) }
+        source.onChange = { [weak screen] value in screen?.view.set("bubble", value) }
         screen.onEvent = { [weak self] name, _ in
             switch name {
             case "accessibilityPress":
@@ -494,7 +494,7 @@ final class AIFloatingBubbleView {
     }
 }
 
-final class AIFloatingAvatarHost: LoomHostedArtwork {
+final class AIFloatingAvatarHost: LoomSlotArtwork {
     init() {
         super.init(playsMedia: false)
     }
@@ -503,14 +503,14 @@ final class AIFloatingAvatarHost: LoomHostedArtwork {
         withoutLayerActions { layer.contents = image }
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if layer.contentsScale != scale {
             layer.contentsScale = scale
         }
     }
 }
 
-final class AIFloatingDuckHost: LoomLayerProvider {
+final class AIFloatingDuckHost: LoomSlotLayer {
     var nativeContent: LoomHostLayer { duck.layer }
     private let duck: AIDuckRig
     private weak var view: LoomView?
@@ -524,7 +524,7 @@ final class AIFloatingDuckHost: LoomLayerProvider {
         refresh()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         refresh()
     }
 

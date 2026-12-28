@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-public enum LiteModeKey : String {
+public enum LiteModeKey: String {
     case any
     case emoji_effects
     case emoji
@@ -16,43 +16,9 @@ public enum LiteModeKey : String {
     case liquidGlass
 }
 
-public struct LiteMode : Codable, Equatable {
-
-
+public struct LiteMode: Codable, Equatable {
     public static var allKeys: [LiteModeKey] {
         return [.video, .gif, .stickers, .emoji, .emoji_effects, .animations, .blur, .menu_animations]
-    }
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: LiteMode.CodingKeys.self)
-        try container.encode(self.enabled, forKey: LiteMode.CodingKeys.enabled)
-        try container.encode(self.lowBatteryPercent, forKey: LiteMode.CodingKeys.lowBatteryPercent)
-        try container.encode(self.keys.map { $0.rawValue }, forKey: LiteMode.CodingKeys.keys)
-        try container.encode(self.liquidGlassEnabled, forKey: LiteMode.CodingKeys.liquidGlassEnabled)
-    }
-
-    private enum CodingKeys: CodingKey {
-        case enabled
-        case lowBatteryPercent
-        case keys
-        case liquidGlassEnabled
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container: KeyedDecodingContainer<LiteMode.CodingKeys> = try decoder.container(keyedBy: LiteMode.CodingKeys.self)
-        self.enabled = try container.decode(Bool.self, forKey: LiteMode.CodingKeys.enabled)
-        self.lowBatteryPercent = try container.decode(Int32.self, forKey: LiteMode.CodingKeys.lowBatteryPercent)
-        let keys = try container.decode([String].self, forKey: LiteMode.CodingKeys.keys)
-        self.keys = keys.compactMap {
-            .init(rawValue: $0)
-        }
-        self.liquidGlassEnabled = (try? container.decode(Bool.self, forKey: LiteMode.CodingKeys.liquidGlassEnabled)) ?? true
-    }
-
-    private init(enabled: Bool, lowBatteryPercent: Int32, keys: [LiteModeKey], liquidGlassEnabled: Bool) {
-        self.enabled = enabled
-        self.lowBatteryPercent = lowBatteryPercent
-        self.keys = keys
-        self.liquidGlassEnabled = liquidGlassEnabled
     }
 
     public var enabled: Bool
@@ -68,10 +34,7 @@ public struct LiteMode : Codable, Equatable {
     }
 
     public func isEnabled(key: LiteModeKey) -> Bool {
-        if key == .liquidGlass {
-            return self.liquidGlassEnabled
-        }
-        return self.keys.contains(key)
+        key == .liquidGlass ? liquidGlassEnabled : keys.contains(key)
     }
 
     public func isLite(_ key: LiteModeKey, batteryLevel: Double) -> Bool {
@@ -79,6 +42,28 @@ public struct LiteMode : Codable, Equatable {
     }
 
     public static var current: () -> (mode: LiteMode, battery: Double) = { (.standart, 100) }
+}
+
+extension LiteMode {
+    private enum CodingKeys: CodingKey {
+        case enabled, lowBatteryPercent, keys, liquidGlassEnabled
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(enabled, forKey: .enabled)
+        try container.encode(lowBatteryPercent, forKey: .lowBatteryPercent)
+        try container.encode(keys.map(\.rawValue), forKey: .keys)
+        try container.encode(liquidGlassEnabled, forKey: .liquidGlassEnabled)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        lowBatteryPercent = try container.decode(Int32.self, forKey: .lowBatteryPercent)
+        keys = try container.decode([String].self, forKey: .keys).compactMap(LiteModeKey.init(rawValue:))
+        liquidGlassEnabled = (try? container.decode(Bool.self, forKey: .liquidGlassEnabled)) ?? true
+    }
 }
 
 public struct BaseApplicationSettings: Codable, SettingsRecord, Equatable {
@@ -91,14 +76,9 @@ public struct BaseApplicationSettings: Codable, SettingsRecord, Equatable {
         }
         
         public var show: Bool {
-            if count < 3 {
-                return false
-            }
-            if Int32(Date().timeIntervalSince1970) > timestamp {
-                return true
-            }
-            return false
+            count >= 3 && Int32(Date().timeIntervalSince1970) > timestamp
         }
+
         public func increase() -> TranslatePaywall {
             return .init(timestamp: self.timestamp, count: self.count + 1)
         }

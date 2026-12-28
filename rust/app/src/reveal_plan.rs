@@ -1,7 +1,7 @@
-use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_reveal_plan::{
-    Decision, Item, Kind, Piece, Rect, Row, Sample, Segment, Streams, plan,
-};
+use crate::text_reveal::OwnedLines;
+use loom_bridge::{LoomBridgeAnswer, bytes, find};
+use std::sync::Arc;
+use telegram_reveal_plan::{Decision, Item, Kind, Piece, Rect, Row, Sample, Segment, Streams, plan};
 use telegram_text_reveal::{Character, Content, Line};
 
 struct Reader<'a>(&'a [u8]);
@@ -103,6 +103,7 @@ impl Reader<'_> {
                     Data::Table(title, rows)
                 }
                 5 => Data::Details(self.scalar()?, self.items(depth + 1)?, Vec::new()),
+                6 => Data::CachedText(find::<OwnedLines>(self.word()?)?, Vec::new()),
                 _ => return None,
             };
             items.push(Block {
@@ -151,6 +152,7 @@ enum Data<'a> {
     Thinking,
     Code,
     Text(Vec<Measured>, Vec<Line<'a>>),
+    CachedText(Arc<OwnedLines>, Vec<Line<'a>>),
     Table(f64, Vec<Row>),
     Details(f64, Vec<Block<'a>>, Vec<Item<'a>>),
 }
@@ -170,6 +172,10 @@ impl<'a> Block<'a> {
             Data::Code => Kind::Code,
             Data::Text(measured, lines) => {
                 lines.extend(measured.iter().map(Measured::line));
+                Kind::Text(lines)
+            }
+            Data::CachedText(owned, lines) => {
+                *lines = owned.lines();
                 Kind::Text(lines)
             }
             Data::Table(height, rows) => Kind::Table {
@@ -251,9 +257,7 @@ fn compute(input: &[u8]) -> Option<Vec<u8>> {
     }
     let result = match plan(&items, size, streams, &pieces).ok()? {
         Decision::Show(p) => p,
-        Decision::Refresh { delay } => {
-            return Some(delay.unwrap_or_default().to_le_bytes().to_vec());
-        }
+        Decision::Refresh { delay } => return Some(delay.unwrap_or_default().to_le_bytes().to_vec()),
     };
     let mut out = result.delay.unwrap_or_default().to_le_bytes().to_vec();
     let mut kept = result.kept.into_iter().peekable();
@@ -395,5 +399,20 @@ mod tests {
             compute(&input),
             Some(bytes(&[time, 2, 0, 1, time, i32::MAX as u64, u64::MAX]))
         );
+    }
+
+    #[test]
+    fn cached_text_handle_matches_inline_measured_lines() {
+        let w = 10f64.to_bits();
+        let h = 20f64.to_bits();
+        let half = 0.5f64.to_bits();
+        let text_words: Vec<u64> = vec![1, 0, h, w, (-1i64 - 10) as u64, w];
+        let text_raw: Vec<u8> = text_words.iter().flat_map(|x| x.to_ne_bytes()).collect();
+        let open_text = format!("{:?}", crate::text_reveal::open(0, &text_raw));
+        let handle_id: u64 = open_text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
+        let cached_input = bytes(&[w, h, 1, 0, 10, 0, 0, w, h, 6, handle_id, 0, 2, 0, 3, half, 10, 2, 1, 0]);
+        assert_eq!(compute(&cached_input), compute(&bytes(&paragraph())));
+        let bad_input = bytes(&[w, h, 1, 0, 10, 0, 0, w, h, 6, u64::MAX, 0, 2, 0, 3, half, 10, 2, 1, 0]);
+        assert!(compute(&bad_input).is_none());
     }
 }

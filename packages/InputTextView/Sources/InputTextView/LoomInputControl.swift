@@ -7,20 +7,11 @@ import LoomCore
 import LoomUI
 
 enum LoomInputFieldPolicy {
-    private static let runtime: LoomRuntime = {
-        guard let document = try? LoomScreenSource.bundled(id: "input.field.geometry", bundle: .module).bundledDocument() else {
-            preconditionFailure("Missing bundled input field geometry")
-        }
-        return LoomRuntime(document: document, trust: .app)
-    }()
-    private static let lock = NSLock()
+    private static let policy = LoomDocumentEvaluator(id: "input.field.geometry",
+        document: try? LoomScreenSource.bundled(id: "input.field.geometry", bundle: .module).bundledDocument(), trust: .app)
 
     private static func read(_ state: String, after event: String, _ arguments: [Value]) -> Value {
-        lock.lock()
-        defer { lock.unlock() }
-        guard runtime.handle(event, arguments), let result = runtime.value(of: state) else {
-            preconditionFailure("Missing input field policy result")
-        }
+        guard let result = policy.value(event, arguments, slot: state) else { preconditionFailure("Missing input field policy result") }
         return result
     }
 
@@ -106,7 +97,7 @@ private enum LoomInputSuffix {
         }
         return document
     }()
-    private static let previewRuntime = LoomRuntime(document: document, trust: .app)
+    private static let preview = LoomDocumentEvaluator(id: "input.suffix", document: document, trust: .app)
 
     static func label(_ text: String) -> LoomCoreTextBackend.Label {
         LoomCoreTextBackend.Label(text, font: .normal(.text), color: theme.colors.grayText.cgColor)
@@ -121,33 +112,19 @@ private enum LoomInputSuffix {
     }
 
     static func previewOrigin(after text: CGRect, height: CGFloat, scale: CGFloat) -> CGPoint? {
-        origin(after: text, height: height, scale: scale, runtime: previewRuntime)
-    }
-
-    private static func origin(after text: CGRect, height: CGFloat, scale: CGFloat, runtime: LoomRuntime) -> CGPoint? {
-        runtime.handle("place", [.double(Double(text.maxX)), .double(Double(text.midY)), .double(Double(height)), .double(Double(scale))])
-        guard let components = runtime.value(of: "origin")?.asList,
+        let values: [Value] = [.double(Double(text.maxX)), .double(Double(text.midY)), .double(Double(height)), .double(Double(scale))]
+        guard let components = preview.value("place", values, slot: "origin")?.asList,
               let x = components.finiteDouble(at: 0), let y = components.finiteDouble(at: 1) else { return nil }
         return CGPoint(x: x, y: y)
     }
 }
 
-final class LoomPlatformInput: LoomHostProvider {
-    let nativeHost: LoomHost
-
-    init(_ host: LoomHost) {
-        nativeHost = host
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
-
-public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, LoomHostProvider, LoomFocusProvider, PlatformInputFieldHost {
+public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, LoomInputProvider, LoomFocusProvider, PlatformInputFieldHost {
     private let suffixTextHost = LoomHostText(limit: 2, keepsTextForRegistration: true)
     private lazy var container: LoomView = {
         let surface = LoomView(document: LoomInputSuffix.document, media: { [weak self] element, _ in
-            guard let self, secure == (element.style.image == "secure") else { return nil }
-            return (native?.surface as? LoomHost).map(LoomPlatformInput.init)
+            guard let self, secure == (element.image == "secure") else { return nil }
+            return (native?.surface as? LoomHost).map { LoomHostedControl($0) }
         }, trust: .app, rendersInitially: false, hostTextRegistry: suffixTextHost)
         surface.backgroundToken = "clear"
         surface.acceptsFocus = false
@@ -209,14 +186,10 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
 
     public var focusTarget: LoomFocusTarget? { native?.focusTarget as? LoomFocusTarget }
 
-    private static func hostsSuffix(_ element: Element) -> Bool { element.style.id == "bot_username" }
+    private static func hostsSuffix(_ element: any LoomInputSlot) -> Bool { element.input.id == "bot_username" }
 
-    public convenience init(_ element: Element, changed: @escaping (Value) -> Void) {
-        self.init(usesHostedSuffix: Self.hostsSuffix(element), changed: changed)
-    }
-
-    private init(usesHostedSuffix: Bool, changed: @escaping (Value) -> Void) {
-        self.usesHostedSuffix = usesHostedSuffix
+    public init(_ element: any LoomInputSlot, changed: @escaping (Value) -> Void) {
+        usesHostedSuffix = Self.hostsSuffix(element)
         self.changed = changed
         if usesHostedSuffix {
             suffixAccessibilityObserver = NotificationCenter.default.addObserver(forName: Platform.accessibilityTreeChanged, object: nil, queue: .main) { [weak self] _ in
@@ -231,22 +204,22 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         }
     }
 
-    public static func measure(_ element: Element, maxWidth: CGFloat) -> CGSize? {
+    public static func measure(_ element: any LoomInputSlot, maxWidth: CGFloat) -> CGSize? {
         guard maxWidth.isFinite else { return nil }
         let width = maxWidth + 2
-        let font = fieldStyle(element.style, theme: nil).font
-        if element.style.secure {
+        let font = fieldStyle(element.input, theme: nil).font
+        if element.input.secure {
             let bullet = LoomTypesetter.Text("•", font: LoomFont.normal((font?.pointSize ?? 15.0) + 3.22))
             let height = LoomInputFieldPolicy.measuredHeight(bullet.containerSize(width: width).height, secure: true)
             return CGSize(width: maxWidth, height: height)
         }
         let textFont = font ?? LoomFont.normal(.text)
-        let measured = textHeight(element.style.prefix + element.style.text, width: width, font: textFont)
-        let height = LoomInputFieldPolicy.measuredHeight(measured, secure: false, lineCap: lineCap(element.style, font: textFont))
+        let measured = textHeight(element.input.prefix + element.input.text, width: width, font: textFont)
+        let height = LoomInputFieldPolicy.measuredHeight(measured, secure: false, lineCap: lineCap(element.input, font: textFont))
         return CGSize(width: maxWidth, height: height)
     }
 
-    static func lineCap(_ style: ElementStyle, font: LoomFont) -> CGFloat? {
+    static func lineCap(_ style: any LoomInputAttributes, font: LoomFont) -> CGFloat? {
         guard style.lineLimit >= 2, !style.secure else { return nil }
         return max(16, ceil(metrics(font).line * CGFloat(style.lineLimit)))
     }
@@ -360,7 +333,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         }
     }
 
-    static func fieldStyle(_ style: ElementStyle, theme loomTheme: LoomTheme?) -> LoomInputFieldStyle {
+    static func fieldStyle(_ style: any LoomInputAttributes, theme loomTheme: LoomTheme?) -> LoomInputFieldStyle {
         var result = LoomInputFieldStyle()
         if style.fontSet, let size = style.font.size {
             result.font = LoomFont.systemFont(ofSize: size, weight: fontWeight(style.font.weight))
@@ -393,12 +366,8 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         return LoomCoreTextBackend.line(string, font: .normal(.text)).runs.contains { LoomFont.attribute($0.attributes[.font])?.hasColorGlyphs == true }
     }
 
-    public static func preview(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) -> LoomNativePreview? {
-        preview(element, size: size, scale: scale, theme: loomTheme, usesHostedSuffix: hostsSuffix(element))
-    }
-
-    private static func preview(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme, usesHostedSuffix: Bool) -> LoomNativePreview? {
-        let style = element.style
+    public static func preview(_ element: any LoomInputSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) -> LoomNativePreview? {
+        let style = element.input
         let frame = LoomInputFieldPolicy.frame(CGRect(origin: .zero, size: size), secure: style.secure)
         let shown = style.secure ? style.text : style.prefix + style.text
         if !style.secretField.isEmpty || !style.secure && hasColorGlyphs(shown.isEmpty ? style.placeholder : shown) { return nil }
@@ -425,7 +394,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
             let paragraph = LoomTextKitParagraph(label, width: bounds.width, padding: 5)
             let origin = LoomInputFieldPolicy.textOrigin(height: bounds.height, inkHeight: paragraph.size.height)
             paragraph.draw(in: ctx, at: origin)
-            if usesHostedSuffix, !style.suffix.isEmpty, let layout = LoomInputSuffix.shape(style.suffix) {
+            if hostsSuffix(element), !style.suffix.isEmpty, let layout = LoomInputSuffix.shape(style.suffix) {
                 guard let fields else { return nil }
                 let text = paragraph.boundingRect.offsetBy(dx: origin.x, dy: origin.y)
                 if let at = LoomInputSuffix.previewOrigin(after: text, height: layout.size.height, scale: scale) {
@@ -448,8 +417,8 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         return LoomNativePreview(frame: frame, image: ctx.makeImage())
     }
 
-    public func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
-        let style = element.style
+    public func updateInput(_ element: any LoomInputSlot, theme loomTheme: LoomTheme, animated: Bool) {
+        let style = element.input
         let inputs = (secure: style.secure, prefixLength: style.prefix.utf16.count, limit: style.limit)
         if editingInputs != inputs {
             editing = LoomInputFieldPolicy.editing(secure: inputs.secure, prefixLength: inputs.prefixLength, limit: inputs.limit)
@@ -473,7 +442,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let previousFocus = editorChanged ? native?.focusedSelection : nil
         defer {
             if editorChanged {
-                container.runtime.handle("configure", [.bool(secure), .bool(lineCap != nil)])
+                container.dispatch("configure", [.bool(secure), .bool(lineCap != nil)])
                 container.updateNow()
                 if let previousFocus { native?.focus(selecting: previousFocus) }
             }
@@ -528,14 +497,14 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
                 let generation = suffixTextHost.register("suffix", layout.withPaletteIdentity(container.theme.identity))
                 spans = LoomHostText.spans(id: "suffix", generation: generation, text: text)
                 suffixHeight = layout.size.height
-                container.runtime.set("suffixSize", .list([.double(Double(layout.size.width)), .double(Double(suffixHeight))]))
+                container.set("suffixSize", .list([.double(Double(layout.size.width)), .double(Double(suffixHeight))]))
             } else {
                 suffixTextHost.unregister("suffix")
                 spans = .list([])
                 suffixHeight = 0
-                container.runtime.set("suffixSize", .list([.int(0), .int(0)]))
+                container.set("suffixSize", .list([.int(0), .int(0)]))
             }
-            container.runtime.set("spans", spans)
+            container.set("spans", spans)
         }
         if suffixHeight > 0 {
             layoutSuffixView()
@@ -549,9 +518,9 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let scale = container.backingScaleFactor
         let spoken = Platform.accessibilityTreeEnabled && !container.isHiddenOrHasHiddenAncestor && container.layer.map({ sequence(first: $0, next: \.superlayer).allSatisfy { $0.opacity > 0.01 } }) != false ? suffixSpoken : ""
         container.performPresentationUpdate {
-            container.runtime.set("smooth", .bool(scale == 1))
-            container.runtime.set("spoken", .string(spoken))
-            container.runtime.handle("place", [.double(Double(bounds.maxX)), .double(Double(bounds.midY)),
+            container.set("smooth", .bool(scale == 1))
+            container.set("spoken", .string(spoken))
+            container.dispatch("place", [.double(Double(bounds.maxX)), .double(Double(bounds.midY)),
                                                .double(Double(suffixHeight)), .double(Double(scale))])
             container.updateNow()
         }
@@ -603,10 +572,10 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
 
     private func layoutPlaceholder() {
         guard let label = placeholderLabel, let native, let field = native.surface as? LoomHost else {
-            if placedPlaceholder != nil || container.runtime.value(of: "placeholderShown") == .bool(true) {
+            if placedPlaceholder != nil || container.value(of: "placeholderShown") == .bool(true) {
                 placedPlaceholder = nil
                 suffixTextHost.unregister("placeholder")
-                container.runtime.set("placeholderShown", .bool(false))
+                container.set("placeholderShown", .bool(false))
                 container.updateNow()
             }
             return
@@ -615,16 +584,16 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let rect = LoomInputFieldPolicy.placeholder(width: frame.width, text: label.size, height: frame.height, alignment: fieldStyle.alignment)
         let shown = native.text.isEmpty && !native.isComposing
         let placed = CGRect(x: frame.minX + rect.minX + Self.placeholderCellInset, y: frame.minY + rect.minY, width: rect.width, height: rect.height)
-        guard placedPlaceholder != placed || container.runtime.value(of: "placeholderShown") != .bool(shown) else { return }
+        guard placedPlaceholder != placed || container.value(of: "placeholderShown") != .bool(shown) else { return }
         container.performPresentationUpdate {
             if placedPlaceholder?.width != placed.width, let layout = label.layout(width: placed.width, lineLimit: 1, alignment: .natural) {
                 let generation = suffixTextHost.register("placeholder", layout.withPaletteIdentity(container.theme.identity))
-                container.runtime.set("placeholderSpans", LoomHostText.spans(id: "placeholder", generation: generation, text: label.string))
+                container.set("placeholderSpans", LoomHostText.spans(id: "placeholder", generation: generation, text: label.string))
             }
             placedPlaceholder = placed
-            container.runtime.set("smooth", .bool(container.backingScaleFactor == 1))
-            container.runtime.set("placeholderFrame", .list([placed.minX, placed.minY, placed.width, placed.height].map { .double(Double($0)) }))
-            container.runtime.set("placeholderShown", .bool(shown))
+            container.set("smooth", .bool(container.backingScaleFactor == 1))
+            container.set("placeholderFrame", .list([placed.minX, placed.minY, placed.width, placed.height].map { .double(Double($0)) }))
+            container.set("placeholderShown", .bool(shown))
             container.updateNow()
         }
     }

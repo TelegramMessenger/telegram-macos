@@ -6,22 +6,19 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import Postbox
+import SwiftSignalKit
+import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
 final class ChatHistoryPhotos {
-    private final class Live {
-        weak var control: ChatLoomInlineAvatarControl?
-    }
-
     private unowned let pins: ChatHistoryPins
     private var list: ChatLoomHistoryList? { pins.list }
     var images: ChatLoomDrawnChromeAvatars? { list?.drawnRows.images.chrome }
-    private var protected = false
     private var reveals: Value = .null
     private var facts: [Int: (item: ObjectIdentifier, empty: Bool, photo: Bool, value: Value)] = [:]
     private var names: [PeerId: (look: [AnyHashable], name: String)] = [:]
-    private var live: [String: Live] = [:]
+    private let menuBinding = ChatAvatarMenuBinding()
     private var press: PlatformInputEvent?
 
     var isEnabled = false {
@@ -69,7 +66,7 @@ final class ChatHistoryPhotos {
         guard let messageId, let list, let start = list.lastList.firstIndex(where: { ($0 as? ChatHistoryMessageRow)?.messages.contains { $0.id == messageId } == true }) else { return nil }
         for index in stride(from: start, through: 0, by: -1) {
             let key = list.key(for: list.lastList[index])
-            if let slot = live.values.first(where: { $0.control?.key == key })?.control?.storyControl { return ObjectIdentifier(slot) }
+            if let slot = pins.view?.interactionView(id: "sender-image:\(key)") ?? list.root.interactionView(id: "sender-image:\(key)") { return ObjectIdentifier(slot) }
         }
         return nil
     }
@@ -92,15 +89,25 @@ final class ChatHistoryPhotos {
         if let row = item as? any ChatFloatingAvatarRow, row.canHasFloatingPhoto, let author = row.lastMessage?.author?.id {
             let peer = row.peer, short: Bool
             if case .Short = row.itemType { short = true } else { short = false }
-            value = [
+            value = Self.sender(peer, row: row).merging([
                 "key": .int(key), "author": .string(String(author.toInt64())), "short": .bool(short), "bubbled": .bool(row.isBubbled),
-                "gap": .double(row.bubbleGapDelta), "inset": .double(row.leftInset), "tip": .string(row.nameHide ?? ""),
+                "gap": .double(row.bubbleGapDelta), "inset": .double(row.leftInset),
                 "image": peer.map { .string(ChatHistoryPinSources.photoPrefix + image($0, row: row, images: images)) } ?? .null,
-                "label": .string(row.nameHide.flatMap { $0.isEmpty ? nil : $0 } ?? peer?.displayTitle ?? ""), "menu": .bool(peer?.id.id._internalGetInt64Value() != 0),
-                "stories": .bool(row.entry.additionalData.authorStoryStats != nil), "premium": .bool(peer?.isPremium == true), "video": .bool(peer?.hasVideo == true)
-            ]
+            ])
         }
         return .record(value)
+    }
+
+    static func sender(_ peer: Peer?, row: (any ChatFloatingAvatarRow)?) -> LoomRecord {
+        let stats = row?.entry.additionalData.authorStoryStats, ns = row?.message?.id.peerId.namespace
+        return [
+            "tooltip": row?.nameHide.map(Value.string) ?? .null, "title": .string(peer?.displayTitle ?? ""),
+            "menu": .bool(peer?.id.id._internalGetInt64Value() != 0), "premium": .bool(peer?.isPremium == true), "video": .bool(peer?.hasVideo == true),
+            "storyStats": .bool(stats != nil), "storyCount": .int(stats?.totalCount ?? 0), "storyUnseen": .int(stats?.unseenCount ?? 0),
+            "storyClose": .bool(stats?.hasUnseenCloseFriends == true), "storyLive": .bool(stats?.hasLiveItems == true),
+            "ownPeer": .bool(row?.context.peerId == peer?.id), "hasMessage": .bool(ns != nil),
+            "groupMessage": .bool(ns == Namespaces.Peer.CloudChannel || ns == Namespaces.Peer.CloudGroup)
+        ]
     }
 
     private func image(_ peer: Peer, row: any ChatFloatingAvatarRow, images: ChatLoomDrawnChromeAvatars?) -> String {
@@ -113,45 +120,37 @@ final class ChatHistoryPhotos {
         return name
     }
 
-    func shows(_ host: PlatformHost) -> Bool { live.values.contains { $0.control?.view === host } }
-
-    func protect(_ enabled: Bool) {
-        protected = enabled
-        live.values.compactMap(\.control).forEach { Hosts.current.protectFromCapture($0.view, enabled) }
+    func layer(_ source: String) -> LoomHostedLayer? {
+        ChatLoomAvatarVideo.make(source) { list?.item(for: $0) as? any ChatFloatingAvatarRow }
     }
 
-    func control(_ element: Element) -> LoomNativeControl? {
-        let parts = element.style.image.split(separator: ":")
-        guard parts.count == 3, parts[0] == "live", let key = Int(parts[2]), let list, let item = list.item(for: key) as? any ChatFloatingAvatarRow else { return nil }
-        live = live.filter { $0.value.control != nil }
-        let slot = live[String(parts[1])] ?? Live()
-        let control = slot.control ?? ChatLoomInlineAvatarControl(item: item, owner: list.drawnRows, key: key, size: element.frame.size)
-        control?.show(key)
-        control.map { Hosts.current.sink($0.view) }
-        slot.control = control
-        live[String(parts[1])] = slot
-        if protected, let control { Hosts.current.protectFromCapture(control.view, true) }
-        return control
-    }
-
-    func perform(_ name: String, _ arguments: [Value]) -> Bool {
-        guard ["openAuthor", "selectMessage", "photoPress", "photoHold", "photoMenu"].contains(name) else { return false }
-        guard let view = pins.view, let key = arguments.first?.asInt, let row = list?.item(for: key) as? any ChatFloatingAvatarRow, let peer = row.peer else { return true }
+    func perform(_ name: String, _ arguments: [Value], in host: LoomView? = nil) -> Bool {
+        guard ["openAuthor", "selectMessage", "photoPress", "photoHold", "photoMenu", "senderStories", "listSender"].contains(name) else { return false }
+        guard let view = host ?? pins.view, let key = arguments.first?.asInt, let row = list?.item(for: key) as? any ChatFloatingAvatarRow, let peer = row.peer else { return true }
+        let progress: (Signal<Never, NoError>) -> Void = { [weak view] signal in
+            trackStoryOpening(signal) { [weak view] show in view?.set("senderLoading", show ? .int(key) : .null) }
+        }
         switch name {
-        case "openAuthor":
+        case "listSender":
+            view.handle("activateListSender", [.int(key), .bool(row.chatInteraction.presentation.isSelecting)])
+        case "senderStories":
+            if let id = row.message?.id { row.chatInteraction.openChatPeerStories(id, peer.id, progress) }
+        case "openAuthor", "selectMessage":
             Hosts.current.controlClickHandled()
-            row.openInfo()
-        case "selectMessage":
-            Hosts.current.controlClickHandled()
-            row.chatInteraction.toggleUnderMouseMessage()
+            if name == "openAuthor" { row.openInfo() } else { row.chatInteraction.toggleUnderMouseMessage() }
         case "photoPress":
             press = arguments.last?.isTruthy == true ? Platform.current.input.currentEvent : nil
         case "photoHold", "photoMenu":
-            guard let event = name == "photoHold" ? press : view.menuInput, event.hostWindow === view.hostWindow, event.clickCount == 1 || name == "photoHold",
-                  let menu = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: { _ in })() else { break }
-            view.showMenu(menu, event: event)
-        default:
-            break
+            guard let event = name == "photoHold" ? press : view.menuInput, event.hostWindow === view.hostWindow,
+                  name == "photoHold" ? event.kind == .mouseDown : event.clickCount == 1 else { break }
+            let context = ChatAvatarContextMenu.menuContext(row, peer: peer)
+            let factory = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: progress)
+            let menu = menuBinding.update(factory, context: context) { [weak self] in
+                guard let item = self?.list?.item(for: key) as? any ChatFloatingAvatarRow, let current = item.peer else { return false }
+                return ChatAvatarContextMenu.menuContext(item, peer: current) == context
+            }
+            if let menu = menu?() { view.showMenu(menu, event: event) }
+        default: break
         }
         return true
     }

@@ -23,7 +23,7 @@ private func customEmojiAltText(_ file: TelegramMediaFile) -> String? {
     return nil
 }
 
-final class LoomAnimatedClueLayer: LoomLayerProvider {
+final class LoomAnimatedClueLayer: LoomSlotLayer {
     private let content = SimpleLayer()
     var nativeContent: LoomHostLayer { content }
     private let account: Account
@@ -47,7 +47,7 @@ final class LoomAnimatedClueLayer: LoomLayerProvider {
         sticker?.isPlayable = playable && !isLite(.emoji)
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard self.size != size, size.width > 0, size.height > 0 else { return }
         self.size = size
         sticker?.removeFromSuperlayer()
@@ -133,7 +133,7 @@ public final class InputSwapSuggestionsPanel {
         }
         guard let screen, draftIsCurrent() else { return }
 
-        let runtime = LoomRuntime(document: screen.view.runtime.document, lazy: true, trust: screen.trust)
+        let runtime = LoomRuntime(document: screen.view.pageDocument, lazy: true, trust: screen.trust)
         guard runtime.handle("beginReplacement", [.int(query.location), .int(query.length), .bool(allowed)]) else { return }
         while case let .record(step)? = runtime.value(of: "replacementRun") {
             if case let .int(location)? = step["next"] {
@@ -210,7 +210,7 @@ public final class InputSwapSuggestionsPanel {
         let anchor = anchorView.rect(rect, toHost: relativeView)
         let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.view.shownRect)
         screen.view.frame = relativeView.bounds
-        screen.view.runtime.handle("place", [
+        screen.view.dispatch("place", [
             .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),
             .bool(visible), .bool(animated), .bool(first), nextRows,
         ])

@@ -522,7 +522,14 @@ class EngineTests(FolderTests):
         run(first)
         shutil.copytree(first, second, copy_function=os.link)
         value[0] = b"let version = 2\n"
-        run(second)
+        first_manifest = first / "Package.swift"
+        second_manifest = second / "Package.swift"
+        original = first_manifest.read_bytes()
+        with patch.object(stage, "SERVICES", self.root / "other-checkout/PlatformServices"):
+            run(second)
+            self.assertEqual(files.read(second_manifest), stage.manifest())
+        self.assertEqual(first_manifest.read_bytes(), original)
+        self.assertFalse(os.path.samefile(first_manifest, second_manifest))
         for folder in (Path("."), Path("cache/base")):
             old, new = first / folder / name, second / folder / name
             self.assertEqual(old.read_bytes(), b"let version = 1\n")

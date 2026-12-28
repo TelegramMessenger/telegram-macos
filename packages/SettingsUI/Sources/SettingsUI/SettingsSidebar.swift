@@ -251,7 +251,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         guard let view = loomView, view.handle("searchEscape", [
             .bool(field.state == .focus), .bool(!field.query.isEmpty), .bool(editor), .bool(Platform.hasBackButton),
         ], directInput: true) else { return false }
-        return view.runtime.value(of: "searchEscapeHandled")?.isTruthy == true
+        return view.value(of: "searchEscapeHandled")?.isTruthy == true
     }
 
     func viewDidAppear() {
@@ -482,8 +482,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         ]
     }
 
-    private func statusLayer(_ element: Element) -> LoomHostedLayer? {
-        let parts = element.style.image.split(separator: ":")
+    private func statusLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        let parts = element.image.split(separator: ":")
         guard parts.count >= 5, parts[0] == "settingsRootStatus", let accountId = Int64(parts[1]), let peerId = Int64(parts[2]) else { return nil }
         let account: Account
         if accountId == context.account.id.int64 {
@@ -512,8 +512,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }))
     }
 
-    private func videoLayer(_ element: Element) -> LoomHostedLayer? {
-        let key = element.style.image.split(separator: ":", maxSplits: 2)
+    private func videoLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        let key = element.image.split(separator: ":", maxSplits: 2)
         guard key.count == 3, key[0] == "settingsRootVideo", let video = headerVideo,
               key[2] == video.resource.id.stringRepresentation else { return nil }
         let layer = SettingsRootAvatarVideoLayer(context: context, video: video, visibleAncestorID: String(key[1]))
@@ -644,9 +644,9 @@ final class SettingsRootImages {
     }
 }
 
-private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomLayerProvider {
+private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomSlotLayer {
     private let player: MediaPlayer
-    private let surface = MediaPlayerSurface()
+    private let surface = MediaPlayerSurface(hidesUntilReady: true)
     private weak var host: PlatformHost?
     private var isPlaying = false
     let playsMedia = true
@@ -663,7 +663,7 @@ private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomLayerProv
 
     func attached(to host: LoomHost?) { self.host = host as? PlatformHost }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
 
     func seekToStart() { player.seek(timestamp: 0) }
 

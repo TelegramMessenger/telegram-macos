@@ -19,10 +19,7 @@ pub fn capture(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(bytes_len) = height.checked_mul(stride) else {
         return false;
     };
-    let Some(needed) = plane_len
-        .checked_add(bytes_len)
-        .and_then(|n| n.checked_add(5))
-    else {
+    let Some(needed) = plane_len.checked_add(bytes_len).and_then(|n| n.checked_add(5)) else {
         return false;
     };
     if output.len() != needed {

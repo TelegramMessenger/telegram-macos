@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct LoomScreenExampleFile: Codable, Equatable {
     public struct Uses: Codable, Equatable {
@@ -43,7 +44,6 @@ public struct LoomScreenExampleVocabulary {
 }
 
 public enum LoomScreenExamples {
-    public static let literalKeys: Set<String> = [".transition", ".contentTransition", ".animation", ".mask", ".backdrop", ".glass"]
     public static let shownPerTarget = 1
     public static let lineWidth = 110
 
@@ -59,17 +59,13 @@ public enum LoomScreenExamples {
     }
 
     public static func uses(in source: String, vocabulary: LoomScreenExampleVocabulary) -> [Use] {
-        var found: [String: Use] = [:]
-        var order: [String] = []
-        for (offset, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !trimmed.hasPrefix("//") else { continue }
-            for key in keys(in: trimmed, vocabulary: vocabulary) {
-                if found[key] == nil { order.append(key) }
-                found[key, default: Use(key: key, line: offset + 1, text: clip(trimmed, around: needle(for: key)), count: 0)].count += 1
-            }
+        let (input, bases, keys, screens) = scanSources([source], vocabulary: vocabulary)
+        guard let screen = screens.first else { return [] }
+        return screen.map { item in
+            let key = keys[item.key]
+            let line = String(decoding: input[bases[0] + item.start ..< bases[0] + item.end], as: UTF8.self)
+            return Use(key: key, line: item.line, text: clip(line, around: needle(for: key)), count: item.count)
         }
-        return order.compactMap { found[$0] }
     }
 
     static func clip(_ text: String, around needle: String) -> String {
@@ -88,57 +84,25 @@ public enum LoomScreenExamples {
         return key.hasPrefix(".") ? key + "(" : key
     }
 
-    private static let calls: NSRegularExpression = {
-        let word = #"[A-Za-z_][A-Za-z_0-9]*"#
-        let boundary = #"(?<![A-Za-z_0-9.])"#
-        let string = #""(?:[^"\\]|\\.)*(?:"|$)"#
-        let handler = #"^on "# + word
-        let modifier = #"(?<![A-Za-z_0-9])\.[a-z][A-Za-z_0-9]*(?= *\( *(?:"([^"\\]{1,48})")?)"#
-        let component = boundary + #"(?<!component )[A-Z][A-Za-z_0-9]*(?= *[({])"#
-        let path = boundary + word + #"(?:\."# + word + ")+"
-        return try! NSRegularExpression(pattern: [string, handler, modifier, component, "(?<=from )" + path, path + #"(?= *\()"#].joined(separator: "|"))
-    }()
-
-    private static func keys(in line: String, vocabulary: LoomScreenExampleVocabulary) -> [String] {
-        let text = line as NSString
-        var keys: [String] = []
-        for match in calls.matches(in: line, range: NSRange(location: 0, length: text.length)) {
-            let key = text.substring(with: match.range)
-            if key.hasPrefix("\"") { continue }
-            if key.hasPrefix(".") {
-                keys.append(key)
-                let range = match.range(at: 1)
-                if literalKeys.contains(key), range.location != NSNotFound {
-                    let literal = text.substring(with: range)
-                    if literal.utf8.count <= 48 { keys.append(key + ":" + literal) }
-                }
-            } else if key.hasPrefix("on ") || vocabulary.components.contains(key) {
-                keys.append(key)
-            } else if let dot = key.firstIndex(of: "."), vocabulary.libraries.contains(String(key[..<dot])) {
-                keys.append(key)
-            }
-        }
-        var seen = Set<String>()
-        return keys.filter { seen.insert($0).inserted }
-    }
-
     public static func build(target: String, screens: [(id: String, source: String)], vocabulary: LoomScreenExampleVocabulary, shown: Int = shownPerTarget) -> LoomScreenExampleFile {
-        var file = LoomScreenExampleFile(target: target)
-        var lineIndex: [String: Int] = [:]
-        let found = screens.sorted { $0.id < $1.id }.map { (id: $0.id, uses: uses(in: $0.source, vocabulary: vocabulary)) }
-        let screenCounts = found.flatMap(\.uses).reduce(into: [:]) { $0[$1.key, default: 0] += 1 }
-        for (offset, screen) in found.enumerated() {
+        var file = LoomScreenExampleFile(target: target), lineIndex: [String: Int] = [:]
+        let sorted = screens.sorted { $0.id < $1.id }
+        let (input, bases, keys, found) = scanSources(sorted.map(\.source), vocabulary: vocabulary)
+        var screenCounts = [Int](repeating: 0, count: keys.count)
+        for uses in found { for item in uses { screenCounts[item.key] += 1 } }
+        for (offset, screen) in sorted.enumerated() {
             file.screens.append(screen.id)
-            for use in screen.uses where !use.key.hasPrefix("on ") || screenCounts[use.key] != 1 {
-                if (file.uses[use.key]?.shown.count ?? 0) < shown {
-                    let index = lineIndex[use.text] ?? file.lines.count
-                    if index == file.lines.count {
-                        lineIndex[use.text] = index
-                        file.lines.append(use.text)
-                    }
-                    file.uses[use.key, default: .init()].shown.append([offset, use.line, index, use.count])
+            for item in found[offset] {
+                let key = keys[item.key]
+                guard !key.hasPrefix("on ") || screenCounts[item.key] != 1 else { continue }
+                if (file.uses[key]?.shown.count ?? 0) < shown {
+                    let raw = String(decoding: input[bases[offset] + item.start ..< bases[offset] + item.end], as: UTF8.self)
+                    let text = clip(raw, around: needle(for: key))
+                    let index = lineIndex[text] ?? file.lines.count
+                    if index == file.lines.count { lineIndex[text] = index; file.lines.append(text) }
+                    file.uses[key, default: .init()].shown.append([offset, item.line, index, item.count])
                 } else {
-                    file.uses[use.key, default: .init()].more.append(offset)
+                    file.uses[key, default: .init()].more.append(offset)
                 }
             }
         }
@@ -177,5 +141,75 @@ public enum LoomScreenExamples {
             out.append(file)
         }
         return out
+    }
+
+    private struct RawUse { let key, line, start, end, count: Int }
+
+    private static func scanSources(_ sources: [String], vocabulary: LoomScreenExampleVocabulary) -> ([UInt8], [Int], [String], [[RawUse]]) {
+        var input: [UInt8] = [], bases: [Int] = []
+        ScanWire.appendUInt32(UInt32(vocabulary.components.count), to: &input)
+        for item in vocabulary.components { ScanWire.appendString(item, to: &input) }
+        ScanWire.appendUInt32(UInt32(vocabulary.libraries.count), to: &input)
+        for item in vocabulary.libraries { ScanWire.appendString(item, to: &input) }
+        ScanWire.appendUInt32(UInt32(sources.count), to: &input)
+        bases.reserveCapacity(sources.count)
+        for source in sources {
+            let utf8 = source.utf8
+            ScanWire.appendUInt32(UInt32(utf8.count), to: &input)
+            bases.append(input.count)
+            input.append(contentsOf: utf8)
+        }
+        var cursor = 0
+        guard let output = telegram_screen_examples_scan(0, input, input.count).bytes,
+              let keyCount = ScanWire.readUInt32(output, &cursor) else {
+            return (input, bases, [], Array(repeating: [], count: sources.count))
+        }
+        var keys: [String] = []
+        keys.reserveCapacity(keyCount)
+        for _ in 0 ..< keyCount {
+            guard let key = ScanWire.readString(output, &cursor) else { break }
+            keys.append(key)
+        }
+        guard let screenCount = ScanWire.readUInt32(output, &cursor) else {
+            return (input, bases, keys, Array(repeating: [], count: sources.count))
+        }
+        var screens: [[RawUse]] = []
+        screens.reserveCapacity(screenCount)
+        for _ in 0 ..< screenCount {
+            guard let useCount = ScanWire.readUInt32(output, &cursor) else { break }
+            var uses: [RawUse] = []
+            uses.reserveCapacity(useCount)
+            for _ in 0 ..< useCount {
+                guard let key = ScanWire.readUInt32(output, &cursor), let line = ScanWire.readUInt32(output, &cursor),
+                      let start = ScanWire.readUInt32(output, &cursor), let end = ScanWire.readUInt32(output, &cursor),
+                      let count = ScanWire.readUInt32(output, &cursor) else { break }
+                uses.append(RawUse(key: key, line: line, start: start, end: end, count: count))
+            }
+            screens.append(uses)
+        }
+        return (input, bases, keys, screens)
+    }
+}
+
+private enum ScanWire {
+    static func appendUInt32(_ value: UInt32, to out: inout [UInt8]) {
+        for shift in [0, 8, 16, 24] as [UInt32] { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
+    }
+
+    static func appendString(_ string: String, to out: inout [UInt8]) {
+        appendUInt32(UInt32(string.utf8.count), to: &out)
+        out.append(contentsOf: string.utf8)
+    }
+
+    static func readUInt32(_ bytes: [UInt8], _ cursor: inout Int) -> Int? {
+        guard cursor + 4 <= bytes.count else { return nil }
+        defer { cursor += 4 }
+        return (0 ..< 4).reduce(0) { $0 | Int(bytes[cursor + $1]) << (8 * $1) }
+    }
+
+    static func readString(_ bytes: [UInt8], _ cursor: inout Int) -> String? {
+        guard let length = readUInt32(bytes, &cursor), cursor + length <= bytes.count else { return nil }
+        defer { cursor += length }
+        return String(decoding: bytes[cursor ..< cursor + length], as: UTF8.self)
     }
 }

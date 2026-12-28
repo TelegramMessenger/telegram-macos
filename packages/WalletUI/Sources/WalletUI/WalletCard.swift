@@ -257,26 +257,26 @@ final class WalletCardSession {
             view.updateNow()
             if case .attachment = change, view.window != nil { self.attached?() }
         }
-        view.runtime.set("stickerBase", .double(WalletContext.CardSticker.widthFraction))
-        view.runtime.set("stickerLimits", .list([.double(WalletContext.CardSticker.minimumScale), .double(WalletContext.CardSticker.maximumScale)]))
-        view.runtime.set("interacting", .bool(isInteracting))
+        view.set("stickerBase", .double(WalletContext.CardSticker.widthFraction))
+        view.set("stickerLimits", .list([.double(WalletContext.CardSticker.minimumScale), .double(WalletContext.CardSticker.maximumScale)]))
+        view.set("interacting", .bool(isInteracting))
         updateScale(in: view)
-        if let details { view.runtime.handle(details.handler, details.arguments) }
-        view.runtime.handle("setStickerMode", [.string(stickerMode.rawValue)])
-        view.runtime.set("stage", stage)
-        view.runtime.handle("setStickers", [stickerRecords(), .null, colours ? .bool(false) : .null])
-        view.runtime.handle("setStickerHint", [hint])
+        if let details { view.dispatch(details.handler, details.arguments) }
+        view.dispatch("setStickerMode", [.string(stickerMode.rawValue)])
+        view.set("stage", stage)
+        view.dispatch("setStickers", [stickerRecords(), .null, colours ? .bool(false) : .null])
+        view.dispatch("setStickerHint", [hint])
         view.updateNow()
     }
 
     private func updateScale(in view: LoomView) {
-        view.runtime.set("scale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
+        view.set("scale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
     }
 
     private func send(_ handler: String, _ arguments: [Value] = []) {
         guard let view else { return }
-        view.runtime.handle(handler, arguments)
-        if view.runtime.hasPendingChanges { view.updateNow() }
+        view.dispatch(handler, arguments)
+        if view.hasPendingUpdate { view.updateNow() }
     }
 
     private func handle(_ name: String, _ arguments: [Value]) {
@@ -287,9 +287,9 @@ final class WalletCardSession {
         }
     }
 
-    private func player(_ element: Element) -> LoomHostedLayer? {
-        let name = element.style.image
-        guard name.hasPrefix(WalletCardStickerPlayer.prefix), let account, case let .record(state) = element.style.embedState, let run = state["run"], let inset = state["inset"]?.asDouble else { return nil }
+    private func player(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        let name = element.image
+        guard name.hasPrefix(WalletCardStickerPlayer.prefix), let account, case let .record(state) = element.embedState, let run = state["run"], let inset = state["inset"]?.asDouble else { return nil }
         let id = String(name.dropFirst(WalletCardStickerPlayer.prefix.count))
         guard let data = modelFile(id), let file = walletDecodedMediaFile(data) else { return nil }
         return WalletCardStickerPlayer(id: id, inset: inset, file: file, account: account, images: stickerImages, finished: { [weak self] in
@@ -326,7 +326,7 @@ final class WalletCardSession {
         self.stickers = stickers
         self.stage = stage
         if let canStyle { self.canStyle = canStyle }
-        view?.runtime.set("stage", stage)
+        view?.set("stage", stage)
         colours = colours || animated != nil
         if let pattern { self.pattern = pattern }
         send("setStickers", [stickerRecords(), settling.map(Value.string) ?? .null, animated.map { .bool($0 && view?.window != nil) } ?? .null])
@@ -359,13 +359,13 @@ final class WalletCardSession {
         send("setStickerHint", [hint])
     }
 
-    var selectedSticker: String? { view?.runtime.value(of: "selectedSticker")?.asString }
-    var isEditing: Bool { view?.runtime.value(of: "editing")?.isTruthy == true }
+    var selectedSticker: String? { view?.value(of: "selectedSticker")?.asString }
+    var isEditing: Bool { view?.value(of: "editing")?.isTruthy == true }
 
     func setInteracting(_ interacting: Bool) {
         guard isInteracting != interacting else { return }
         isInteracting = interacting
-        view?.runtime.set("interacting", .bool(interacting))
+        view?.set("interacting", .bool(interacting))
         view?.updateNow()
     }
 
@@ -381,13 +381,13 @@ final class WalletCardSession {
 
     var acceptsStickers: Bool {
         guard let view, view.window != nil, view.frame.width > 0 else { return false }
-        return view.runtime.value(of: "takesStickers")?.isTruthy == true
+        return view.value(of: "takesStickers")?.isTruthy == true
     }
 
     func spreadSticker(excluding id: String, aim: CGPoint?, scale: CGFloat) -> StickerSpot? {
         guard let view, view.frame.width > 0 else { return nil }
         send("spreadSticker", [.string(id), aim.map { .list([.double(Double($0.x)), .double(Double($0.y))]) } ?? .null, .double(Double(scale)), .int(Int.random(in: 0 ..< 1 << 40))])
-        guard case let .list(spot)? = view.runtime.value(of: "stickerSpot"), spot.count == 3, let x = spot[0].asDouble, let y = spot[1].asDouble, let s = spot[2].asDouble else { return nil }
+        guard case let .list(spot)? = view.value(of: "stickerSpot"), spot.count == 3, let x = spot[0].asDouble, let y = spot[1].asDouble, let s = spot[2].asDouble else { return nil }
         return StickerSpot(center: CGPoint(x: x, y: y), scale: CGFloat(s))
     }
 
@@ -400,7 +400,7 @@ final class WalletCardSession {
     func dropOutcome(_ id: String, at point: CGPoint, scale: CGFloat, tossed: Bool, fromCard: Bool) -> DropOutcome {
         guard let view else { return .giveBack }
         send("dropSticker", [.string(id), .double(Double(point.x)), .double(Double(point.y)), .double(Double(scale)), .bool(tossed), .bool(fromCard), .int(Int.random(in: 0 ..< 1 << 40))])
-        guard case let .record(outcome)? = view.runtime.value(of: "stickerDrop") else { return .giveBack }
+        guard case let .record(outcome)? = view.value(of: "stickerDrop") else { return .giveBack }
         switch outcome["kind"]?.asString {
         case "place":
             guard let spot = outcome["spot"]?.asList?.compactMap(\.asDouble), spot.count == 3 else { return .giveBack }
@@ -415,7 +415,7 @@ final class WalletCardSession {
     func styledAfter(styled: [String], id: String, change: String) -> Set<String>? {
         guard let view else { return nil }
         send("restyleStickers", [.list(styled.map(Value.string)), .string(id), .string(change)])
-        guard let kept = view.runtime.value(of: "stickerStyled")?.asList else { return nil }
+        guard let kept = view.value(of: "stickerStyled")?.asList else { return nil }
         return Set(kept.compactMap(\.asString))
     }
 

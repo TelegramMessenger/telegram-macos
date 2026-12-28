@@ -23,8 +23,8 @@ final class HistoryHeightTests: XCTestCase {
         func surfaceLoomDistance(for target: Px, scale: PixelScale) -> CGFloat? { 2000 - height - scale.points(target) }
         func surfaceLayout(frame: CGRect, insets: PlatformEdgeInsets) { height = frame.height }
         func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>) {}
-        func surfaceShow(distance: CGFloat) { surfaceDistance = distance }
-        func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {}
+        func surfaceShow(distance: CGFloat, position: ChatHistoryRowPosition?) { surfaceDistance = distance }
+        func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition?, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {}
         func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {}
         func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {}
         func surfaceReload(_ item: HostedRowItem) {}

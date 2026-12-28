@@ -9,9 +9,9 @@ final class RightToLeftCutoutTests: XCTestCase {
         let document = try LoomCompiler.compile("ZStack(alignment: .topLeading) { \(source) }", prelude: LoomPrelude.telegram)
         let runtime = LoomRuntime(document: document)
         _ = runtime.flush()
-        let engine = LayoutEngine(measurer: FixedMeasurer())
+        let engine = FixedMeasurer()
         engine.rightToLeft = rightToLeft
-        engine.layout(runtime.root, in: CGSize(width: 200, height: 100))
+        engine.layout(runtime, in: CGSize(width: 200, height: 100))
         return runtime
     }
 

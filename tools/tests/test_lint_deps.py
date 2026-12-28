@@ -118,6 +118,10 @@ let package = Package(name: "X", targets: [.target(name: "X", dependencies: list
         target = env["package"].arg("targets").values()[0]
         self.assertEqual(target.arg("dependencies").values(), ["A", "B"])
 
+    def test_targets_assigned_to_the_package_replace_its_own(self):
+        package = evaluate('let package = Package(name: "X", targets: [.target(name: "Old")])\npackage.targets = [.target(name: "A"), .target(name: "B")]\n')["package"]
+        self.assertEqual([target.arg("name") for target in package.arg("targets").values()], ["A", "B"])
+
     def test_unsupported_statements_are_errors(self):
         for text in ('for target in package.targets { target.dependencies.append("X") }\n',
                      '#if canImport(Foundation)\nlet x = 1\n#endif\n',
@@ -730,7 +734,6 @@ class GitLinkTests(unittest.TestCase):
         self.repo.write(source, "import Lib\nstruct Item {}\n")
         path = self.checkout_link("../Shared/A file.swift")
         (self.repo.root / path).write_bytes((self.repo.root / source).read_bytes())
-        # Localization migration still resolves canonical sources only.
         links = checkout_links(self.repo.root, include_submodules=True)
         with self.assertRaisesRegex(ValueError, "cannot resolve package source link"):
             list(source_paths([self.repo.root / path], links))
@@ -748,7 +751,6 @@ class GitLinkTests(unittest.TestCase):
     def test_copies_and_chain_to_materialized_source(self):
         source = "packages/Feature/Sources/Shared/A file.swift"
         self.repo.write(source, "import Lib")
-        # A valid one-line Swift source can also be the name of a real file.
         self.repo.write("packages/Feature/Sources/Feature/import Lib", "import Other\n")
         first = self.checkout_link("../Shared/A file.swift", "First.swift")
         second = self.checkout_link("../Shared/A file.swift", "Second.swift")
@@ -1031,6 +1033,10 @@ let important = "import Fake"
         for text in (loop, "if !(" + switch + ") {\n" + loop + "}\n", loop.rstrip("}\n")):
             with self.subTest(text=text), self.assertRaises(ManifestError):
                 evaluate(text)
+
+    def test_a_try_is_read_as_an_unknown_value(self):
+        text = "let served = (try? String(contentsOfFile: \"a\", encoding: .utf8))?.contains(\"b\") ?? true ? [\"on\"] : []\nlet after = try! load(\"c\")\nlet last = \"read\"\n"
+        self.assertEqual(evaluate(text)["last"], "read")
 
     def test_removal_spans(self):
         text = "[.a, .b, .c]"

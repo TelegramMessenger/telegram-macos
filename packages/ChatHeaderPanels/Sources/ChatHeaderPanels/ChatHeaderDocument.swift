@@ -77,19 +77,19 @@ public final class ChatHeaderDocumentView {
             guard let self else { return }
             if case let .attachment(window) = change {
                 if window == nil { self.stopTrackingPress() }
-                else if self.showsStatusDots { _ = self.view.runtime.handle("statusDots", [.bool(true)]) }
+                else if self.showsStatusDots { _ = self.view.dispatch("statusDots", [.bool(true)]) }
             }
             self.onWindowChange?(change)
         }
         if customTitle {
-            view.runtime.set("symbols", .list(ScrambledText.all.map(Value.string)))
+            view.set("symbols", .list(ScrambledText.all.map(Value.string)))
         }
-        if stripMetrics != .record(LoomRecord()) { view.runtime.set("stripMetrics", stripMetrics) }
+        if stripMetrics != .record(LoomRecord()) { view.set("stripMetrics", stripMetrics) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in self?.skinChanged() }
         selectionDisposable.set((chatInteraction.presentationUpdates |> map { Self.selectionValue($0.value) } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, value != self.selection else { return }
             self.selection = value
-            _ = self.view.runtime.handle("headerSelection", [["selection": value]])
+            self.view.dispatch("headerSelection", [["selection": value]])
             self.flush()
         }))
     }
@@ -107,7 +107,7 @@ public final class ChatHeaderDocumentView {
         let next = LoomSkinHost.chatMetrics(for: "chat.screen")
         guard next != stripMetrics else { return }
         stripMetrics = next
-        view.runtime.set("stripMetrics", next)
+        view.set("stripMetrics", next)
         view.needsLayout = true
     }
 
@@ -117,7 +117,7 @@ public final class ChatHeaderDocumentView {
 
     private func request(_ name: String, _ arguments: [Value]) -> LoomRecord? {
         defer { result = nil }
-        return view.runtime.handle(name, arguments) ? result : nil
+        return view.dispatch(name, arguments) ? result : nil
     }
 
     func clusterActions(_ facts: Value) -> LoomRecord? {
@@ -137,7 +137,7 @@ public final class ChatHeaderDocumentView {
     func setStatusDots(_ active: Bool) {
         guard showsStatusDots != active else { return }
         showsStatusDots = active
-        _ = view.runtime.handle("statusDots", [.bool(active)])
+        view.dispatch("statusDots", [.bool(active)])
     }
 
     private var batchDepth = 0
@@ -201,7 +201,7 @@ public final class ChatHeaderDocumentView {
             guard let self, self.retiringParts.remove(key) != nil, self.parts[key] == nil else { return }
             self.removePart(key)
             guard self.records.removeValue(forKey: key) != nil else { return }
-            self.view.runtime.set("parts", .record(self.records))
+            self.view.set("parts", .record(self.records))
         }
     }
 
@@ -217,20 +217,20 @@ public final class ChatHeaderDocumentView {
         parts.imageSources
     }
 
-    func media(_ element: Element) -> LoomNativeControl? { parts.media(element) }
-    func hostedLayer(_ element: Element) -> LoomHostedLayer? { parts.hostedLayer(element) }
+    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { parts.media(element) }
+    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { parts.hostedLayer(element) }
 
     func set(_ part: ChatHeaderLoomPanelView, _ value: Value) {
         let key = part.documentKey
         guard !key.isEmpty else { return }
         if customTitle && key == "title" {
-            _ = view.runtime.handle("setHeaderTitle", [value, .bool(view.window != nil)])
+            view.dispatch("setHeaderTitle", [value, .bool(view.window != nil)])
         } else if Self.barKeys.contains(key) {
-            view.runtime.set(key, value)
+            view.set(key, value)
         } else {
             guard records[key] != value else { return }
             records[key] = value
-            view.runtime.set("parts", .record(records))
+            view.set("parts", .record(records))
         }
     }
 
@@ -249,7 +249,7 @@ public final class ChatHeaderDocumentView {
     private func updatePill(_ pill: LoomRecord) {
         guard lastPill != pill else { return }
         lastPill = pill
-        view.runtime.set("pillAX", .record(pill))
+        view.set("pillAX", .record(pill))
     }
 
     func claims(_ point: NSPoint) -> Bool {

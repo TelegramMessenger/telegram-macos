@@ -128,7 +128,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     private func makeLoomSurface(nativeControl: (any LoomNativeControl)?, document: Document?, frame: NSRect, masksToBounds: Bool, images: LoomImageSource?) -> LoomView? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
         let editor = scrollView
-        let control = nativeControl ?? LoomPlatformInput(editor)
+        let control = nativeControl ?? LoomHostedControl(editor)
         var surfaceTheme = LoomTheme.light
         if images != nil { surfaceTheme.imageScale = System.backingScale }
         let surface = LoomView(document: document, theme: surfaceTheme, initialState: [

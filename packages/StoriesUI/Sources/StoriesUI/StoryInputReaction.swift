@@ -11,7 +11,7 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 
-final class StoryInputReactionLayer: LoomHostedArtwork {
+final class StoryInputReactionLayer: LoomSlotArtwork {
     let reaction: MessageReaction.Reaction
     let serial: Int
     let appear: Bool
@@ -35,7 +35,7 @@ final class StoryInputReactionLayer: LoomHostedArtwork {
         .record(["key": .string("\(serial)"), "media": .string(media), "appear": .bool(appear)])
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let side = sticker.frame.size
         sticker.frame = CGRect(x: round((size.width - side.width) / 2), y: round((size.height - side.height) / 2), width: side.width, height: side.height)
     }

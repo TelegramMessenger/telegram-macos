@@ -320,7 +320,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
         var image = CGSize.zero
         if source.keepsImageAspect, case let .image(reps, _) = wallpaper { image = largestImageRepresentation(reps)?.dimensions.size ?? .zero }
         let inputs = [context.bindings.rootNavigation().frame.width, frame.width, frame.height, WallpaperDimensions.width, WallpaperDimensions.height, image.width, image.height]
-        guard runtime.handle("measureModal", inputs.map { .double(Double($0)) }), let size = runtime.pointSize(of: "modalSize") else { return nil }
+        guard runtime.handle("measureModal", inputs.map { .double(Double($0)) }), let size = runtime.value(of: "modalSize")?.positivePointSize else { return nil }
         (self.context, self.source, modalSize, onComplete) = (context, source, size, arguments.native("complete"))
         let base: Wallpaper = wallpaper.isSemanticallyEqual(to: theme.wallpaper.wallpaper) ? wallpaper.withUpdatedBlurrred(theme.wallpaper.wallpaper.isBlurred) : wallpaper
         if case let .file(_, _, settings, true, _) = base, settings.colors.isEmpty {

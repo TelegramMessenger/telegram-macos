@@ -141,7 +141,7 @@ final class StartPages {
             guard let before = page.before else {
                 return reportAndClose(page, ["answer": "no controls", "controls": controls(page.screen, menu: false).map(\.name)])
             }
-            if let error = Self.documents(in: page.screen).compactMap({ $0.runtime.lastActionError }).first {
+            if let error = Self.documents(in: page.screen).compactMap({ $0.pageError }).first {
                 return reportAndClose(page, ["answer": "error " + error])
             }
             let opened = route().filter { page.route[$0.key] == nil }.values.sorted()
@@ -220,8 +220,8 @@ final class StartPages {
         let focused: Bool
     }
 
-    private func hasMenu(_ element: Element, in document: Document) -> Bool {
-        guard let action = element.style.onMenu else { return false }
+    private func hasMenu(_ action: Int32?, in document: Document) -> Bool {
+        guard let action else { return false }
         func emitsMenu(_ ops: [ActionOp]) -> Bool {
             guard ops.count == 1, let op = ops.first else { return false }
             switch op {
@@ -250,11 +250,10 @@ final class StartPages {
                 let local = CGPoint(x: CGFloat(frame[0]) + CGFloat(frame[2]) / 2, y: CGFloat(frame[1]) + CGFloat(frame[3]) / 2)
                 let point = view.convert(local, to: nil)
                 guard start.window.root.hitTest(point) === view else { continue }
-                let element = path.split(separator: ".").dropFirst().compactMap { Int($0) }.reduce(view.runtime.root) { $0.children[$1] }
-                guard !element.style.disabled, view.automationVisible(element) else { continue }
+                guard let element = view.element(atPath: path), !element.style.disabled, view.automationVisible(element) else { continue }
                 let taps = element.style.onTap != nil || element.kind == .button || element.kind == .toggle
                 let primary = taps && view.interactiveElement(at: local) === element
-                let secondary = hasMenu(element, in: view.runtime.document) && view.deepestElement(at: local, where: { $0.style.onMenu != nil }) === element
+                let secondary = hasMenu(element.style.onMenu, in: view.pageDocument) && view.deepestElement(at: local, where: { $0.style.onMenu != nil }) === element
                 guard primary || secondary else { continue }
                 let children = rows.dropFirst(index + 1).prefix { ($0["path"] as? String)?.hasPrefix(path + ".") == true }
                 let title = children.lazy.filter { $0["visible"] as? Bool == true }.compactMap { $0["text"] as? String }.first
@@ -270,14 +269,14 @@ final class StartPages {
     }
 
     private func pending(_ screen: LoomPresentable) -> Int {
-        Self.documents(in: screen).reduce(0) { $0 + $1.runtime.pendingAwaitCount }
+        Self.documents(in: screen).reduce(0) { $0 + $1.pendingAwaitCount }
     }
 
     private func snapshot(_ screen: LoomPresentable) -> [Value] {
         Self.documents(in: screen).filter { $0.window != nil }.flatMap { view -> [Value] in
             view.inspectionRows().filter { $0["visible"] as? Bool == true }.map { row -> Value in
                 Value.string(["kind", "id", "text", "value", "selected", "focused", "disabled"].map { String(describing: row[$0]) }.joined(separator: "|"))
-            } + view.runtime.document.state.map { view.runtime.value(of: $0.name) ?? .null }
+            } + view.pageDocument.state.map { view.value(of: $0.name) ?? .null }
         }
     }
 
@@ -301,11 +300,11 @@ final class StartPages {
     private func functions(of screen: LoomPresentable) -> [String: [String]] {
         var missing: Set<String> = [], answered: Set<String> = [], silent: Set<String> = []
         for view in Self.documents(in: screen) {
-            let libraries = view.context.libraries, unimplemented = Set(libraries.unimplemented), document = view.runtime.document
+            let libraries = view.context.libraries, unimplemented = Set(libraries.unimplemented), document = view.pageDocument
             missing.formUnion(document.functions.filter { !$0.hasPrefix("store.") && (libraries.functions(named: $0).isEmpty || unimplemented.contains($0)) })
             for source in document.sources {
                 let slot = document.state[Int(source.slot)], name = document.functions[Int(source.function)]
-                if view.runtime.value(of: slot.name) == slot.initial { silent.insert(name) } else { answered.insert(name) }
+                if view.value(of: slot.name) == slot.initial { silent.insert(name) } else { answered.insert(name) }
             }
         }
         return ["missing": missing.sorted(), "answered": answered.sorted(), "silent": silent.sorted()]

@@ -92,9 +92,9 @@ class AppDataHookTests(unittest.TestCase):
         app = APP.read_text()
         self.assertIn("hooks.connect(self)", app)
         wiring = WIRING.read_text()
-        self.assertIn("deleteHiddenSpace = ", wiring)
-        broken = wiring.replace("deleteHiddenSpace = ", "let unused = ")
-        self.assertIn("deleteHiddenSpace", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, mac(app)))
+        self.assertIn("confirmClearHistory = ", wiring)
+        broken = wiring.replace("confirmClearHistory = ", "let unused = ")
+        self.assertIn("confirmClearHistory", declared(BACKEND.read_text()) - installed(SCREENS.read_text(), broken, mac(app)))
 
 
 if __name__ == "__main__":

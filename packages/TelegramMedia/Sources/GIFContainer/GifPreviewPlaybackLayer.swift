@@ -12,8 +12,8 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 
-public final class LoomMediaPlayerLayer: LoomLayerProvider {
-    private let surface = MediaPlayerSurface()
+public final class LoomMediaPlayerLayer: LoomSlotLayer {
+    private let surface = MediaPlayerSurface(hidesUntilReady: true)
     public let player: MediaPlayer
     public let resourceId: String
     public let source: String
@@ -40,12 +40,12 @@ public final class LoomMediaPlayerLayer: LoomLayerProvider {
         player.attachPlayerSurface(surface)
     }
     deinit { player.pause() }
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
     public func setPlayable(_ playable: Bool) { self.playable = playable; applyPlayback() }
     private func applyPlayback() { if playable && !locked { player.play() } else { player.pause() } }
 }
 
-public final class GifPreviewPlaybackLayer: LoomLayerProvider {
+public final class GifPreviewPlaybackLayer: LoomSlotLayer {
     public let nativeContent: LoomHostLayer = SimpleLayer()
     public let playsMedia = true
     public let playbackVisibleAncestorID: String?
@@ -84,8 +84,8 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
         if view == nil { setPlayable(false) }
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        layer.cornerRadius = { if case let .record(c) = element.style.corners, let r = c["all"]?.asFiniteDouble { return CGFloat(r) }; return element.style.cornerRadius }()
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        layer.cornerRadius = { if case let .record(c) = slot.corners, let r = c["all"]?.asFiniteDouble { return CGFloat(r) }; return slot.cornerRadius }()
         layer.masksToBounds = layer.cornerRadius > 0
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale else { return }
         let bounds = CGRect(origin: .zero, size: size)

@@ -4,7 +4,8 @@ import Postbox
 import TelegramCore
 import FoundationUtils; import Colors
 import LoomCore
-@testable import LoomUI
+import LoomTelegram
+@_spi(LoomTools) import LoomUI
 import TelegramTheme
 import ColorPalette
 import TelegramUtils

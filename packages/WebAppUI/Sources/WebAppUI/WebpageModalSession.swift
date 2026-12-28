@@ -369,7 +369,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         let view = webViews.makeView(setup) { [weak self] in self?.receive($0) }
         webView = view
         slot = WebPageSlot(view) { [weak self] element, theme, _ in
-            self?.slot?.view.layer?.backgroundColor = theme.colorOrNil(element.style.background) ?? .clear
+            self?.slot?.view.layer?.backgroundColor = theme.colorOrNil(element.background) ?? .clear
         }
     }
 

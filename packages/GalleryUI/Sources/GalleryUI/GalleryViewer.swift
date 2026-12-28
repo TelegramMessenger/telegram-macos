@@ -883,9 +883,7 @@ public class GalleryViewer {
 
     public func saveAs(_ fast: Bool = false) {
         guard let item = pager.selectedItem, !isItemProtected(item), item.entry.message?.adAttribute == nil else { return }
-        guard fast else {
-            return saveDisposable.set(item.export(for: window)?.save())
-        }
+        guard fast else { return saveDisposable.set(item.export(for: window)?.save()) }
         guard let file = item.entry.file else { return saveToDownloads(item) }
         confirmLockdownFileExport(file, for: window) { [weak self] confirmed in
             if confirmed, self?.pager.selectedItem?.stableId == item.stableId { self?.saveToDownloads(item) }
@@ -911,12 +909,11 @@ public class GalleryViewer {
                 TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: $0.representations.last!.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
             }
             guard let file else { return }
-            let context = self.context
+            let (context, window) = (self.context, self.window)
             let reveal: () -> Void = { [weak self] in
                 showInFinder(file, account: context.account)
                 self?.close(false)
             }
-            let window = self.window
             _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
                 LoomAppUI.toast(L.unscoped.unknownError, for: window)
             }).start()

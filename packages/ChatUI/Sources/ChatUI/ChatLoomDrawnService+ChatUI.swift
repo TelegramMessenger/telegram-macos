@@ -152,10 +152,8 @@ extension ChatLoomDrawnCard {
               let palette, theme.identity == palette,
               let presentation = (row as? ChatCompactActivityItem)?.presentation ?? (row as? ChatCompactAssistantWidgetItem)?.presentation else { return nil }
         guard width.isSettled, row.oldWidth == width.points else { return .staleWidth }
-        let filter = presentation.contentFilter
-        let filterID: AnyHashable? = filter.isIdentity ? nil : AnyHashable(filter)
         guard presentation.colors == theme.presentation.colors, presentation.fontSize == theme.presentation.fontSize,
-              presentation.fonts.id == theme.presentation.fonts.id, filterID == theme.filterID else { return nil }
+              presentation.fonts.id == theme.presentation.fonts.id, presentation.hostTextContentFilter?.id == theme.filterID else { return nil }
         let state = owner.cardState
         state.list = list
         return make(row, width: width.points, env: Env(key: key, state: state)).map { .card($0) }

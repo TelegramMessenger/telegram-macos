@@ -63,7 +63,8 @@ pub fn run(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     if preserves_raw > 1 {
         return false;
     }
-    let (Ok(left_count), Ok(right_count)) = (usize::try_from(left_raw), usize::try_from(right_raw))
+    let (Ok(left_count), Ok(right_count)) =
+        (usize::try_from(left_raw), usize::try_from(right_raw))
     else {
         return false;
     };
@@ -133,24 +134,12 @@ mod tests {
     #[test]
     fn changes_round_trip_and_refuses_bad_input() {
         let input = pack(&[
-            2,
-            3,
-            1,
-            0,
-            42,
-            (1u64 << 32),
-            1,
-            42,
-            9,
-            2,
-            0,
-            0,
-            0,
-            42,
-            (1u64 << 32),
-            1,
-            42,
-            9,
+            2, 3, 1,
+            0, 42, (1u64 << 32),
+            1, 42, 9,
+            2, 0, 0,
+            0, 42, (1u64 << 32),
+            1, 42, 9,
         ]);
         let mut out = vec![0u8; (4 + 2 + 3 + 4) * 8];
         assert!(run(0, &input, &mut out));

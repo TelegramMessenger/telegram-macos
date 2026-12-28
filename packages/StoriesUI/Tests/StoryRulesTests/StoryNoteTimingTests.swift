@@ -13,40 +13,24 @@ final class StoryNoteTimingTests: XCTestCase {
         Timing(start: start, duration: duration, trimStart: trimStart, trimEnd: trimEnd)
     }
 
-    func testTheNoteEndsAfterItsTrimmedLength() {
-        XCTAssertTrue(timing().isValid)
-        XCTAssertEqual(timing().end, 6)
+    func testInvalidTimings() {
+        let invalid = [timing(start: -1), timing(start: .nan), timing(duration: .infinity),
+                       timing(trimStart: -0.5), timing(trimStart: 5), timing(trimEnd: 11)]
+        for note in invalid {
+            XCTAssertFalse(note.isValid, "\(note)")
+            XCTAssertNil(note.noteTime(at: 3), "\(note)")
+        }
     }
 
-    func testBrokenTimingsAreInvalid() {
-        XCTAssertFalse(timing(start: -1).isValid)
-        XCTAssertFalse(timing(start: .nan).isValid)
-        XCTAssertFalse(timing(duration: .infinity).isValid)
-        XCTAssertFalse(timing(trimStart: -0.5).isValid)
-        XCTAssertFalse(timing(trimStart: 5).isValid)
-        XCTAssertFalse(timing(trimEnd: 11).isValid)
-    }
-
-    func testANoteFrameIsShownFromItsStartUntilJustBeforeItsEnd() {
-        XCTAssertNil(timing().noteTime(at: 1.5))
-        XCTAssertEqual(timing().noteTime(at: 2), 1)
-        XCTAssertEqual(timing().noteTime(at: 4.5), 3.5)
-        XCTAssertNil(timing().noteTime(at: 6))
-    }
-
-    func testAnInvalidNoteShowsNoFrame() {
-        XCTAssertNil(timing(trimEnd: 11).noteTime(at: 3))
-    }
-
-    func testTheOverlapIsCutToTheStoryRange() {
-        XCTAssertEqual(timing().overlap(from: 0, to: 20), StoryNoteOverlap(start: 2, end: 6))
-        XCTAssertEqual(timing().overlap(from: 3, to: 5), StoryNoteOverlap(start: 3, end: 5))
-        XCTAssertEqual(timing().overlap(from: 4, to: 20), StoryNoteOverlap(start: 4, end: 6))
-    }
-
-    func testANoteOutsideTheStoryRangeHasNoOverlap() {
-        XCTAssertNil(timing().overlap(from: 6, to: 20))
-        XCTAssertNil(timing().overlap(from: 0, to: 2))
+    func testTrimmedNoteIncludesItsStartAndExcludesItsEnd() {
+        let note = timing()
+        XCTAssertTrue(note.isValid)
+        XCTAssertEqual(note.end, 6)
+        XCTAssertEqual([1.5, 2, 4.5, 6].map(note.noteTime), [nil, 1, 3.5, nil])
+        let ranges = [0.0...20, 3...5, 4...20, 6...20, 0...2]
+        XCTAssertEqual(ranges.map { note.overlap(from: $0.lowerBound, to: $0.upperBound) }, [
+            .init(start: 2, end: 6), .init(start: 3, end: 5), .init(start: 4, end: 6), nil, nil
+        ])
     }
 
     func testDraftsKeepTheirStoredFormat() throws {

@@ -42,6 +42,8 @@ final class ExportJsonWriterTests: XCTestCase {
             (.gif(thumb: nil, src: nil), ["file": note, "media_type": "animation"]),
             (.roundVideo(thumb: nil, src: nil, duration: nil), ["file": note, "media_type": "video_message"]),
             (.sticker(src: nil, thumb: nil, width: nil, height: nil, emoji: "🌍"), ["file": note, "media_type": "sticker", "sticker_emoji": "🌍"]),
+            (.sticker(src: nil, thumb: "a.jpg", width: 32, height: 32, emoji: nil), ["file": note, "media_type": "sticker", "thumbnail": "chats/0000_A/a.jpg", "width": 32, "height": 32]),
+            (.sticker(src: "a.webp", thumb: "a.jpg", width: nil, height: nil, emoji: nil), ["file": "chats/0000_A/a.webp", "media_type": "sticker"]),
             (.voice(src: nil, status: "0:05"), ["file": note, "media_type": "voice_message", "status": "0:05"]),
             (.audio(src: nil, title: "Song", status: "3 MB"), ["file": note, "media_type": "audio_file", "title": "Song", "status": "3 MB"]),
             (.file(src: nil, thumb: nil, title: "a.pdf", status: "9 MB"), ["file": note, "file_name": "a.pdf", "status": "9 MB"]),
@@ -121,19 +123,13 @@ final class ExportJsonWriterTests: XCTestCase {
         try writer.begin(about: "Чаты")
         let url = directory.appendingPathComponent("result.json")
         let written = try Data(contentsOf: url)
-        let output = try OpenOutput(url, writer: writer)
-
-        try output.makeUnwritable()
-        writer.writeSection("contacts", object: ["name": "Ж🌍"])
-        let first = try XCTUnwrap(writer.writeError as NSError?)
-        #if os(Windows)
-        XCTAssertEqual((writer.writeError as? CocoaError)?.code, .fileWriteNoPermission)
-        #else
-        XCTAssertEqual(first.domain, NSPOSIXErrorDomain)
-        XCTAssertEqual(first.code, Int(EBADF))
-        #endif
-
-        output.restore()
+        let original = try XCTUnwrap(writer.handle)
+        let first = try writer.withReadOnlyOutput(at: url) {
+            writer.writeSection("contacts", object: ["name": "Ж🌍"])
+            return try XCTUnwrap(writer.writeError as NSError?)
+        }
+        assertExportWriteDenied(first)
+        XCTAssertTrue(writer.handle === original)
         writer.beginChats(about: "Чаты")
         XCTAssertEqual(writer.finish().path, url.path)
         XCTAssertTrue(writer.writeError as NSError? === first)
@@ -174,92 +170,42 @@ final class ExportJsonWriterTests: XCTestCase {
     }
 }
 
-#if os(Windows)
-final class OpenOutput {
-    private let url: URL
-    private let getHandle: () -> FileHandle?
-    private let setHandle: (FileHandle?) -> Void
-    private var original: FileHandle?
-    private var unwritable: FileHandle?
-
-    convenience init(_ url: URL, writer: ExportJsonWriter) throws {
-        try self.init(url, get: { writer.handle }, set: { writer.handle = $0 })
-    }
-
-    convenience init(_ url: URL, writer: ChatExportHtmlWriter) throws {
-        try self.init(url, get: { writer.handle }, set: { writer.handle = $0 })
-    }
-
-    private init(_ url: URL, get: @escaping () -> FileHandle?, set: @escaping (FileHandle?) -> Void) throws {
-        self.url = url
-        self.getHandle = get
-        self.setHandle = set
-    }
-
-    func makeUnwritable() throws {
-        original = getHandle()
-        let readOnly = try FileHandle(forReadingFrom: url)
-        unwritable = readOnly
-        setHandle(readOnly)
-    }
-
-    func restore() {
-        if getHandle() === unwritable {
-            unwritable?.closeFile()
-        }
-        unwritable = nil
-        if let original {
-            setHandle(original)
-            self.original = nil
-        }
-    }
-
-    deinit {
-        if getHandle() === unwritable {
-            unwritable?.closeFile()
-            setHandle(nil)
-        }
-        original?.closeFile()
-    }
+protocol ExportTestWriter: AnyObject {
+    var handle: FileHandle? { get set }
 }
-#else
-final class OpenOutput {
-    private let descriptor: Int32
-    private let original: Int32
 
-    convenience init(_ url: URL, writer: ExportJsonWriter) throws {
-        try self.init(url)
-    }
+extension ExportJsonWriter: ExportTestWriter {}
+extension ChatExportHtmlWriter: ExportTestWriter {}
 
-    convenience init(_ url: URL, writer: ChatExportHtmlWriter) throws {
-        try self.init(url)
-    }
-
-    init(_ url: URL) throws {
-        var file = stat()
+extension ExportTestWriter {
+    func withReadOnlyOutput<T>(at url: URL, _ write: () throws -> T) throws -> T {
+        let output = try XCTUnwrap(handle)
+        #if !os(Windows)
+        var file = stat(), opened = stat()
         XCTAssertEqual(stat(url.path, &file), 0)
-        let open = (0 ..< getdtablesize()).first { descriptor in
-            var candidate = stat()
-            return fstat(descriptor, &candidate) == 0 && candidate.st_dev == file.st_dev && candidate.st_ino == file.st_ino
+        XCTAssertEqual(fstat(output.fileDescriptor, &opened), 0)
+        XCTAssertEqual(opened.st_dev, file.st_dev)
+        XCTAssertEqual(opened.st_ino, file.st_ino)
+        #endif
+        let readOnly = try FileHandle(forReadingFrom: url)
+        handle = readOnly
+        defer {
+            if handle === readOnly {
+                readOnly.closeFile()
+                handle = output
+            } else {
+                output.closeFile()
+            }
         }
-        descriptor = try XCTUnwrap(open)
-        original = dup(descriptor)
-        XCTAssertGreaterThanOrEqual(original, 0)
-    }
-
-    func makeUnwritable() throws {
-        let readOnly = open("/dev/null", O_RDONLY)
-        XCTAssertGreaterThanOrEqual(readOnly, 0)
-        defer { close(readOnly) }
-        XCTAssertEqual(dup2(readOnly, descriptor), descriptor)
-    }
-
-    func restore() {
-        XCTAssertEqual(dup2(original, descriptor), descriptor)
-    }
-
-    deinit {
-        close(original)
+        return try write()
     }
 }
-#endif
+
+func assertExportWriteDenied(_ error: Error, file: StaticString = #filePath, line: UInt = #line) {
+    #if os(Windows)
+    XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission, file: file, line: line)
+    #else
+    XCTAssertEqual((error as NSError).domain, NSPOSIXErrorDomain, file: file, line: line)
+    XCTAssertEqual((error as NSError).code, Int(EBADF), file: file, line: line)
+    #endif
+}

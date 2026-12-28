@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 import PickerHitTest
 
-class EntertainmentHostedPageControl: LoomHostProvider {
+class EntertainmentHostedPageControl: LoomSlotControl {
     let nativeHost: LoomHost
     private var axisLock = PickerAxisLock()
 
@@ -14,7 +14,7 @@ class EntertainmentHostedPageControl: LoomHostProvider {
         scroll?.onUnconsumedScrollWheel = { [weak self] event in event.platformEvent.map { self?.swallows($0) == true } == true }
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
 
     private func swallows(_ event: PlatformInputEvent) -> Bool {
         let phase = event.scrollPhase, momentum = event.momentumScrollPhase

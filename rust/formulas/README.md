@@ -12,7 +12,7 @@ Reads formulas written as in TeX and lays them out. A string goes in, one flat l
 - Letters give their width in units of the font, everything else is in points, with `y` upwards from the lower edge.
 - `foreign` lists the texts with letters that the font lacks. A system that draws them in another font measures them and calls `render` again with these sizes, in the same order. Without them, the empty box of the font is used.
 
-The app calls the crate through `rust/app/src/formulas.rs`. The limits are the ones of the Swift version: 64 levels of nesting, 100,000 cells in a table, a picture of 8,192 points in width and height and 4 million square points. New are limits of 16 MB for one formula and 1 MB for the font.
+The app calls the crate through `rust/app/src/formulas.rs`. The limits are the ones of the Swift version: 64 levels of nesting, 100,000 cells in a table, a picture of 8,192 points in width and height and 4 million square points. The reader allows up to 16 MiB of text, 262,144 atoms and 262,144 cells across all tables. The font is limited to 1 MiB. The app accepts at most 65,536 marks and 16 MiB per drawing.
 
 ## Commands that Swift lacks
 

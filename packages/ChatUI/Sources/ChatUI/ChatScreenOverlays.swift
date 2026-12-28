@@ -20,7 +20,7 @@ extension ChatControllerView {
     func setThemeSelector(_ slot: LoomViewSlot?) {
         screenHost.slots.show(slot, slot: .overlay, as: .selector)
         movePanels(animated: true)
-        syncHistoryInset(inputView.height(for: frame.width))
+        syncHistoryInset(inputView.height(for: frame.width), animated: true)
     }
 
     func forceCancelPendingStars() {

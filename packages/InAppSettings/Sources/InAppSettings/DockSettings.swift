@@ -9,20 +9,9 @@ public struct DockSettings: Codable, SettingsRecord, Equatable {
     public static var defaultSettings: DockSettings {
         return DockSettings(iconSelected: nil)
     }
-}
 
-extension DockSettings {
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
-        self.iconSelected = try container.decodeIfPresent(String.self, forKey: "is")
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encodeIfPresent(self.iconSelected, forKey: "is")
-
+    private enum CodingKeys: String, CodingKey {
+        case iconSelected = "is"
     }
 }
 

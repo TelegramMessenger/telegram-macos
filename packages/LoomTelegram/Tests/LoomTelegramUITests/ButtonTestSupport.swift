@@ -1,23 +1,28 @@
 import AppKit
-import LoomCompiler
+import XCTest
 import LoomCore
-import LoomTelegram
 import LoomUI
 
-func makeButtonTestView(_ source: String, windows: inout [NSWindow], size: CGSize = CGSize(width: 240, height: 120),
-                        theme: LoomTheme = .light, prelude: String? = LoomPrelude.telegram) throws -> LoomView {
-    let document = try LoomCompiler.compile(source, prelude: prelude)
-    let frame = CGRect(origin: .zero, size: size)
-    let view = LoomView(document: try Document(data: document.encoded()), theme: theme, frame: frame)
-    return mountTestView(view, windows: &windows)
-}
-
 extension WindowTestCase {
+    func assertPressedViewReleased(file: StaticString = #filePath, line: UInt = #line, makeView: () throws -> LoomView) throws {
+        weak var weakView: LoomView?
+        try autoreleasepool {
+            let view = try makeView()
+            let button = try firstElement(view, .button, file: file, line: line)
+            view.mouseMoved(with: mouse(.mouseMoved, at: button, in: view))
+            view.mouseDown(with: mouse(.leftMouseDown, at: button, in: view))
+            weakView = view
+            closeTestWindows(detach: true)
+        }
+        let deadline = Date().addingTimeInterval(5)
+        while weakView != nil && Date() < deadline {
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertNil(weakView, file: file, line: line)
+    }
+
     func mountWindow(_ view: LoomView, titled: Bool = false) {
-        let window = NSWindow(contentRect: view.frame, styleMask: titled ? [.titled] : [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
+        windows.append(makeTestWindow(showing: view, titled: titled))
     }
 
     func mountTitled(_ view: LoomView) -> LoomView {
@@ -25,8 +30,6 @@ extension WindowTestCase {
         view.updateNow()
         return view
     }
-
-    func closeLastTestWindow() { windows.removeLast().close() }
 }
 
 func makeTestPlatformView(wantsLayer: Bool = false) -> NSView {

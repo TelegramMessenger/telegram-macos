@@ -43,8 +43,7 @@ extension ColorStripTests {
         let view = try make(["#2481cc", "#ff8800", "#40c040"], selected: 2)
         defer { closeLastTestWindow() }
         view.runtime.set("colors", .list(["#2481cc", "#ff8800", "#40c040", "#ff3399"].map { .string($0) }))
-        view.runtime.set("selected", .int(3))
-        view.updateNow()
+        view.setAndUpdate("selected", .int(3))
         XCTAssertNotNil(frames(view, width: 350 - 135 - 30, height: 30).first, "the field takes the add button's place")
         XCTAssertFalse(frames(view, width: 30, height: 30).contains { $0.minX == 310 })
         XCTAssertTrue(frames(view, width: 30, height: 30).contains { $0.minX == 305 }, "close button 5 pt inside the field's right end")
@@ -66,8 +65,7 @@ extension ColorStripTests {
     func testSoftGrowIsTheNonBounceSpring() throws {
         let view = try make(["#2481cc"], add: false)
         defer { closeLastTestWindow() }
-        view.runtime.set("colors", .list(["#2481cc", "#ff8800"].map { .string($0) }))
-        view.updateNow()
+        view.setAndUpdate("colors", .list(["#2481cc", "#ff8800"].map { .string($0) }))
         let swatch = try XCTUnwrap(frames(view, width: 30, height: 30).first { $0.minX == 45 })
         _ = swatch
         let layers = allLayers(view).filter { $0.frame.size == CGSize(width: 30, height: 30) && $0.animation(forKey: "appear") != nil }
@@ -88,8 +86,7 @@ extension ColorStripTests {
     func testSoftGrowHoldKeepsTheEndValue() throws {
         let view = try make(["#2481cc", "#ff8800"], selected: 0)
         defer { closeLastTestWindow() }
-        view.runtime.set("selected", .int(1))
-        view.updateNow()
+        view.setAndUpdate("selected", .int(1))
         let ring = try XCTUnwrap(allLayers(view).first { $0.frame.size == CGSize(width: 26, height: 26) && $0.animation(forKey: "appear") != nil })
         let scale = try XCTUnwrap(ring.animation(forKey: "appear") as? CASpringAnimation)
         XCTAssertFalse(scale.isRemovedOnCompletion)
@@ -99,8 +96,7 @@ extension ColorStripTests {
     func testSoftShrinkLeavesToATenth() throws {
         let view = try make(["#2481cc", "#ff8800"], selected: 0)
         defer { closeLastTestWindow() }
-        view.runtime.set("colors", .list([.string("#2481cc")]))
-        view.updateNow()
+        view.setAndUpdate("colors", .list([.string("#2481cc")]))
         let leaving = try XCTUnwrap(allLayers(view).first { $0.animation(forKey: "retireScale") != nil && $0.frame.size == CGSize(width: 30, height: 30) })
         let scale = try XCTUnwrap(leaving.animation(forKey: "retireScale") as? CASpringAnimation)
         XCTAssertEqual(scale.toValue as? CGFloat, 0.1)

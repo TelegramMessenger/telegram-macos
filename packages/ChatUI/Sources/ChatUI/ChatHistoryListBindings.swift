@@ -15,6 +15,7 @@ final class ChatLoomHistoryList {
     let root: LoomView
     let isAttached: Bool
     let drawnRows: ChatLoomDrawnRows
+    private(set) lazy var pins = ChatHistoryPins(list: self)
     let interaction = ChatLoomDrawnRowInteraction()
     let delivery = PublicationState()
     let resources = ResourceState()
@@ -36,7 +37,6 @@ final class ChatLoomHistoryList {
     private var drawnAssistantTheme: Reference??
     var view: LoomView { root }
     var loomView: LoomView? { root }
-    var scrollElement: Element? { root.firstScroll() }
     private var screen: LoomEmbeddedScreen?
     private var nextKey = 0
     private var itemRowState: [Int: [String: Value]] = [:]
@@ -76,7 +76,7 @@ final class ChatLoomHistoryList {
             _ = self.bindDrawnRows(to: view, owner: owner)
             self.attachedImagesIdentity = nil
             if let drawnTheme = self.drawnTheme { self.updateAttachedReference(drawnTheme.presentation) }
-            view.configureTable(from: view.runtime.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
+            view.configureTable(from: view.pageDocument, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         }
         root.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         chainAttachedImages()
@@ -207,7 +207,7 @@ final class ChatLoomHistoryList {
         }
         guard next != rowState else { return }
         rowState = next
-        root.runtime.set(ChatLoomDrawnRowState.stateName, .record(LoomRecord(next)))
+        root.set(ChatLoomDrawnRowState.stateName, .record(LoomRecord(next)))
         if update { root.updateNow() }
     }
 
@@ -223,7 +223,7 @@ final class ChatLoomHistoryList {
 
     private func stripScrolled(_ strip: Element) {
         let id = strip.style.id
-        guard id.hasPrefix("rt"), let key = Self.drawnRowKey(containing: strip) else { return }
+        guard id.hasPrefix("rt"), let key = strip.ancestorValue({ $0.hasPrefix("m") ? Int($0.dropFirst()) : nil }) else { return }
         let range = strip.contentSize.width - strip.frame.width
         let progress = Value.double(range > 0 ? Double(min(1, max(0, strip.scrollOffset.x / range))) : 0)
         let thumb = ChatLoomDrawnRichTextContent.scrollerThumbId(id)
@@ -235,16 +235,6 @@ final class ChatLoomHistoryList {
     private func forgetStrips(_ key: Int) {
         guard stripRowState.removeValue(forKey: key) != nil else { return }
         scheduleRowState()
-    }
-
-    private static func drawnRowKey(containing element: Element) -> Int? {
-        var current = element.parent
-        while let ancestor = current {
-            let id = ancestor.style.id
-            if id.hasPrefix("m"), let key = Int(id.dropFirst()) { return key }
-            current = ancestor.parent
-        }
-        return nil
     }
 
     func updateAttachedReference(_ presentation: TelegramPresentationTheme) {
@@ -261,7 +251,9 @@ final class ChatLoomHistoryList {
         let source = element.style.image
         guard source.hasPrefix(ChatSurfaceControl.sourcePrefix),
               let key = source.dropFirst(ChatSurfaceControl.sourcePrefix.count).split(separator: ":").first.flatMap({ Int($0) }) else { return nil }
-        return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(for: element, key: key, in: root)
+        return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(release: { [weak root, weak element] in
+            if let element { _ = root?.releaseNative(for: element) }
+        }, key: key, in: root)
     }
 
     func rootScrolled() {
@@ -275,7 +267,7 @@ final class ChatLoomHistoryList {
     }
 
     func bindDrawnRows(to view: LoomView, owner: ChatLoomDrawnRows) -> Bool {
-        let lists = view.runtime.lazyForEaches
+        let lists = view.pageLists
         guard lists.count == 1, let list = lists.first else { return false }
         return view.bindLazyRowResources(to: list, prepare: { [weak self] lifetime, value in
             guard let self, let row = LoomTableRow.identity(value), lifetime.key == .int(row.key),
@@ -309,8 +301,7 @@ final class ChatLoomHistoryList {
     }
 
     func orderIndex(of item: HostedRowItem) -> Int? {
-        guard let key = keys[item.stableId], let position = positions[key] else { return nil }
-        return order.count - 1 - position
+        drawnKey(for: item).flatMap(rowLocation)?.index
     }
 
     func key(for item: HostedRowItem) -> Int {

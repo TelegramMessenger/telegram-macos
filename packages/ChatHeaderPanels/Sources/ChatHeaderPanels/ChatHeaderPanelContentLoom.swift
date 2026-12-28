@@ -155,8 +155,8 @@ final class ChatPinnedLoomView: ChatMediaPanel {
         ]))
     }
 
-    override func hostedLayer(_ element: Element) -> LoomHostedLayer? {
-        tasks && element.style.image == "pinned:tasks" ? ActivitySurfaceHost(document?.view, ancestor: documentKey + "|open") : nil
+    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        tasks && element.image == "pinned:tasks" ? ActivitySurfaceHost(document?.view, ancestor: documentKey + "|open") : nil
     }
 
     func updateCopyProtection(_ enabled: Bool) {
@@ -189,7 +189,7 @@ final class ChatTopicTabs: ChatMediaPanel {
     override class var screenId: String { "chat.header.monoforum" }
     override func stateRecord() -> Value {
         guard let data = headerState.monoforumHorizontal, let images = images as? ChatHeaderPanelContentImages else { return .record(["items": .list([])]) }
-        document?.view.runtime.set("pinnedOrder", .null)
+        document?.view.set("pinnedOrder", .null)
         let context = chatInteraction.interactionContext
         images.inline.removeAll(keepingCapacity: true)
         return .record(data.records(chatInteraction) { item, id in

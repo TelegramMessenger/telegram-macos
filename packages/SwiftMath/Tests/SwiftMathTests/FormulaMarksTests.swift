@@ -1,6 +1,6 @@
 import XCTest
 import PlatformServices
-import SwiftMath
+@testable import SwiftMath
 
 final class FormulaMarksTests: XCTestCase {
     private let fonts = Platform.headless().formulaFonts
@@ -205,6 +205,45 @@ final class FormulaMarksTests: XCTestCase {
         for (fonts, x) in [(FakeFormulaFonts(), 20), (FakeFormulaFonts(letterWidth: 1.5), 60)] as [(FakeFormulaFonts, CGFloat)] {
             let marks = try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: fonts)).drawing.marks
             XCTAssertEqual(marks.map(\.rounded).last, .text("1", size: 20, at: CGPoint(x: x, y: 0), origin: CGPoint(x: 0, y: 4)))
+        }
+    }
+
+    func testInvalidSizesAndMeasurementsAreRefused() {
+        for size: CGFloat in [.nan, .infinity, -1, 0, 8193] {
+            XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: size, fonts: fonts))
+        }
+        XCTAssertNil(MTMathRenderer.render(latex: #"\text{ж}"#, fontSize: 20, fonts: FakeFormulaFonts(letterWidth: .infinity)))
+    }
+
+    func testIncompleteAndInvalidDrawingRecordsAreRefused() throws {
+        let font = try formula("1").drawing.font
+        func numbers(_ values: Double...) -> [UInt8] {
+            values.flatMap { value in (0..<8).map { UInt8(truncatingIfNeeded: value.bitPattern >> ($0 * 8)) } }
+        }
+        let header: [UInt8] = [0] + numbers(1, 1, 0, 1, 1)
+        let text: [UInt8] = [0] + numbers(20, 0, 0, 0, 0)
+        let sign: [UInt8] = [1] + numbers(20, 1, 0, 0)
+        func check(_ bytes: [UInt8], line: UInt = #line) {
+            var answer = FormulaAnswer(bytes)
+            XCTAssertNil(answer.drawing(with: font), line: line)
+        }
+        for end in header.indices { check(Array(header[..<end])) }
+        let records: [[UInt8]] = [text + [1, 0, 0, 0, 65], sign + [1, 0, 0, 0, 42, 0, 0, 0, 0, 0], [2] + numbers(0, 0, 1, 1, 1)]
+        for record in records {
+            for end in 1 ..< record.count { check(header + record[..<end]) }
+            var answer = FormulaAnswer(header + record)
+            XCTAssertNotNil(answer.drawing(with: font))
+        }
+        check([1] + numbers(1, 1, 0, 1, 1))
+        check([0] + numbers(.nan, 1, 0, 1, 1))
+        check([0] + numbers(4096, 4096, 0, 4096, 4096))
+        check(header + [4] + numbers(0, 0, 0, 0, 1))
+        check(header + text + [1, 0, 0, 0, 255])
+        check(header + sign + [255, 255, 255, 255])
+        check(header + sign + [1, 0, 0, 0, 42, 0, 0, 0, 128, 127])
+        for bytes: [UInt8] in [[1], [1, 1], [1, 0] + numbers(20) + [255, 255, 255, 255]] {
+            var answer = FormulaAnswer(bytes)
+            XCTAssertNil(answer.measure(with: font))
         }
     }
 

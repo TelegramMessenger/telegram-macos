@@ -106,27 +106,34 @@ fn paint_part<'a>(frame: &Frame<'a>, size: Size, turn: Turn, order: Order, pictu
     }
 }
 
+#[inline(never)]
 fn fill<'a, const COUNT: usize>(
     plane: &Shown,
     [left, top]: [usize; 2],
     quarter: bool,
     stripe: &'a mut [u8],
     stride: usize,
-    sums: &mut Option<Sums>,
+    sums: &mut Option<Box<Sums>>,
 ) -> Plane<'a> {
     let side = SIDE * COUNT;
     let width = stride.min(if quarter { plane.size.height } else { plane.size.width } - left);
-    let [mut tile, mut turned]: [Tile<COUNT>; 2] = [[[[Block::default(); COUNT]; SIDE]; COUNT]; 2];
+    let mut tile: Tile<COUNT> = [[[Block::default(); COUNT]; SIDE]; COUNT];
+    let mut turned = [[Block::default(); COUNT]; SIDE];
     for at in (0..width).step_by(side) {
         let (column, line) = if quarter { (top, left + at) } else { (left + at, top) };
         let count = side.min(plane.size.height - line);
         plane.read(column, line, &mut tile.as_flattened_mut()[..count], sums);
-        if quarter {
-            transpose(&tile, &mut turned);
-        }
-        let tile = if quarter { &turned } else { &tile };
-        for (line, row) in tile.as_flattened().iter().zip(stripe.chunks_exact_mut(stride)) {
-            row[at..][..side].copy_from_slice(line.as_flattened());
+        let mut rows = stripe.chunks_exact_mut(stride);
+        for (across, lines) in tile.iter().enumerate() {
+            let lines = if quarter {
+                transpose(&tile, across, &mut turned);
+                &turned
+            } else {
+                lines
+            };
+            for (line, row) in lines.iter().zip(&mut rows) {
+                row[at..][..side].copy_from_slice(line.as_flattened());
+            }
         }
     }
     Plane { bytes: stripe, stride }

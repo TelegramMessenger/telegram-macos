@@ -234,7 +234,7 @@ final class ChatInputAttachModel {
         icon.onEvent = { [weak self] name, args in
             guard let self else { return }
             switch name {
-            case "partTap": showMenu(acceptsCurrentClick: self.icon.menuView?.runtime.isHandlingDirectInput == true)
+            case "partTap": showMenu(acceptsCurrentClick: self.icon.menuView?.isHandlingDirectInput == true)
             case "partLong", "partMenu": showMenu()
             case "partDrag":
                 let delta = ChatInputButtonsLoomForward.drag(Array(args.dropFirst()))

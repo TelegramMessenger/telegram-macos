@@ -22,15 +22,24 @@ public enum OfflineAccountSeed {
         let proxy = updateProxySettingsInteractively(accountManager: accountManager, { _ in
             return ProxySettings(enabled: true, servers: [deadProxy], activeServer: deadProxy, useForCalls: false)
         })
+        let stress = StressChat.load(fixtures)
         let seed = Signal<Void, NoError> { subscriber in
-            OfflineAccountSeed.storeMedia(account: account, fixtures: fixtures)
+            OfflineAccountSeed.storeMedia(account: account, fixtures: fixtures, items: items + (stress == nil ? [] : StressChat.extras))
             subscriber.putNext(Void())
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(Queue.concurrentDefaultQueue())
         let firstHoles = account.postbox.seedConfiguration.initializeChatListWithHole
         let populate = account.postbox.transaction { transaction -> Void in
-            OfflineAccountSeed.populate(transaction: transaction, isTesting: account.testingEnvironment, fixtures: fixtures, folder: folder, pixelSize: pixelSize)
+            if let stress {
+                transaction.setState(AuthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
+                transaction.updatePeersInternal([user(selfId, "Orbit", "Lab")], update: { _, updated in updated })
+                populateStickers(transaction: transaction)
+                storeReactions(transaction: transaction)
+                stress.populate(transaction)
+            } else {
+                OfflineAccountSeed.populate(transaction: transaction, isTesting: account.testingEnvironment, fixtures: fixtures, folder: folder, pixelSize: pixelSize)
+            }
             for (groupId, hole) in [(PeerGroupId.root, firstHoles.topLevel), (Namespaces.PeerGroup.archive, firstHoles.groups)] {
                 if let hole { transaction.replaceChatListHole(groupId: groupId, index: hole.index, hole: nil) }
             }
@@ -44,6 +53,7 @@ public enum OfflineAccountSeed {
         }
         disposable.set((proxy |> map { _ in } |> then(.complete() |> delay(1.5, queue: .mainQueue())) |> then(seed) |> then(populate) |> then(switchAccount)).start(completed: {
             NSLog("OfflineAccountSeed: switched to the offline account")
+            stress?.start(accounts)
             if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_ONLINE"] == "1" { disposable.set(stayOnline(accounts).start()) }
         }))
     }
@@ -73,15 +83,19 @@ public enum OfflineAccountSeed {
 
     static func resource(_ item: Item) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id) }
 
-    private static func storeMedia(account: UnauthorizedAccount, fixtures: String) {
+    private static func storeMedia(account: UnauthorizedAccount, fixtures: String, items: [Item]) {
         for item in items {
             if let data = FileManager.default.contents(atPath: fixtures + "/" + item.fixture) {
+                if item.id == 9_007, ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
+                    let effect = CloudDocumentSizeMediaResource(datacenterId: 2, documentId: 8_810_006, accessHash: 1, sizeSpec: "f", fileReference: nil)
+                    account.postbox.mediaBox.storeResourceData(effect.id, data: data, synchronous: true)
+                }
                 account.postbox.mediaBox.storeResourceData(resource(item).id, data: data, synchronous: true)
             }
         }
     }
 
-    private static func user(_ id: PeerId, _ firstName: String, _ lastName: String, storiesHidden: Bool? = nil) -> TelegramUser {
+    static func user(_ id: PeerId, _ firstName: String, _ lastName: String, storiesHidden: Bool? = nil) -> TelegramUser {
         return TelegramUser(id: id, accessHash: .personal(id.toInt64()), firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: storiesHidden, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
@@ -196,7 +210,7 @@ public enum OfflineAccountSeed {
 
     private static let stickerPackId = 8_800_001 as Int64, emojiPackId = 8_800_002 as Int64
 
-    private static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false) -> TelegramMediaFile {
+    static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false) -> TelegramMediaFile {
         let effects = premium ? [TelegramMediaFile.VideoThumbnail(dimensions: PixelDimensions(width: 512, height: 512), resource: CloudDocumentSizeMediaResource(datacenterId: 2, documentId: id, accessHash: 1, sizeSpec: "f", fileReference: nil))] : []
         return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_007), previewRepresentations: [], videoThumbnails: effects, immediateThumbnailData: nil,
                                  mimeType: "application/x-tgsticker", size: 4_096, attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")], alternativeRepresentations: [])
@@ -218,6 +232,13 @@ public enum OfflineAccountSeed {
         let faces = ["😀", "🎂", "👍", "🔥", "🎉", "❤️"]
         let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1) }
         let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack) }
+        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
+            for emoji in emojis {
+                transaction.storeMediaIfNotPresent(media: TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: emoji.fileId.id), partialReference: nil,
+                    resource: emoji.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: emoji.mimeType, size: emoji.size,
+                    attributes: emoji.attributes, alternativeRepresentations: []))
+            }
+        }
         transaction.replaceItemCollectionInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks, itemCollectionInfos: [(stickers, StickerPackCollectionInfo(id: stickers, flags: [], accessHash: 1, title: "Lab Stickers", shortName: "labstickers", thumbnail: nil, thumbnailFileId: files[0].fileId.id, immediateThumbnailData: nil, hash: 1, count: Int32(files.count)))])
         transaction.replaceItemCollectionItems(collectionId: stickers, items: files.enumerated().map { StickerPackItem(index: ItemCollectionItemIndex(index: Int32($0.offset), id: $0.element.fileId.id), file: $0.element, indexKeys: [MemoryBuffer(data: Data(faces[$0.offset].utf8))]) })
         transaction.replaceItemCollectionInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks, itemCollectionInfos: [(emoji, StickerPackCollectionInfo(id: emoji, flags: [.isEmoji], accessHash: 1, title: "Lab Emoji", shortName: "labemoji", thumbnail: nil, thumbnailFileId: emojis[0].fileId.id, immediateThumbnailData: nil, hash: 1, count: Int32(emojis.count)))])
@@ -285,10 +306,9 @@ public enum OfflineAccountSeed {
         transaction.closeHistoryRange(peerId: groupId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
     }
 
-    private static func populateChannel(transaction: Transaction, timestamp: Int32) {
-        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_200))
-        let channel = TelegramChannel(id: channelId, accessHash: .personal(channelId.toInt64()), title: "Lab Channel", username: nil, photo: [], creationDate: timestamp - 7200, version: 0,
-                                      participationStatus: .member, info: .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])), flags: [],
+    static func channel(_ channelId: PeerId, title: String, group: Bool, transaction: Transaction, timestamp: Int32) {
+        let channel = TelegramChannel(id: channelId, accessHash: .personal(channelId.toInt64()), title: title, username: nil, photo: [], creationDate: timestamp - 7200, version: 0,
+                                      participationStatus: .member, info: group ? .group(TelegramChannelGroupInfo(flags: [])) : .broadcast(TelegramChannelBroadcastInfo(flags: [.hasDiscussionGroup])), flags: group ? [.isForum] : [],
                                       restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil,
                                       backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
                                       subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
@@ -297,6 +317,11 @@ public enum OfflineAccountSeed {
             CachedChannelData().withUpdatedAbout("Results from the lab").withUpdatedParticipantsSummary(.init(memberCount: 1_250, adminCount: nil, bannedCount: nil, kickedCount: nil))
         }
         transaction.updatePeerChatListInclusion(channelId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+    }
+
+    private static func populateChannel(transaction: Transaction, timestamp: Int32) {
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_200))
+        channel(channelId, title: "Lab Channel", group: false, transaction: transaction, timestamp: timestamp)
         let posts: [(String, Int32)] = [("The rig is calibrated, results tomorrow", 0), ("Results are in: every sample passed", 1_234)]
         let messages = posts.enumerated().map { index, post -> StoreMessage in
             let id = Int32(index + 1)
@@ -310,7 +335,7 @@ public enum OfflineAccountSeed {
         transaction.closeHistoryRange(peerId: channelId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
     }
 
-    private static func sampleStory(peerId: PeerId, id: Int32, media: Media, text: String, timestamp: Int32, expiration: Int32) -> Stories.StoredItem {
+    static func sampleStory(peerId: PeerId, id: Int32, media: Media, text: String, timestamp: Int32, expiration: Int32) -> Stories.StoredItem {
         return .item(Stories.Item(id: id, timestamp: timestamp, expirationTimestamp: expiration, media: media, alternativeMediaList: [], mediaAreas: [], text: text, entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false,
                                   isPublic: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: peerId, folderIds: nil))
     }

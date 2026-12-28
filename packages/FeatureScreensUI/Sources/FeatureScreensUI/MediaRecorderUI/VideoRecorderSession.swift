@@ -128,7 +128,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
     }
 }
 
-final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
+final class VideoRecorderLoomPreview: LoomMountedControl {
     private struct PausedPreview {
         let path: String, player: PlatformMediaPlayer, layer: LoomHostLayer, surface: SimpleLayer, duration: Double
         var trimRange: Range<Double>?
@@ -146,9 +146,8 @@ final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
         live.opacity = 0
         finishedPlayer.layer.addSublayer(live)
     }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        applySlot(element)
-        size = element.frame.size
+    func resizeSlot(to size: CGSize) {
+        self.size = size
         capture?.frame = CGRect(origin: .zero, size: size)
         paused?.surface.frame = CGRect(origin: .zero, size: size)
         paused?.layer.frame = CGRect(origin: .zero, size: size)

@@ -17,20 +17,13 @@ final class ContextMenuTests: XCTestCase {
 
     func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
 
-    func row(_ view: LoomView, _ title: String) -> Element {
-        var found: Element?
-        view.runtime.root.forEachDescendant { e in
-            if found == nil, e.style.onTap != nil, e.kind == .hstack || e.kind == .zstack {
-                var hasTitle = false
-                e.forEachDescendant { if $0.kind == .text, $0.style.text == title { hasTitle = true } }
-                if hasTitle { found = e }
-            }
-        }
-        return found!
+    func row(_ view: LoomView, _ id: String) throws -> Element {
+        try XCTUnwrap(view.element(id: id), id)
     }
 
     func event(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, flags: NSEvent.ModifierFlags = []) -> NSEvent {
-        let rect = view.renderer.layerFrameInRoot(e)!
+        let rect = view.rect(of: e)
+        XCTAssertFalse(rect.isEmpty)
         let windowPoint = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
         return NSEvent.mouseEvent(with: type, location: windowPoint, modifierFlags: flags, timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
@@ -39,15 +32,15 @@ final class ContextMenuTests: XCTestCase {
         let (view, window) = try makeView()
         var events: [(String, [Value], NSEvent?)] = []
         view.onEmit = { [weak view] name, args in events.append((name, args, view?.menuEvent)) }
-        let link = row(view, "Link")
+        let link = try row(view, "link")
         view.rightMouseDown(with: event(.rightMouseDown, view, link))
         XCTAssertEqual(events.map { $0.0 }, ["menu"])
         XCTAssertEqual(events.first?.1, [.string("link")])
         XCTAssertEqual(events.first?.2?.type, .rightMouseDown)
         XCTAssertNil(view.menuEvent)
-        view.rightMouseDown(with: event(.rightMouseDown, view, row(view, "Switch")))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try row(view, "switch")))
         XCTAssertEqual(events.last?.1, [.string("switch")])
-        XCTAssertEqual(view.runtime.value(of: "on"), .bool(false))
+        XCTAssertEqual(view.value(of: "on"), .bool(false))
         _ = window
     }
 
@@ -55,7 +48,7 @@ final class ContextMenuTests: XCTestCase {
         let (view, window) = try makeView()
         var names: [String] = []
         view.onEmit = { name, _ in names.append(name) }
-        let link = row(view, "Link")
+        let link = try row(view, "link")
         view.mouseDown(with: event(.leftMouseDown, view, link, flags: .control))
         view.mouseUp(with: event(.leftMouseUp, view, link, flags: .control))
         XCTAssertEqual(names, ["menu"])
@@ -69,9 +62,7 @@ final class ContextMenuTests: XCTestCase {
         let (view, window) = try makeView()
         var names: [String] = []
         view.onEmit = { name, _ in names.append(name) }
-        var footer: Element?
-        view.runtime.root.forEachDescendant { if $0.kind == .text, $0.style.text == "Footer" { footer = $0 } }
-        view.rightMouseDown(with: event(.rightMouseDown, view, footer!))
+        view.rightMouseDown(with: event(.rightMouseDown, view, try text(view, prefix: "Footer")))
         XCTAssertEqual(names, [])
         _ = window
     }
@@ -81,7 +72,8 @@ final class ContextMenuTests: XCTestCase {
         var events: [(String, [Value], NSEvent?)] = []
         view.onEmit = { [weak view] name, args in events.append((name, args, view?.menuEvent)) }
         let elements = (view.accessibilityChildren() ?? []).compactMap { $0 as? LoomAccessibilityElement }
-        let link = try XCTUnwrap(elements.first { $0.element === row(view, "Link") })
+        let item = try row(view, "link")
+        let link = try XCTUnwrap(elements.first { $0.element === item })
         XCTAssertTrue(link.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)))
         XCTAssertTrue(link.accessibilityPerformShowMenu())
         XCTAssertEqual(events.first?.0, "menu")
@@ -101,15 +93,11 @@ final class ContextMenuTests: XCTestCase {
         Menu(items: items)
         """
         let view = try drawnTestView(menuSource, 240, 100)
-        var withImageX: CGFloat?
-        var plainItemX: CGFloat?
-        view.runtime.root.forEachDescendant { e in
-            if e.kind == .text, e.style.text == "With Image" {
-                withImageX = view.renderer.layerFrameInRoot(e)?.minX
-            } else if e.kind == .text, e.style.text == "Plain Item" {
-                plainItemX = view.renderer.layerFrameInRoot(e)?.minX
-            }
+        func labelX(_ title: String) -> CGFloat? {
+            view.elements(where: { $0.kind == .text && $0.style.text == title }, limit: 1).first.map { view.rect(of: $0).minX }
         }
+        let withImageX = labelX("With Image")
+        let plainItemX = labelX("Plain Item")
         XCTAssertNotNil(withImageX)
         XCTAssertNotNil(plainItemX)
         XCTAssertEqual(withImageX ?? -1, plainItemX ?? -2, accuracy: 0.5)
@@ -117,9 +105,9 @@ final class ContextMenuTests: XCTestCase {
 
     func testFrameInRootMatchesTheLayerFrame() throws {
         let (view, window) = try makeView()
-        for title in ["Link", "Switch"] {
-            let e = row(view, title)
-            XCTAssertEqual(view.frameInRoot(e), view.renderer.layerFrameInRoot(e))
+        for id in ["link", "switch"] {
+            let layer = try XCTUnwrap(view.attachmentLayer(id: id), id)
+            XCTAssertEqual(view.pageRect(id: id), layer.convert(layer.bounds, to: view.layer))
         }
         _ = window
     }

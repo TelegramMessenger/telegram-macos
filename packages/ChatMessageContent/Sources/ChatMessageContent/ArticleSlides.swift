@@ -30,7 +30,7 @@ public final class ArticleSlides {
         guard let view = screen?.view else { return nil }
         slides.view = view
         mounted.setObject(slides, forKey: view)
-        view.horizontalScrollClaim = { [weak view] _ in view?.runtime.value(of: "canPage")?.isTruthy == true }
+        view.horizontalScrollClaim = { [weak view] _ in view?.value(of: "canPage")?.isTruthy == true }
         return view
     }
 
@@ -39,11 +39,11 @@ public final class ArticleSlides {
     }
 
     public var cornerRadius: CGFloat = 8 {
-        didSet { view?.runtime.set("radius", .double(cornerRadius)) }
+        didSet { view?.set("radius", .double(cornerRadius)) }
     }
 
     public var currentMedia: InstantPageMedia? {
-        guard let page = view?.runtime.value(of: "page")?.asInt, medias.indices.contains(page) else { return nil }
+        guard let page = view?.value(of: "page")?.asInt, medias.indices.contains(page) else { return nil }
         return medias[page]
     }
 

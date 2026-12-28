@@ -61,18 +61,18 @@ public final class DatabaseUpgradeOverlay {
     }
     private func updateTextSmoothing() {
         guard let window = screen.view.window else { return }
-        screen.view.runtime.set("smoothText", .bool(window.backingScaleFactor == 1))
+        screen.view.set("smoothText", .bool(window.backingScaleFactor == 1))
     }
 
     public func setProgress(_ progress: Float) {
-        let runtime = screen.view.runtime, value = min(1, max(0, progress))
-        guard runtime.value(of: "progress")?.asDouble != Double(value) else { return }
+        let value = min(1, max(0, progress))
+        guard screen.view.value(of: "progress")?.asDouble != Double(value) else { return }
         let percent = Int((value * 100).rounded())
-        runtime.set("progress", .double(Double(value)))
-        if percent > 0, let previous = runtime.value(of: "percent")?.asInt, previous > 0 {
-            runtime.animateNextFlush(0.3, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0))
+        screen.view.set("progress", .double(Double(value)))
+        if percent > 0, let previous = screen.view.value(of: "percent")?.asInt, previous > 0 {
+            screen.view.animateNextUpdate(0.3, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0))
         }
-        runtime.set("percent", .int(percent))
+        screen.view.set("percent", .int(percent))
     }
 
     public func dismiss() {

@@ -9,7 +9,9 @@ type Pixel = [u8; 4];
 #[derive(Default)]
 pub struct Backdrop {
     scratch: Vec<u8>,
-    planes: Vec<Plane>,
+    planes: Vec<[u8; SIDE]>,
+    columns: Columns,
+    kept: Vec<(usize, Line)>,
     pairs: Vec<[f32; SIDE]>,
 }
 
@@ -28,7 +30,7 @@ impl Backdrop {
         if !frame.paint(size, Turn::new(0.0, false, false).unwrap(), Order::Bgra, picture) {
             return false;
         }
-        downscale(picture, size, output);
+        downscale(picture, size, output, &mut self.columns, &mut self.kept);
         self.finish(output);
         true
     }
@@ -37,16 +39,17 @@ impl Backdrop {
         if output.len() != BYTES || picture.is_empty() || picture.len() != size.bytes() {
             return false;
         }
-        downscale(picture, size, output);
+        downscale(picture, size, output, &mut self.columns, &mut self.kept);
         self.finish(output);
         true
     }
 
     fn finish(&mut self, output: &mut [u8]) {
         let pixels = output.as_chunks_mut::<4>().0.as_chunks_mut::<SIDE>().0;
-        self.planes.resize(6, [[0; SIDE]; SIDE]);
+        self.planes.resize(6 * SIDE, [0; SIDE]);
+        let planes = self.planes.as_chunks_mut::<SIDE>().0;
         self.pairs.resize(SIDE, [0.0; SIDE]);
-        let (first, second) = self.planes.split_at_mut(3);
+        let (first, second) = planes.split_at_mut(3);
         for (y, row) in pixels.iter().enumerate() {
             for (i, plane) in second.iter_mut().enumerate() {
                 for (to, pixel) in plane[y].iter_mut().zip(row) {
@@ -57,21 +60,27 @@ impl Backdrop {
         let taps = blur_taps();
         for (first, second) in first.iter_mut().zip(second) {
             transpose(second, first);
-            blur(first, second, &taps, &mut self.pairs, false);
+            blur(first, second, taps, &mut self.pairs, false);
             transpose(second, first);
-            blur(first, second, &taps, &mut self.pairs, true);
+            blur(first, second, taps, &mut self.pairs, true);
         }
-        let [blue, green, red] = &self.planes[3..] else { return };
+        let [blue, green, red] = &planes[3..] else { return };
         for (y, row) in pixels.iter_mut().enumerate() {
             tone([&blue[y], &green[y], &red[y]], row);
         }
     }
 }
 
-type Samples = [([(usize, u32); 8], usize); SIDE];
+#[derive(Default)]
+struct Columns {
+    width: usize,
+    samples: Vec<Sample>,
+}
 
-fn samples(length: usize) -> Samples {
-    from_fn(|at| {
+type Sample = ([(usize, u32); 8], usize);
+
+fn samples(length: usize) -> impl Iterator<Item = Sample> {
+    (0..SIDE).map(move |at| {
         let (mut points, mut count) = ([(0, 0); 8], 0);
         for tap in 0..4 {
             let position = ((8 * at + 2 * tap + 1) * length).saturating_sub(512);
@@ -94,23 +103,31 @@ fn samples(length: usize) -> Samples {
 type Line = [[u32; 4]; SIDE];
 type Plane = [[u8; SIDE]; SIDE];
 
-fn shrink(line: &[Pixel], columns: &Samples) -> Line {
-    let mut parts = [[0; 4]; SIDE];
+fn shrink(line: &[Pixel], columns: &[Sample], parts: &mut Line) {
     for (part, (points, count)) in parts.iter_mut().zip(columns) {
+        let mut sum = [0; 4];
         for &(x, wx) in &points[..*count] {
             let pixel = line[x];
             for i in 0..4 {
-                part[i] += u32::from(pixel[i]) * wx;
+                sum[i] += u32::from(pixel[i]) * wx;
             }
         }
+        *part = sum;
     }
-    parts
 }
 
-fn downscale(picture: &[u8], size: Size, output: &mut [u8]) {
+fn downscale(picture: &[u8], size: Size, output: &mut [u8], columns: &mut Columns, kept: &mut Vec<(usize, Line)>) {
     let source = picture.as_chunks::<4>().0;
-    let columns = samples(size.width);
-    let mut kept = [(usize::MAX, [[0u32; 4]; SIDE]); 8];
+    if columns.width != size.width {
+        columns.samples.clear();
+        columns.samples.extend(samples(size.width));
+        columns.width = size.width;
+    }
+    let columns = &columns.samples;
+    kept.resize(8, (usize::MAX, [[0; 4]; SIDE]));
+    for (place, _) in &mut *kept {
+        *place = usize::MAX;
+    }
     for (row, (rows, count)) in output.as_chunks_mut::<{ SIDE * 4 }>().0.iter_mut().zip(samples(size.height)) {
         let mut sums = [1u32 << 23; SIDE * 4];
         for (y, wy) in rows[..count].iter().copied() {
@@ -119,7 +136,7 @@ fn downscale(picture: &[u8], size: Size, output: &mut [u8]) {
             }
             let (place, parts) = &mut kept[y % 8];
             if *place != y {
-                *parts = shrink(&source[y * size.width..][..size.width], &columns);
+                shrink(&source[y * size.width..][..size.width], columns, parts);
                 *place = y;
             }
             for (sum, part) in sums.iter_mut().zip(parts.as_flattened()) {
@@ -143,18 +160,23 @@ const KERNEL: [(f64, f64); 7] = [
 ];
 
 type Tap = [(usize, f64); 2];
-type Taps = [[Tap; 7]; SIDE];
+type Taps = [[Tap; 7]];
 
-fn blur_taps() -> Taps {
-    from_fn(|at| {
-        KERNEL.map(|(offset, weight)| {
-            let position = at as f64 + offset - 0.5;
-            let first = position.floor();
-            let far = position - first;
-            let index = |v: f64| (v as usize).min(SIDE - 1);
-            let scale = 0.65 * weight;
-            [(index(first), 0.5 * (1.0 - far) * scale), (index(first + 1.0), 0.5 * far * scale)]
-        })
+fn blur_taps() -> &'static Taps {
+    static TAPS: std::sync::OnceLock<Vec<[Tap; 7]>> = std::sync::OnceLock::new();
+    TAPS.get_or_init(|| {
+        (0..SIDE)
+            .map(|at| {
+                KERNEL.map(|(offset, weight)| {
+                    let position = at as f64 + offset - 0.5;
+                    let first = position.floor();
+                    let far = position - first;
+                    let index = |v: f64| (v as usize).min(SIDE - 1);
+                    let scale = 0.65 * weight;
+                    [(index(first), 0.5 * (1.0 - far) * scale), (index(first + 1.0), 0.5 * far * scale)]
+                })
+            })
+            .collect()
     })
 }
 
@@ -334,8 +356,8 @@ mod tests {
             });
             for down in [false, true] {
                 let mut target = [[0; SIDE]; SIDE];
-                blur(&source, &mut target, &taps, &mut pairs, down);
-                for (row, taps) in target.iter().zip(&taps) {
+                blur(&source, &mut target, taps, &mut pairs, down);
+                for (row, taps) in target.iter().zip(taps) {
                     assert_eq!(*row, from_fn(|at| blur_pixel(&source, at, taps, down)), "{kind} {down}");
                 }
             }

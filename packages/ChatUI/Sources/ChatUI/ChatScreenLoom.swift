@@ -43,9 +43,9 @@ final class ChatScreenLoomHost {
         let pins = ChatHistoryPinSources(fallback: (context as? LoomUIContextProviding)?.loomImages)
         let header = ChatHeaderSceneSources(scene: composer, fallback: pins)
         let media: LoomNativeControlFactory = { [slots] element, changed in
-            slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? pins.pins?.photos.control(element) ?? fallback?(element, changed)
+            slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { header.layer($0) ?? composer.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
+        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) ?? composer.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
@@ -108,9 +108,8 @@ final class ChatScreenLoomHost {
         view.pointerTrackingRects = []
         view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || ChatHistoryPinSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
-        Hosts.current.stage(view) { [weak view] element, native in
-            guard let view, element.style.image == "lottie:improving_video:tint", let panel = view.element(id: "video") else { return nil }
-            let frame = view.rect(of: panel)
+        Hosts.current.stage(view) { [weak view] image, native in
+            guard let view, image == "lottie:improving_video:tint", let frame = view.pageRect(id: "video") else { return nil }
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
         }
         let forward = view.onEmit
@@ -139,7 +138,7 @@ final class ChatScreenLoomHost {
     }
 
     func update(_ name: String, _ arguments: Value...) {
-        _ = view.runtime.handle(name, arguments)
+        view.dispatch(name, arguments)
         if view.hasPendingUpdate { flush() }
     }
 
@@ -171,7 +170,7 @@ final class ChatScreenLoomHost {
         case let .background(image, _, colors, _) where colors?.isEmpty != false: average = averageColor(of: image).loomSRGBHex
         default: average = nil
         }
-        _ = view.runtime.handle("wallpaper", [wallpaperValue])
+        view.dispatch("wallpaper", [wallpaperValue])
         flush()
     }
 

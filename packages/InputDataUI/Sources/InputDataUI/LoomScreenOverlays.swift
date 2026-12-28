@@ -17,13 +17,16 @@ extension LoomScreenController {
     }
 
     public var overlayContext: Value? {
-        guard let runtime = loomView?.runtime else { return nil }
-        let secrets = runtime.secretSlotNames
+        guard let pageClient = loomView else { return nil }
+        let secrets = pageClient.secretSlotNames
         var fields: [String: Value] = [:]
         for (slot, field) in overlayContextPaths where !secrets.contains(slot) {
-            guard let value = runtime.value(of: slot) else { continue }
-            if field == nil { fields[slot] = value }
-            else if let field, case let .record(record) = value, let item = record[field] { fields[field] = item }
+            guard let value = pageClient.value(of: slot) else { continue }
+            if let field {
+                if case let .record(record) = value, let item = record[field] { fields[field] = item }
+            } else {
+                fields[slot] = value
+            }
         }
         return fields.isEmpty ? nil : .record(LoomRecord(fields))
     }

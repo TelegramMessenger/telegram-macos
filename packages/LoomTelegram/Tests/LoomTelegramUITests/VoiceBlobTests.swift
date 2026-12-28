@@ -48,8 +48,7 @@ final class VoiceBlobTests: XCTestCase {
         window.contentView = v
         defer { window.contentView = nil; window.close() }
         v.runtime.set("level", .double(0.15))
-        v.runtime.set("on", .bool(true))
-        v.updateNow()
+        v.setAndUpdate("on", .bool(true))
         let l = try blobLayer(v)
         XCTAssertNotNil(l.waves.animation(forKey: "transform") as? CASpringAnimation)
         XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey))
@@ -64,8 +63,7 @@ final class VoiceBlobTests: XCTestCase {
         XCTAssertNotNil(l.waves.animation(forKey: "transform") as? CASpringAnimation)
         XCTAssertNotNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.levelKey))
         XCTAssertNil(l.blobs[2].shape.animation(forKey: VoiceBlobShape.levelKey))
-        v.runtime.set("on", .bool(false))
-        v.updateNow()
+        v.setAndUpdate("on", .bool(false))
         XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey))
         XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.levelKey))
         XCTAssertNotNil(l.blobs[0].shape.path)
@@ -133,8 +131,7 @@ final class VoiceBlobOffscreenTests: XCTestCase {
         state on = false
         VStack { VoiceBlob(level: 0.2, max: 0.3, animated: on).frame(width: 48, height: 48).id("blob") }
         """, 200, 200)
-        v.runtime.set("on", .bool(true))
-        v.updateNow()
+        v.setAndUpdate("on", .bool(true))
         let l = try XCTUnwrap(v.element(id: "blob")?.renderObject as? VoiceBlobLayer)
         let outlines = Set((0 ..< 30).compactMap { _ -> CGPath? in
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))

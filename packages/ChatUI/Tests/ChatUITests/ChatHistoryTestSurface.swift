@@ -26,11 +26,11 @@ class ChatHistoryTestSurface: ChatLoomHistorySurface {
         if !inserted.isEmpty { insertSignals.append(inserted) }
     }
 
-    func surfaceShow(distance: CGFloat) {
+    func surfaceShow(distance: CGFloat, position: ChatHistoryRowPosition?) {
         self.distance = min(max(0, distance), maxDistance)
     }
 
-    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
+    func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition?, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
         self.distance = min(max(0, distance), maxDistance)
         completion(true)
     }

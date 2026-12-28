@@ -118,7 +118,7 @@ public final class InputContextHelper {
     public var getHeight: (() -> CGFloat)?
     public var fullWidthInset: CGFloat?
     public var didScroll: (() -> Void)?
-    public var launchSendFlight: ((LoomView, Element, MediaId) -> Void)?
+    public var launchSendFlight: ((LoomView, CGRect, LoomHostLayer?, MediaId) -> Void)?
 
     public init(chatInteraction: ChatInteraction, highlightInsteadOfSelect: Bool = false) {
         self.chatInteraction = chatInteraction

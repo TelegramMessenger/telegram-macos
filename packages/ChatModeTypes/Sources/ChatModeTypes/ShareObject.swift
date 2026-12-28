@@ -82,3 +82,9 @@ open class ShareObject {
     open func statusString(_ peer: Peer, presence: PeerStatusStringResult?, autoDeletion: Int32?) -> String? { peer.id == context.peerId ? (multipleSelection ? nil : L.forward.toSavedMessages) : presence?.status }
     open var showsPresence: Bool { true }
 }
+
+open class ShareChatPicker: ShareObject {
+    public override var hasFolders: Bool { false }
+    public override var hasCaptionView: Bool { false }
+    public override var blockCaptionView: Bool { true }
+}

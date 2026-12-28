@@ -497,6 +497,9 @@ enum ChatLoomDrawnRichMediaStatus {
 
     static func fileStatus(_ status: Signal<MediaResourceStatus, NoError>, message: Message, context: any AccountContextProtocol,
                            archive: LocalFileArchiveMediaResource?, voice: Bool = false) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
+        #if DEBUG || SAMPLE_ACCOUNT
+        if let transfer = OfflineAccountSeed.stressTransfer(message.id) { return transfer |> map { ChatLoomDrawnRichSnapshot($0) } }
+        #endif
         var transfer = status
         if ChatLoomDrawnRichActions.isPending(message) {
             transfer = combineLatest(status, context.account.pendingMessageManager.pendingMessageStatus(message.id)) |> map { status, pending in

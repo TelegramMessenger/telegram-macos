@@ -42,7 +42,7 @@ final class StatsChartTests: WindowTestCase {
         let view = try makeView([chart("growth")])
         let plot = try XCTUnwrap(view.element(id: "growth#1"))
         let card = try XCTUnwrap(view.element(id: "growth"))
-        XCTAssertTrue(plot.renderObject is ChartLayer)
+        XCTAssertNotNil(chartLayer(view, "growth#1", .chart))
         XCTAssertEqual(view.rect(of: plot).size, CGSize(width: 532, height: 250))
         XCTAssertEqual(view.rect(of: card).height, 362)
         XCTAssertEqual(view.rect(of: plot).minX - view.rect(of: card).minX, 34)
@@ -55,9 +55,8 @@ final class StatsChartTests: WindowTestCase {
         let skeleton = try XCTUnwrap(view.element(id: "growth#1"))
         XCTAssertEqual(skeleton.frame.height, 338)
 
-        view.runtime.set("charts", .list([chart("growth", revision: 2), chart("hours")]))
-        view.updateNow()
-        XCTAssertTrue(view.element(id: "growth#2")?.renderObject is ChartLayer)
+        view.setAndUpdate("charts", .list([chart("growth", revision: 2), chart("hours")]))
+        XCTAssertNotNil(chartLayer(view, "growth#2", .chart))
         XCTAssertTrue(view.element(id: "hours#1") === next)
         XCTAssertEqual(view.rect(of: next), frame)
     }

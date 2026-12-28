@@ -229,13 +229,7 @@ pub fn color_image(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         let most_bytes = usize::try_from(u64::from_le_bytes(input[16..24].try_into().ok()?))
             .unwrap_or(Limits::PICTURE.bytes)
             .min(Limits::PICTURE.bytes);
-        match picture.image_within(
-            scale,
-            Limits {
-                work,
-                bytes: most_bytes,
-            },
-        ) {
+        match picture.image_within(scale, Limits { work, bytes: most_bytes }) {
             Ok(image) => {
                 let width = u32::try_from(image.width).ok()?;
                 let height = u32::try_from(image.height).ok()?;
@@ -270,8 +264,7 @@ mod tests {
         assert!(!playback_validate(0, &[0; 4], &mut size));
         assert!(!playback_validate(0, &[0; 8], &mut [0; 4]));
 
-        let svg =
-            b"<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" fill=\"#f00\"/></svg>";
+        let svg = b"<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\" fill=\"#f00\"/></svg>";
         assert!(is_done(prepare_svg(0, svg)));
         assert!(is_done(picture_read(0, svg)));
         assert!(is_done(color_open(0, svg)));

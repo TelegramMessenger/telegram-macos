@@ -22,6 +22,19 @@ test "search survives an outgoing search completing" {
     expect(!element("s2").exists && state("opacity") == 1)
 }
 
+test "a search that is still closing is gone when the page leaves the window" {
+    set(width: 320, height: 600, list: "rows")
+    handle("showSearch", args: ["s1", true])
+    handle("closeSearch", args: [true])
+    expect(element("s1").exists)
+    handle("disappear")
+    expectEvent("release", args: ["s1"])
+    expect(!element("s1").exists)
+    handle("showSearch", args: ["s2", true])
+    advance(300)
+    expect(element("s2").exists)
+}
+
 test "overlay search keeps the list still and retires a closing pane before reopening" {
     set(width: 320, height: 600, list: "rows")
     handle("showSearch", args: ["s1", true, ["searchOverlay": 1]])

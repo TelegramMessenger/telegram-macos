@@ -3902,10 +3902,10 @@
               "gap": 1,
               "bubbled": true,
               "image": "app.icon",
-              "label": "Alice",
-              "tip": "Alice",
+              "title": "Alice",
+              "tooltip": "Alice",
               "menu": true,
-              "stories": false,
+              "storyStats": false,
               "premium": false,
               "video": false
             }

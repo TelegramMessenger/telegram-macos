@@ -70,6 +70,9 @@ final class PortableSampleVideoLayerTests: XCTestCase {
 
     func testAHiddenPictureIsNeverShownAndAnImmediateOneDoesNotWait() throws {
         let video = PortableSampleVideoLayer(layer) { _, _ in }
+        var readiness: [Bool] = []
+        let observer = video.observeDisplayReadiness { readiness.append(video.isReadyForDisplay) }
+        defer { observer.cancel() }
         video.clock = clock
         let hidden = try sample(40, at: 0), immediate = try sample(50, at: 90)
         video.mark(hidden, display: .hidden, resetsDecoder: true)
@@ -77,9 +80,13 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         video.enqueue(hidden)
         settle()
         XCTAssertNil(level)
+        XCTAssertTrue(readiness.isEmpty)
         video.enqueue(immediate)
         settle()
         XCTAssertEqual(level, 50)
+        XCTAssertEqual(readiness, [true])
+        video.flushAndRemoveImage()
+        XCTAssertEqual(readiness, [true, false])
     }
 
     func testAnImmediatePictureNeedsNoClockAndMayComeFromAnotherQueue() throws {

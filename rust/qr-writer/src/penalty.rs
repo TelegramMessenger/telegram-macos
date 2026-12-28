@@ -13,6 +13,21 @@ struct Seen<const W: usize> {
     not_quiet: Line<W>,
 }
 
+impl<const W: usize> Seen<W> {
+    const EMPTY: Self = Self {
+        square: [[[0; 8]; W]; 2],
+        change: [[[u64::MAX; 8]; W]; 2],
+        recent: [[[u64::MAX; 8]; W]; 2],
+        core: [[[0; 8]; W]; 2],
+        not_quiet: [[[u64::MAX; 8]; W]; 2],
+    };
+
+    #[inline(never)]
+    fn history() -> Box<[Self; 8]> {
+        vec![Self::EMPTY; 8].try_into().unwrap_or_else(|_| unreachable!())
+    }
+}
+
 struct Found<const W: usize> {
     run: Line<W>,
     start: Line<W>,
@@ -54,6 +69,7 @@ impl<const W: usize> Counter<W> {
     }
 }
 
+#[inline(never)]
 pub fn best_mask<const W: usize>(canvas: &Canvas<W>, marks: &[Marks<W>; 8]) -> usize {
     let penalties = penalties(canvas, marks);
     let mut best = 0;
@@ -68,15 +84,20 @@ pub fn best_mask<const W: usize>(canvas: &Canvas<W>, marks: &[Marks<W>; 8]) -> u
 pub fn penalties<const W: usize>(canvas: &Canvas<W>, marks: &[Marks<W>; 8]) -> [u64; 8] {
     let size = canvas.free.len();
     let (count, outside) = ((size * size) as u64, ((W * 64 - size) * (size / 2)) as u64);
-    let ([nothing, all], mut found) = (
-        [0, u64::MAX].map(|bits| [[[bits; 8]; W]; 2]),
-        Found { run: [[[0; 8]; W]; 2], start: [[[0; 8]; W]; 2], finder: [[[0; 8]; W]; 2], block: [[[0; 8]; W]; 2] },
-    );
-    let mut seen = [Seen { square: nothing, change: all, recent: all, core: nothing, not_quiet: all }; 8];
+    let empty = [[[0; 8]; W]; 2];
+    let mut found = Found { run: empty, start: empty, finder: empty, block: empty };
+    let (mut small, mut large);
+    let seen = if W == 1 {
+        small = [Seen::EMPTY; 8];
+        &mut small
+    } else {
+        large = Seen::history();
+        &mut *large
+    };
+    let mut rows = seen.each_mut();
     let [mut runs, mut starts, mut finders, mut blocks, mut dark] = [(); 5].map(|_| Counter::<W>::new());
     for y in 0..size {
-        let places = [0, 7, 6, 4, 3, 1].map(|ahead| (y + ahead) % 8);
-        let Ok([now, one, two, four, five, seven]) = seen.get_disjoint_mut(places) else { continue };
+        let [now, one, two, _, four, five, _, seven] = &mut rows;
         draw(&mut now.square, canvas, marks, y);
         if y == 0 {
             one.square = now.square.map(|side| side.map(|lanes| lanes.map(|bits| !bits)));
@@ -91,6 +112,7 @@ pub fn penalties<const W: usize>(canvas: &Canvas<W>, marks: &[Marks<W>; 8]) -> [
         }
         blocks.add(0, &found.block[0]);
         dark.add(0, &now.square[0]);
+        rows.rotate_right(1);
         if y % LINES_IN_SMALL_COUNTS == LINES_IN_SMALL_COUNTS - 1 || y + 1 == size {
             [&mut runs, &mut starts, &mut finders, &mut blocks, &mut dark].into_iter().for_each(Counter::sum);
         }

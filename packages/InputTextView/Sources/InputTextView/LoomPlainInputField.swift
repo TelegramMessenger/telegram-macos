@@ -26,7 +26,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         editor = editors.makeEditor(size: CGSize(width: size.width, height: Self.contentHeight), attributes: [:], rules: Self.lines)
         self.maximumHeight = maximumHeight ?? 10000
         let content = editor.surface as? LoomHost
-        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomView(document: $0, media: { _, _ in content.map(LoomPlatformInput.init) }, trust: .app, rendersInitially: false) }
+        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomView(document: $0, media: { _, _ in content.map { LoomHostedControl($0) } }, trust: .app, rendersInitially: false) }
         if let scroller { (scroller.hostedViewsFollowScroll, scroller.backgroundToken, scroller.acceptsFocus, scroller.usesAppKitAccessibility) = (true, "clear", false, true) }
         editor.backgroundColor = .clear
         editor.host = self
@@ -122,7 +122,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         let inset = LoomInputFieldPolicy.textOrigin(height: size.height, inkHeight: ink).y
         if editor.textInset.height != inset { editor.textInset = CGSize(width: 0, height: inset) }
         guard let scroller else { return }
-        scroller.runtime.set("contentHeight", .double(max(size.height, ink + 2)))
+        scroller.set("contentHeight", .double(max(size.height, ink + 2)))
         scroller.updateNow()
         if isFocused { revealCaret() }
     }
@@ -130,7 +130,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
     private func revealCaret() {
         guard let scroller else { return }
         let caret = editor.caretRect(at: head)
-        scroller.runtime.handle("reveal", [.double(caret.minY), .double(caret.maxY)])
+        scroller.dispatch("reveal", [.double(caret.minY), .double(caret.maxY)])
         scroller.updateNow()
     }
 

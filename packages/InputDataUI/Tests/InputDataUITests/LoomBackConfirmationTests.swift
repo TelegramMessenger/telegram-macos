@@ -65,7 +65,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                     telegramUpdateTheme(original.withUpdatedColors(palette), animated: false)
                     XCTAssertEqual(chrome.theme.colors["modalContainer"], palette.background.cgColor)
                 }
-                let rect = chrome.layoutFrame(of: try XCTUnwrap(chrome.element(id: action)))
+                let rect = try XCTUnwrap(chrome.pageRect(id: action))
                 window.pointer = chrome.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
                 XCTAssertTrue(window.contentView?.hitTest(window.pointer) === chrome, action)
                 func event(_ type: NSEvent.EventType) throws -> NSEvent {
@@ -230,7 +230,7 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
-            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.groupemojipack channel.groupstickerset channel.participant chat.rich_editor.code_language chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
+            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme business.linkname business.quickreplyname calls.groupsettings channel.groupemojipack channel.participant chat.rich_editor.code_language chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
             "a line beside the main choice": "calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
@@ -362,7 +362,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         profile.onEvent = { name, _ in if name == "openChannel" { box.push(channel, false) } }
         box.push(subpage, false); XCTAssertEqual(box.stack.count, 2); XCTAssertTrue(LoomModals.has(in: window))
         box.back(animated: false)
-        let view = try XCTUnwrap(profile.loomView), rect = view.layoutFrame(of: try XCTUnwrap(view.element(id: "channel"))), pt = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        let view = try XCTUnwrap(profile.loomView), rect = try XCTUnwrap(view.pageRect(id: "channel")), pt = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
         func click(_ kind: NSEvent.EventType) throws -> NSEvent { try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: pt, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)) }
         view.mouseDown(with: try click(.leftMouseDown)); view.mouseUp(with: try click(.leftMouseUp))
         XCTAssertFalse(LoomModals.has(in: window)); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)

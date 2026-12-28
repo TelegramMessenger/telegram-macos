@@ -34,11 +34,7 @@ fn burst_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 return Some(Mutex::new(guard.clone()));
             }
             let [flags, width, height, seed] = u64s::<4>(input)?;
-            let effect = if flags & 1 != 0 {
-                Effect::Strike
-            } else {
-                Effect::Confetti
-            };
+            let effect = if flags & 1 != 0 { Effect::Strike } else { Effect::Confetti };
             let stars = flags & 2 != 0;
             let reduce_motion = flags & 4 != 0;
             Some(Mutex::new(Burst::new(
@@ -112,10 +108,7 @@ fn burst_read(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn confirm_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || (id == 0 && input.is_empty()).then(|| Mutex::new(Confirmation::new())),
-    )
+    keep(|_| 0, || (id == 0 && input.is_empty()).then(|| Mutex::new(Confirmation::new())))
 }
 
 fn confirm_advance(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -255,10 +248,7 @@ mod tests {
         let burst = id(burst_open(0, &args)).unwrap();
         let clone = id(burst_open(burst, &[])).unwrap();
         assert_ne!(burst, clone);
-        let step: Vec<u8> = [(1.0f64 / 60.0).to_bits(), 0]
-            .into_iter()
-            .flat_map(u64::to_le_bytes)
-            .collect();
+        let step: Vec<u8> = [(1.0f64 / 60.0).to_bits(), 0].into_iter().flat_map(u64::to_le_bytes).collect();
         let mut status = [0u8; 16];
         assert!(burst_advance(burst, &step, &mut status));
         let count = u32::from_le_bytes(status[8..12].try_into().unwrap()) as usize;

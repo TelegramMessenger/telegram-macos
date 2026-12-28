@@ -40,14 +40,16 @@ public struct ChatLoomHistoryStableMap<Value> {
     }
 }
 
+public typealias ChatHistoryRowPosition = (item: HostedRowItem, rowTop: CGFloat)
+
 public protocol ChatLoomHistorySurface: AnyObject {
     var surfaceView: LoomView { get }
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { get }
     var surfaceDistance: CGFloat? { get }
     var surfaceScrollLag: CGFloat { get }
-    func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>)
-    func surfaceShow(distance: CGFloat)
-    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void)
+    func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: ChatHistoryRowPosition?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>)
+    func surfaceShow(distance: CGFloat, position: ChatHistoryRowPosition?)
+    func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition?, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void)
     func surfaceFreezeScroll()
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>)
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange)
@@ -339,10 +341,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         return viewportUpdates.signal()
     }
 
-    public func historyRowIsRealized(_ row: Int) -> Bool {
-        optionalItem(at: row).flatMap { surface?.surfaceIsRealized($0) } ?? false
-    }
-
     private func publishViewportChange() {
         guard let previous = observedViewport, previous != clipBounds else { return }
         observedViewport = clipBounds
@@ -562,7 +560,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         nil
     }
 
-    public func prepareEngineRepublish(cause: TransactionCause) -> (hold: (item: HostedRowItem, rowTop: CGFloat)?, decision: Decision)? {
+    public func prepareEngineRepublish(cause: TransactionCause) -> (hold: ChatHistoryRowPosition?, decision: Decision)? {
         let bridge = positionBridge
         guard !list.isEmpty, bridge.hasRows, mergingTransition == nil else { return nil }
         let decision = bridge.transact(cause: cause, animated: false, defaultLocation: cause == .width ? .reflow : .end)
@@ -636,7 +634,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let bridge = positionBridge
         applyingSurface += 1
         if let surface {
-            surface.surfaceShow(distance: max(0, constrain(point.y) - minimumY))
+            surface.surfaceShow(distance: max(0, constrain(point.y) - minimumY), position: nil)
             syncClipFromSurface()
         } else {
             clipY = constrain(point.y)
@@ -665,7 +663,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if let start {
             clipY = start
         }
-        surface.surfaceAnimate(distance: max(0, constrain(y) - minimumY), from: start.map { max(0, constrain($0) - minimumY) }, duration: 0.35,
+        surface.surfaceAnimate(distance: max(0, constrain(y) - minimumY), position: nil, from: start.map { max(0, constrain($0) - minimumY) }, duration: 0.35,
                                timing: start == nil ? .linear : .spring, completion: { [weak self] completed in
             guard let self, self.scrollAnimationId == animationId else { return }
             self.destinationY = nil
@@ -942,7 +940,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public func updateEmpties(animated: Bool = false) {
         guard let onEmpty else { return }
         onEmpty(isEmpty, animated)
-        surface?.surfaceView.runtime.handle("cover", [.bool(isEmpty), .bool(animated)])
+        surface?.surfaceView.dispatch("cover", [.bool(isEmpty), .bool(animated)])
     }
 
     @discardableResult public func merge(with transition: ChatHistoryTransition, appearAnimated: Bool = false) -> Bool {
@@ -1193,7 +1191,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    private func presentForEngine(_ decision: Decision?, hold: (item: HostedRowItem, rowTop: CGFloat)?, anchored: Bool = false, inserted: Set<AnyHashable> = [], morphing: Set<AnyHashable> = []) {
+    private func presentForEngine(_ decision: Decision?, hold: ChatHistoryRowPosition?, anchored: Bool = false, inserted: Set<AnyHashable> = [], morphing: Set<AnyHashable> = []) {
         if anchored, let hold {
             motionAnchor = hold.item.stableId
         }
@@ -1251,18 +1249,22 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         clipDidChange()
     }
 
-    func startEngineGlide(to distance: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
-        guard let distance, let surface else {
-            if let distance {
-                clipY = minimumY + distance
-                clipDidChange()
-            }
-            completion(false)
+    func moveEngineOffset(to target: Px, duration: Double?, timing: PlatformCurve, completion: ((Bool) -> Void)? = nil) {
+        guard let distance = positionBridge.loomDistance(for: target) else { completion?(false); return }
+        guard let surface else {
+            clipY = minimumY + distance
+            clipDidChange()
+            completion?(false)
             return
         }
-        destinationY = minimumY + distance
+        let position = positionBridge.jumpPosition(for: target)
+        if completion != nil { destinationY = minimumY + (position == nil ? distance : positionBridge.distance(forEngineOffset: target)) }
         applyingSurface += 1
-        surface.surfaceAnimate(distance: distance, from: nil, duration: duration, timing: timing, completion: completion)
+        if let duration {
+            surface.surfaceAnimate(distance: distance, position: position, from: nil, duration: duration, timing: timing, completion: completion ?? { _ in })
+        } else {
+            surface.surfaceShow(distance: distance, position: position)
+        }
         syncClipFromSurface()
         applyingSurface -= 1
         clipDidChange()
@@ -1283,21 +1285,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     func moveEngineOffset(_ decision: Decision, animated: Bool) {
-        guard let distance = positionBridge.loomDistance(for: decision.offsetPx) else { return }
-        guard let surface else {
-            clipY = minimumY + distance
-            clipDidChange()
-            return
-        }
-        applyingSurface += 1
-        if animated {
-            surface.surfaceAnimate(distance: distance, from: nil, duration: ChatLoomHistoryModel.duration, timing: .easeOut, completion: { _ in })
-        } else {
-            surface.surfaceShow(distance: distance)
-        }
-        syncClipFromSurface()
-        applyingSurface -= 1
-        clipDidChange()
+        moveEngineOffset(to: decision.offsetPx, duration: animated ? Self.duration : nil, timing: .easeOut)
     }
 
     private var engineFocusToken = 0

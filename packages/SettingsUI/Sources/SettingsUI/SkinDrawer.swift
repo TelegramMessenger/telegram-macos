@@ -82,7 +82,7 @@ final class SkinDrawer {
             })
             return { disposable.dispose() }
         }, perform: { [weak self] action, value in
-            guard let self, let drawer = self.drawer, !drawer.isClosing, drawer.view.window != nil, drawer.content.runtime.isHandlingDirectInput else { return }
+            guard let self, let drawer = self.drawer, !drawer.isClosing, drawer.view.window != nil, drawer.content.isHandlingDirectInput else { return }
             self.perform(action, value: value)
         })
         base.libraries = libraries

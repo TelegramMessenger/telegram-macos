@@ -34,7 +34,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
 
     var editorResponder: AnyObject? { editor.inputResponder }
     var isInlineEditing: Bool { true }
-    var richDraftVInset: CGFloat { CGFloat(screen.view.runtime.value(of: "verticalInset")?.asDouble ?? 0) }
+    var richDraftVInset: CGFloat { CGFloat(screen.view.value(of: "verticalInset")?.asDouble ?? 0) }
 
     init?() {
         let control = LoomHostedControl(editor.view)
@@ -50,7 +50,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
 
     func currentOutgoing() -> [RichTextOutgoingBlock]? { editor.canvas.outgoingBlocks() }
     func currentMedia() -> [String: Media] { mediaCache }
-    func reseedEditorOnNextUpdate() { _ = screen.view.runtime.handle("requestReseed", []) }
+    func reseedEditorOnNextUpdate() { _ = screen.view.dispatch("requestReseed", []) }
     func undoInline() { editor.canvas.undoManager?.undo() }
     func redoInline() { editor.canvas.undoManager?.redo() }
 
@@ -63,14 +63,13 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             configure()
         }
         editor.canvas.editorAppearance = presentationTheme.colors.richTextEditorAppearance
-        let runtime = screen.view.runtime
-        if runtime.handle("prepareSeed", [.double(width), .double(editor.view.frame.height)]),
-           let size = runtime.value(of: "seedSize")?.asList,
+        if screen.view.dispatch("prepareSeed", [.double(width), .double(editor.view.frame.height)]),
+           let size = screen.view.value(of: "seedSize")?.asList,
            size.count == 2, let width = size[0].asDouble, let height = size[1].asDouble {
             editor.view.setFrameSize(NSSize(width: width, height: height))
         }
         let focused = screen.view.hostWindow?.hasFocus(in: editor.view) == true
-        if runtime.handle("receiveDraft", [.bool(focused)]), let seed = runtime.value(of: "seed")?.asString, seed != "keep" {
+        if screen.view.dispatch("receiveDraft", [.bool(focused)]), let seed = screen.view.value(of: "seed")?.asString, seed != "keep" {
             let (blocks, media) = richTextOutgoing(from: instantPage)
             mediaCache = media
             editor.setOutgoingBlocks(blocks)
@@ -81,9 +80,8 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     }
 
     func relayout(width: CGFloat) -> CGFloat {
-        let runtime = screen.view.runtime
-        guard runtime.handle("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight())]),
-              let viewport = runtime.value(of: "viewport"),
+        guard screen.view.dispatch("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight())]),
+              let viewport = screen.view.value(of: "viewport"),
               case let .record(metrics) = viewport else { return 0 }
         if viewport != publishedViewport {
             publishedViewport = viewport

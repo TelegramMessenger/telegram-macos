@@ -1,0 +1,12 @@
+state count = 4000
+ScrollView {
+    List(spacing: 0) {
+        for i in range(count) {
+            HStack(spacing: 0) {
+                Image("peer:\(i)").frame(width: 36, height: 36)
+                VStack(spacing: 1, alignment: .leading) { Text("Peer \(i)").font(size: 14, weight: "medium"); Text("last seen recently").color(.secondary) }.padding(leading: 10)
+                Spacer()
+            }.padding(h: 14).frame(height: 50).onTap { emit("open", i) }
+        }
+    }
+}

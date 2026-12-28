@@ -9,7 +9,7 @@ RUST="${TGX_RUST:-$ROOT/rust}/app"
 rm -rf "$OUT/src"
 mkdir -p "$OUT/src"
 cp "$SRC"/ExportArchive/*.swift "$ROOT"/packages/TelegramRust/Sources/TelegramRust/*.swift "$OUT/src/"
-cp "$SRC/ChatExport/ChatExportHtmlAssets.swift" "$SRC/ChatExport/ExportOverviewWriter.swift" "$SRC/ChatExport/ExportJsonWriter.swift" "$SRC/ChatExport/ExportHTMLTemplate.swift" "$SRC/ChatExport/ExportText.swift" "$OUT/src/"
+cp "$SRC/ChatExport/ChatExportHtmlAssets.swift" "$SRC/ChatExport/ExportOverviewWriter.swift" "$SRC/ChatExport/ExportJsonWriter.swift" "$SRC/ChatExport/ExportHTMLTemplate.swift" "$OUT/src/"
 rm -rf "$OUT/Templates"
 cp -R "$SRC/ChatExport/Templates" "$OUT/Templates"
 cat > "$OUT/src/FixtureTemplates.swift" <<SWIFT

@@ -96,9 +96,8 @@ public final class ModelPreviewScene {
             "look": .string("\(lighting)"), "dark": .bool(isDark), "angle": angle,
         ], trust: .app)
         guard let scene = runtime.root else { return nil }
-        LayoutEngine(measurer: TextSystem(theme: .light)).place(scene, CGRect(origin: .zero, size: size))
         let driver = SceneDriver3D(trust: .app, models: assets)
-        driver.sync(scene)
+        driver.sync(scene, viewport: size)
         return driver.draw(width: Int(width), height: Int(height)) ? (Int(width), Int(height), driver.pixels) : nil
     }
 }

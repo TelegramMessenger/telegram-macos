@@ -28,8 +28,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "LocalAgent", path: "../../tools/agent-harness/Packages/LocalAgent"),
-        .package(name: "TelegramRust", path: "../TelegramRust"),
-    ] + ["ChatModeTypes", "DocumentXPC", "EmojiCatalog", "HiddenChats", "InputDataUI", "Loom", "LoomTelegram", "LoomTelegramAPI", "PlatformServices", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramLinks", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) },
+    ] + ["ChatModeTypes", "DocumentXPC", "EmojiCatalog", "HiddenChats", "InputDataUI", "Loom", "LoomTelegram", "LoomTelegramAPI", "PlatformServices", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramLinks", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(
             name: "TelegramEngineBackend",
@@ -39,8 +38,7 @@ let package = Package(
                 .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "PeerDisplayName", package: "TelegramUtils"),
-                .product(name: "TelegramRust", package: "TelegramRust"),
-            ] + ["LoomTelegramAPI", "EmojiCatalog", "HiddenChats", "PlatformServices", "SharedCore", "TelegramContext", "TelegramLinks"].map { .product(name: $0, package: $0) }
+            ] + ["LoomTelegramAPI", "EmojiCatalog", "HiddenChats", "PlatformServices", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramRust"].map { .product(name: $0, package: $0) }
         ),
         .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
         .target(
@@ -91,8 +89,8 @@ let securityKeys: [Target.Dependency] = [.product(name: "PlatformWindows", packa
 let securityKeys: [Target.Dependency] = []
 #endif
 let screenPackages = screenModules.filter { !portableModules.contains($0) && $0 != "LoomTelegramAPI" }
-let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine), .package(name: "TelegramRust", path: "../TelegramRust")]
-    + (portableModules + screenPackages + ["ChatModeTypes", "EmojiCatalog", "HiddenChats", "Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
+let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
+    + (portableModules + screenPackages + ["ChatModeTypes", "EmojiCatalog", "HiddenChats", "Loom", "LoomTelegramAPI", "TelegramCallsCore", "TelegramRust"]).map { .package(name: $0, path: "../" + $0) }
 if portableOnly {
     package.products = ["TelegramEngineBackend", "TelegramScreenBackend"].map { .library(name: $0, targets: [$0]) }
     package.dependencies = linuxPackages

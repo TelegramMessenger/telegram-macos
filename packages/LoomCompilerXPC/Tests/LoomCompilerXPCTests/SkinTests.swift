@@ -9,27 +9,12 @@ import LoomTools
 import LoomUI
 import XCTest
 
-#if !os(macOS)
-private final class SkinTestMeasurer: TextMeasurer {
-    func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize {
-        let size = max(element.style.font.size ?? 13, 1)
-        let width = min(CGFloat(element.style.text.count) * size * 0.55, maxWidth.isFinite ? maxWidth : .greatestFiniteMagnitude)
-        return CGSize(width: width, height: ceil(size * 1.25))
-    }
-
-    func imageSize(_ element: Element) -> CGSize {
-        CGSize(width: element.style.width ?? 20, height: element.style.height ?? 20)
-    }
-}
-#endif
-
 extension LoomCompilerXPCTests {
-    private func makeLayoutEngine() -> LayoutEngine {
-        #if os(macOS)
-        return LayoutEngine(measurer: TextSystem(theme: .light))
-        #else
-        return LayoutEngine(measurer: SkinTestMeasurer())
-        #endif
+    private func layout(_ host: LoomLayerHost, width: CGFloat, height: CGFloat, rtl: Bool) {
+        host.layoutEngine.rightToLeft = rtl
+        host.runtime.invalidateAllLayout()
+        host.size = CGSize(width: width, height: height)
+        host.updateNow()
     }
 
     func skinData(_ fields: [String: Any] = [:]) throws -> Data {
@@ -1032,9 +1017,9 @@ extension LoomCompilerXPCTests {
             }
             let document = try LoomCompiler.compile(source, prelude: prelude)
             XCTAssertEqual(LoomScreenContract(document), LoomScreenContract(base))
-            let runtime = LoomRuntime(document: document, trust: .app)
+            let host = LoomLayerHost(document: document, trust: .app, rendersInitially: false)
             var elements = [String: Element]()
-            runtime.root.forEachDescendant { element in
+            host.runtime.root.forEachDescendant { element in
                 let id = element.style.id
                 if !id.isEmpty { XCTAssertNil(elements.updateValue(element, forKey: id), id) }
             }
@@ -1056,23 +1041,20 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(elements["footer"]?.style.padding.bottom, CGFloat(captions.1))
             for key in ["header", "footer"] {
                 let caption = try XCTUnwrap(elements[key])
-                runtime.perform(action: try XCTUnwrap(caption.style.onLink), on: caption, arguments: [.string(key)])
-                XCTAssertEqual(runtime.value(of: "visited"), .string(key))
+                host.runtime.perform(action: try XCTUnwrap(caption.style.onLink), on: caption, arguments: [.string(key)])
+                XCTAssertEqual(host.value(of: "visited"), .string(key))
                 XCTAssertEqual(caption.style.selectable, true)
                 XCTAssertEqual(caption.style.padding.leading, CGFloat(page + row))
             }
-            let layout = makeLayoutEngine()
             let action = try XCTUnwrap(elements["action"])
             let title = try XCTUnwrap(elements["title"])
             let icon = try XCTUnwrap(elements["icon"])
             for width: CGFloat in [320, 900] {
-                layout.rightToLeft = false
-                layout.layout(runtime.root, in: CGSize(width: width, height: 500))
+                layout(host, width: width, height: 500, rtl: false)
                 let target = action.frame
                 let leading = title.frame.minX
                 XCTAssertLessThan(icon.frame.midX, title.frame.midX)
-                layout.rightToLeft = true
-                layout.layout(runtime.root, in: CGSize(width: width, height: 500))
+                layout(host, width: width, height: 500, rtl: true)
                 XCTAssertEqual(action.frame, target)
                 XCTAssertGreaterThan(icon.frame.midX, title.frame.midX)
                 XCTAssertEqual(title.frame.maxX, target.width - leading, accuracy: 0.5)
@@ -1234,8 +1216,8 @@ extension LoomCompilerXPCTests {
             }
             let document = try LoomCompiler.compile(source, prelude: prelude)
             XCTAssertEqual(LoomScreenContract(document), LoomScreenContract(base))
-            let runtime = LoomRuntime(document: document, trust: .app)
-            let elements = self.elements(runtime.root)
+            let host = LoomLayerHost(document: document, trust: .app, rendersInitially: false)
+            let elements = self.elements(host.runtime.root)
             let row = try XCTUnwrap(elements["sound"])
             let peer = try XCTUnwrap(elements["peer"])
             let value = try XCTUnwrap(elements["value"])
@@ -1254,10 +1236,8 @@ extension LoomCompilerXPCTests {
             let toggle = try XCTUnwrap(elements["pending"]?.layoutChildren.first { $0.kind == .toggle })
             XCTAssertTrue(toggle.style.controlled)
             XCTAssertTrue(toggle.style.busy)
-            let layout = makeLayoutEngine()
             for rtl in [false, true] {
-                layout.rightToLeft = rtl
-                layout.layout(runtime.root, in: CGSize(width: 320, height: 400))
+                layout(host, width: 320, height: 400, rtl: rtl)
                 XCTAssertEqual(row.frame.height, 48)
                 XCTAssertEqual(peer.frame.height, 49)
                 XCTAssertEqual(separator.frame.height, 36)
@@ -1266,10 +1246,10 @@ extension LoomCompilerXPCTests {
             }
             for (id, expected) in [("sound", "sound"), ("peer", "peer"), ("pick", "pick-pick"), ("notify", "toggle-notify")] {
                 let target = try XCTUnwrap(elements[id])
-                runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
-                XCTAssertEqual(runtime.value(of: "last"), .string(expected))
-                runtime.perform(action: try XCTUnwrap(target.style.onMenu), on: target)
-                XCTAssertEqual(runtime.value(of: "last"), .string("menu-" + id))
+                host.runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
+                XCTAssertEqual(host.value(of: "last"), .string(expected))
+                host.runtime.perform(action: try XCTUnwrap(target.style.onMenu), on: target)
+                XCTAssertEqual(host.value(of: "last"), .string("menu-" + id))
             }
         }
     }
@@ -1316,8 +1296,8 @@ extension LoomCompilerXPCTests {
             }
             let document = try LoomCompiler.compile(source, prelude: prelude)
             XCTAssertEqual(LoomScreenContract(document), LoomScreenContract(base))
-            let runtime = LoomRuntime(document: document, trust: .app)
-            let elements = self.elements(runtime.root)
+            let host = LoomLayerHost(document: document, trust: .app, rendersInitially: false)
+            let elements = self.elements(host.runtime.root)
             func control(_ id: String) throws -> Element { try XCTUnwrap(elements[id], id) }
             for id in ["switch", "check", "radio", "box", "save", "pair", "busy", "icon"] {
                 let selected = ["switch", "check", "box", "save"].contains(id)
@@ -1343,10 +1323,8 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(try control("icon").layoutChildren.first?.style.hoverImage, "next")
             XCTAssertEqual(try control("pair").layoutChildren.first?.layoutChildren.map { $0.style.text }, ["Archive", "Later"])
             XCTAssertEqual(try control("pair").layoutChildren.last?.style.image, "check")
-            let layout = makeLayoutEngine()
             for rtl in [false, true] {
-                layout.rightToLeft = rtl
-                layout.layout(runtime.root, in: CGSize(width: 360, height: 520))
+                layout(host, width: 360, height: 520, rtl: rtl)
                 XCTAssertEqual(try control("save").frame.size, CGSize(width: 160, height: 40))
                 XCTAssertEqual(try control("icon").frame.size, CGSize(width: 36, height: 36))
                 XCTAssertEqual(try control("box").frame.size, CGSize(width: 22, height: 22))
@@ -1355,8 +1333,8 @@ extension LoomCompilerXPCTests {
             }
             for id in ["save", "icon", "row"] {
                 let target = try control(id)
-                runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
-                XCTAssertEqual(runtime.value(of: "last"), .string(id))
+                host.runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
+                XCTAssertEqual(host.value(of: "last"), .string(id))
             }
         }
     }

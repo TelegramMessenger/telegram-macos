@@ -106,6 +106,7 @@ impl Metadata {
 
 pub struct DeltaArchive<'a> {
     heap: &'a [u8],
+    heap_len: usize,
     arena: Vec<u8>,
     entries: Vec<(Kind, Metadata)>,
     pub before: [u8; 40],
@@ -171,6 +172,11 @@ fn expand_bzip2(bytes: &[u8], size: usize, output: &mut Vec<u8>) -> bool {
     })
 }
 
+pub fn expand_bzip2_exact(bytes: &[u8], size: usize) -> Option<Vec<u8>> {
+    let mut output = Vec::with_capacity(size.min(1 << 20));
+    expand_bzip2(bytes, size, &mut output).then_some(output)
+}
+
 impl<'a> Entry<'a> {
     pub fn path(&self) -> &'a [u8] {
         &self.archive.arena[self.metadata.path.clone()]
@@ -201,6 +207,17 @@ impl<'a> Entry<'a> {
     }
     pub fn encoding(&self) -> Option<Encoding> {
         self.metadata.contents.as_ref().map(|data| data.encoding)
+    }
+    pub fn raw_range(&self) -> Option<Range<usize>> {
+        self.metadata.contents.as_ref().map(|data| data.range.clone())
+    }
+    pub fn archived_checksum(&self) -> Option<(Style, &'a [u8])> {
+        let checksum = self.metadata.contents.as_ref()?.archived.as_ref()?;
+        Some((checksum.style, &self.archive.arena[checksum.start..checksum.start + checksum.style.size()]))
+    }
+    pub fn extracted_checksum(&self) -> Option<(Style, &'a [u8])> {
+        let checksum = &self.metadata.contents.as_ref()?.extracted;
+        Some((checksum.style, &self.archive.arena[checksum.start..checksum.start + checksum.style.size()]))
     }
 
     pub fn contents<'b, D: AsRef<[u8]>>(
@@ -378,7 +395,15 @@ impl<'a> DeltaArchive<'a> {
         if !expand_zlib(input, size, &mut xml, inflate) {
             return Err(MALFORMED.into());
         }
-        let table = Table::parse(&xml).ok_or(MALFORMED)?;
+        Self::open_xml(&xml, heap, heap.len(), limits)
+    }
+
+    pub fn open_table(xml: &[u8], heap_len: usize, limits: DeltaLimits) -> Result<DeltaArchive<'static>> {
+        DeltaArchive::open_xml(xml, &[], heap_len, limits.bounded())
+    }
+
+    fn open_xml(xml: &[u8], heap: &'a [u8], heap_len: usize, limits: DeltaLimits) -> Result<Self> {
+        let table = Table::parse(xml).ok_or(MALFORMED)?;
         let root = table.root();
         if root.name() != b"xar" {
             return Err(MALFORMED.into());
@@ -391,6 +416,7 @@ impl<'a> DeltaArchive<'a> {
         }
         let mut archive = Self {
             heap,
+            heap_len,
             before,
             after,
             entries: Vec::new(),
@@ -568,7 +594,7 @@ impl<'a> DeltaArchive<'a> {
         else {
             return Err(INCOMPLETE.into());
         };
-        if offset > self.heap.len() as u64 || length > self.heap.len() as u64 - offset {
+        if offset > self.heap_len as u64 || length > self.heap_len as u64 - offset {
             return Err("the delta's data is out of bounds".into());
         }
         if size > limits.file_bytes as u64 {

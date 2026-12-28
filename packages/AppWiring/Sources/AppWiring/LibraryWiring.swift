@@ -144,8 +144,7 @@ public enum AppLibrary {
             LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked])
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
-            guard args.count == 3, let view = call.origin as? LoomView, let anchor = view.element(id: args[1].text) else { return }
-            let frame = view.rect(of: anchor)
+            guard args.count == 3, let view = call.origin as? LoomView, let frame = view.pageRect(id: args[1].text) else { return }
             let state = args[2].asDouble.map { ["initialDate": Value.int(Int($0))] } ?? [:]
             guard let controller = LoomScreens.controller("calendar.picker", context: context, state: state, onResult: { result in
                 guard let seconds = result.asDouble else { return }

@@ -36,7 +36,8 @@ impl Registry {
             .get(id)
             .or_else(|| {
                 let (index, _) = id.bytes().enumerate().find(|&(i, b)| {
-                    b == b'+' && (i + 1 == id.len() || telegram_characters::cluster_end(id, i) == i + 1)
+                    b == b'+'
+                        && (i + 1 == id.len() || telegram_characters::cluster_end(id, i) == i + 1)
                 })?;
                 self.languages.get(&id[..index])
             })

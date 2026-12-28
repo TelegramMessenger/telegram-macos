@@ -23,7 +23,7 @@ extension LoomScreenController {
     private var pressFocusSlot: String? { meta["pressFocusState"]?.asString }
 
     private func writeHostState(_ slot: String, _ value: Value) {
-        if let runtime = loomView?.runtime, runtime.value(of: slot) != value { runtime.set(slot, value) }
+        if let pageClient = loomView, pageClient.value(of: slot) != value { pageClient.set(slot, value) }
     }
 
     func syncScrollElasticity() {

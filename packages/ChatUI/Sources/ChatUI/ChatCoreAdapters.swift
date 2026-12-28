@@ -72,15 +72,12 @@ extension ChatLoomHistoryListHost {
         list.drawnFile(atWindow: point)
     }
 
-    public var surfaceHasLoomScroll: Bool {
-        true
-    }
+    public var surfaceHasLoomScroll: Bool { true }
 
     public func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? {
-        guard let loom = list.loomView, let scroll = list.scrollElement, rowCount > 0 else { return nil }
-        let resting = loom.restingScrollOffset(of: scroll)
-        let modelOffset = scale.px(Double(resting - scroll.contentInsetTop - scroll.contentLead))
-        let residual = loom.visualScrollOffset(of: scroll).y - resting
+        guard rowCount > 0, let scroll = list.scrollElement, let top = surfaceContentTop else { return nil }
+        let modelOffset = scale.px(Double(-top))
+        let residual = surfaceView.visualScrollOffset(of: scroll).y - surfaceView.restingScrollOffset(of: scroll)
         return (modelOffset, modelOffset + scale.px(Double(residual)))
     }
 

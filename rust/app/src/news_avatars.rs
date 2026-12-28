@@ -88,20 +88,17 @@ fn encode_avatar(avatar: Option<Avatar>) -> (u64, f64) {
 }
 
 pub fn open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            if !input.is_empty() {
-                return None;
-            }
-            let state = if id == 0 {
-                FeedRuns::default()
-            } else {
-                find::<Mutex<FeedRuns>>(id)?.lock().ok()?.clone()
-            };
-            Some(Mutex::new(state))
-        },
-    )
+    keep(|_| 0, || {
+        if !input.is_empty() {
+            return None;
+        }
+        let state = if id == 0 {
+            FeedRuns::default()
+        } else {
+            find::<Mutex<FeedRuns>>(id)?.lock().ok()?.clone()
+        };
+        Some(Mutex::new(state))
+    })
 }
 
 pub fn place(_: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -124,20 +121,13 @@ pub fn place(_: u64, input: &[u8], output: &mut [u8]) -> bool {
         rows.clear();
         rows.reserve(row_count);
         for _ in 0..row_count {
-            let (
-                Some(top),
-                Some(height),
-                Some(gallery_top),
-                Some(gallery_height),
-                Some(gallery_offset),
-            ) = (
+            let (Some(top), Some(height), Some(gallery_top), Some(gallery_height), Some(gallery_offset)) = (
                 reader.f64(),
                 reader.f64(),
                 reader.f64(),
                 reader.f64(),
                 reader.f64(),
-            )
-            else {
+            ) else {
                 return false;
             };
             rows.push(PlacedRow {
@@ -182,13 +172,9 @@ pub fn rebuild(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     };
     let mut rows = Vec::with_capacity(row_count);
     for _ in 0..row_count {
-        let (Some(channel), Some(h), Some(gallery_top), Some(gallery_height), Some(gallery_offset)) = (
-            reader.i64(),
-            reader.f64(),
-            reader.f64(),
-            reader.f64(),
-            reader.f64(),
-        ) else {
+        let (Some(channel), Some(h), Some(gallery_top), Some(gallery_height), Some(gallery_offset)) =
+            (reader.i64(), reader.f64(), reader.f64(), reader.f64(), reader.f64())
+        else {
             return false;
         };
         rows.push(Row {
@@ -346,13 +332,7 @@ mod tests {
 
         let opened = open(0, &[]);
         let text = format!("{opened:?}");
-        let id: u64 = text
-            .split(['{', ':', ','])
-            .nth(2)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
+        let id: u64 = text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
         let reb_in = words_as_bytes(&[
             0.0f64.to_bits(),
             0.0f64.to_bits(),

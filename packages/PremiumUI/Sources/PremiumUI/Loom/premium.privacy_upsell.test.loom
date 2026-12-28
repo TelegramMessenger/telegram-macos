@@ -12,3 +12,23 @@ test "the two buttons of the prompt have the same edges while the shimmer runs" 
     expect(element("premium").frame.x == element("privacy").frame.x)
     expect(element("premium").frame.width == element("privacy").frame.width)
 }
+
+test "a person who was not on the list is not named" {
+    scenario("listed")
+    tap("privacy")
+    expectCall("ui.toast", args: ["Your last seen time is now visible."], count: 1)
+}
+
+test "the person who has left the list is named" {
+    scenario("unlisted")
+    tap("privacy")
+    expectCall("ui.toast", args: ["Your last seen time is now visible. Ann is no longer under \"Never Share With\"."], count: 1)
+}
+
+test "a change that was not saved is not called visible" {
+    scenario("refused")
+    tap("privacy")
+    expectCall("premiumPrivacy.update", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 1)
+}

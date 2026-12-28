@@ -33,7 +33,7 @@ impl Table {
 
 #[inline(always)]
 fn has(block: &[u8; BLOCK], is_mark: impl Fn(u8) -> bool) -> bool {
-    block.iter().fold(0, |found, &byte| found | u8::from(is_mark(byte))) != 0
+    block.iter().fold(false, |found, &byte| found | is_mark(byte))
 }
 
 #[inline(always)]
@@ -143,10 +143,7 @@ impl Marks {
 
     fn find_long(self, text: &str) -> Option<(usize, usize, &'static str)> {
         match self {
-            Self::Lines => {
-                let mut returns = text.match_indices('\r').map(|(at, _)| at);
-                returns.find(|at| text.as_bytes().get(at + 1) == Some(&b'\n')).map(|at| (at, 2, "<br>"))
-            }
+            Self::Lines => text.find("\r\n").map(|at| (at, 2, "<br>")),
             Self::Script => text.find(['\u{2028}', '\u{2029}']).map(|at| {
                 let is_line = text[at..].starts_with('\u{2028}');
                 (at, 3, if is_line { "\\u2028" } else { "\\u2029" })
@@ -160,7 +157,7 @@ impl Marks {
         match self {
             Self::Page => write_html(text, table, is_page_mark, out),
             Self::Lines => replace(text, table, |byte| is_page_mark(byte) | (byte == b'\n'), out),
-            Self::Rich => replace(text, table, |byte| (byte == b'&') | (byte == b'<') | (byte == b'>'), out),
+            Self::Rich => replace(text, table, |byte| matches!(byte, b'&' | b'<' | b'>'), out),
             Self::Attribute => replace(text, table, |byte| is_page_mark(byte) | (byte == b'\''), out),
             Self::Path => write_html(text, table, |byte| is_page_mark(byte) | (byte == b'%') | (byte == b'#'), out),
             Self::Script => {
@@ -192,7 +189,7 @@ pub fn escape(text: &str, marks: Marks) -> Cow<'_, [u8]> {
 
 pub(crate) fn write_json(text: &str, out: &mut Vec<u8>) {
     out.push(b'"');
-    let is_mark = |byte| (byte < 0x20) | (byte == b'"') | (byte == b'\\') | (byte == b'/');
+    let is_mark = |byte| (byte < 0x20) | matches!(byte, b'"' | b'\\' | b'/');
     replace(text.as_bytes(), &JSON, is_mark, out);
     out.push(b'"');
 }

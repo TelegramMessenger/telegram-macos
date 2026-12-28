@@ -125,7 +125,7 @@ final class AudioPlayerLoomLibrary {
         }
         guard popovers[anchor]?.isActive != true, let panel = LoomScreens.controller(id, context: controller.context, state: state.dictionary, native: native) as? LoomScreenController else { return }
         panel.loadViewIfNeeded(.zero)
-        guard case let .record(place)? = panel.loomView?.runtime.value(of: "placement") else { return }
+        guard case let .record(place)? = panel.loomView?.value(of: "placement") else { return }
         panel.afterDisappear = { [weak self] in
             if self?.popovers[anchor]?.isActive != true { self?.screen?.handle("popoverVisibility", [.string(anchor), .bool(false)]) }
         }

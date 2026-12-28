@@ -48,14 +48,12 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
         }
     }
 
-    for entity in shown.entities where !showsSpoilers && entity.type == .Spoiler {
-        messageText = messageText.spoiler(NSRange(entity.range))
+    if !showsSpoilers {
+        messageText = messageText.concealingSpoilers(shown.entities.compactMap { $0.type == .Spoiler ? $0.range : nil })
     }
-    
+
     if !showsSpoilers, message.id.peerId == servicePeerId || message.id.peerId == verifyCodePeerId, message.id.namespace == Namespaces.Message.Cloud {
-        for range in loginCodeRanges(in: messageText) {
-            messageText = messageText.spoiler(range)
-        }
+        messageText = messageText.concealingSpoilers(loginCodeRanges(in: messageText).map { $0.location ..< NSMaxRange($0) })
     }
     
     let vanishing = message.vanishingMediaText

@@ -24,13 +24,13 @@ let macCrashSignalMarker: [Target] = [
 let package: Package
 if !portableOnly || !engine.isEmpty {
 let deps = [
-    "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatMessageContent", "ChatModeTypes", "FeatureNavigation", "HiddenChats", "TelegramMedia", "HostedRows",
+    "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatMessageContent", "ChatModeTypes", "FeatureNavigation", "HiddenChats", "TelegramMedia", 
     "InlineStickerLayer", "InputDataUI", "InputView", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "SharedCore", "TelegramContext",
-    "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "OnDeviceSpeech", "PlatformServices",
+    "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils", "OnDeviceSpeech", "PlatformServices",
 ]
 let notificationDeps = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
 let testDeps = [
-    "AppAnalytics", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
+    "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
     "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme",
 ]
 let macPackages = portableOnly ? [] : ["LoomAppKit", "PlatformMac"]
@@ -101,8 +101,8 @@ package = Package(
     targets: (portableOnly ? crashSignalMarker : macCrashSignalMarker) + rules + screens
 )
 } else {
-package = Package(name: "FeatureScreensUI", targets: crashSignalMarker + [
-    .target(name: "FeatureScreensUI", path: "Sources/FeatureScreensUI/Portable"),
+package = Package(name: "FeatureScreensUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: crashSignalMarker + [
+    .target(name: "FeatureScreensUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/FeatureScreensUI/Portable"),
     .testTarget(name: "FeatureScreensUITests", dependencies: ["FeatureScreensUI"], path: "Tests/FeatureScreensUITests/Portable"),
 ])
 }

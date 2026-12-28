@@ -22,13 +22,13 @@ public protocol ChatHistoryEmptyCard: AnyObject {
     var changed: (() -> Void)? { get set }
     var images: LoomImageSource? { get }
     func facts(width: CGFloat, view: LoomView) -> Value?
-    func layer(_ element: Element) -> LoomHostedLayer?
+    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer?
     func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool
 }
 
 extension ChatHistoryEmptyCard {
     public var images: LoomImageSource? { nil }
-    public func layer(_ element: Element) -> LoomHostedLayer? { nil }
+    public func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { nil }
     public func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool { false }
 }
 
@@ -80,9 +80,9 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
     private lazy var overlay = ChatEmptyPeerOverlay(self)
     public static let assetPrefix = "emptyPeerAsset:"
     static let stickerPrefix = "emptyPeerSticker:"
-    public static func claims(_ element: Element) -> Bool { element.style.image.hasPrefix(stickerPrefix) }
+    public static func claims(_ element: any LoomMediaSlot) -> Bool { element.image.hasPrefix(stickerPrefix) }
     public var images: LoomImageSource? { overlay.pipeline }
-    public func layer(_ element: Element) -> LoomHostedLayer? { overlay.layer(element) }
+    public func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { overlay.layer(element) }
     public func facts(width: CGFloat, view: LoomView) -> Value? { overlay.facts(width: width, view: view) }
     public func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool { overlay.perform(name, arguments, over: view) }
     public static let obstructionGap: CGFloat = 16
