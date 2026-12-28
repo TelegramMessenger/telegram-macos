@@ -201,7 +201,7 @@ A write is `kind: "async"`: `await` it in a `try`, show the wait in the button t
 | `peers.reorderUsernames(id, names)` | Saves the order of every username of the same peers; `names` lists each once |
 | `peers.createCommunity(peerId, title, visible)` | Returns the community id. |
 | `peers.linkCommunity(communityId, peerId, visible)` | Returns a status of `linked`, `requested` or `rejected` with server text. |
-| `peers.setCommunityAdmin(id, member, rights)` | Set boolean `changeInfo`, `manageLinkedPeers`, `banUsers` and `addAdmins` or pass nil to dismiss. |
+| `peers.setCommunityAdmin(id, member, rights)` | Set `changeInfo`, `manageLinkedPeers`, `banUsers` and `addAdmins` (a nil flag stays as it is now) or pass nil to dismiss. |
 | `peers.upgradeGroup(id)` | Returns the new supergroup id. The account limit fails with `tooManyChannels`. |
 | `peers.setForum(id, enabled, tabs, sidebar)` | Writes the topic flags. Sidebar requires tabs and tabs require topics. |
 | `savedMessages.setTagTitle(reaction, title?)` | Sets or (nil, empty) removes a Saved Messages tag label; `reaction` is `{builtin}`, `{custom}` or `{stars: true}`. Also declared as an action, for a sheet that closes without waiting |
