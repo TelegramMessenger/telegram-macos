@@ -1132,6 +1132,7 @@ dependencies = [
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
+ "telegram-wav-pcm",
  "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",

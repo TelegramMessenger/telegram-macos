@@ -94,6 +94,7 @@ mod reveal_plan;
 mod chart_columns;
 mod gift_background;
 mod formulas;
+mod wav_pcm;
 mod draft_format;
 mod draft_marks;
 mod page_tables;
@@ -118,6 +119,7 @@ mod update_feed;
 pub use loom_bridge;
 
 loom_bridge::border! {
+    answer telegram_wav_pcm_decode = wav_pcm::decode;
     answer telegram_movie_start = movie::start;
     answer telegram_movie_media = movie::media;
     answer telegram_movie_space = movie::space;
@@ -259,6 +261,7 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_document_text_inline_check = document_text::inline_check;
+    fill telegram_wav_pcm_copy = wav_pcm::copy;
     fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
     fill telegram_qr_add = qr::add;
