@@ -6,6 +6,14 @@
   ]}},
   "libraries": {"time.now": {"value": 1765800000}},
   "scenarios": {
+    "deleteOne": {"libraries": {"ui.ask": {"value": {"ok": true, "checked": false}}}},
+    "deleteGroup": {
+      "state": {"data": {"ready": true, "calls": [
+        {"id": "b", "peerId": "100", "title": "Alice", "peerName": "Alice", "incoming": true, "action": {"kind": "phone", "discardReason": 0}, "timestamp": 1765540800, "avatar": "", "messageIds": ["a", "b"]}
+      ]}},
+      "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}}
+    },
+    "cancelDelete": {"libraries": {"ui.ask": {"value": {"ok": false, "checked": true}}}},
     "empty": {"state": {"conferenceLimit": 12, "data": {"ready": true, "calls": []}}},
     "pending": {"state": {"pending": "team"}},
     "error": {"libraries": {"calls.redial": {"error": "flood"}}, "actions": [{"handle": {"name": "open", "args": ["team"]}}, {"advance": 10}]},
