@@ -24,7 +24,6 @@ extension ChatController {
             ])
             if plan?["action"]?.asString == "tooltip" { return plan?["text"]?.asString }
             if plan?["action"]?.asString == "settings", let modal = LoomScreens.modal("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true), "peerId": .string(String(peer.id.toInt64()))]) {
-                modal.screen.titleText = plan?["title"]?.asString
                 LoomScreens.present(modal, for: context.window)
             }
             return nil

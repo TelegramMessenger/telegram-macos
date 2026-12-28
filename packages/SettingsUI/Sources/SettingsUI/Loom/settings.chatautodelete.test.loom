@@ -1,3 +1,9 @@
+test "the window that only sets the timer is not named after clearing the history" {
+    scenario("onlydelete")
+    handle("appear")
+    expect(barTitle == "AutoremoveMessages.Title.DeleteOnly")
+}
+
 test "arrow keys adjust the timer without touching the window underneath or saving" {
     handle("key", args: ["left"])
     expect(selectedTimeout() == 0)

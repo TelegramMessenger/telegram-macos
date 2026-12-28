@@ -3,7 +3,7 @@ import timer from "telegram:timer"
 state output = nil
 
 func deleteTimer(input) = input.canSet
-    ? ["action": "settings", "title": l10n("AutoremoveMessages.Title.DeleteOnly")]
+    ? ["action": "settings"]
     : input.seconds == 86400
         ? ["action": "tooltip", "text": l10n("Chat.Input.AutoDelete.1Day")]
         : input.seconds == 604800

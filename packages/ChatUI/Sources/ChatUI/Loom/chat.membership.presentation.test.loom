@@ -1,7 +1,6 @@
 test "eligible participants see settings regardless of the current duration" {
     handle("format", args: [["kind": "deleteTimer", "canSet": true, "seconds": 86400]])
     expect(state("output").action == "settings")
-    expect(state("output").title == "Auto-Deletion")
 }
 
 test "a read-only duration of any length has its tooltip" {
