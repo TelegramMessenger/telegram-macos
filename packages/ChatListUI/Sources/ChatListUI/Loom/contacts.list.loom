@@ -17,6 +17,7 @@ import navigate
 import time
 import ui
 import people from "telegram:people"
+import peers
 
 state visible = false
 state openOnPress = false
@@ -29,6 +30,9 @@ state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
 state location = nil from chats.location()
 state selection = ""
 state pending = []
+state query = nil
+state cursor = ""
+state found = ["query": "", "complete": false, "peers": []] from peers.searchPublic(query ?? "")
 
 func contactName(peer) = people.readyTitle(peer)
 
@@ -43,9 +47,13 @@ func contactsInOrder(items, names) {
 
 func sortButtonSpec(names) = ["image": names ? "td_contacts_online" : "td_contacts_alphabet", "label": "VoiceOver.Common.Sort"]
 
+func listed(contacts) = (query ?? "") == "" ? contacts :
+    filter(contacts, c => contains(map(found.peers, "id"), c.id)) +
+    filter(found.peers, p => contains(["user", "bot"], p.kind) && p.isSelf != true && find(contacts, c => c.id == p.id) == nil)
+
 func showDirectory() {
     if directory != nil {
-        data = ["ready": true, "items": contactsInOrder(directory.items, byName), "now": directory.now, "timeDifference": directory.timeDifference]
+        data = ["ready": true, "items": listed(contactsInOrder(directory.items, byName)), "now": directory.now, "timeDifference": directory.timeDifference]
     }
 }
 
@@ -60,6 +68,11 @@ on willDisappear() { cancelSelection() }
 
 on change(slot) {
     if slot == "directory" { showDirectory() }
+    if slot == "query" {
+        cursor = ""
+        if query == "" { showDirectory() }
+    }
+    if slot == "found" && found.query == query { showDirectory() }
     if slot == "location" && !location.thread {
         if selection != (location.peer ?? "") { cancelSelection() }
         selection = location.peer ?? ""
@@ -74,8 +87,22 @@ on open(id) {
     }
 }
 
+func step(ids, direction) = findIndex(ids, id => id == cursor) < 0 ? ids[0] :
+    ids[max(0, min(count(ids) - 1, findIndex(ids, id => id == cursor) + direction))]
+
 on moveSelection(direction, wraps) {
-    if visible && count(data.items) > 0 {
+    if query != nil {
+        let ids = map(data.items, "id")
+        if direction != 0 && count(ids) > 0 {
+            cursor = step(ids, direction)
+            ui.revealMinimal(cursor, direction > 0 ? "top" : "bottom")
+        }
+        let chosen = direction != 0 ? "" : cursor != "" ? cursor : query != "" && count(ids) > 0 ? ids[0] : ""
+        if chosen != "" {
+            navigate.chat(chosen)
+            ui.closeModals(true)
+        }
+    } else if visible && count(data.items) > 0 {
         pending.append(["direction": direction, "wraps": wraps])
         if count(pending) == 1 { emit("validate", selection) }
     }
@@ -120,15 +147,26 @@ on validated(start, result) {
 
 func contactStatus(p) = dates.userStatus(p, data.now + minute * 60, data.timeDifference ?? 0)
 
+func stranger(p) = contains(map(found.peers, "id"), p.id) && find(directory.items, c => c.id == p.id) == nil
+
+func shownStatus(p) = p.kind == "bot" ? ["text": l10n("Presence.bot"), "online": false] :
+    p.presence == nil && stranger(p) ? ["text": (p.username ?? "") == "" ? "" : "@" + p.username, "online": false] : contactStatus(p.presence)
+
 component ContactRow(peer, divider) {
-    let status = contactStatus(peer.presence)
+    let status = shownStatus(peer)
     let mark = nameMark.row(peer, peer.id)
     ContactListRow(id: peer.id, avatar: peer.avatar, title: contactName(peer), status: status.text,
-                   statusColor: status.online || (count(colors) == 2 && colors[0] == colors[1]) ? "accent" : "secondary", selected: peer.id == selection, divider: divider,
+                   statusColor: status.online || (count(colors) == 2 && colors[0] == colors[1]) ? "accent" : "secondary", selected: peer.id == (cursor == "" ? selection : cursor), divider: divider,
                    leftMark: mark.leftMark, mark: mark.status, markWidth: mark.statusWidth, trust: mark.trust, pressOpens: openOnPress)
 }
 
+func emptyText() = (query ?? "") == "" ? (data.ready && count(data.items) == 0 ? l10n("Contacts.Empty") : "") :
+    (found.query == query && found.complete && count(data.items) == 0 ? l10n("Contacts.Search.NoUsers") : "")
+
 TrailingRuleScroll {
+    if emptyText() != "" {
+        Label(text: emptyText(), role: .secondary).id("empty").textAlign(.center).padding(h: 24, top: 24).fillWidth()
+    }
     List(spacing: 0) {
         for peer, index in data.items key peer.id {
             ContactRow(peer: peer, divider: index + 1 < count(data.items))

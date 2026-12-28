@@ -46,13 +46,17 @@ state visible = true
 state covered = false
 state coverDuration = 0
 
+func activate() {
+    emit("activate")
+    if boxed { emit("focus") }
+}
 on appear() { emit("attach") }
 on willAppear() {
     visible = true
     emit("prepare")
 }
-on appeared() { emit("activate") }
-on reappear() { emit("activate") }
+on appeared() { activate() }
+on reappear() { activate() }
 on willDisappear() {
     visible = false
     emit("hide")

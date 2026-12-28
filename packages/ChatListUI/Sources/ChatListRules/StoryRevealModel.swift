@@ -86,10 +86,6 @@ package struct StoryRevealGlide: Equatable {
         return StoryRevealGlide.timeConstant * log(max(1, self.speed / StoryRevealGlide.stopSpeed))
     }
 
-    var totalDistance: CGFloat {
-        return self.distance(at: self.start + self.duration)
-    }
-
     public func distance(at time: Double) -> CGFloat {
         let t = min(max(0, time - self.start), self.duration)
         return CGFloat(self.speed * StoryRevealGlide.timeConstant * (1 - exp(-t / StoryRevealGlide.timeConstant)))
