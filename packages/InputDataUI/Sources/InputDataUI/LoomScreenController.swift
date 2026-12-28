@@ -853,9 +853,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return localize(key)
     }
     private func syncStateTitle() {
-        if let slot = meta["navigationStatusState"]?.asString {
-            barStatus = slotValue(slot)?.asString.flatMap { $0.isEmpty ? nil : $0 }
-        }
+        if let slot = meta["navigationStatusState"]?.asString { barStatus = slotValue(slot)?.asString.flatMap { $0.isEmpty ? nil : $0 } }
         let title = stateTitle
         guard title != appliedStateTitle else { return }
         appliedStateTitle = title
@@ -876,9 +874,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override var barIsReal: Bool { isBarReal && navigationController?.hidesBarChrome(of: self) != true }
     open override func loadBarSlots() -> NavigationBarSlots {
         loadBarButtons()
-        if let sections = makeSectionsBar() {
-            return NavigationBarSlots(center: LoomHostedControl(sections), trailing: trailingBarFactory?(self))
-        }
+        if let sections = makeSectionsBar() { return NavigationBarSlots(center: LoomHostedControl(sections), trailing: trailingBarFactory?(self)) }
         guard let center = centerBarFactory?(self) else { return NavigationBarSlots(trailing: trailingBarFactory?(self)) }
         center.view.passesThroughUnpainted = true
         var slots = NavigationBarSlots(center: LoomHostedControl(center.view), trailing: trailingBarFactory?(self))
@@ -1020,9 +1016,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var widthSlot: String? { meta["widthState"]?.asString }
     private var heightSlot: String? { meta["heightState"]?.asString }
     var popoverHeightSlot: String? { isPopoverScreen ? meta["popoverHeightState"]?.asString : nil }
-    private var readySlot: StateSlot? {
-        (popoverHeightSlot ?? meta["ready"]?.asString).flatMap { name in document.state.first { $0.name == name } }
-    }
+    private var readySlot: StateSlot? { (popoverHeightSlot ?? meta["ready"]?.asString).flatMap { name in document.state.first { $0.name == name } } }
     private(set) lazy var hostState = LoomHostState()
     var noticeLifetime: LoomScreenController?
     var holdsReady = false
@@ -1276,9 +1270,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             done()
             return .invoked
         }
-        if let loomView, window?.hasTextResponder == true, window?.hasFocus(in: loomView) == true {
-            return .invokeNext
-        }
+        if let loomView, window?.hasTextResponder == true, window?.hasFocus(in: loomView) == true { return .invokeNext }
         if loomView?.focusesCodeField == true { return .invokeNext }
         if sendable, let name = meta["returnKey"]?.asString, handle(name) { return .invoked }
         return isModalScreen || hostModal != nil ? .invoked : super.returnKeyAction()
@@ -1334,18 +1326,17 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             if !(ownsResponder(window?.focusTarget) && Self.editsText(in: window)), !Self.isVerticalArrowEvent { return input }
         }
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
-        guard let loomView, let first = loomView.firstTextInputResponder() else { return super.firstResponder() }
-        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true { return current }
-        return focusesOnOpen ? keptField ?? first : super.firstResponder()
+        let kept = focusesOnOpen ? keptField : nil
+        guard let loomView, let first = kept ?? loomView.firstTextInputResponder() else { return super.firstResponder() }
+        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
+        return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
         guard let id = document.meta["typeFocus"]?.asString, let loomView, let target = loomView.textInputResponder(id: id) else { return nil }
         let current = window?.focusTarget
         return ownsResponder(current) && (Self.editsText(in: window) || Self.isVerticalArrowEvent) ? current : target
     }
-    private func ownsResponder(_ responder: LoomFocusTarget?) -> Bool {
-        isLoaded() && (responder as? PlatformHost)?.isWithin(view) == true
-    }
+    private func ownsResponder(_ responder: LoomFocusTarget?) -> Bool { isLoaded() && (responder as? PlatformHost)?.isWithin(view) == true }
     private static var isVerticalArrowEvent: Bool {
         guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return false }
         return event.keyPress == 126 || event.keyPress == 125

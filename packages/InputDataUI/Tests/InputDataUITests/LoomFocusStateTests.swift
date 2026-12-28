@@ -38,21 +38,25 @@ final class LoomFocusStateTests: XCTestCase {
     }
 
     func testAClickBesideTheFieldsKeepsTheKeyboardInTheLastField() throws {
-        let window = UITestBootstrap.window(300, 200, titled: true)
-        defer { window.close() }
-        let screen = try screen(fields.replacingOccurrences(of: "TextField(\"Second\"", with: "if first == \"\" { TextField(\"Second\"") + "\n}", in: window)
-        screen.viewWillAppear(false)
-        screen.viewDidAppear(false)
-        let loom = try XCTUnwrap(screen.loomView)
-        loom.updateNow()
-        func typingField() -> String? { XCTAssertTrue(window.makeFirstResponder(loom) && window.makeFirstResponder(screen.firstResponder())); return loom.focusedFieldId }
-        XCTAssertEqual(typingField(), "first")
-        XCTAssertTrue(loom.focusField(id: "second"))
-        window.sendEvent(UITestBootstrap.event(.mouseDown, in: window))
-        XCTAssertEqual(typingField(), "second")
-        loom.runtime.set("first", .string("x"))
-        loom.updateNow()
-        XCTAssertEqual(typingField(), "first")
+        for nested in [false, true] {
+            let window = UITestBootstrap.window(300, 200, titled: true)
+            defer { window.close() }
+            let page = try screen(fields.replacingOccurrences(of: "TextField(\"Second\"", with: "if first == \"\" { TextField(\"Second\"") + "\n}", in: nested ? nil : window)
+            let screen = nested ? try self.screen("title \"Page\"\nVStack {}", in: window) : page
+            if nested { page.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200)); screen.loomView?.addSubview(page.view) }
+            screen.viewWillAppear(false)
+            screen.viewDidAppear(false)
+            let loom = try XCTUnwrap(page.loomView)
+            loom.updateNow()
+            func typingField() -> String? { XCTAssertTrue(window.makeFirstResponder(loom) && window.makeFirstResponder(screen.firstResponder())); return loom.focusedFieldId }
+            XCTAssertEqual(typingField(), nested ? nil : "first")
+            XCTAssertTrue(loom.focusField(id: "second"))
+            window.sendEvent(UITestBootstrap.event(.mouseDown, in: window))
+            XCTAssertEqual(typingField(), "second")
+            loom.runtime.set("first", .string("x"))
+            loom.updateNow()
+            XCTAssertEqual(typingField(), nested ? nil : "first")
+        }
     }
 
     func testFocusStateFollowsTheFocusedFieldWhileTheScreenIsVisible() throws {
