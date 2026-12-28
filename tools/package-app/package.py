@@ -1112,16 +1112,16 @@ def main():
         for folder in () if app.script else (*app.crates.values(), app.window["crate"]):
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
-    output = options.output.resolve()
+    output = options.output.parent.resolve() / options.output.name
     symbols = output.with_name(f"{output.name}-symbols")
     kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
-    if output.exists():
+    if os.path.lexists(output):
         sys.exit(f"{output.name} is already there: move it away or name a new folder")
-    if symbols.exists():
+    if os.path.lexists(symbols):
         sys.exit(f"{symbols.name} is already beside the new folder: move it away, it belongs to an older package")
     setup = output.with_name(f"{output.name}-setup.exe")
     for older in [Path(f"{output}.{ending}")] * bool(kind) + [setup] * options.setup:
-        if older.exists():
+        if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
     output.parent.mkdir(parents=True, exist_ok=True)
     unfinished = Path(tempfile.mkdtemp(prefix="unfinished-", dir=output.parent))
