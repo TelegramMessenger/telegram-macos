@@ -498,9 +498,9 @@ private final class FullExportRun {
     private func gatherContacts() -> [Contact] {
         let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false))
         let peers = blockingFirst(signal, timeout: 60.0)?.peers.map { $0._asPeer() } ?? []
-        return peers.lazy.prefix { _ in !self.isCancelled }
-            .map { Contact(peer: $0, photoSrc: self.copyCachedAvatar($0, prefix: "contact")) }
-            .sorted { $0.name.lowercased() < $1.name.lowercased() }
+        var contacts: [Contact] = []
+        for peer in peers where !isCancelled { contacts.append(Contact(peer: peer, photoSrc: copyCachedAvatar(peer, prefix: "contact"))) }
+        return contacts.sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
     private func copyCachedAvatar(_ peer: Peer, prefix: String) -> String? {
