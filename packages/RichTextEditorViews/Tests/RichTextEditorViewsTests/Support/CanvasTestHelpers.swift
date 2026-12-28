@@ -96,6 +96,15 @@ func withUndo(_ v: DocumentCanvasSession, byEvent: Bool = true, _ body: () -> Vo
 }
 
 @available(macOS 12, *)
+func assertUndo<Value: Equatable>(_ manager: UndoManager, in canvas: DocumentCanvasSession, _ value: @autoclosure () -> Value?, from old: Value, to new: Value, file: StaticString = #filePath, line: UInt = #line) {
+    for (step, expected) in [({}, new), ({ manager.undo() }, old), ({ manager.redo() }, new)] as [(() -> Void, Value)] {
+        step()
+        layout(canvas)
+        XCTAssertEqual(value(), expected, file: file, line: line)
+    }
+}
+
+@available(macOS 12, *)
 func canvasWith(_ text: String) -> (DocumentCanvasSession, Int) {
     let v = makeCanvas([para("p", text)], height: 200)
     return (v, region(v, .paragraph(BlockID("p")))!.globalStart)

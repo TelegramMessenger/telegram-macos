@@ -77,13 +77,8 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
 
     func test_singleSpoilerUndoRedoReconcilesPreview() {
         let canvas = canvas([single()])
-        let manager = undoManager(canvas)
-        edit(manager) { canvas.setMediaSpoiler(blockID: BlockID("single"), tileIndex: nil, spoiler: true) }
-        XCTAssertEqual(laidOutPreview("single", in: canvas)?.spoilers, [true])
-        manager.undo()
-        XCTAssertEqual(laidOutPreview("single", in: canvas)?.spoilers, [false])
-        manager.redo()
-        XCTAssertEqual(laidOutPreview("single", in: canvas)?.spoilers, [true])
+        let manager = withUndo(canvas, byEvent: false) { canvas.setMediaSpoiler(blockID: BlockID("single"), tileIndex: nil, spoiler: true) }
+        assertUndo(manager, in: canvas, laidOutPreview("single", in: canvas)?.spoilers, from: [false], to: [true])
     }
 
     func test_singleSameIdentityDifferentKindRebuildsPreview() {
@@ -95,8 +90,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
     func test_convertSpoileredSingleToGroupCarriesItsMediaAndUndoes() throws {
         let canvas = canvas([.media(MediaBlock(id: BlockID("single"), kind: .image, mediaID: "a",
                                                caption: [TextRun(text: "Cap")], spoiler: true))])
-        let manager = undoManager(canvas)
-        edit(manager) { canvas.convertMediaToGroup(blockID: BlockID("single"), addingMediaIDs: ["b"]) }
+        let manager = withUndo(canvas, byEvent: false) { canvas.convertMediaToGroup(blockID: BlockID("single"), addingMediaIDs: ["b"]) }
         let group = try XCTUnwrap(canvas.boxes.first as? MediaGroupBlockBox)
         XCTAssertEqual(group.mediaIDs, ["a", "b"])
         XCTAssertEqual(group.spoilers.first, true)
@@ -153,11 +147,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         var removed = 0
         canvas.mediaBlockViewWillRemove = { _ in removed += 1 }
         edit(manager) { canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "c") }
-        XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.mediaIDs, ["c"])
-        manager.undo()
-        XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.mediaIDs, ["a"])
-        manager.redo()
-        XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.mediaIDs, ["c"])
+        assertUndo(manager, in: canvas, laidOutPreview("group#0", in: canvas)?.mediaIDs, from: ["a"], to: ["c"])
         XCTAssertTrue(canvas.mediaGroupTileViews["group#1"] === unchanged)
         XCTAssertEqual(removed, 3)
     }
@@ -167,18 +157,13 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         let manager = undoManager(canvas)
         let unchanged = try XCTUnwrap(canvas.mediaGroupTileViews["group#1"])
         edit(manager) { canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 0, spoiler: true) }
-        XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.spoilers, [true])
-        manager.undo()
-        XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.spoilers, [false])
-        manager.redo()
-        XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.spoilers, [true])
+        assertUndo(manager, in: canvas, laidOutPreview("group#0", in: canvas)?.spoilers, from: [false], to: [true])
         XCTAssertTrue(canvas.mediaGroupTileViews["group#1"] === unchanged)
     }
 
     func test_collageRemovalUndoReconcilesShiftedTiles() {
         let canvas = canvas([group(.collage, ids: ["a", "b", "c"])])
-        let manager = undoManager(canvas)
-        edit(manager) { canvas.removeCollageTile(group: BlockID("group"), index: 0) }
+        let manager = withUndo(canvas, byEvent: false) { canvas.removeCollageTile(group: BlockID("group"), index: 0) }
         XCTAssertEqual(laidOutPreview("group#0", in: canvas)?.mediaIDs, ["b"])
         XCTAssertEqual((canvas.mediaGroupTileViews["group#1"]?.view as? Preview)?.mediaIDs, ["c"])
         XCTAssertNil(canvas.mediaGroupTileViews["group#2"])
@@ -193,11 +178,7 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         var removed: [TestHostView] = []
         canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
         edit(manager) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
-        XCTAssertEqual(laidOutPreview("group#slider", in: canvas)?.mediaIDs, ["a", "b", "c"])
-        manager.undo()
-        XCTAssertEqual(laidOutPreview("group#slider", in: canvas)?.mediaIDs, ["a", "b"])
-        manager.redo()
-        XCTAssertEqual(laidOutPreview("group#slider", in: canvas)?.mediaIDs, ["a", "b", "c"])
+        assertUndo(manager, in: canvas, laidOutPreview("group#slider", in: canvas)?.mediaIDs, from: ["a", "b"], to: ["a", "b", "c"])
         edit(manager) { canvas.replaceGroupMedia(groupID: "group", index: 1, newMediaID: "d") }
         XCTAssertEqual(laidOutPreview("group#slider", in: canvas)?.mediaIDs, ["a", "d", "c"])
         manager.undo()

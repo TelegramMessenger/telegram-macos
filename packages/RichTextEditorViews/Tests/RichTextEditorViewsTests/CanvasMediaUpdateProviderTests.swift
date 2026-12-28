@@ -40,16 +40,8 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         let hosted = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"])
         let slider = try XCTUnwrap(hosted.view as? Slider)
         slider.currentPage = 1
-        let manager = undoManager(canvas)
-        edit(manager) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
-        layout(canvas)
-        XCTAssertEqual(slider.mediaIDs, ["a", "b", "c"])
-        manager.undo()
-        layout(canvas)
-        XCTAssertEqual(slider.mediaIDs, ["a", "b"])
-        manager.redo()
-        layout(canvas)
-        XCTAssertEqual(slider.mediaIDs, ["a", "b", "c"])
+        let manager = withUndo(canvas, byEvent: false) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
+        assertUndo(manager, in: canvas, slider.mediaIDs, from: ["a", "b"], to: ["a", "b", "c"])
         edit(manager) { canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "d") }
         layout(canvas)
         XCTAssertEqual(slider.mediaIDs, ["d", "b", "c"])
@@ -71,16 +63,8 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         }
         seed(canvas)
         let slider = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"]?.view as? Slider)
-        let manager = undoManager(canvas)
-        edit(manager) { canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true) }
-        layout(canvas)
-        XCTAssertEqual(slider.spoilers, [false, true])
-        manager.undo()
-        layout(canvas)
-        XCTAssertEqual(slider.spoilers, [false, false])
-        manager.redo()
-        layout(canvas)
-        XCTAssertEqual(slider.spoilers, [false, true])
+        let manager = withUndo(canvas, byEvent: false) { canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true) }
+        assertUndo(manager, in: canvas, slider.spoilers, from: [false, false], to: [false, true])
         canvas.frame.size.width = 520
         canvas.needsLayout = true
         layout(canvas)

@@ -172,8 +172,7 @@ final class CanvasNavigationTests: AppKitTestCase {
             let start = view.boxes[0].textStart + 1
             view.setCaret(global: start)
             view.commitText(character)
-            let manager = undoManager(view)
-            edit(manager) { view.deleteBackward(nil) }
+            let manager = withUndo(view, byEvent: false) { view.deleteBackward(nil) }
             XCTAssertEqual(view.boxes[0].textLayout.attributedString.string, "Alpha")
             XCTAssertEqual(view.head, start)
             manager.undo()
