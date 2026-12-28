@@ -198,3 +198,36 @@ test "An offer in Stars with a fraction stays on the page until it is corrected"
     handle("primary")
     expectCall("ui.done", args: [["currency": "XTR", "amount": 1255, "nanos": 0, "date": nil]], count: 1)
 }
+
+test "Only edited terms ask before the editor closes" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 2000000000])
+    handle("appear")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["500"])
+    expectCall("ui.unsaved", args: [true])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["5"])
+    expect(!hasDraft())
+    handle("select", args: ["currency", 1])
+    expect(hasDraft())
+    handle("select", args: ["currency", 0])
+    expect(!hasDraft())
+    handle("datePicked", args: [1800000000])
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 5, "nanos": 0, "date": 1800000000]], count: 1)
+}
+
+test "Restored terms close without asking" {
+    set(mode: "edit", opening: ["currency": "XTR", "amount": 10, "nanos": 0], date: 1800000000, channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    expect(hasDraft())
+    handle("input", args: ["10"])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
