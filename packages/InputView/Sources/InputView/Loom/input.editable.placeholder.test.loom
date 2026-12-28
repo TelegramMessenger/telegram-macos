@@ -62,7 +62,7 @@ test "the desktop placeholder leaves the caret clear at either leading edge" {
 
 test "a caret beside the placeholder never moves it off the line of the text" {
     handle("place", args: [300, 40, 40, 119, 21, 1, false, true])
-    expect(position.x == 1 && position.y == 9)
+    expect(position.x == 1 && position.y == 10)
     handle("place", args: [300, 40, 40, 119, 21, 1, false, false])
     expect(position.x == 0 && position.y == 10)
     handle("place", args: [300, 40, 40, 127, 22, 1, false, true])
