@@ -430,3 +430,10 @@ test "escape clears the recipient search before the box closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "in a window narrower than the picker it is as wide as the window" {
+    handle("windowSize", args: [304, 440])
+    expect(state("modalSize")[0] == 288)
+    handle("windowSize", args: [380, 550])
+    expect(state("modalSize")[0] == 360)
+}

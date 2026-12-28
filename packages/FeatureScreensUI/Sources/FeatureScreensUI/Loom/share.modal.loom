@@ -141,7 +141,7 @@ on appear() {
     if autoremove != nil { buttonState = ["title": l10n("GlobalTimer.Select.Apply", timer.timerPeriod(autoremove))] }
 }
 
-on windowSize(width, height) { modalSize = [360, min(600, max(400, height - 100), height - 60)] }
+on windowSize(width, height) { modalSize = [min(360, max(1, width - 16)), min(600, max(400, height - 100), height - 60)] }
 
 on change(name) {
     if name == "items" && items.ready && shownFolder != folderId {
