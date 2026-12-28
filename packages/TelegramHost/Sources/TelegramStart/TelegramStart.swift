@@ -3,14 +3,12 @@ import AppUpdates
 import AppWiring
 import FeatureScreensUI
 import Foundation
-import FoundationUtils
 import ImageDecodeXPC
 import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
-import Strings
 import TelegramContext
 import WindowChrome
 
@@ -19,7 +17,6 @@ public final class TelegramStart {
     public struct NewerProfile: Error {}
 
     public static let size = CGSize(width: 900, height: 640)
-    private static let systemBars: CGFloat = 80
 
     public let window: PortableWindow
     private let folder: StartFolder
@@ -35,9 +32,10 @@ public final class TelegramStart {
     public static var home: URL { StartFolder.home }
     public static var hasOwnFolder: Bool { StartFolder.name != nil }
 
-    static func minimumSize(for size: CGSize, on screens: [PlatformScreen]) -> CGSize {
-        let areas = screens.map(\.visibleFrame.size), available = CGSize(width: areas.map(\.width).min() ?? 0, height: areas.map { $0.height - systemBars }.min() ?? 0)
-        return LoomWindowScalePlan.clampedMinimum(minimum: WindowColumns.minimumSize, frame: size, maximum: CGSize(width: CGFloat.infinity, height: .infinity), available: available)
+    static func minimumSize(for size: CGSize, on screens: [PlatformScreen] = Platform.current.screens.all,
+                            minimum: CGSize = WindowColumns.minimumSize, titleBar: CGFloat = 32) -> CGSize {
+        CGSize(width: min(size.width, minimum.width, (screens.lazy.map(\.visibleFrame.width).min() ?? .infinity) / 2),
+               height: min(size.height, minimum.height, (screens.lazy.map(\.visibleFrame.height).min() ?? .infinity) / 2 - titleBar))
     }
 
     public static func takeMarkedLinks(from arguments: inout [String]) -> [String] {
@@ -77,7 +75,7 @@ public final class TelegramStart {
             if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
         }
         window = PortableWindow(size: size)
-        window.minSize = Self.minimumSize(for: size, on: Platform.current.screens.all)
+        window.minSize = Self.minimumSize(for: size)
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
         _ = AppInterfaceDirection.follow()

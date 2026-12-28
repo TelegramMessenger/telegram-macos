@@ -1,16 +1,14 @@
+import AppWiring
 import Foundation
 import InAppSettings
 import LoomNavigation
 import LoomUI
 import LottiePlayer
 import PlatformServices
+import SwiftSignalKit
 import TelegramTheme
 import XCTest
 @testable import TelegramStart
-
-private final class Changes: @unchecked Sendable {
-    var count = 0
-}
 
 final class StartScaleTests: XCTestCase {
     private static var started: TelegramStart?
@@ -32,15 +30,15 @@ final class StartScaleTests: XCTestCase {
 
         XCTAssertEqual(System.backingScale, 1)
         XCTAssertEqual(theme.scaleFactor, 1)
-        let changes = Changes()
-        let observer = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeBacking), object: start.window, queue: nil) { _ in changes.count += 1 }
+        let changes = Atomic(value: 0)
+        let observer = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeBacking), object: start.window, queue: nil) { _ in _ = changes.modify { $0 + 1 } }
         defer { NotificationCenter.default.removeObserver(observer) }
         for (number, scale) in [CGFloat(2), 1.25, 1].enumerated() {
             start.window.backingScaleFactor = scale
-            XCTAssertEqual(start.window.minSize, CGSize(width: 380, height: 550))
+            XCTAssertEqual(start.window.minSize, CGSize(width: 380, height: 508))
 
             XCTAssertEqual(System.backingScale, scale)
-            XCTAssertEqual(changes.count, number + 1)
+            XCTAssertEqual(changes.with { $0 }, number + 1)
             XCTAssertEqual(LottieAnimationEntryKey(key: .bundle("sticker"), size: .zero).backingScale, Int(scale.rounded(.up)))
             XCTAssertTrue(Self.wait { theme.scaleFactor == scale }, "the theme is still drawn for \(theme.scaleFactor)")
         }
@@ -63,17 +61,22 @@ final class StartScaleTests: XCTestCase {
     }
 
     func testTheMinimumOfTheWindowFitsTheSmallestScreen() {
-        func minimum(_ size: CGSize = TelegramStart.size, _ areas: CGSize...) -> CGSize {
-            TelegramStart.minimumSize(for: size, on: areas.map { PlatformScreen(displayID: nil, frame: .zero, visibleFrame: CGRect(origin: .zero, size: $0), backingScaleFactor: 1) })
+        func screen(_ width: CGFloat, _ height: CGFloat, _ scale: CGFloat = 1) -> PlatformScreen {
+            PlatformScreen(displayID: nil, frame: .zero, visibleFrame: CGRect(x: 0, y: 0, width: width, height: height), backingScaleFactor: scale)
         }
-        let usual = CGSize(width: 380, height: 550), large = CGSize(width: 1920, height: 1040)
-        XCTAssertEqual(minimum(), usual)
-        XCTAssertEqual(minimum(TelegramStart.size, large), usual)
-        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 1280, height: 630)), usual)
-        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 960, height: 492)), CGSize(width: 380, height: 412))
-        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 320, height: 900)), CGSize(width: 320, height: 550))
-        XCTAssertEqual(minimum(CGSize(width: 300, height: 700), large), CGSize(width: 300, height: 550))
-        XCTAssertEqual(minimum(CGSize(width: 700, height: 400), large), CGSize(width: 380, height: 400))
+        let start = TelegramStart.size, large = screen(2560, 1400), scaled = screen(1280, 688, 1.5)
+        let chat = CGSize(width: 400, height: 550)
+        XCTAssertEqual(TelegramStart.minimumSize(for: start, on: []), CGSize(width: 380, height: 550))
+        for (area, height) in [(scaled, CGFloat(312)), (screen(1366, 728), 332), (large, 550), (screen(1280, 630), 283)] {
+            XCTAssertEqual(TelegramStart.minimumSize(for: start, on: [area]), CGSize(width: 380, height: height))
+            let change = folderWindow(CGRect(origin: .zero, size: start), screen: area.visibleFrame, fixed: false, width: 80, delta: 80, onRight: false)
+            XCTAssertEqual(TelegramStart.minimumSize(for: start, on: [area], minimum: change.minimum), CGSize(width: 460, height: height))
+            XCTAssertEqual(TelegramStart.minimumSize(for: CGSize(width: 500, height: 600), on: [area], minimum: chat), CGSize(width: 400, height: height))
+        }
+        XCTAssertEqual(TelegramStart.minimumSize(for: start, on: [large, screen(960, 492)]), CGSize(width: 380, height: 214))
+        XCTAssertEqual(TelegramStart.minimumSize(for: start, on: [scaled, screen(320, 900)]), CGSize(width: 160, height: 312))
+        XCTAssertEqual(TelegramStart.minimumSize(for: CGSize(width: 300, height: 700), on: [large]), CGSize(width: 300, height: 550))
+        XCTAssertEqual(TelegramStart.minimumSize(for: CGSize(width: 700, height: 400), on: [large]), CGSize(width: 380, height: 400))
     }
 }
 

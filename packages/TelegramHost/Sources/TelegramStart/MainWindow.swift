@@ -31,7 +31,7 @@ final class MainWindow {
             guard let window, let panes else { return }
             let movable = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"]?.isEmpty != false
             let change = folderWindow(window.frame, screen: window.visibleScreenFrame, fixed: window.isFullScreen == true, width: panes.foldersWidth, delta: delta, onRight: right, movable: movable)
-            window.minSize = change.minimum
+            window.minSize = TelegramStart.minimumSize(for: (change.frame ?? window.frame).size, minimum: change.minimum)
             if let frame = change.frame { window.setFrame(frame, display: true) }
         }
         FeatureNavigationHooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
