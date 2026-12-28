@@ -123,7 +123,7 @@ config=${XDG_CONFIG_HOME:-}
 case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
 runnable() { [ -f "$1" ] && [ -x "$1" ]; }
-started_by() { sed -n 's/\r$//; s/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
+started_by() { desktop_try_exec "$applications/$1"; }
 desktop_try_exec() {
     LC_ALL=C awk '
         { sub(/\r$/, "") }

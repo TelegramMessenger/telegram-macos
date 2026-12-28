@@ -1729,6 +1729,17 @@ class LinuxPackageTests(unittest.TestCase):
                 else:
                     self.assertEqual(entry.read_text(encoding="utf-8"), original)
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_reads_the_menu_tryexec_with_spaces_around_equals(self):
+        entry = self.installed()
+        entry.write_text(f"[Desktop Entry]\nTryExec = {self.output}/Telegram\n")
+
+        result = self.script("uninstall")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(entry.exists())
+
     def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
         source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
         self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
