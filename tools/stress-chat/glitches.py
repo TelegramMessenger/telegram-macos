@@ -244,16 +244,39 @@ def gestures():
     yield "idle", measure.fling(mode="stress-rest", settle=1500)
 
 
+def check_frames(folder, name, samples, first):
+    missing = f"Missing captured frames during {name}. See {folder}"
+    if len(samples) < 3:
+        raise ValueError(missing)
+    for sample in samples:
+        if len(sample) < 9 or not sample[8].get("image"):
+            raise ValueError(missing)
+        image = sample[8]["image"]
+        if not re.fullmatch(r"[A-Za-z0-9_-]+\.jpg", image):
+            raise ValueError("Invalid frame name in trace")
+        if not (folder / "frames" / image).exists():
+            raise ValueError(missing)
+    if first and not any(s[8]["rows"] for s in samples):
+        raise ValueError(f"The history did not open before {name}. See {folder}")
+
+
+def check_resize(folder, name, samples):
+    if name == "resize" and len({s[8]["bounds"][4] for s in samples}) < 2:
+        raise ValueError(f"Window width did not change during resize. See {folder}")
+
+
 def analyze(folder, trace):
+    if not trace["groups"]:
+        raise ValueError(f"No gestures in trace. See {folder}")
+    for index, (name, samples) in enumerate(trace["groups"]):
+        if not re.fullmatch("[a-z-]+", name) or not samples:
+            raise ValueError("Invalid gesture in trace")
+        check_frames(folder, name, samples, index == 0)
+        check_resize(folder, name, samples)
     findings = []
     total = 0
     previous = None
     for name, samples in trace["groups"]:
-        if not re.fullmatch("[a-z-]+", name) or not samples:
-            raise ValueError("Invalid gesture in trace")
-        for sample in samples:
-            if not re.fullmatch(r"[A-Za-z0-9_-]+\.jpg", sample[8]["image"]):
-                raise ValueError("Invalid frame name in trace")
         detector = Detector()
         if previous and not samples[0][8]["rows"]:
             detector.add(previous)
@@ -300,16 +323,12 @@ def run(args):
         time.sleep(2)
         for name, result in gestures():
             samples = result.get("samples", [])
-            if len(samples) < 3 or any(len(s) < 9 or not s[8].get("image") or not (frames / s[8]["image"]).exists() for s in samples):
-                raise ValueError(f"Missing captured frames during {name}. See {folder}")
-            if not trace["groups"] and not any(s[8]["rows"] for s in samples):
-                raise ValueError(f"The history did not open before {name}. See {folder}")
+            check_frames(folder, name, samples, not trace["groups"])
             trace["source"] = "headless" if samples[0][8].get("headless") else "window"
             print(f"{name} · {len(samples)} frames", flush=True)
             trace["groups"].append((name, samples))
             (folder / "trace.json").write_text(json.dumps(trace))
-            if name == "resize" and len({s[8]["bounds"][4] for s in samples}) < 2:
-                raise ValueError(f"Window width did not change during resize. See {folder}")
+            check_resize(folder, name, samples)
     finally:
         launcher.stop()
     analyze(folder, trace)
