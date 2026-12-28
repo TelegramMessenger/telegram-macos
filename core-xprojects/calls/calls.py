@@ -5,6 +5,7 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -353,9 +354,15 @@ def libraries_present(output):
         return False
     try:
         names = [line.partition("  ")[2] for line in manifest.read_text().splitlines()]
+        for name in names:
+            if not name or Path(name).name != name:
+                return False
+            info = (output / "lib" / name).stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+                return False
     except (OSError, UnicodeError):
         return False
-    return bool(names) and all(name and Path(name).name == name and (output / "lib" / name).is_file() for name in names)
+    return bool(names)
 
 
 def finish(output, arch, started, built):
