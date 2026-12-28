@@ -493,12 +493,14 @@ ZStack(alignment: .topLeading) {
             .frame(width: 40, height: 40)
             .pressScale(1.03)
             .pressOpacity(1)
-            .onTap {
+            .onTap(exclusive: true) {
                 if adCountdownActive() {
                     if data.isPremium {
-                        messages.setSponsoredEnabled(false)
-                        ui.publish(["hideAd"])
-                        ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                        try {
+                            await messages.setSponsoredEnabled(false)
+                            ui.publish(["hideAd"])
+                            ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                        } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
                     } else {
                         ui.publish(["showPremiumNoAds"])
                     }

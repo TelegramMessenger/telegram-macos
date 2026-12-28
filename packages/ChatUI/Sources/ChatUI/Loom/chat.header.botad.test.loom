@@ -39,6 +39,15 @@ test "dismissing as a premium user who can turn ads off says so" {
     expectCall("ui.toast", args: ["You will no longer see ads from Telegram."], count: 1)
 }
 
+test "an ad that the server refuses to turn off stays and says so" {
+    scenario("premiumRefused")
+    tap("dismiss")
+    expectCall("messages.setSponsoredEnabled", args: [false], count: 1)
+    expectEvent("dismissBotAd", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "a missing ad id never changes the account preference" {
     scenario("premium")
     set(panel: [...panel, "hasAdId": false])

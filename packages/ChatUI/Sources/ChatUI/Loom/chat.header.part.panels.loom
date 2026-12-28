@@ -313,11 +313,13 @@ component HeaderBotAd(p, status, width, ns) {
                 .margin(leading: width - 40, top: floor((panelBotAdHeight(p) - 36) / 2))
                 .id(ns + "dismiss").onPress {}
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                .onTap {
+                .onTap(exclusive: true) {
                     if p.premium && p.hasAdId {
-                        messages.setSponsoredEnabled(false)
-                        emit("dismissBotAd", ns)
-                        ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                        try {
+                            await messages.setSponsoredEnabled(false)
+                            ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                            emit("dismissBotAd", ns)
+                        } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
                     } else {
                         navigate.premium("noAds", true)
                     }
