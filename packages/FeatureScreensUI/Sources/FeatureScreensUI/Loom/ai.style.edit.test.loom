@@ -67,6 +67,16 @@ test "edit mode sets title and button and shows delete confirmation" {
     expectCall("ui.done", args: [["saved": true, "deleted": true]], count: 1)
 }
 
+test "a style Telegram refuses to delete stays open with its text and says so" {
+    scenario("deleteFails")
+    set(name: "Pirate", instructions: "Arr", fileId: "5", isEditing: true, styleId: "11", accessHash: "22")
+    handle("appear")
+    handle("deleteConfirmed", args: [true])
+    expectCall("ui.done", count: 0)
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expect(name == "Pirate" && instructions == "Arr" && !saving && !button.loading)
+}
+
 test "editing saves the edited style without creating one" {
     set(name: "Pirate ", instructions: "Arr", fileId: "5", displayAuthor: false, isEditing: true, styleId: "11", accessHash: "22")
     handle("primary")

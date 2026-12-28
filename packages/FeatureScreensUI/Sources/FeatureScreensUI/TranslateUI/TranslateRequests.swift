@@ -212,17 +212,8 @@ final class AIStylePage: LoomBoundLibrary, LoomPageBackend {
     init?(_ arguments: LoomScreenArguments) { guard arguments.context != nil else { return nil } }
     func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
 
-    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard case let .deleteStyle(inputId, inputAccessHash, forAll) = action.fields else { return false }
-        guard let id = Int64(inputId), let accessHash = Int64(inputAccessHash) else { return true }
-        let messages = backend.engine.messages, held = backend.hooks.analytics(call)()
-        let signal = forAll ? messages.deleteAITextStyle(id: id, accessHash: accessHash) : messages.unsaveAITextStyle(id: id, accessHash: accessHash)
-        _ = (signal |> afterDisposed { withExtendedLifetime(held) {} }).startStandalone()
-        return true
-    }
-
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard [.customStyleSlugs, .styleExample, .createStyle, .editStyle].contains(write.operation) else { return false }
+        guard [.customStyleSlugs, .styleExample, .createStyle, .editStyle, .deleteStyle].contains(write.operation) else { return false }
         let messages = backend.engine.messages, held = backend.hooks.analytics(call)()
         func complete<T, E>(_ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> String = { _ in "failed" }) {
             backend.complete(call, signal |> afterDisposed { withExtendedLifetime(held) {} }, value: value, error: error)
@@ -240,6 +231,9 @@ final class AIStylePage: LoomBoundLibrary, LoomPageBackend {
         case let .editStyle(key, hash, title, prompt, display, file):
             guard let id = Int64(key), let accessHash = Int64(hash), let fileId = Int64(file) else { break }
             complete(messages.editAITextStyle(id: id, accessHash: accessHash, displayAuthor: display, emojiFileId: fileId, title: title, prompt: prompt), error: { _ in "generic" })
+        case let .deleteStyle(key, hash, forAll):
+            guard let id = Int64(key), let accessHash = Int64(hash) else { break }
+            complete(forAll ? messages.deleteAITextStyle(id: id, accessHash: accessHash) : messages.unsaveAITextStyle(id: id, accessHash: accessHash), error: { _ in "generic" })
         case .customStyleSlugs:
             complete(messages.composeAIMessageStyles() |> take(1), value: { styles in
                 .list(styles.compactMap { if case let .custom(custom) = $0.content { Value.string(custom.slug) } else { nil } })
