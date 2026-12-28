@@ -26,25 +26,28 @@ class LinkedSources:
     def package(self, folder):
         return self._package(Path(folder).resolve())
 
-    def _provider(self, folder, product):
+    def _provider(self, folder, product, resolved):
         dependencies = self._package(folder)["dependencies"]
         for dependency in sorted(dependencies, key=lambda one: one["identity"].lower() != product.lower()):
             if dependency["type"] != "fileSystem":
                 raise LookupError(f"{dependency['identity']} is not a folder")
-            other = Path(dependency["path"]).resolve()
+            path = dependency["path"]
+            if path not in resolved:
+                resolved[path] = Path(path).resolve()
+            other = resolved[path]
             for made in self._package(other)["products"]:
                 if made["name"] == product:
                     return other, made["targets"]
         raise LookupError(f"Nobody makes {product} for {folder}")
 
     def provider(self, folder, product):
-        return self._provider(Path(folder).resolve(), product)
+        return self._provider(Path(folder).resolve(), product, {})
 
     def of(self, folder, product):
         folder = Path(folder).resolve()
         roots = next((made["targets"] for made in self._package(folder)["products"] if made["name"] == product), [product])
         wanted, seen = [(folder, name) for name in roots], set()
-        targets, indices, providers = [], {}, {}
+        targets, indices, providers, resolved = [], {}, {}, {}
         while wanted:
             place = wanted.pop()
             if place in seen:
@@ -63,7 +66,7 @@ class LinkedSources:
             for other in target.get("product_dependencies", []):
                 found = providers.get((here, other))
                 if found is None:
-                    found = self._provider(here, other)
+                    found = self._provider(here, other, resolved)
                     providers[(here, other)] = found
                 where, names = found
                 wanted += [(where, name) for name in names]
