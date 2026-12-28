@@ -162,3 +162,14 @@ fn only_retained_candidates_must_have_finite_weighted_scores() {
     list[0].score = list[1].score;
     assert!(matches!(index.reply("", &terms(1), &list, |_| 0), Err(Refusal::InvalidScore)));
 }
+
+#[test]
+fn parameter_choices_preserve_empty_values_and_the_cutoff() {
+    let show = |choices: &[&str]| {
+        signature("f", &[Parameter { name: "v", kind: "String", choices, nullable: true, omittable: true }])
+    };
+    assert_eq!(show(&["red", "", "green"]), "f([v: \"red\"|\"\"|\"green\"?])");
+    assert_eq!(show(&["x"; 14]).matches('"').count(), 28);
+    assert_eq!(show(&["x"; 15]), "f([v: String?])");
+    assert_eq!(show(&[]), "f([v: String?])");
+}

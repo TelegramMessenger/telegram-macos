@@ -113,9 +113,17 @@ pub fn signature(name: &str, parameters: &[Parameter<'_>]) -> String {
         if p.omittable {
             out.push('[')
         }
-        let _ = write!(out, "{}: ", p.name);
+        out.push_str(p.name);
+        out.push_str(": ");
         if (1..=14).contains(&p.choices.len()) {
-            let _ = write!(out, "\"{}\"", p.choices.join("\"|\""));
+            for (index, choice) in p.choices.iter().enumerate() {
+                if index > 0 {
+                    out.push('|');
+                }
+                out.push('"');
+                out.push_str(choice);
+                out.push('"');
+            }
         } else {
             out.push_str(p.kind);
         }
