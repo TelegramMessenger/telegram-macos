@@ -1,5 +1,3 @@
-import FeatureNavigation
-import Foundation
 import InAppSettings
 import InputDataUI
 import LocalAnimations
@@ -11,7 +9,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 func movingFolder(in filters: [ChatListFilter], from: Int, to: Int, showsAllChats: Bool = true) -> [ChatListFilter] {
     let slots = filters.indices.filter { showsAllChats || !filters[$0].isAllChats }

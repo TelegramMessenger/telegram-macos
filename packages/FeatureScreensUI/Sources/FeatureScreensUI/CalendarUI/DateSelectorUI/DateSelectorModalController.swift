@@ -3,8 +3,6 @@ import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
-import TelegramContext
 import TelegramCore
 
 final class DateSelectorPage: LoomBoundLibrary {
