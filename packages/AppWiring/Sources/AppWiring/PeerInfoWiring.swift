@@ -38,7 +38,6 @@ public extension AppHooks {
             _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
         }
         PeerInfoUIHooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
-        PeerInfoUIHooks.selectReportReason = reportReasonSelector(context:)
         PeerInfoUIHooks.install()
         register(.peerInfoMakeInviteLinksManager, or: nil) { context, peerId in
             let store = InviteLinkStore.shared(context, peerId)
