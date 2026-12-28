@@ -609,6 +609,13 @@ name = "telegram-folder-badges"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-formula-raster"
+version = "0.1.0"
+dependencies = [
+ "path-raster",
+]
+
+[[package]]
 name = "telegram-formulas"
 version = "0.1.0"
 dependencies = [
