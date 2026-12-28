@@ -125,7 +125,7 @@ class WiringTestCase: XCTestCase {
         LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in notices += 1 }
         LoomToast.presentProvider = { [unowned self] request, _ in
             toasts.append(request.text)
-            return nil
+            return request.closed
         }
         (OpenedScreen.opened, OpenedScreen.answer) = ([], nil)
     }

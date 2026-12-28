@@ -132,7 +132,25 @@ public struct ToastRequest {
 
 public enum LoomToast {
     public static var presentProvider: ((ToastRequest, PlatformWindow) -> (() -> Void)?)? = LoomAlertsBackend.presentToast
-    public static func present(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? { presentProvider?(request, window) }
+    public static var dropsWaiting = false
+    public static var isLocked = false {
+        didSet {
+            guard oldValue, !isLocked else { return }
+            waiting?(!dropsWaiting)
+            dropsWaiting = false
+        }
+    }
+    private static var waiting: ((_ isShown: Bool) -> Void)?
+    public static func present(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
+        guard isLocked else { return presentProvider?(request, window) }
+        waiting?(false)
+        var close: (() -> Void)? = { waiting?(false) }
+        waiting = { [weak window] isShown in
+            (waiting, close) = (nil, nil)
+            if isShown, let window { close = present(request, for: window) } else { request.closed?() }
+        }
+        return { close?() }
+    }
     public static func presentSuccess(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? { LoomAlertsBackend.presentSuccessToast(for: window, icon: icon, seconds: seconds) }
 }
 

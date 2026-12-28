@@ -385,6 +385,12 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         XCTAssertEqual(hidden.current.privatePeerIds, [friend])
         XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
+        for _ in 1 ... 2 {
+            LoomToast.isLocked = true
+            XCTAssertNotNil(LoomToast.present(ToastRequest(text: "Copied"), for: window))
+            LoomToast.isLocked = false
+        }
+        XCTAssertEqual(toasts, ["Copied"])
         XCTAssertFalse(hidden.isPrivate)
     }
 
