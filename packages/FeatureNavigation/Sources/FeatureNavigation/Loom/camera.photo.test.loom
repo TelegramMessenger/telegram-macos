@@ -38,3 +38,14 @@ test "another camera is offered where there is one" {
     tap("switch")
     expectCall("ui.publish", count: 1)
 }
+
+test "the picture is 400 wide where there is room" {
+    scenario("ready")
+    expect(element("picture").frame.width == 400 && element("picture").frame.height == 300)
+}
+
+test "in a narrow window the picture keeps the margins of the sheet and its shape" {
+    scenario("narrow")
+    expect(element("picture").frame.x == 20)
+    expect(element("picture").frame.width == 340 && element("picture").frame.height == 255)
+}
