@@ -17,7 +17,7 @@ extension LoomCaptionContent.Run {
 extension LoomCaptionRuler {
     public static let native = LoomCaptionRuler(
         offset: { $0.offset(at: $1) }, index: { $0.index(at: $1) },
-        pen: { $0.penOffset(flush: $1, width: $2) }, tail: { $0.metrics.descent - $0.metrics.leading }
+        pen: { $0.penOffset(flush: $1, width: $2) }
     )
 }
 
