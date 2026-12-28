@@ -498,6 +498,7 @@ final class AccountPagesTests: AccountPageTestCase {
             let before = chat.presentation.interfaceState
             ChatInputAccessoryResolution(panel: "forward", state: chat.presentation, context: context, chatInteraction: chat).pick?("forward.another")
             let picker = try opened("share.modal"), share = try XCTUnwrap(picker.hosts.compactMap { $0 as? ShareHost }.first).share
+            XCTAssertEqual(picker.meta["holdsInput"], .bool(true), "A close of the window asks the picker first")
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
             XCTAssertTrue(chat.presentation.interfaceState.isValueEqual(to: before))
             if !targets.isEmpty { finish(share.perform(to: targets, threadId: nil) |> `catch` { _ in .complete() }) }
