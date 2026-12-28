@@ -170,7 +170,9 @@ impl WaveformMeter {
         let count = self.samples.len();
         let lower = count.min((count as f64 * unit(start)) as usize);
         let upper = count.min((count as f64 * unit(end)) as usize);
-        self.samples = if lower < upper { self.samples[lower..upper].to_vec() } else { Vec::new() };
+        if lower != 0 || upper != count {
+            self.samples = if lower < upper { self.samples[lower..upper].to_vec() } else { Vec::new() };
+        }
         (self.peak, self.peak_count) = (0, 0);
     }
 
