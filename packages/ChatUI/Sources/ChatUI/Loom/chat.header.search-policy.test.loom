@@ -60,27 +60,37 @@ test "accessory buttons respect chat modes peer kinds and active tokens" {
 test "typing the member keyword opens selection only in group chats" {
     set(output: ["request": "from:", "senderKeyword": "from:", "token": false,
         "incompleteSender": false, "group": true, "supergroup": false])
-    expect(chatSearchDraft(output) == ["chooseSender": true, "published": "", "query": "", "loading": false, "clearTag": false])
+    expect(chatSearchDraft(output) == ["chooseSender": true, "words": ""])
     expect(chatSearchDraft([...output, "group": false, "supergroup": true]).chooseSender)
-    expect(chatSearchDraft([...output, "group": false]) == ["chooseSender": false, "published": "from:", "query": "from:", "loading": true, "clearTag": true])
+    expect(chatSearchDraft([...output, "group": false]) == ["chooseSender": false, "query": "from:", "loading": true, "clearTag": true])
     expect(!chatSearchDraft([...output, "request": "From:"]).chooseSender)
+}
+
+test "adding a sender keeps the message words only for a trailing keyword" {
+    set(output: ["request": "lab report from:", "senderKeyword": "from:", "token": false,
+        "incompleteSender": false, "group": true, "supergroup": false])
+    expect(chatSearchDraft(output).chooseSender)
+    expect(chatSearchDraft(output).words == "lab report")
+    expect(!chatSearchDraft([...output, "request": "from:Bob"]).chooseSender)
+    expect(!chatSearchDraft([...output, "request": "letter from: Anna"]).chooseSender)
+    expect(!chatSearchDraft([...output, "request": "awayfrom:"]).chooseSender)
+    expect(!chatSearchDraft([...output, "token": true]).chooseSender)
+    expect(!chatSearchDraft([...output, "group": false]).chooseSender)
 }
 
 test "suggestions pause an incomplete member search and tags survive token edits" {
     set(output: ["request": "Alex", "senderKeyword": "from:", "token": true,
         "incompleteSender": true, "group": true, "supergroup": false])
-    expect(chatSearchDraft(output) == ["chooseSender": false, "published": "Alex", "query": nil, "loading": false, "clearTag": false])
-    expect(chatSearchDraft([...output, "incompleteSender": false]) == ["chooseSender": false, "published": "Alex", "query": "Alex", "loading": true, "clearTag": false])
+    expect(chatSearchDraft(output) == ["chooseSender": false, "query": nil, "loading": false, "clearTag": false])
+    expect(chatSearchDraft([...output, "incompleteSender": false]) == ["chooseSender": false, "query": "Alex", "loading": true, "clearTag": false])
 }
 
-test "clearing preserves sender and tag editing stages" {
-    expect(searchFieldCancel("from", "Ali", false, "Ali") == "clearSender")
-    expect(searchFieldCancel("from", "", false, "") == "remove")
-    expect(searchFieldCancel("from", "Alice", true, "report") == "clear")
-    expect(searchFieldCancel("from", "Alice", true, "") == "sender")
-    expect(searchFieldCancel("tag", "", false, "report") == "clear")
-    expect(searchFieldCancel("tag", "", false, "") == "remove")
-    expect(searchFieldCancel("none", "", false, "") == "base")
+test "clearing removes the sender and preserves tag editing stages" {
+    expect(searchFieldCancel("from", "") == "remove")
+    expect(searchFieldCancel("from", "report") == "remove")
+    expect(searchFieldCancel("tag", "report") == "clear")
+    expect(searchFieldCancel("tag", "") == "remove")
+    expect(searchFieldCancel("none", "") == "base")
     handle("fieldCommand", args: [true, "", "from"])
     expect(output == "cancel")
     handle("fieldCommand", args: [true, "", "none"])
