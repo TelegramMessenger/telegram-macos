@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import plistlib
@@ -8,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import fixtures
@@ -61,10 +63,41 @@ def process_command(pid):
     return subprocess.run(cmd, text=True, errors="replace", capture_output=True).stdout
 
 
-def stop():
+@contextmanager
+def _session_lock():
+    # Keep one lock file for the cache lifetime; unlinking it would split waiters.
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with (CACHE / "session.lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as error:
+                    if error.errno != errno.EACCES:
+                        raise
+                    time.sleep(0.1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield  # Closing the file releases the lock, including on exceptions.
+
+
+def stop(session=None):
+    if CACHE.exists():
+        with _session_lock():
+            return _stop_locked(session)
+    return False
+
+
+def _stop_locked(session=None):
     if not STATE.exists():
-        return
+        return False
     info = json.loads(STATE.read_text())
+    if session is not None and info["session"] != session:
+        return False
     pid = int(info["pid"])
     marker = info["marker"]
     if not re.fullmatch(r"stress-[0-9a-f]{10}", info.get("session", "")) or pid <= 0:
@@ -98,6 +131,7 @@ def stop():
     if home.exists():
         shutil.rmtree(home)
     STATE.unlink(missing_ok=True)
+    return True
 
 
 def dev(*args):
@@ -118,7 +152,7 @@ def dev(*args):
     return json.loads(response.stdout)
 
 
-def launch(args, rate):
+def _start_locked(args, rate, profile):
     app = application(args.app)
     native = MAC and app.suffix == ".app" and "gpui" not in app.name.lower()
     binary = app / "Contents/MacOS/Telegram" if app.suffix == ".app" else app
@@ -136,9 +170,8 @@ def launch(args, rate):
     if not shutil.which(utility):
         raise ValueError(f"Install {utility} on PATH to identify the isolated app process")
     rows = fixtures.history(args.count, args.only, args.without, args.hard)
-    stop()
+    _stop_locked()
     fixtures.prepare(SEED, rows)
-    profile = "stress-" + secrets.token_hex(5)
     home = CACHE / "sessions" / profile
     for part in ("Library/Application Support", "Library/Preferences", "Library/Caches"):
         (home / part).mkdir(parents=True)
@@ -179,18 +212,50 @@ def launch(args, rate):
             process = subprocess.Popen(command, env=env, cwd=CACHE, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         pid = process.pid
     inspector = home / "Library/Application Support/Telegram Desktop Dev" / f"inspector-{profile}.json"
-    STATE.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+    pending = home / "running.json"
+    pending.write_text(json.dumps(dict(pid=pid, session=profile, marker=marker, inspector=str(inspector), native=native, rate=rate, peer=peer)))
+    pending.replace(STATE)
+    return home, native, peer, pid, marker, log
+
+
+def _launch(args, rate, profile):
+    with _session_lock():
+        home, native, peer, pid, marker, log = _start_locked(args, rate, profile)
     for attempt in range(240):
-        if native:
-            text = log.read_text(errors="replace")
-            ready = "StressChat: seeded" in text and f"StressChat: opened {peer}" in text
-        else:
-            ready = opened(home / profile, peer)
+        try:
+            if native:
+                text = log.read_text(errors="replace")
+                ready = "StressChat: seeded" in text and f"StressChat: opened {peer}" in text
+            else:
+                ready = opened(home / profile, peer)
+        except FileNotFoundError:
+            ready = False  # Another command can remove the profile while we poll.
+        with _session_lock():
+            if not STATE.exists() or json.loads(STATE.read_text())["session"] != profile:
+                raise ValueError("Stress chat was stopped or replaced while opening")
         if ready:
             print(f"Stress {'Channel' if args.channel else 'Lab'} · {args.count} messages · rate {rate} · PID {pid} · {log}", flush=True)
             return pid
         if attempt % 8 == 0 and marker not in process_command(pid):
             break
         time.sleep(0.25)
-    stop()
+    if not stop(profile):
+        raise ValueError("Stress chat was stopped or replaced while opening")
     raise ValueError(f"Offline chat did not open. Use a current Debug or SAMPLE_ACCOUNT build. See {log}")
+
+
+def _new_profile():
+    return "stress-" + secrets.token_hex(5)
+
+
+def launch(args, rate):
+    return _launch(args, rate, _new_profile())
+
+
+@contextmanager
+def session(args, rate):
+    profile = _new_profile()
+    try:
+        yield _launch(args, rate, profile)
+    finally:
+        stop(profile)

@@ -10,8 +10,7 @@ import measure
 
 def traverse(rate):
     args = SimpleNamespace(app=None, action="measure", count=300, only=[], without=[], hard=False, night=False, channel=False)
-    try:
-        launcher.launch(args, int(rate))
+    with launcher.session(args, int(rate)):
         measure.fling(settle=5000, mode="stress-rest")
         run = {}
         for direction in ("up", "down"):
@@ -25,8 +24,6 @@ def traverse(rate):
             run[direction] = dict(endpoint_seen=reached, min_id=min(ids), max_id=max(ids))
             print(rate, direction, attempt + 1, run[direction], flush=True)
         return run
-    finally:
-        launcher.stop()
 
 
 class UpdatingHistory(unittest.TestCase):

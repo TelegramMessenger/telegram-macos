@@ -206,8 +206,7 @@ def measure(args):
             if any(not run[action].get("window_size") for action in actions):
                 raise ValueError(f"Missing window size at rate {rate}. Measure the old report again with the current tool")
     for rate in rates:
-        try:
-            pid = launcher.launch(args, rate)
+        with launcher.session(args, rate) as pid:
             time.sleep(2)
             runs = report["runs"][str(rate)] = {}
             for action in actions:
@@ -224,6 +223,4 @@ def measure(args):
                         numbers["change"] = comparison(previous, numbers)
                         print(f"p95 {direction}  {json.dumps(numbers['change'])}")
                 output.write_text(json.dumps(report, indent=2) + "\n")
-        finally:
-            launcher.stop()
     print(output)
