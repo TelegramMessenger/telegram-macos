@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::fmt::Write;
 use telegram_characters::{canonical, cluster_end, extends_the_last};
 use telegram_host_names::to_ascii;
 
@@ -40,13 +39,20 @@ fn is_escape(bytes: &[u8], place: usize) -> bool {
     matches!(bytes.get(place..place + 3), Some([b'%', high, low]) if high.is_ascii_hexdigit() && low.is_ascii_hexdigit())
 }
 
+fn escape(out: &mut String, byte: u8) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    out.push('%');
+    out.push(char::from(HEX[usize::from(byte >> 4)]));
+    out.push(char::from(HEX[usize::from(byte & 15)]));
+}
+
 fn append(out: &mut String, part: &str, also: &[u8]) {
     let bytes = part.as_bytes();
     for (place, &byte) in bytes.iter().enumerate() {
         if is_plain(byte) || also.contains(&byte) || is_escape(bytes, place) {
             out.push(char::from(byte));
         } else {
-            let _ = write!(out, "%{byte:02X}");
+            escape(out, byte);
         }
     }
 }
@@ -123,7 +129,7 @@ pub fn web_url(text: &str) -> Option<String> {
                     if is_unreserved(byte) {
                         out.push(char::from(byte));
                     } else {
-                        let _ = write!(out, "%{byte:02X}");
+                        escape(&mut out, byte);
                     }
                 }
             }
@@ -173,7 +179,7 @@ fn file_path_url(path: &str, is_directory: bool) -> String {
         if byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&byte) {
             url.push(char::from(byte));
         } else {
-            let _ = write!(url, "%{byte:02X}");
+            escape(&mut url, byte);
         }
     }
     if is_directory && !url.ends_with('/') {

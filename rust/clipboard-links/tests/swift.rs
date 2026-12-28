@@ -24,6 +24,15 @@ fn copied_files_do_not_change_directory_or_web_link_handling() {
 }
 
 #[test]
+fn web_and_local_paths_escape_unicode_bytes_in_uppercase() {
+    use telegram_clipboard_links::{file_url, web_url};
+
+    let web = web_url("https://example.org/Я а%2f?x=é#ß").unwrap();
+    assert_eq!(web, "https://example.org/%D0%AF%20%D0%B0%2f?x=%C3%A9#%C3%9F");
+    assert_eq!(file_url("file:///tmp/Я%20а", false).unwrap(), "file:///tmp/%D0%AF%20%D0%B0");
+}
+
+#[test]
 fn long_lines_and_lists() {
     let marks = "\u{301}".repeat(1_000_000);
     for start in ["file:///", "http://h.io/", "http://", "http://\u{e9}", "file:///a%2f"] {
