@@ -174,7 +174,17 @@ move_autostart() {
     fi
 }
 case ${1-} in
-    --remove) forget @ENTRY@; for id in @OWN@; do forget "$id"; done; [ "$(sed -n 's/^TryExec=//p' "$autostart" 2>/dev/null)" != "$icon/Telegram" ] || rm -f "$autostart"; exit 0 ;;
+    --remove)
+        forget @ENTRY@
+        for id in @OWN@; do forget "$id"; done
+        autostart_try=$(LC_ALL=C awk '
+            { sub(/\r$/, "") }
+            /^\[/ { desktop = ($0 == "[Desktop Entry]"); groups += desktop }
+            desktop && sub(/^TryExec[[:blank:]]*=[[:blank:]]*/, "") { value = $0; keys++ }
+            END { if (groups == 1 && keys == 1) print value }
+        ' "$autostart" 2>/dev/null) || exit 0
+        [ "$autostart_try" != "$icon/Telegram" ] || rm -f "$autostart"
+        exit 0 ;;
     --moved)
         old_try=$(started_by @ENTRY@)
         listed=$(printf '%b' "$old_try")
