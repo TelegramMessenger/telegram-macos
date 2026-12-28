@@ -366,10 +366,10 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(list.pendingInvalidations.contains(key))
         }
     }
-}
 
-extension ChatHistoryMediaModeTests {
     func testAChecklistRowIsReadWithItsTasks() throws {
+        applyMacEnglishStrings()
+        defer { applyMacEnglishStrings([:]) }
         try cardContext { _, peer, interaction in
             let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1), .init(text: "Pack Bob", entities: [.init(range: 5 ..< 8, type: .Spoiler)], id: 2)],
                                          completions: [.init(id: 1, date: 1_800_000_000, completedBy: peer.id)])
