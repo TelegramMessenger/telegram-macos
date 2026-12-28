@@ -3,14 +3,13 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
 import ModerationRules
 
-func moderationRole(_ participant: ChannelParticipant, accountPeerId: PeerId) -> ModerationParticipantRole {
+func moderationRole(_ participant: ChannelParticipant, accountPeerId: EnginePeer.Id) -> ModerationParticipantRole {
     switch participant {
     case .creator: .creator
     case let .member(_, _, admin?, _, _, _): .administrator(canEdit: admin.canBeEditedByAccountPeer, promotedByAccount: admin.promotedBy == accountPeerId)
@@ -24,13 +23,14 @@ final class ChannelParticipantModerationMenu {
     private let disposable = MetaDisposable()
     private(set) var isAuthorized = false
 
-    init(accountPeerId: PeerId, member: Peer, participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError>, promoting: Bool = false) {
+    init(accountPeerId: EnginePeer.Id, member: EnginePeer, participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError>, promoting: Bool = false) {
+        let isUser = if case .user = member { true } else { false }
         let mayOffer = { (channel: TelegramChannel, participant: ChannelParticipant?) -> Bool in
             if promoting {
                 guard let participant else { return channel.hasPermission(.addAdmins) && member.id != accountPeerId }
                 return participant.peerId == member.id && ModerationEligibility.mayPromote(moderationRole(participant, accountPeerId: accountPeerId), canAddAdmins: channel.hasPermission(.addAdmins), isSelf: member.id == accountPeerId, accountIsCreator: channel.flags.contains(.isCreator))
             }
-            let eligibility = ModerationEligibility(isChannel: channel.isChannel, canBanMembers: channel.hasPermission(.banMembers), isSelf: member.id == accountPeerId, isUserOrBot: member.isUser || member.isBot)
+            let eligibility = ModerationEligibility(isChannel: channel.isChannel, canBanMembers: channel.hasPermission(.banMembers), isSelf: member.id == accountPeerId, isUserOrBot: isUser)
             guard let participant else { return eligibility.mayOffer }
             return participant.peerId == member.id && eligibility.mayModerate(moderationRole(participant, accountPeerId: accountPeerId), accountIsCreator: channel.flags.contains(.isCreator))
         }
@@ -144,7 +144,7 @@ private enum ChannelParticipantModerationResult {
     case unverified
 }
 
-func channelParticipantPromoteMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: Peer) -> [ContextMenuItem] {
+func channelParticipantPromoteMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: EnginePeer) -> [ContextMenuItem] {
     let peerId = channel.id
     let participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError> = context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: member.id)
     |> map { (channel, $0) }
@@ -167,7 +167,7 @@ func channelParticipantPromoteMenuItems(context: any AccountContextProtocol, cha
     })
 }
 
-public func channelParticipantModerationMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: Peer, participant: ChannelParticipant? = nil) -> [ContextMenuItem] {
+public func channelParticipantModerationMenuItems(context: any AccountContextProtocol, channel: TelegramChannel, member: EnginePeer, participant: ChannelParticipant? = nil) -> [ContextMenuItem] {
     let peerId = channel.id
     let currentParticipant = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
     |> mapToSignal { peer -> Signal<(TelegramChannel?, ChannelParticipant?), NoError> in

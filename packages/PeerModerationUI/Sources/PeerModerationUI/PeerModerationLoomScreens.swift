@@ -35,9 +35,9 @@ public enum PeerModerationLoomScreens {
 
 final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
     private weak var context: (any AccountContextProtocol)?
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let subscriptions = DisposableSet()
-    private var upgradedPeerId: PeerId?
+    private var upgradedPeerId: EnginePeer.Id?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let id = arguments.peer() else { return nil }
@@ -88,8 +88,8 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard let context, context.account === backend.engine.account else { return false }
         let peers = backend.engine.peers
-        let operation: (PeerId) -> Signal<Void, ConvertGroupToSupergroupError>
-        func confirm(_ key: String, _ request: @escaping (PeerId) -> Signal<Never, NoError>, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) {
+        let operation: (EnginePeer.Id) -> Signal<Void, ConvertGroupToSupergroupError>
+        func confirm(_ key: String, _ request: @escaping (EnginePeer.Id) -> Signal<Never, NoError>, _ holds: @escaping (Peer?, CachedPeerData?) -> Bool) {
             guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return call.fail("failed") }
             let signal = backend.engine.confirmed(request(id), in: id, holds) |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) }
             backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
@@ -124,7 +124,7 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         case .setSlowMode, .setMemberRights: call.fail("failed"); return true
         default: return false
         }
-        let upgrade: Signal<PeerId?, ConvertGroupToSupergroupError> = peerId.namespace == Namespaces.Peer.CloudGroup
+        let upgrade: Signal<EnginePeer.Id?, ConvertGroupToSupergroupError> = peerId.namespace == Namespaces.Peer.CloudGroup
             ? peers.convertGroupToSupergroup(peerId: peerId) |> mapToSignal { id in operation(id) |> mapToSignal { _ in .complete() } |> then(.single(Optional(id))) }
             : operation(peerId) |> map { _ in nil }
         let signal = write.operation == .setMemberRights ? pendingToast(upgrade, for: context.hostWindow) : upgrade
@@ -140,9 +140,9 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
 }
 
 final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBackend {
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private weak var account: Account?
-    private var participants: [PeerId: RenderedChannelParticipant] = [:]
+    private var participants: [EnginePeer.Id: RenderedChannelParticipant] = [:]
     private var control: PeerChannelMemberCategoryControl?
 
     init?(_ arguments: LoomScreenArguments) {
@@ -161,7 +161,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
     func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard case let .channelMembers(peer) = request.fields, let raw = Int64(peer),
               let context = call.ownerScreen?.account as? any AccountContextProtocol else { return {} }
-        let id = PeerId(raw)
+        let id = EnginePeer.Id(raw)
         let engine = context.engine, manager = context.peerChannelMemberCategoriesContextsManager
         let channelData = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id), TelegramEngine.EngineData.Item.Configuration.App())
         let contactsPromise = Promise<[RenderedChannelParticipant]?>(nil), recentPromise = Promise<[RenderedChannelParticipant]?>(nil)
@@ -221,10 +221,10 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         guard case let .moreChannelMembers(peer) = request.fields, let raw = Int64(peer), let control,
               let context = call.ownerScreen?.account as? any AccountContextProtocol else { return }
-        context.peerChannelMemberCategoriesContextsManager.loadMore(peerId: PeerId(raw), control: control)
+        context.peerChannelMemberCategoriesContextsManager.loadMore(peerId: EnginePeer.Id(raw), control: control)
     }
 
-    private static func mayRemove(_ participant: ChannelParticipant, accountId: PeerId, canBanMembers: Bool, isCreator: Bool) -> Bool {
+    private static func mayRemove(_ participant: ChannelParticipant, accountId: EnginePeer.Id, canBanMembers: Bool, isCreator: Bool) -> Bool {
         ModerationEligibility(isChannel: false, canBanMembers: canBanMembers, isSelf: participant.peerId == accountId, isUserOrBot: true)
             .mayRemove(moderationRole(participant, accountPeerId: accountId), accountIsCreator: isCreator)
     }
@@ -247,7 +247,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
     }
 
     private func handle(_ command: String, _ args: [Value], _ call: LoomCall, screen: LoomScreenController, context: any AccountContextProtocol) {
-        let openInfo: (PeerId) -> Void = { [weak screen] id in
+        let openInfo: (EnginePeer.Id) -> Void = { [weak screen] id in
             if let nav = screen?.navigationController { context.openProfile(id, in: nav) }
         }
         let openEditTag: (RenderedChannelParticipant) -> Void = { [peerId] participant in
@@ -264,11 +264,11 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             call.onCancel { d.dispose() }
             return
         case "editTag":
-            if let raw = args.first?.asString.flatMap(Int64.init), let participant = participants[PeerId(raw)] { openEditTag(participant) }
+            if let raw = args.first?.asString.flatMap(Int64.init), let participant = participants[EnginePeer.Id(raw)] { openEditTag(participant) }
         case "search":
             let manager = context.peerChannelMemberCategoriesContextsManager
             let data = screen.loomView?.value(of: "data")
-            let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
+            let participants = Atomic<[EnginePeer.Id: RenderedChannelParticipant]>(value: [:])
             let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self, weak screen] peer, closeSearch in
                 guard let participant = participants.with({ $0[peer.id] }) else {
                     return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { closeSearch(); openInfo(peer.id) }, itemImage: "menu_open_profile")])
@@ -284,7 +284,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
         call.reply(.null)
     }
 
-    private func memberMenuItems(_ participant: RenderedChannelParticipant, data: Value?, accountId: PeerId, beforeAction: @escaping () -> Void, openEditTag: @escaping (RenderedChannelParticipant) -> Void, removeMember: @escaping (PeerId) -> Void, openInfo: @escaping (PeerId) -> Void) -> [ContextMenuItem] {
+    private func memberMenuItems(_ participant: RenderedChannelParticipant, data: Value?, accountId: EnginePeer.Id, beforeAction: @escaping () -> Void, openEditTag: @escaping (RenderedChannelParticipant) -> Void, removeMember: @escaping (EnginePeer.Id) -> Void, openInfo: @escaping (EnginePeer.Id) -> Void) -> [ContextMenuItem] {
         var items = [ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { beforeAction(); openInfo(participant.peer.id) }, itemImage: "menu_open_profile")]
         guard case let .record(fields)? = data else { return items }
         if fields["isChannel"]?.isTruthy != true, fields["canManageRanks"]?.isTruthy == true || (participant.peer.id == accountId && fields["canEditOwnRank"]?.isTruthy == true) {
@@ -298,7 +298,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
 }
 
 final class RestrictedMember: LoomBoundLibrary {
-    private let peerId: PeerId, memberId: PeerId
+    private let peerId: EnginePeer.Id, memberId: EnginePeer.Id
     private let participant: ChannelParticipant?
     private let updated: ((TelegramChatBannedRights) -> Void)?
     private let origin: AnalyticsContext

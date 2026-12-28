@@ -3,7 +3,6 @@ import XCTest
 import Foundation
 import LoomCore
 import LoomUI
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 @testable import ChatUI
@@ -18,7 +17,7 @@ final class ChannelParticipantAvatarMenuTests: ParticipantModerationTestCase {
             let account = Token()
             let interaction = Token()
             func context(_ row: Int) -> ChatAvatarContextMenu.MenuContext {
-                return .init(account: ObjectIdentifier(account), interaction: ObjectIdentifier(interaction), chatPeerId: channel().id, threadId: nil, mode: .history, rowId: AnyHashable(row), messageId: nil, peer: peer(), chatPeer: .init(channel()), hasStories: false)
+                return .init(account: ObjectIdentifier(account), interaction: ObjectIdentifier(interaction), chatPeerId: channel().id, threadId: nil, mode: .history, rowId: AnyHashable(row), messageId: nil, peer: peer()._asPeer(), chatPeer: .init(channel()), hasStories: false)
             }
             let pipe = ValuePipe<(TelegramChannel?, ChannelParticipant?)>()
             let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())

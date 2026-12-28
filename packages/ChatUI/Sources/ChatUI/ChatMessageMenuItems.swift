@@ -883,7 +883,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
     }
 
     if chatInteraction.isLogInteraction, let channel = chatInteraction.peer as? TelegramChannel, let author = message.author ?? message.effectiveAuthor {
-        let moderation = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, author, nil)) ?? []
+        let moderation = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, EnginePeer(author), nil)) ?? []
         facts["moderation"] = .bool(!moderation.isEmpty)
         customRows["moderation"] = { _ in moderation }
     }
