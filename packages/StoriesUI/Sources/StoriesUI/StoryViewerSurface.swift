@@ -2154,12 +2154,9 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             guard interactions.presentation.mediaCall == nil else { journey?.discard(); return }
 
-            let updated = pickedFiles(urls) { [context] in LoomAppUI.infoAbove($0, for: context.hostWindow) }
-            guard !updated.isEmpty else { journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles); return }
-            if updated.count < urls.count { journey?.blocked(.missingFiles) }
-            journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
+            journey?.selected(count: urls.count, mode: asMedia ? .media : .file)
             guard let controller = LoomScreens.modal("media.preview_sender", context: context, state: ["asMedia": .bool(asMedia), "storyAttachment": true],
-                native: ["interaction": chatSession, "urls": updated, "caption": caption as Any, "presentation": darkAppearance, "analyticsContext": analyticsContext]),
+                native: ["interaction": chatSession, "urls": urls, "caption": caption as Any, "presentation": darkAppearance, "analyticsContext": analyticsContext]),
                   StoriesHooks.bindPreviewSendValidation(controller, { [weak self] in self?.closed == false && replyIsCurrent() }) else { journey?.discard(); return }
             if let journey { StoriesHooks.attachPreviewJourney(controller, journey) }
             LoomScreens.present(controller, for: context.hostWindow)
@@ -2264,7 +2261,7 @@ public enum StoryViewerLoomLibrary {
                 journey?.restrict(to: origin)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                chatSession.showSelectedFiles(result, asMedia: asMedia, analyticsContext: origin, journey: journey)
+                chatSession.showPreviewSender(result.map { URL(fileURLWithPath: $0, isDirectory: false) }, asMedia, nil, analyticsContext: origin, journey: journey)
             })
         }
     }

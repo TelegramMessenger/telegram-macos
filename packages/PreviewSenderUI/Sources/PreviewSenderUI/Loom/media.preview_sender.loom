@@ -132,11 +132,11 @@ func offerDocument() = mediaSendDialog == 1 && session.canMedia == true && !sess
 func showEditHint() = mediaSendDialog == 1 && session.mode == "media" && session.totalCount == 1 && session.firstIsImage == true
 func dialogControlsHeight() = (showEditHint() ? 32 : 0) + (offerGrouping() ? 42 : 0) + (offerDocument() ? 42 : 0)
 
-func dialogTitle() = session.mode == "archive" ? l10n("PreviewSender.Title.Archive") :
+func dialogTitle() = !session.ready ? "" : session.mode == "archive" ? l10n("PreviewSender.Title.Archive") :
     session.totalCount == 1 ? l10n(session.mode == "file" ? "PreviewSender.Dialog.File" : session.firstIsVideo ? "PreviewSender.Dialog.Video" : session.firstIsImage ? "PreviewSender.Dialog.Image" : "PreviewSender.Dialog.File")
     : l10n(session.mode == "file" ? "PreviewSender.SendFile_other" : "PreviewSender.SendMedia_other", session.totalCount)
 
-func headerTitle() = session.mode == "file"
+func headerTitle() = !session.ready ? "" : session.mode == "file"
     ? l10n("PeerMedia.Title.Search.Files_other", session.totalCount)
     : (session.mode == "archive"
         ? l10n("PreviewSender.Title.Archive")

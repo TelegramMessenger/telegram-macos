@@ -36,7 +36,6 @@ final class StoryInputComposer {
     let contextRelative = LoomHostView()
     private(set) lazy var contextHolder = LoomHostedControl(contextContainer, motion: true)
     private let richTextImportDisposable = ChatDocumentPasteCoordinator()
-    private let rtfAttachmentsDisposable = MetaDisposable()
     private var effectView: LottiePlayerView?
     private(set) var inputState: StoryInputState = .none {
         didSet {
@@ -73,7 +72,6 @@ final class StoryInputComposer {
 
     deinit {
         richTextImportDisposable.dispose()
-        rtfAttachmentsDisposable.dispose()
     }
 
     private var arguments: StoryArguments? {
@@ -139,33 +137,15 @@ final class StoryInputComposer {
         let chatSession = arguments.chatSession
         let result = InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatSession, window: window)
         if result {
-            if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")) {
-                let decoder = AdaptedPostboxDecoder()
-                if let decoded = try? decoder.decode(ChatTextInputState.self, from: data) {
-                    let state = decoded.unique(isPremium: chatSession.context.isPremium)
-                    chatSession.appendText(state.textInputState())
-                    return true
-                }
+            if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) {
+                chatSession.appendText(decoded.unique(isPremium: chatSession.context.isPremium).textInputState())
+                return true
             }
             if let imported = InputPasteboardParser.richText(pasteboard) {
-                let live = isLive
-                richTextImportDisposable.paste(imported, interaction: chatSession) { [weak self, weak chatSession] paste, insert in
-                    guard let self, let chatSession else { return }
-                    let attachments = paste.attachments
-                    if live {
-                        insert(paste.state)
-                        return
-                    }
-                    let attachmentAction = chatSession.captureDeferredSendAction()
-                    if !attachments.isEmpty {
-                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
-                            if !urls.isEmpty, attachmentAction.takeIfCurrent() {
-                                chatSession?.showPreviewSender(urls, true, paste.state)
-                            }
-                        }))
-                    } else {
-                        insert(paste.state)
-                    }
+                if isLive {
+                    richTextImportDisposable.paste(imported, interaction: chatSession) { paste, insert in insert(paste.state) }
+                } else {
+                    richTextImportDisposable.paste(imported, into: chatSession)
                 }
                 return true
             }

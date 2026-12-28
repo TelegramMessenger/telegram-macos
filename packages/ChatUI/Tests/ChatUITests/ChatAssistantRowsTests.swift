@@ -101,12 +101,14 @@ extension ChatHistoryMediaModeTests {
         let missing = file.appendingPathExtension("missing")
         board.writeFileURLs([file])
         XCTAssertEqual(editor.readEditorSelection(from: board), true)
+        runMain { !previews.isEmpty }
         XCTAssertEqual(previews, [[file]])
         previews.removeAll()
         board.writeFileURLs([file, missing, file])
         board.setData(pdf, forType: .pdf)
         board.setString("a caption", forType: .string)
         editor.pasteSelection { XCTFail("Expected the existing files") }
+        runMain { !previews.isEmpty }
         XCTAssertEqual(previews, [[file, file]])
         board.writeFileURLs([missing])
         board.setData(pdf, forType: .pdf)
@@ -116,6 +118,7 @@ extension ChatHistoryMediaModeTests {
         board.copy("a://caption")
         board.setData(pdf, forType: .pdf)
         XCTAssertEqual(editor.readEditorSelection(from: board), true)
+        runMain { previews.count == 2 }
         XCTAssertTrue(texts.isEmpty)
         XCTAssertEqual(previews.count, 2)
         let scan = try XCTUnwrap(previews.dropFirst().first?.first)

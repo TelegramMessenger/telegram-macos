@@ -13,8 +13,18 @@ import TelegramContext
 import TelegramUtils
 import TelegramMedia
 import ChatHistoryModel
-import ChatModeTypes
+import AppAnalytics; import ChatModeTypes
 import InputDataUI
+
+public extension ChatDocumentPasteCoordinator {
+    func paste(_ text: Signal<RichTextPaste, NoError>, into chat: ChatInteraction, analyticsContext: AnalyticsContext? = nil) {
+        paste(text, interaction: chat) { [weak chat] paste, insert in
+            guard let chat, !paste.attachments.isEmpty else { return insert(paste.state) }
+            let journey = analyticsContext.flatMap { chat.makeMediaAnalyticsJourney(context: $0, entry: .clipboard, mode: .media) }
+            chat.showPreviewSender(of: prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) }), true, paste.state, analyticsContext: analyticsContext, journey: journey)
+        }
+    }
+}
 
 public enum InputPasteboardParser {
     public static func richText(_ pasteboard: PlatformPasteboard) -> Signal<RichTextPaste, NoError>? {
@@ -36,13 +46,8 @@ public enum InputPasteboardParser {
         }
     }
 
-    public static func getPasteboardUrls(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
-        let items = pasteboard.pasteboardItems
-        guard !items.isEmpty else { return .single([]) }
-        let urls = items.compactMap(\.fileURL)
-        let imageContent = urls.isEmpty ? isolatedImagePasteboardData(pasteboard) : nil
-        let files = sendableFiles(readableFiles(urls) { LoomAppUI.infoAbove($0, for: bestWindow(context, nil)) }, context: context) { _ in }
-        guard files.isEmpty, let imageContent else { return .single(files) }
+    public static func pastedImage(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
+        guard let imageContent = isolatedImagePasteboardData(pasteboard) else { return .single([]) }
         return importImage(imageData: imageContent.data, compress: false, typeIdentifier: imageContent.type == .pdf ? nil : imageContent.type.rawValue) |> map { path in
             guard let path else {
                 LoomAppUI.info(L.unscoped.unknownError, for: bestWindow(context, nil))
@@ -93,42 +98,13 @@ public enum InputPasteboardParser {
                     image = importImage(imageData: content.data, compress: editing, typeIdentifier: content.type.rawValue)
                 }
             }
-            let previous = files.count
-            var rejectedForSize = false
-            let isMediaReplacement = editing && (files.count == 1 || image != nil)
-            let journey = previous > 0 || image != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
-            files = sendableFiles(readableFiles(files) { LoomAppUI.infoAbove($0, for: window) }, context: chatInteraction.interactionContext) { _ in rejectedForSize = true }
-            if files.isEmpty && previous > 0 {
-                if isMediaReplacement {
-                    chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: rejectedForSize ? .sizeLimit : .fileUnavailable)
-                }
-                journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                if rejectedForSize { AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, nil) }
-                return false
-            }
-            if files.count < previous { journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable) }
+            guard !files.isEmpty || image != nil else { return true }
+            let journey = chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
             let rights = image == nil ? files.flatMap { possibleSendingRights(forFile: $0.path) } : [.banSendPhotos, .banSendFiles]
             if let permissionText = chatInteraction.presentation.restrictionText(ifAllBanned: rights) {
-                if isMediaReplacement {
-                    chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
-                }
+                if editing { chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission) }
                 journey?.fail(.permission)
                 LoomAppUI.info(permissionText, for: window)
-                return false
-            }
-            if editing && (files.count == 1 || image != nil) {
-                let replacement = chatInteraction.beginMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext)
-                let source = image ?? .single(files.first?.path)
-                _ = analyticsContext.preservingPresentation(source |> mapToSignal { path -> Signal<(Media, String), NoError> in
-                    guard let path else {
-                        chatInteraction.failMediaReplacement(replacement, reason: .preparation)
-                        LoomAppUI.info(L.unscoped.unknownError, for: window)
-                        return .complete()
-                    }
-                    return Sender.generateMedia(for: MediaSenderContainer(path: path, isFile: false), account: chatInteraction.interactionContext.account, isSecretRelated: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat)
-                } |> deliverOnMainQueue).start(next: { [weak chatInteraction] media, _ in
-                    chatInteraction?.applyMediaReplacement(media, request: replacement)
-                })
                 return false
             }
             if !files.isEmpty {

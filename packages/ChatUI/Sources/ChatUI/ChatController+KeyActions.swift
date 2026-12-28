@@ -37,6 +37,7 @@ extension ChatController {
             pending.glow?.finish()
             return .invoked
         }
+        if chatInteraction.filePicks.cancel() { return .invoked }
 
         let state = chatInteraction.presentation
         let requestEmpty: Value
