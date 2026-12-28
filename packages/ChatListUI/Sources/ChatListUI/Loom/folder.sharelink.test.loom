@@ -104,5 +104,12 @@ test "a new name or chat of a folder link counts as unsaved until it is put back
     tap("103")
     expect(hasDraft())
     set(pending: true)
+    expect(hasDraft())
+}
+
+test "a link that is being deleted has no edits to keep" {
+    handle("appear")
+    tap("103")
+    handle("deleteConfirmed")
     expect(!hasDraft())
 }
