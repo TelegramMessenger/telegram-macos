@@ -142,7 +142,7 @@ extension ChatController {
         guard let stored = data.initialData else { return }
         let context = self.context, mode = self.mode
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, peerId: chatLocation.peerId, threadId: chatLocation.threadId, context: context, keepsEdit: chatInteraction.hiddenChatsFloor == nil)
+        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.account.postbox)
         chatInteraction.update(animated: false) { current in
             let present = current.updatedInterfaceState { mode == .pinned ? $0 : interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
             guard mode == .history || mode == .preview || mode.threadMode != nil else { return present }

@@ -117,11 +117,11 @@ final class StartShareTests: XCTestCase {
     }
 
     func testAListThatIsTooLongIsAnsweredAndNothingArrives() throws {
-        let first = try firstCopy()
-        let names = try (0 ..< 40).map { try make(String(repeating: "n", count: 200) + String($0) + ".txt") }
+        let first = try firstCopy(), long = String(repeating: "\u{8A9E}", count: 80)
+        let names = try (0 ..< 40).map { try make("\(long)/\($0).txt") }
         XCTAssertGreaterThan(names.joined(separator: "\0").utf8.count * 9, PlatformShareMessage.byteLimit)
-        let arguments = ["--share"] + Array(repeating: names, count: 9).flatMap { $0 }
-        let second = try start(arguments, takes: 0)
+        let arguments = ["--share"] + (0 ..< 360).map { "\($0 % 40).txt" }
+        let second = try start(arguments, in: work.appendingPathComponent(long), takes: 0)
         XCTAssertEqual(second.status, 1, second.log)
         XCTAssertTrue(second.log.contains("Too many files to hand over at once"), second.log)
         XCTAssertEqual(shared, [])

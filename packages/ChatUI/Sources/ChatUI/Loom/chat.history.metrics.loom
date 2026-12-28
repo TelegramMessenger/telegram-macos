@@ -3,7 +3,7 @@ meta row = [
     "bubbleMaxWidth": 450, "avatarColumn": 36, "historyWideWidth": 0, "historyColumn": 0,
     "adminBadgeInset": 1, "adminBadgeTrailingInset": 4, "plainAdminBadgeGap": 6,
     "plainAdminBadgeStatusOverlap": 2, "centeredThreadTailInset": 8, "timestampBottomInset": 6,
-    "timestampBareOverlayInset": 2, "timestampVideoBottomInset": 3, "timestampOverlayTrailingOffset": 5,
+    "timestampBareOverlayInset": 2, "timestampOverlayTrailingOffset": 5,
     "timestampOverlayBottomOffset": 2, "timestampOverlayMinimumX": 20, "timestampTranscriptionGap": 5,
     "timestampIncomingVideoTrailingInset": 40, "forwardHeaderAccent": 0, "reactionFileTint": 0,
     "bubbleGap": 4, "bubbleGroupGap": 4, "avatarSize": 36, "avatarLeft": 13,

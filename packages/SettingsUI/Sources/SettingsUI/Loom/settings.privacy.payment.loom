@@ -1,6 +1,7 @@
 title "PrivacySettings.Desktop.PaymentTitle"
 meta presentation = "modal"
 meta width = 320
+meta modalBackground = "card"
 meta button = "PrivacySettings.Desktop.Clear"
 meta buttonStyle = "destructive"
 meta buttonState = "button"

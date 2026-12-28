@@ -12,22 +12,23 @@ public struct SubmittedEdit {
 
         public init(account: PeerId, location: ChatLocation, mode: ChatMode) {
             (self.account, peer, thread, contents) = (account, location.peerId, location.threadId, mode.customChatContents?.kind)
-            self.mode = contents == nil && mode.customChatLink == nil ? mode : nil
+            switch mode {
+            case .thread, .preview: self.mode = .history
+            default: self.mode = contents == nil && mode.customChatLink == nil ? mode : nil
+            }
         }
 
-        init(account: PeerId, peer: PeerId, thread: Int64?) { (self.account, self.peer, self.thread, mode, contents) = (account, peer, thread, .history, nil) }
+        public init(account: PeerId, peer: PeerId, thread: Int64?) { (self.account, self.peer, self.thread, mode, contents) = (account, peer, thread, .history, nil) }
     }
 
     let number: Int, edit: ChatEditState, place: Place, composer: ChatInterfaceState
 
     func fits(_ now: ChatInterfaceState) -> Bool {
-        now.editState == nil && now.suggestPost == nil
+        now.editState == nil && (now.suggestPost == nil || now.suggestPost == composer.draftOffer)
             && (now.inputState.inputText.isEmpty || now.inputState.inputText == composer.inputState.inputText)
             && (now.replyMessageId == nil || now.replyMessageId == composer.replyMessageId)
             && (now.forwardMessageIds.isEmpty || now.forwardMessageIds == composer.forwardMessageIds)
     }
-
-    func isOf(_ message: MessageId, _ account: PeerId) -> Bool { edit.message.id == message && place.account == account }
 
     public func reopened(in state: ChatInterfaceState) -> ChatInterfaceState { state.updatedEditState { _ in edit } }
 }
@@ -40,9 +41,13 @@ private struct UnsentEdits: Codable {
 private struct UnsentEdit: Codable {
     let message: MessageId, thread: Int64?, text: ChatTextInputState, hidesLinkOf: String?, isLinkBelow: Bool, isMediaLarge: Bool?
 
-    func isShown(by message: Message) -> Bool {
-        let shown = ChatEditState(message: message).inputState
-        return shown.inputText == text.inputText && shown.messageTextEntities() == text.messageTextEntities()
+    func composer(_ transaction: Transaction) -> ChatInterfaceState {
+        let stored = thread.map { transaction.getPeerChatThreadInterfaceState(message.peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(message.peerId)
+        return ChatInterfaceState.parse(stored.flatMap(_internal_decodeStoredChatInterfaceState)) ?? .init()
+    }
+
+    func edit(_ transaction: Transaction) -> ChatEditState? {
+        transaction.getMessage(message).map { ChatEditState(message: $0, state: text, disableUrlPreview: hidesLinkOf, linkBelowMessage: isLinkBelow, largeMedia: isMediaLarge) }.flatMap { $0.changesText ? $0 : nil }
     }
 }
 
@@ -76,7 +81,7 @@ public final class RefusedEdits {
     }
 
     @discardableResult public func take(_ message: MessageId, account: PeerId) -> SubmittedEdit? {
-        waiting.firstIndex { $0.isOf(message, account) }.map { waiting.remove(at: $0) }
+        waiting.firstIndex { $0.edit.message.id == message && $0.place.account == account }.map { waiting.remove(at: $0) }
     }
 
     private func isNewest(_ edit: SubmittedEdit) -> Bool { newest[Key(account: edit.place.account, message: edit.edit.message.id)] == edit.number }
@@ -100,17 +105,15 @@ public final class RefusedEdits {
 
     public func restore(_ account: PeerId, from postbox: Postbox) {
         guard restored.insert(account).inserted else { return }
-        let found = postbox.transaction { transaction -> [(UnsentEdit, Message)] in
+        let found = postbox.transaction { transaction -> [(UnsentEdit, ChatEditState, ChatInterfaceState)] in
             let stored = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.unsentEdits)?.get(UnsentEdits.self)?.edits ?? []
-            let found = stored.compactMap { edit in transaction.getMessage(edit.message).flatMap { edit.isShown(by: $0) ? nil : (edit, $0) } }
+            let found = stored.compactMap { unsent in unsent.edit(transaction).map { (unsent, $0, unsent.composer(transaction)) } }
             if found.count < stored.count { transaction.setPreferencesEntry(key: ApplicationSpecificPreferencesKeys.unsentEdits, value: PreferencesEntry(UnsentEdits(edits: found.map(\.0)))) }
             return found
         }
         _ = (found |> deliverOnMainQueue).startStandalone(next: { [self] found in
-            for (unsent, message) in found where newest[Key(account: account, message: message.id)] == nil {
-                let place = SubmittedEdit.Place(account: account, peer: message.id.peerId, thread: unsent.thread)
-                let edit = ChatEditState(message: message, state: unsent.text, disableUrlPreview: unsent.hidesLinkOf, linkBelowMessage: unsent.isLinkBelow, largeMedia: unsent.isMediaLarge)
-                waiting.append(submit(edit, in: place, over: ChatInterfaceState()))
+            for (unsent, edit, composer) in found where newest[Key(account: account, message: unsent.message)] == nil {
+                waiting.append(submit(edit, in: .init(account: account, peer: unsent.message.peerId, thread: unsent.thread), over: composer))
             }
             count.set(waiting.count)
         })

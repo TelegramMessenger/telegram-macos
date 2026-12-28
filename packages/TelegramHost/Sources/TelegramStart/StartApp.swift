@@ -268,6 +268,7 @@ final class StartApp {
         let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
         main?.saveChat(until: deadline)
         chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
+        ChatUnfinishedEdits.store()
         PendingChatRemovals.commitAll()
         for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
             written.enter()

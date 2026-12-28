@@ -153,7 +153,6 @@ open class ChatAccessoryModel {
     private var header: ChatAccessoryTextSource?
     private var message: ChatAccessoryTextSource?
 
-    public private(set) var textRevision = 0
     public var headerSpans: ChatTextSpans? { header?.spans }
     public var messageSpans: ChatTextSpans? { message?.spans }
     public var measuredHistoryHeader: ChatAccessoryHistoryText? { header?.measured }
@@ -167,7 +166,6 @@ open class ChatAccessoryModel {
     }
 
     public func setReplyText(header: ChatTextSpans?, message: ChatTextSpans, messageLineLimit: Int32 = 1, messageCutout: TextSystem.AttributedParagraphOptions.Cutouts? = nil) {
-        textRevision &+= 1
         self.header = header.map { ChatAccessoryTextSource($0, lineLimit: 1, cutout: nil) }
         self.message = ChatAccessoryTextSource(message, lineLimit: messageLineLimit, cutout: messageCutout)
     }

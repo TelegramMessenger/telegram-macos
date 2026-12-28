@@ -59,14 +59,13 @@ extension ChatController {
             self.run(.poll(messageId), context.engine.messages.requestClosePoll(messageId: messageId).start())
         }
 
-        chatInteraction.addPollOption = { [weak self] messageId, pollOption in
-            guard let `self` = self else { return }
-            self.run(.poll(messageId), context.engine.messages.addPollOption(messageId: messageId, text: pollOption.text, entities: pollOption.entities, mediaReference: pollOption.media.flatMap( { AnyMediaReference.standalone(media:$0) })).start())
+        chatInteraction.addPollOption = { messageId, pollOption, answered in
+            context.sayIfRefused(context.engine.messages.addPollOption(messageId: messageId, text: pollOption.text, entities: pollOption.entities, mediaReference: pollOption.media.flatMap( { AnyMediaReference.standalone(media:$0) })), answered: answered)
         }
 
         chatInteraction.deletePollOption = { [weak self] messageId, opaqueIdentifier in
             guard let `self` = self else { return }
-            self.run(.poll(messageId), context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: opaqueIdentifier).start())
+            self.run(.poll(messageId), context.sayIfRefused(context.engine.messages.deletePollOption(messageId: messageId, opaqueIdentifier: opaqueIdentifier)))
         }
     }
 }

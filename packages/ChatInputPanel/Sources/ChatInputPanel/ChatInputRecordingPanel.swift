@@ -73,7 +73,6 @@ final class ChatInputRecordingPanel {
     private var thumbnailsRequest: (path: String, count: Int, size: NSSize)?
     private var thumbnailsGeneration = UUID()
 
-    private var onceSelected = false
     private var lastOverlay: Value = .null
 
     private let disposable = MetaDisposable(), micLevelDisposable = MetaDisposable()
@@ -351,7 +350,7 @@ final class ChatInputRecordingPanel {
             mx: pointer[0], my: pointer[1], m: motion,
             state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
-            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: onceSelected,
+            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: recorder.isOneTime,
             resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue
         guard value != lastOverlay else { return }
         lastOverlay = value
@@ -668,9 +667,8 @@ final class ChatInputRecordingPanel {
 
     func toggleViewOnce() {
         guard overlayControlVisible("once"), isRecordingAlive, !recorder.isPreparingSubmission else { return }
-        onceSelected.toggle()
-        recorder.isOneTime = onceSelected
-        recorder.analyticsRecordingJourney?.setOneTime(onceSelected)
+        recorder.isOneTime.toggle()
+        recorder.analyticsRecordingJourney?.setOneTime(recorder.isOneTime)
         pushOverlay()
     }
 
@@ -827,8 +825,7 @@ final class ChatInputRecordingPanel {
 
     private func stopAndSend() {
         guard canInteract else { return }
-        recorder.isOneTime = onceSelected
-        recorder.analyticsRecordingJourney?.setOneTime(onceSelected)
+        recorder.analyticsRecordingJourney?.setOneTime(recorder.isOneTime)
         chatInteraction.sendRecording(recorder, via: .release)
     }
 

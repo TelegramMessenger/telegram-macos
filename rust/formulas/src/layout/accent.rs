@@ -2,10 +2,8 @@ use super::Typesetter;
 use super::line::Line;
 use super::nodes::{Id, Node, Part};
 use crate::font::Constant;
-use crate::formula::{Atom, Content, Kind, List, Mark};
+use crate::formula::{Atom, Content, List, Mark};
 use crate::numbers::{Point, least, most};
-
-const NO_GLYPH: u16 = 0;
 
 struct Letter {
     atom: usize,
@@ -16,7 +14,7 @@ impl Typesetter<'_> {
     pub(super) fn accent(&mut self, index: usize, mark: Mark, list: List, line: Line) -> Id {
         let Some(mut base) = self.line(list, line) else { return self.nodes.empty_list() };
         let letter = self.only_letter(list);
-        let accent = self.accent_mark(mark, list, base, letter.as_ref(), self.style_size(line));
+        let accent = self.accent_mark(mark, base, letter.as_ref(), self.style_size(line));
         let Atom { superscript, subscript, .. } = self.formula.atoms[index];
         if let (Some(letter), true) = (letter, self.formula.atoms[index].has_scripts()) {
             (self.formula.atoms[letter.atom].superscript, self.formula.atoms[letter.atom].subscript) =
@@ -45,7 +43,7 @@ impl Typesetter<'_> {
         Some(Letter { atom: index, glyph })
     }
 
-    fn accent_mark(&mut self, mark: Mark, list: List, base: Id, letter: Option<&Letter>, size: f64) -> Id {
+    fn accent_mark(&mut self, mark: Mark, base: Id, letter: Option<&Letter>, size: f64) -> Id {
         let Node { ascent, width, .. } = self.nodes[base];
         let height = ascent - least(ascent, self.units(Constant::AccentBaseHeight, size));
         let arrow = |typesetter: &mut Self, character: char| {
@@ -59,7 +57,7 @@ impl Typesetter<'_> {
                 accent
             }
             Mark::WideHat | Mark::WideTilde => {
-                self.stretched(NO_GLYPH, width * self.wide_accent_factor(list), size / 10.0, base, size)
+                self.stretched(self.font.glyph_of(mark.character()), width, 0.0, base, size)
             }
             Mark::LeftArrow => arrow(self, '\u{2190}'),
             Mark::RightArrow => arrow(self, '\u{2192}'),
@@ -81,30 +79,19 @@ impl Typesetter<'_> {
         }
     }
 
-    fn wide_accent_factor(&self, list: List) -> f64 {
-        let atoms = std::iter::successors(list.first(), |index| self.formula.atoms[*index].rest.first());
-        let lengths = atoms.map(|index| match self.formula.atoms[index].kind {
-            Kind::Fraction | Kind::Radical | Kind::LargeOperator => 2,
-            _ => 1,
-        });
-        match lengths.take(7).sum() {
-            ..3 => 1.0,
-            3 | 4 => 1.5,
-            5 | 6 => 2.0,
-            _ => 2.5,
-        }
-    }
-
-    fn wide_glyph(&mut self, glyph: u16, longest: f64, size: f64, is_vector: bool) -> Id {
+    fn wide_glyph(&mut self, glyph: u16, longest: f64, size: f64, needs_advance: bool) -> Id {
         let variants = self.font.wider_or_same(&glyph);
         let fits = |variant: &&u16| self.metrics(**variant, size).1.right() <= longest;
         let mut selected = variants.iter().take_while(fits).last().copied().unwrap_or(variants[0]);
         let (mut advance, mut bounds) = self.metrics(selected, size);
         let (mut ascent, mut descent) = (bounds.ascent(), bounds.descent());
-        if let (true, Some(visible)) = (is_vector && advance == 0.0, self.font.wider(selected).get(1)) {
+        if let (true, Some(visible)) = (needs_advance && advance == 0.0, self.font.wider(selected).get(1)) {
             selected = *visible;
             (advance, bounds) = self.metrics(selected, size);
             (ascent, descent) = (bounds.top(), -bounds.y);
+        }
+        if selected == 0 || (needs_advance && advance <= 0.0) {
+            return self.nodes.empty_list();
         }
         let pieces = self.single_piece(selected);
         let id = self.sign(pieces, size, 0.0, [ascent, descent, advance]);
@@ -115,9 +102,10 @@ impl Typesetter<'_> {
     fn stretched(&mut self, glyph: u16, longest: f64, padding: f64, base: Id, size: f64) -> Id {
         let Node { ascent, width, .. } = self.nodes[base];
         let gap = self.units(Constant::UpperLimitGapMin, size);
-        let id = self.wide_glyph(glyph, longest, size, false);
+        let id = self.wide_glyph(glyph, longest, size, true);
         let Node { part, width: own, .. } = self.nodes[id];
-        if let (true, Part::Sign { size_stretch_shift, .. }) = (own < width, part) {
+        let fit = own < width || (padding == 0.0 && width > 0.0);
+        if let (true, Part::Sign { size_stretch_shift, .. }) = (fit, part) {
             self.nodes.change(size_stretch_shift, [size, (width + padding) / own, 0.0]);
             self.nodes[id].width = width + padding;
         } else {

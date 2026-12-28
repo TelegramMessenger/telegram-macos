@@ -853,7 +853,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.text, "")
         chat.close()
         XCTAssertEqual(chat.savedText(in: anna), "typed")
-        XCTAssertNotNil(ChatUnfinishedEdits.state(chat.context, peerId: anna.id, threadId: nil))
+        XCTAssertNotNil(ChatUnfinishedEdits.state(in: .init(account: chat.context.peerId, peer: anna.id, thread: nil), of: chat.context.account.postbox))
         for (mode, ids) in [(ChatMode.pinned, (1 ... 20).map { Int32($0) * 15 }), (.scheduled, Array(1 ... 5))] {
             chat.close()
             chat.open(anna, mode: mode)
@@ -1160,6 +1160,30 @@ extension ChatHistoryMediaModeTests {
         chat.push(anna, mode: .customChatContents(contents: welcome))
         chat.chat.chatInteraction.sendInlineResult(cats.0, cats.1)
         XCTAssertEqual([welcome.enqueued.count, chat.everyMessage(in: anna, Namespaces.Message.Local).count], [1, 0])
+    }
+
+    func testTextForASavedMessageGoesOnlyAfterAQuestion() throws {
+        let chat = try openAnna(1), message = try chat.shownMessage(1), typed = ChatTextInputState(inputText: "abc"), present = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = present }
+        var answers: [(Value) -> Void] = []
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, answer in answers.append(answer) }
+        let steps: [(ChatInterfaceState) -> ChatInterfaceState] = [{ $0 }, { $0.updatedEditState { _ in .init(message: message) } }, { $0.withUpdatedInputState(typed) }, { $0.updatedEditState { _ in .init(message: message, state: typed) } }]
+        for kind in [.welcomeMessages, .greetingMessageInput, .awayMessageInput, .quickReplyMessageInput(shortcut: "a")] as [ChatCustomContentsKind] {
+            for (index, step) in steps.enumerated() {
+                chat.push(anna, mode: .customChatContents(contents: AssistantContents(kind)))
+                let editor = chat.chat, isShown = { ChatController<LoomMediaTestContext>.binding(chat.navigation.controller) === editor }
+                XCTAssertTrue(chat.reach(isShown))
+                editor.chatInteraction.update { $0.updatedInterfaceState(step) }
+                for button in index < 2 ? [] : ["cancel", "ok"] {
+                    chat.navigation.back(animated: false)
+                    XCTAssertTrue(isShown() && answers.count == 1 && editor.chatInteraction.presentation.effectiveInput == typed, "\(kind) \(index)")
+                    answers.popLast()?(["button": .string(button)])
+                    XCTAssertEqual(isShown(), button == "cancel", "\(kind) \(index)")
+                }
+                if index < 2 { chat.navigation.back(animated: false) }
+                XCTAssertTrue(!isShown() && answers.isEmpty, "\(kind) \(index)")
+            }
+        }
     }
 
     func testAReplyWrittenAfterSomethingScheduledKeepsItsMessage() throws {

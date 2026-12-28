@@ -24,6 +24,7 @@ import searchRules from "./entertainment.emoji.search.loom"
 import "./entertainment.panel.shared.loom"
 
 state mode = "common"
+state isSelfChat = false
 state canCreate = false
 state bottomInset = 0
 state menuPanel = false
@@ -223,8 +224,7 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
     + (section.installed && isFavorite(item.id)
         ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]]
         : (section.installed || section.kind == "recent" ? [["id": "favorite", "title": l10n("Chat.Context.AddFavoriteSticker"), "icon": "menu_add_to_favorites"]] : []))
-    + [sendSilentMenuItem()]
-    + (chat.canSchedule == true ? [sendScheduleMenuItem()] : [])
+    + pickerSendItems(isSelfChat, chat.canSchedule == true)
     + (section.kind == "recent"
         ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "icon": "menu_delete", "destructive": true]]
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))

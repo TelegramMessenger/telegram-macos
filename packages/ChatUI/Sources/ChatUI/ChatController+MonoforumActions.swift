@@ -21,7 +21,7 @@ extension ChatController {
         guard chatLocation.threadId != threadId else { return scrollup() }
         let context = self.context, peerId = chatInteraction.peerId, isMonoforum = chatInteraction.isMonoforum
         let composer: Signal<ChatInterfaceState?, NoError> = carriesComposer ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
-            |> map { ChatInterfaceState.parse($0, peerId: peerId, threadId: threadId, context: context) }
+            |> map { ChatInterfaceState.parse($0, in: .init(account: context.peerId, peer: peerId, thread: threadId), of: context.account.postbox) }
         let location: Signal<ChatLocation, FetchChannelReplyThreadMessageError>
         if let threadId, !isMonoforum, threadId != Message.newTopicThreadId {
             let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
@@ -119,7 +119,7 @@ extension ChatController {
                 case "mute":
                     _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: id).startStandalone()
                 case "close":
-                    if let thread { context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed)) }
+                    if let thread { context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed)) }
                 case "delete":
                     _ = ChatCore.removeChatInteractively(context: context, peerId: peerId, threadId: id, offerDeleteForAll: true).startStandalone()
                 default: break

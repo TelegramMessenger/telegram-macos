@@ -27,10 +27,10 @@ extension ChatController {
                 return
             }
             let pinnedUpdate: PinnedMessageUpdate = dismiss ? .clear(id: pinnedId) : .pin(id: pinnedId, silent: silent, forThisPeerOnlyIfPossible: forThisPeerOnlyIfPossible)
-            let update = context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate) |> `catch` { _ in Signal<Void, NoError>.complete() }
+            let update = context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate)
             guard let request = interaction.messageWait(update, on: pinnedId) else { return }
             let verify = dismiss ? chatAsk(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, in: context) |> map { $0.ok } |> filter { $0 } : .single(true)
-            self?.run(.pin(pinnedId), (verify |> mapToSignal { _ in request }).start())
+            self?.run(.pin(pinnedId), context.sayIfRefused(verify |> castError(UpdatePinnedMessageError.self) |> mapToSignal { _ in request }))
         }
 
         chatInteraction.openPinnedMessages = { [weak self, unowned context] messageId in
@@ -52,12 +52,9 @@ extension ChatController {
                 
                 LoomAppUI.ask(L.chat.unpinAllMessagesConfirmation(count), ok: L.chat.confirmUnpinOK, cancel: L.modal.cancel, for: context.window) { [weak self] answer in
                     guard answer.ok else { return }
-                    let _ = (context.engine.messages.requestUnpinAllMessages(peerId: peerId, threadId: self?.chatLocation.threadId)
-                        |> deliverOnMainQueue).start(error: { _ in
-                            
-                        }, completed: { [weak self] in
-                            self?.navigationController?.back()
-                        })
+                    context.sayIfRefused(context.engine.messages.requestUnpinAllMessages(peerId: peerId, threadId: self?.chatLocation.threadId)) { [weak self] in
+                        if $0 { self?.navigationController?.back() }
+                    }
                 }
             } else {
                 self.chatInteraction.update({ state in

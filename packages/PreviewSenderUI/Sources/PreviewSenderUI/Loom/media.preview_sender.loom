@@ -544,7 +544,7 @@ component AttachmentRow(row, source) {
         let size = singlePreviewSize(facts, width, facts.pixelHeight == nil ? app.attachmentHeight(row.key, width) : nil)
         ZStack(alignment: .topTrailing) {
             ContentCard(width: width, height: size.row, variant: .dialog) {
-                Media(source).frame(width: size.w, height: size.h)
+                Media(source).frame(width: size.w, height: size.h).id(source)
                 if facts.preview != nil {
                     PreviewRendering(preview: facts.preview).frame(width: size.w, height: size.h).aboveNatives()
                 }
@@ -582,22 +582,18 @@ component AttachmentRow(row, source) {
 ScreenFill(fill: .card) {
     ScrollView {
         VStack(spacing: 0) {
-            if sessionSinglePhoto() {
-                let row = session.rows[0]
-                AttachmentRow(row: row, source: "previewSender.photo:" + row.key)
+            if sessionCanReorderRows() {
+                for row in session.rows key row.id {
+                    AttachmentRow(row: row, source: "previewSender.row:" + row.key)
+                }.onMove {
+                    if from != to {
+                        app.reorderAttachments(from, to)
+                    }
+                }
             } else {
-                if sessionCanReorderRows() {
-                    for row in session.rows key row.id {
-                        AttachmentRow(row: row, source: "previewSender.row:" + row.key)
-                    }.onMove {
-                        if from != to {
-                            app.reorderAttachments(from, to)
-                        }
-                    }
-                } else {
-                    for row in session.rows key row.id {
-                        AttachmentRow(row: row, source: "previewSender.row:" + row.key)
-                    }
+                let prefix = sessionSinglePhoto() ? "previewSender.photo:" : "previewSender.row:"
+                for row in session.rows key row.id {
+                    AttachmentRow(row: row, source: prefix + row.key)
                 }
             }
         }.fillWidth()

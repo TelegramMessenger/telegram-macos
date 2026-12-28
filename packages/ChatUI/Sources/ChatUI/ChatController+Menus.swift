@@ -36,7 +36,6 @@ private extension TelegramEngine {
 extension ChatController {
     func buildChatActionsMenu() -> LoomMenuHost? {
         let context = self.context
-        let chatLocation = self.chatLocation
 
         guard !context.isFrozen else {
             return nil
@@ -141,7 +140,7 @@ extension ChatController {
                     "general": .bool(threadId == 1),
                 ])
                 actions["toggleTopic"] = {
-                    context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed))
+                    context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed))
                 }
                 actions["deleteTopic"] = {
                     _ = ChatCore.removeChatInteractively(context: context, peerId: peerId, threadId: threadId, offerDeleteForAll: true).start()

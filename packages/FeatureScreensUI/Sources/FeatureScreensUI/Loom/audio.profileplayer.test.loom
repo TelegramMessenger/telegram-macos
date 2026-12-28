@@ -252,3 +252,31 @@ test "the window closes when its queue has played to the end" {
     expectCall("ui.done", count: 1)
     expect(playback == nil)
 }
+
+test "in a window narrower than the player it is as wide as the window and nothing is cut" {
+    scenario("narrow")
+    set(compact: false)
+    handle("windowSize", args: [304, 440])
+    expect(state("modalSize")[0] == 288)
+    expect(element("playerEdge").frame.x >= 0 && element("playerEdge").frame.x + element("playerEdge").frame.width <= 288)
+    expect(element("progress").frame.x >= 0 && element("progress").frame.x + element("progress").frame.width <= 288)
+    expect(element("elapsed").frame.x >= 0 && element("elapsed").frame.x + element("elapsed").frame.width <= 288)
+    expect(element("remaining").frame.x >= 0 && element("remaining").frame.x + element("remaining").frame.width <= 288)
+    expect(element("shuffle").frame.x >= 0 && element("shuffle").frame.x + element("shuffle").frame.width <= 288)
+    expect(element("previous").frame.x >= 0 && element("previous").frame.x + element("previous").frame.width <= 288)
+    expect(element("playPause").frame.x >= 0 && element("playPause").frame.x + element("playPause").frame.width <= 288)
+    expect(element("next").frame.x >= 0 && element("next").frame.x + element("next").frame.width <= 288)
+    expect(element("repeat").frame.x >= 0 && element("repeat").frame.x + element("repeat").frame.width <= 288)
+    expect(element("volume").frame.x >= 0 && element("volume").frame.x + element("volume").frame.width <= 288)
+    expect(element("saveCurrent").frame.x >= 0 && element("saveCurrent").frame.x + element("saveCurrent").frame.width <= 288)
+    expect(element("albumCover").frame.x >= 0 && element("albumCover").frame.x + element("albumCover").frame.width <= 288)
+}
+
+test "a window wider than the player leaves its width as it was" {
+    set(compact: false)
+    handle("windowSize", args: [396, 550])
+    expect(state("modalSize")[0] == 380)
+    expect(element("playerEdge").frame.width == 340)
+    handle("windowSize", args: [380, 550])
+    expect(state("modalSize")[0] == 380)
+}

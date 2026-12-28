@@ -37,7 +37,7 @@ fn bench(n: usize, packed: bool) {
         (0..count).map(|i| i as u8).collect()
     };
     let start = Instant::now();
-    let plate = Plate::read(Bytes::new(&data), &dict, &Dict::default(), &mut file, false).expect("RGB");
+    let plate = Plate::read(Bytes::new(&data), &dict, &Dict::default(), &mut file, false, [1.; 2]).expect("RGB");
     let pic = plate.picture(2, 2, None, None, true, &mut file.budget).expect("picture");
     let elapsed = start.elapsed().as_nanos();
     let sum: usize = pic.pixels().iter().map(|&v| usize::from(v)).sum();
@@ -58,7 +58,7 @@ fn run<'a>(
         out.extend_from_slice(&result.bytes);
         return Some(());
     }
-    let plate = Plate::read(bytes, dict, &Dict::default(), file, false)?;
+    let plate = Plate::read(bytes, dict, &Dict::default(), file, false, [1.; 2])?;
     if mode == 2 {
         let mask = plate.veil(x, y, &mut file.budget)?;
         for n in [3, mask.width(), mask.height()] {
@@ -73,7 +73,7 @@ fn run<'a>(
     let mut matte = None;
     if mode == 3 {
         let gray = dictionary(b"<</Width 3/Height 2/ColorSpace/DeviceGray>>");
-        mask = Plate::read(Bytes::new(&[0, 1, 65, 127, 254, 255]), &gray, &Dict::default(), file, false)
+        mask = Plate::read(Bytes::new(&[0, 1, 65, 127, 254, 255]), &gray, &Dict::default(), file, false, [1.; 2])
             .and_then(|m| m.veil(1, 1, &mut file.budget));
         if let Some(mask) = &mut mask {
             mask.turn()

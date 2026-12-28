@@ -99,7 +99,7 @@ on confirmed(forEveryone) {
 func canClear() = ready() && chat.canClearHistory && !onlyDelete
 
 SettingsPage(ready: ready(), sections: [
-    ["id": "clear", "gap": 0, "hidden": !canClear(), "rows": [["kind": "clear", "id": "clear"]]],
+    ["id": "clear", "gap": 10, "hidden": !canClear(), "rows": [["kind": "clear", "id": "clear"]]],
     ["id": "sticker", "gap": 0, "hidden": canClear()],
     ["id": "timer", "hidden": !canSetTimer(), "header": l10n("AutoremoveMessages.Header")]
 ]) {

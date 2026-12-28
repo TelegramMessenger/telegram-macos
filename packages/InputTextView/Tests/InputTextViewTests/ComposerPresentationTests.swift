@@ -19,8 +19,7 @@ final class ComposerPresentationTests: XCTestCase {
         XCTAssertIdentical(editor.view.delegate, editor)
         let nativeEditor = editor.inputView
         let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
-        editor.set(draft)
-        editor.view.removeAllUndoActions()
+        editor.set(draft, startsHistory: true)
 
         let surface = try XCTUnwrap(editor.makeLoomSurface())
         XCTAssertIdentical(editor.scrollView.superview, surface)
@@ -82,8 +81,7 @@ final class ComposerPresentationTests: XCTestCase {
     func testGroupedUndoPublishesOnlyTheRestoredDraftAndSelection() throws {
         let editor = InputEditingSession(size: NSMakeSize(300, 80))
         let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
-        editor.set(draft)
-        editor.view.removeAllUndoActions()
+        editor.set(draft, startsHistory: true)
         let undo = editor.inputView.history
         undo.group {
             editor.inputApplyTransform(.clear)
@@ -110,8 +108,7 @@ final class ComposerPresentationTests: XCTestCase {
             let selected = "remove😀"
             let text = prefix + selected + "tail"
             let range = prefix.utf16.count ..< (prefix + selected).utf16.count
-            editor.set(ChatTextInputState(inputText: text, selectionRange: range, attributes: [.bold(0 ..< 1)]))
-            editor.view.removeAllUndoActions()
+            editor.set(ChatTextInputState(inputText: text, selectionRange: range, attributes: [.bold(0 ..< 1)]), startsHistory: true)
             let window = EditorWindow(size: CGSize(width: 320, height: 120))
             window.add(try XCTUnwrap(editor.makeLoomSurface()))
             try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? LoomView))
@@ -158,9 +155,8 @@ final class ComposerPresentationTests: XCTestCase {
     func testSelectionCommandsMoveTheNativeCaretWithoutReplacingTheDraft() throws {
         let editor = InputEditingSession(size: NSMakeSize(300, 80))
         let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
-        editor.set(draft)
+        editor.set(draft, startsHistory: true)
         let storage = try XCTUnwrap(editor.inputView.textStorage)
-        editor.view.removeAllUndoActions()
 
         editor.selectAll()
         XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: 4))
@@ -178,9 +174,8 @@ final class ComposerPresentationTests: XCTestCase {
         let draft = ChatTextInputState(inputText: "link hide", selectionRange: 4 ..< 4, attributes: [
             .url(0 ..< 4, "https://example.org"), .spoiler(5 ..< 9)
         ])
-        editor.set(draft)
+        editor.set(draft, startsHistory: true)
         let storage = try XCTUnwrap(editor.inputView.textStorage)
-        editor.view.removeAllUndoActions()
         var selections = [NSRange]()
         editor.interactions.inputDidUpdate = { [weak editor] _ in
             if let editor { selections.append(editor.selectedRange) }

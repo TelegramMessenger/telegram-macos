@@ -5,8 +5,8 @@ func bandScrolled(offset) = min(max(offset, 0), 46)
 func bandAlpha(searching, offset) = searching ? 1 : 1 - bandScrolled(offset) / 46
 func offersMore(limits, purchaseBlocked, kind, count) = limits != nil && !limits.premium && purchaseBlocked == false && count >= limits.free[kind]
 func panelChrome() = color(.grayIcon, opacity: 0.1)
-func sendSilentMenuItem() = ["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]
-func sendScheduleMenuItem() = ["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]
+func pickerSendItems(isSelfChat, canSchedule) = (!isSelfChat ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
+    + (canSchedule ? [["id": "schedule", "title": l10n(isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : [])
 
 component PickerSearchBand(searching, offset, menuPanel, fill) {
     let bordered = searching && offset > 0

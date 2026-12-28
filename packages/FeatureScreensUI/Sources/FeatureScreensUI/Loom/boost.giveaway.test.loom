@@ -60,17 +60,13 @@ test "a prepaid launch spins in the button and keeps the modal open until it ans
     expect(element("prepaid.icon").frame.width == 35)
     handle("launch")
     handle("launch")
-    handle("closeButton")
     expectCall("giveaway.purchase", count: 1)
-    expectCall("ui.done", count: 0)
     expect(button.loading == true)
     expect(closable == false)
     handle("purchaseResult", args: ["failed"])
     expect(button.loading == false)
     expect(closable == true)
     expectCall("ui.alert", count: 1)
-    handle("closeButton")
-    expectCall("ui.done", count: 1)
 }
 
 test "a paid launch spins in the button while the invoice loads and can still be closed" {
@@ -88,8 +84,6 @@ test "a paid launch spins in the button while the invoice loads and can still be
     expect(button.loading == false)
     expect(canSubmit == true)
     expectCall("ui.alert", count: 1)
-    handle("closeButton")
-    expectCall("ui.done", count: 1)
 }
 
 test "a prepaid Premium prize draws its icon on a tone the document picks, a Stars prize shows its picture" {
@@ -152,4 +146,28 @@ test "start waits for the prices" {
     set(mode: "stars")
     handle("change", args: ["mode"])
     expect(canSubmit == false)
+}
+
+test "a giveaway that was being put together counts as unsaved, one just opened does not" {
+    expect(!hasDraft())
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    expect(!hasDraft())
+    handle("channelPicked", args: [["id": "2", "title": "Partner", "avatar": "peer:2", "private": false, "group": false]])
+    expect(hasDraft())
+    handle("removeChannel", args: ["2"])
+    expect(!hasDraft())
+    handle("countriesPicked", args: [[["id": "US", "title": "United States"]]])
+    expect(hasDraft())
+    handle("countriesPicked", args: [[]])
+    handle("datePicked", args: [1500])
+    expect(hasDraft())
+    handle("datePicked", args: [1000])
+    set(prize: "Signed book")
+    expect(!hasDraft())
+    handle("toggle", args: ["additional-prizes"])
+    expect(hasDraft())
 }

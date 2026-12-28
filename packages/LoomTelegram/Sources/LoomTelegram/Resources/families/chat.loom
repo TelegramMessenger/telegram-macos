@@ -2946,19 +2946,14 @@ component ComposerButtonGlyph(icon, hover, width, height, picture = false) {
     }
 }
 component ChatEdgeFill(e) {
-    ZStack(alignment: .topLeading) {
-        ZStack {}
-            .frame(width: e.w, height: max(0, e.h - e.fh))
-            .margin(top: e.sy == 0 ? 0 : e.fh)
-            .background(e.solid)
-            .animation(duration: e.d, curve: e.c)
-        ZStack {}
-            .frame(width: e.w, height: e.fh)
-            .margin(top: e.sy == 0 ? max(0, e.h - e.fh) : 0)
-            .gradient(colors: e.colors, stops: e.stops, start: [0.5, e.sy], end: [0.5, e.ey])
-            .animation(duration: e.d, curve: e.c)
-    }
+    let h = e.h ?? 0
+    let fh = e.fh ?? 0
+    let solid = h > 0 ? clamp((h - fh) / h, 0, 1) : 0
+    let colors = solid >= 1 ? [e.solid, e.solid] : solid > 0 ? [e.solid] + (e.colors ?? []) : e.colors
+    let stops = solid >= 1 ? [0, 1] : solid > 0 ? [0] + map(e.stops ?? [], t => solid + (1 - solid) * t) : e.stops
+    ZStack {}
         .frame(width: e.w, height: e.h)
+        .gradient(colors: colors, stops: stops, start: [0.5, e.sy], end: [0.5, e.ey])
         .animation(duration: e.d, curve: e.c)
 }
 component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {

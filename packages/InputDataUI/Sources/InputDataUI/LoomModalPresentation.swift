@@ -47,8 +47,9 @@ public extension AccountContextProtocol {
             return .single(false)
         }
     }
-    func changeTopic(_ request: Signal<Never, EditForumChannelTopicError>) {
-        _ = (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window) })
+    @discardableResult
+    func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
+        (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
     func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: PeerId) -> Signal<Never, Void> {
         let missing = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> castError(Void.self) |> map { peer -> TelegramChatBannedRightsFlags in
@@ -410,7 +411,7 @@ enum ModalChromeState {
         guard let header = controller.modalHeader else { return .null }
         let glass = contrast(controller.modalTheme.listBackground)["glass"]!
         return .record([
-            "directory": page?.currentState["directoryId"] ?? .null,
+            "directory": page?.currentState["directoryId"] ?? .null, "box": .bool(controller is LoomNavigationHost),
             "title": header.center?.title.map(Value.string) ?? .string(""),
             "subtitle": header.center?.subtitle.map(Value.string) ?? .string(""),
             "left": headerButton(header.left, side: "left", images: images, glass: glass),
@@ -618,9 +619,9 @@ extension LoomDocumentModal {
     func updateChrome(refreshTheme: Bool = false, size: NSSize? = nil, animated: Bool = false) {
         guard let controller = presentable, let record else { return }
         let badge = controller.modalHeader?.center?.badge
-        let footerColors = ModalChromeState.footerColors(record.interactions)
+        let footerColors = ModalChromeState.footerColors(record.interactions), button = rootView.images["modal.right"]
         rootView.images = ModalChromeState.images(controller: controller, interactions: record.interactions)
-        if refreshTheme || badge != record.appliedBadge || footerColors != record.appliedFooterColors {
+        if refreshTheme || button !== rootView.images["modal.right"] || badge != record.appliedBadge || footerColors != record.appliedFooterColors {
             (record.appliedBadge, record.appliedFooterColors) = (badge, footerColors)
             var context = ModalChromeState.context(controller: controller, interactions: record.interactions)
             let lookup = context.theme.images

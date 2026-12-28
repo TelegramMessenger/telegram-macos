@@ -94,10 +94,11 @@ on menu(c) {
     }
 }
 on deleteGroup(group) {
-    if count(group.messageIds) > 0 {
+    let callCount = count(group.messageIds)
+    if callCount > 0 {
         let answer = await ui.ask([
             "title": l10n("RecentCalls.DeleteHeader"),
-            "text": l10n("RecentCalls.DeleteCalls"),
+            "text": callCount == 1 ? l10n("RecentCalls.DeleteCalls") : l10nPlural("RecentCalls.DeleteCallCount", callCount),
             "ok": l10n("RecentCalls.Delete"),
             "cancel": l10n("Modal.Cancel"),
             "option": l10n("RecentCalls.DeleteForMeAnd", group.peerName),

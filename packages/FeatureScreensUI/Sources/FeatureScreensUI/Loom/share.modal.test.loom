@@ -286,6 +286,21 @@ test "a comment that came with the link, was sent or stays behind a forum closes
     expectCall("ui.confirm", count: 0)
 }
 
+test "up and down move between lines of a comment and still pick chats on one line" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    type("comment", "First line\nSecond")
+    focus("comment")
+    handle("key", args: ["up"])
+    handle("key", args: ["down"])
+    set(comment: "A long comment that wraps onto the next line without a line break in the text")
+    handle("key", args: ["up"])
+    expectCall("ui.pass", count: 3)
+    expect(highlighted == "")
+    set(comment: "Short")
+    handle("key", args: ["down"])
+    expect(highlighted == "peer:100")
+}
+
 test "return in the comment sends to the recipient picked with the keyboard" {
     handle("moveHighlight", args: [1])
     handle("moveHighlight", args: [1])
@@ -347,14 +362,29 @@ test "formatting a supplied comment asks before closing until the formatting is 
     expectCall("ui.done", args: [false], count: 1)
 }
 
+test "a reply opens one chat without offering Select or a comment" {
+    set(multipleSelection: false, mutableSelection: false)
+    menu("peer:400")
+    expectCall("ui.menu", count: 0)
+    handle("rowMenu", args: ["peer:400"])
+    expect(!multipleSelection && count(tokens) == 0)
+    expect(!element("comment").exists && !element("sendButton").exists)
+    tap("peer:300")
+    expectCall("share.selectRecipient", args: ["recipientDone", "300", "", "", [], "rowAction"], count: 1)
+}
+
 test "a forward sends to the chat that is tapped, and Select starts a choice of several with a comment" {
     set(isForward: true, multipleSelection: false)
     expect(!element("heading").exists || element("peer:400").frame.height == 56)
     tap("peer:400")
     expectCall("share.selectRecipient", count: 1)
     set(submitting: false)
+    menu("peer:400")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Select", "id": "peer:400", "icon": "menu_select_messages"]]], count: 1)
     handle("rowMenu", args: ["peer:400"])
     expect(multipleSelection && count(tokens) == 1 && tokens[0].id == "400")
+    tap("peer:300")
+    expect(count(tokens) == 2 && tokens[1].id == "300")
     expect(element("comment").exists && element("sendButton").exists)
 }
 
@@ -399,4 +429,11 @@ test "escape clears the recipient search before the box closes" {
     expectCall("ui.pass", count: 0)
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
+}
+
+test "in a window narrower than the picker it is as wide as the window" {
+    handle("windowSize", args: [304, 440])
+    expect(state("modalSize")[0] == 288)
+    handle("windowSize", args: [380, 550])
+    expect(state("modalSize")[0] == 360)
 }

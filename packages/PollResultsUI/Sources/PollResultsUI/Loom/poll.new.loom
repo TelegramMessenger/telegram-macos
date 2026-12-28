@@ -54,6 +54,7 @@ state limitByCountry = false
 state countries = []
 state pendingAttachSlot = ""
 state pendingRewrite = nil
+state adding = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func moved(list, from, to) = from < to
@@ -79,7 +80,7 @@ func canSubmit() = count(longFields()) == 0 && (isAddOption()
     : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o))))
 
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
-func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit()]
+func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
 
 func deadlineText() = deadlineDate != nil
     ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")], appLocale.language)
@@ -370,9 +371,10 @@ on primary() {
     if isUploading() {
         ui.toast(l10n("NewPoll.MediaUploading"))
     } else if isAddOption() {
-        if canSubmit() {
+        if canSubmit() && !adding {
+            adding = true
+            button = buttonFor()
             messages.addPollOption(options[0])
-            ui.done()
         }
     } else if canSubmit() {
         if mode == "quiz" && !hasSelectedQuizOption() {
@@ -395,6 +397,11 @@ on primary() {
     }
 }
 
+on optionRefused() {
+    adding = false
+    button = buttonFor()
+}
+
 on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
@@ -405,7 +412,7 @@ on rewriteFinished(replacement) {
 
 on fieldKey(name, id) {
     if name == "delete" && !isAddOption() && count(options) > 1 {
-        let emptyIds = map(filter(options, o => o.text == ""), "id")
+        let emptyIds = map(filter(options, o => o.text == "" && attachments[o.id] == nil), "id")
         let target = contains(emptyIds, id) ? id : ""
         if target != "" {
             let idx = findIndex(options, o => o.id == target)

@@ -47,4 +47,26 @@ final class FormulaTextTests: XCTestCase {
             XCTAssertGreaterThan(turned, 0.4, text)
         }
     }
+
+    func testEmojiAndTextKeepTheirColorsInBothThemes() throws {
+        let pictures = try LoomHostPictures(size: CGSize(width: 100, height: 100), title: "Formulas")
+        defer { withExtendedLifetime(pictures) {} }
+        AppHooks.installTexts()
+        let font = LoomFont.systemFont(ofSize: 40)
+        let colored = LoomTextShapers.current.clusters(of: "😀", style: LoomClusterStyle(font: font)).contains(where: \.hasColor)
+        let done = expectation(description: "Article layout")
+        DispatchQueue.global().async {
+            defer { done.fulfill() }
+            for words in ["ok 😀", "שלום 😀 עולם"] {
+                for (color, ink) in [(LoomColor.black, UInt8(0)), (.white, 255)] {
+                    guard let image = instantPageMathImageForAuthoring(latex: "\\text{\(words)}", fontSize: 40 / 1.12, color: color, mode: .inline) else { return XCTFail(words) }
+                    let bytes = image.pixels
+                    let solid = stride(from: 0, to: bytes.count, by: 4).filter { bytes[$0 + 3] == 255 }
+                    XCTAssertTrue(solid.contains { bytes[$0] == ink && bytes[$0 + 1] == ink && bytes[$0 + 2] == ink }, words)
+                    XCTAssertEqual(solid.filter { bytes[$0 + 2] > bytes[$0] }.count > 20, colored, words)
+                }
+            }
+        }
+        wait(for: [done], timeout: 10)
+    }
 }

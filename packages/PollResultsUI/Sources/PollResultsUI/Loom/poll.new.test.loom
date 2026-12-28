@@ -267,6 +267,27 @@ test "delete removes the empty option that has the keyboard and keeps the others
     expectCall("messages.removePollMedia", args: ["opt_3"], count: 1)
 }
 
+test "Backspace keeps an answer with a sticker until the sticker is removed" {
+    handle("fieldInput", args: ["opt_1", "Pizza", []])
+    set(attachments: ["opt_2": ["type": "sticker", "image": "media:sticker"]])
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 2 && state("options")[1].id == "opt_2")
+    expectCall("messages.removePollMedia", count: 0)
+    set(attachments: [:])
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 1 && state("options")[0].text == "Pizza")
+    expectCall("ui.focus", args: ["opt_1"], count: 1)
+}
+
+test "Backspace keeps quiz answers with media, including an upload in progress" {
+    handle("toggleQuiz")
+    set(attachments: ["opt_1": ["type": "video", "uploading": true], "opt_2": ["type": "other", "isLocation": true]])
+    handle("fieldKey", args: ["delete", "opt_1"])
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 2)
+    expectCall("messages.removePollMedia", count: 0)
+}
+
 test "prepared media starts an upload for the original draft slot" {
     tap("attach.opt_1")
     handle("attachPicked", args: ["file"])
@@ -559,4 +580,21 @@ test "a quiz without a right answer scrolls back to its answers" {
     handle("primary")
     expectCall("ui.reveal", args: ["opt_1", false, false], count: 1)
     expectCall("messages.rewritePoll", count: 0)
+}
+
+test "a new answer is sent once, the window waits, and a refusal gives the answer back" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Sunday", []])
+    handle("primary")
+    handle("returnPressed")
+    expectCall("messages.addPollOption", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("button").loading)
+    expect(!state("button").enabled)
+    handle("optionRefused")
+    expect(!state("button").loading)
+    expect(state("button").enabled)
+    expect(options[0].text == "Sunday")
+    handle("primary")
+    expectCall("messages.addPollOption", count: 2)
 }

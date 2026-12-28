@@ -355,6 +355,8 @@ final class GalleryWiringTests: XCTestCase {
             resume()
             XCTAssertTrue(playing())
             let viewer = try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
+            let libraries = StartLibraries(Self.shared, window: viewer), environment = LoomUIEnvironment { libraries.context() }
+            InputDataUIHooks.install(mainWindow: { viewer }, loomEnvironment: { _ in environment })
             LoomAppUI.info("Question", for: viewer)
             XCTAssertEqual([viewer, film].map(LoomModals.has), [true, false])
             XCTAssertTrue(film.isVisible && film.staysOnTop && film.frame == place)

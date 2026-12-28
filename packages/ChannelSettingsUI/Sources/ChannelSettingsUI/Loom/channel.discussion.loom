@@ -4,7 +4,6 @@ meta navigationTitleState = "titleKey"
 meta ready = "linked"
 meta search = "searching"
 meta rightButton = "bar"
-meta boxMenu = "bar"
 meta priority = "medium"
 
 import searchField from "telegram:searchfield"
@@ -68,7 +67,6 @@ on change(name) {
     if !canSearch() && searching { clearSearch() }
 }
 
-on boxMenu() { emit("rightButton") }
 on rightButton() {
     if canSearch() {
         searching = !searching

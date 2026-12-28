@@ -26,7 +26,7 @@ extension StudioManifestForm {
             counter += 1
         }
         let documents = object["documents"] as? [String: String] ?? [:]
-        let document = documents["main"] != nil ? "main" : (documents.keys.sorted().first ?? "main")
+        let document = documents["main"] != nil ? "main" : (documents.keys.min() ?? "main")
         let fallback = name.isEmpty ? raw : name
         let limit = point == .chatListBadge ? 24 : 80
         var entry: [String: Any] = ["id": id, "point": raw, "document": document, "title": String((title.isEmpty ? fallback : title).prefix(limit))]

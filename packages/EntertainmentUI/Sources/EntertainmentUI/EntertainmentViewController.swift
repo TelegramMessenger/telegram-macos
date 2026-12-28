@@ -100,8 +100,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     public typealias Mode = EntertainmentViewControllerMode
     
     private let emojiPanel = EmojiesPanel()
-    private let stickersChat = StickersPanelChat()
-    private let gifChat = StickersPanelChat()
+    private let mediaChat = StickersPanelChat()
     
     private var selectedController: LoomScreenController {
         return sections[lifecycle.selectedIndex].controller
@@ -168,8 +167,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         self.interactions = interactions
         
         emojiPanel.update(with: interactions, chatInteraction: chatInteraction)
-        stickersChat.update(interactions: interactions, chatInteraction: chatInteraction)
-        gifChat.update(interactions: interactions, chatInteraction: chatInteraction)
+        mediaChat.update(interactions: interactions, chatInteraction: chatInteraction)
+        let isSelfChat = Value.bool(chatInteraction.peerId == context.peerId)
+        for section in sections where section.state != .emoji { section.controller.set("isSelfChat", isSelfChat) }
         if let index = index(of: .gifs) { sections[index].controller.handle("chatUpdated") }
     }
 
@@ -203,7 +203,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         self.context = context
         self.presentation = presentation
         let plan = EntertainmentPanel.tabPlan(stored: FastSettings.entertainmentState, hostMode: mode.rawValue)
-        let emojiPanel = self.emojiPanel, stickersChat = self.stickersChat, gifChat = self.gifChat
+        let emojiPanel = self.emojiPanel, mediaChat = self.mediaChat
         let built = plan.tabs.compactMap { state -> PanelSection? in
             let controller: LoomScreenController?
             switch state {
@@ -211,9 +211,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
                 controller = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(plan.emojiMode.rawValue), "glass": .bool(true), "bottomInset": .int(Int(entertainmentTabsAreaHeight)), "defersFullSetUntilShown": .bool(true)], native: ["panel": emojiPanel, "presentation": presentation as Any]) as? LoomScreenController
                 controller?.analyticsScreen = .chatInputEmoji
             case .stickers:
-                controller = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": stickersChat]) as? LoomScreenController
+                controller = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": mediaChat]) as? LoomScreenController
             case .gifs:
-                controller = LoomScreens.controller("entertainment.gifs", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": gifChat]) as? LoomScreenController
+                controller = LoomScreens.controller("entertainment.gifs", context: context, state: ["mode": .string(mode.rawValue), "bottomInset": .int(Int(entertainmentTabsAreaHeight))], native: ["chat": mediaChat]) as? LoomScreenController
             }
             return controller.map { PanelSection(state: state, controller: $0) }
         }

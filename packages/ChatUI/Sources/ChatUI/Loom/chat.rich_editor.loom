@@ -52,10 +52,10 @@ on close() {
     ui.publish("close")
 }
 
-on closeRequested(unchangedPaste) {
-    if unchangedPaste {
+on closeRequested(unchanged) {
+    if unchanged {
         ui.publish("discard")
-    } else if status.needsPremium {
+    } else if isEditing || status.needsPremium {
         ui.confirm("confirmDiscard", l10n("MediaSender.DiscardChanges.Header"), l10n("MediaSender.DiscardChanges.Text"), l10n("MediaSender.DiscardChanges.OK"))
     } else {
         ui.publish("cancel")

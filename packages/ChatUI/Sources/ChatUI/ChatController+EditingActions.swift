@@ -11,8 +11,6 @@ import TelegramMedia
 import TelegramUtils
 
 extension ChatController {
-    var refusedEditPlace: SubmittedEdit.Place { .init(account: context.peerId, location: chatLocation, mode: mode) }
-
     func followRefusedEdits(_ page: LoomScreenController) {
         guard mode != .preview else { return }
         RefusedEdits.shared.restore(context.peerId, from: context.account.postbox)
@@ -21,7 +19,7 @@ extension ChatController {
         show(combineLatest(queue: .mainQueue(), isFree, RefusedEdits.shared.changes, editIsClosed)) { chat, update in
             let state = chat.chatInteraction.presentation
             guard update.0, chat.nextTransaction.with({ $0 == nil }), !chat.chatInteraction.isPreparingForwardSend, chat.chatInteraction.hiddenChatsFloor == nil, chat.chatInteraction.richTextDraft == nil, state.recordingState == nil, state.selectionState == nil,
-                  let message = RefusedEdits.shared.next(in: chat.refusedEditPlace, over: state.interfaceState) else { return }
+                  let message = RefusedEdits.shared.next(in: chat.chatInteraction.editPlace, over: state.interfaceState) else { return }
             chat.chatInteraction.beginEditingMessage(message)
         }
     }

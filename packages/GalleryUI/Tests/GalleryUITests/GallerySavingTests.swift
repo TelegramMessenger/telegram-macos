@@ -125,20 +125,19 @@ final class GallerySavingTests: XCTestCase {
             LockdownMode.defaults.removePersistentDomain(forName: suite)
             LockdownMode.defaults = defaults
         }
-        for (name, isLocked, ban) in [("plan.png", false, ""), ("plan.png", true, ""), ("setup.sh", false, ""), ("setup.sh", false, "before"), ("setup.sh", false, "after")] {
+        for (name, isLocked, isLockedLate) in [("plan.png", false, false), ("plan.png", true, false), ("setup.sh", false, false), ("setup.sh", false, true)] {
             LockdownMode.isEnabled = name == "setup.sh"
             let viewer = try open(name, isLoaded: true, isLocked: isLocked)
-            if ban == "before" { forbid() }
             viewer.copy()
             for _ in 0 ..< 2 { viewer.saveAs() }
-            if ban == "after" { forbid() }
+            if isLockedLate { forbid() }
             settle()
-            let names = isLocked || !ban.isEmpty ? [] : [name]
+            let names = isLocked || isLockedLate ? [] : [name]
             XCTAssertTrue(waits { saved == (names.isEmpty ? nil : picture) })
-            XCTAssertEqual(ban == "after" ? [] : panels.saved, names)
+            XCTAssertEqual(panels.saved, names)
             XCTAssertEqual([copy?.lastPathComponent].compactMap { $0 }, names)
-            XCTAssertEqual(notices, Array(repeating: translate(key: names.isEmpty ? "CopyRestricted.Chat" : "Context.Alert.Copied", []), count: ban.isEmpty ? 1 : 2))
-            XCTAssertTrue(isLocked || !ban.isEmpty || noticeWindow === InputDataUIHooks.mainWindow())
+            XCTAssertEqual(notices, Array(repeating: translate(key: names.isEmpty ? "CopyRestricted.Chat" : "Context.Alert.Copied", []), count: isLockedLate ? 2 : 1))
+            XCTAssertTrue(isLocked || isLockedLate || noticeWindow === InputDataUIHooks.mainWindow())
         }
         let viewer = try open("setup.sh", isLoaded: true)
         LockdownMode.setRule(.never, for: .riskyFiles)

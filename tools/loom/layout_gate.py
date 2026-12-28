@@ -11,6 +11,9 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from native_bash import wrapper_command
+
 BASELINE = ROOT / "tools/loom/layout-baseline.json"
 
 
@@ -22,9 +25,9 @@ def changed_screens(base):
     names = git("diff", "--no-renames", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
     paths = set()
     for raw in names.split(b"\0"):
-        name = os.fsdecode(raw)
-        if "/Loom/" not in name or not name.startswith("packages/"):
+        if b"/Loom/" not in raw or not raw.startswith(b"packages/"):
             continue
+        name = os.fsdecode(raw)
         for suffix in [".mock.json", ".mock.loom", ".test.loom", ".budget.json", ".loom"]:
             if name.endswith(suffix):
                 screen = ROOT / (name[:-len(suffix)] + ".loom")
@@ -60,8 +63,7 @@ def baseline():
 def loom_binary():
     if os.environ.get("LOOM_BIN"):
         return os.environ["LOOM_BIN"]
-    script = str(ROOT / "tools/loom/loom")
-    command = ["bash", script, "--print-bin-path"] if os.name == "nt" else [script, "--print-bin-path"]
+    command = wrapper_command(ROOT / "tools/loom/loom", "--print-bin-path")
     return subprocess.check_output(command, cwd=ROOT, text=True, encoding="utf-8").strip()
 
 

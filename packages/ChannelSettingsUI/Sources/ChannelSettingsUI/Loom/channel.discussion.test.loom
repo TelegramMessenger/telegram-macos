@@ -13,7 +13,7 @@ test "the search finds any part of a title ignoring case" {
             ["id": "5", "title": "Release Readers", "avatar": "peer:5", "group": true, "username": ""]
         ]
     )
-    handle("boxMenu")
+    handle("rightButton")
     expect(state("searching") == true)
 
     handle("search", args: ["WoRk"])

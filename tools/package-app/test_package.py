@@ -334,6 +334,30 @@ class LicenceTests(unittest.TestCase):
                 patch("shutil.which", return_value="dpkg"), patch("subprocess.run", dpkg):
             package.library_licences(self.output, found, own)
 
+    def test_pacman_resolves_legacy_names_and_requires_the_spdx_exception(self):
+        common = self.root / "spdx"
+        exception = common / "exceptions/Linux-syscall-note.txt"
+        exception.parent.mkdir(parents=True)
+        gpl = common / "GPL-2.0-or-later.txt"
+        lgpl = common / "LGPL-3.0-or-later.txt"
+        for path in (gpl, lgpl, exception):
+            path.touch()
+        self.assertEqual(package.pacman_spdx_files("GPL2", common), [gpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL3", common), [lgpl])
+        self.assertEqual(package.pacman_spdx_files("GPL-2.0-or-later WITH Linux-syscall-note", common), [gpl, exception])
+        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 OR LGPL3"):
+            with self.subTest(identifier=invalid):
+                self.assertEqual(package.pacman_spdx_files(invalid, common), [])
+
+    def test_telegram_supplies_the_libcom_err_notice(self):
+        description = json.loads((HOST / "package.json").read_text("utf-8"))
+        name = "LICENSE-libcom_err.txt"
+        notice = package.licence_text(HOST, description["licenses"][name])
+        self.assertIn(b"MIT Student Information Processing Board", notice)
+        self.assertIn(b"Redistributions in binary form must reproduce", notice)
+        (self.output / name).write_bytes(notice)
+        package.library_licences(self.output, {"libcom_err.so.2": "/usr/lib/libcom_err.so.2"}, description["libraries"])
+
     def test_every_packed_library_gets_its_licence(self):
         swift = self.root / "toolchain/usr/lib/swift/linux/libswiftCore.so"
         self.add({"libthing.so.1": "/usr/lib/libthing.so.1", "libswiftCore.so": str(swift), "libwindow.so": "/build/libwindow.so"}, {"libwindow.so": ["LICENSE-window.txt"]})
@@ -1366,6 +1390,20 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
                          f"[Added Associations]\n{tg}={other};\n{removed}")
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_removes_a_final_handler_from_a_crlf_list(self):
+        self.installed()
+        tg = "x-scheme-handler/tg"
+        default = f"[Default Applications]\r\n{tg}="
+        added = f"[Added Associations]\r\n{tg}="
+        kept = f"[Removed Associations]\r\n{tg}=telegram.desktop\r\n"
+        links = self.put("config/mimeapps.list", "")
+        links.write_bytes(f"{default}other.desktop;telegram.desktop\r\n"
+                          f"{added}telegram.desktop\r\n{kept}".encode())
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertEqual(links.read_bytes(), f"{default}other.desktop;\r\n"
+                         f"[Added Associations]\r\n{kept}".encode())
+
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
 
@@ -1461,6 +1499,25 @@ class LinuxPackageTests(unittest.TestCase):
                     old.touch()
                 self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
                 self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_the_menu_follows_the_binary_when_only_its_old_launcher_remains(self):
+        for kind in ("missing binary", "working copy", "other launcher", "incomplete new copy"):
+            with self.subTest(kind=kind):
+                entry = self.installed(kind)
+                written, first = entry.read_text(), self.output
+                launcher = package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin")
+                self.put(f"{kind}/Telegram", launcher if kind != "other launcher" else "#!/bin/sh\nexit 0\n").chmod(0o755)
+                if kind == "working copy":
+                    self.put(f"{kind}/Telegram.bin").chmod(0o755)
+                self.output = self.root / f"Moved {kind}"
+                shutil.copytree(first, self.output)
+                self.put(f"Moved {kind}/Telegram", launcher).chmod(0o755)
+                if kind != "incomplete new copy":
+                    self.put(f"Moved {kind}/Telegram.bin").chmod(0o755)
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                expected = written.replace(str(first), str(self.output)) if kind == "missing binary" else written
+                self.assertEqual(entry.read_text(), expected)
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):

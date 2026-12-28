@@ -17,8 +17,6 @@ class TestInputHost: ChatInputTextViewDelegate {
 
     func chatInputTextViewDidUpdateText() {}
     func chatInputTextViewDidChangeSelection(dueToEditing: Bool) {}
-    func chatInputTextViewDidBeginEditing() {}
-    func chatInputTextViewDidFinishEditing() {}
     func chatInputTextView(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { true }
     func inputTextCanTransform() -> Bool { false }
     func inputTextSimpleTransform() -> Bool { false }

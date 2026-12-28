@@ -111,7 +111,7 @@ extension ChatController {
 
         chatInteraction.restartTopic = { [weak self] in
             guard case let .thread(data)? = self?.chatLocation else { return }
-            context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false))
+            context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: data.threadId, isClosed: false))
         }
 
         chatInteraction.replyToAnother = { [weak self] subject, reset in

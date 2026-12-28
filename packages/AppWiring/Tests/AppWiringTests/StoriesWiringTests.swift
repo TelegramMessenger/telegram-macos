@@ -65,12 +65,34 @@ final class StoriesWiringTests: WiringTestCase {
         stops.forEach { $0() }
     }
 
-    func testStoriesStayHiddenFromWhomAnotherDeviceHid() throws {
-        let server = PendingPageServer("etBlocked"), context = try account(server: server)
-        let people = (1...4).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
-        _ = context.account.postbox.transaction { $0.updatePeersInternal(people, update: { $1 }) }.start()
+    private func storyPost(_ server: PendingPageServer) throws -> StoryPostMedia {
+        let context = try account(server: server), people = (1...4).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
+        _ = context.account.postbox.transaction {
+            $0.updatePeersInternal(people, update: { $1 })
+            $0.replaceContactPeerIds(Set(people.map(\.id)))
+        }.start()
         let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: .upload(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: []), EnginePeer(people[0])))
-        defer { post.close() }
+        addTeardownBlock { post.close() }
+        return post
+    }
+
+    func testAStoredCloseFriendIsOnTheListAndARefusedOneIsNot() throws {
+        let server = PendingPageServer("editCloseFriends"), post = try storyPost(server)
+        var friends: Value?, answers: [Bool] = []
+        func call() -> LoomCall { LoomCall(trust: .app, token: LoomCallToken { answers.append((try? $0.get()) != nil) }) { _, _ in } }
+        let stop = post.observe(try XCTUnwrap(LoomReadRequest(.postingAccount, [])), call: call()) { if case let .record(account) = $0 { friends = account["friends"] } }
+        defer { stop() }
+        waitUntil("Nobody is a close friend") { friends == [] }
+        for isStored in [false, true] {
+            post.write(try XCTUnwrap(LoomWriteRequest(.saveAudience, ["friends", ["1"]])), call: call())
+            waitUntil("The server is asked") { server.requestCount == 1 }
+            if isStored { try server.reply { $0.appendInt32(-1720552011) } } else { server.refuse("REFUSED") }
+            waitUntil("The page hears it and has the list of the server") { answers.last == isStored && friends == (isStored ? [["id": "1", "name": "Ada"]] : []) }
+        }
+    }
+
+    func testStoriesStayHiddenFromWhomAnotherDeviceHid() throws {
+        let server = PendingPageServer("etBlocked"), post = try storyPost(server)
         var replies = 0
         func write(_ operation: LoomAppDataWrite, _ values: [Value], _ hidden: [Int64]) throws {
             post.write(try XCTUnwrap(LoomWriteRequest(operation, values)), call: LoomCall(trust: .app, token: LoomCallToken { _ in replies += 1 }) { _, _ in })

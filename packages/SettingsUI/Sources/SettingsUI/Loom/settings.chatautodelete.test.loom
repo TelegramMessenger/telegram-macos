@@ -106,3 +106,7 @@ test "ten days stand between one week and one month under their own name" {
 test "A person known only by a number is not a deleted account" {
     expect(userTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
 }
+
+test "the row that clears the history keeps its distance from the header" {
+    expect(element("clear").frame.y > 0)
+}

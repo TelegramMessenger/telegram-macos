@@ -37,6 +37,17 @@ PACKAGES = {
 MANIFESTS = {"Photos": 'let media = projects + "films/build/x64"; let portable = Context.environment["PORTABLE"]'}
 
 
+def window_fixture(root):
+    window = root / "packages/Loom/Devkit/gpui"
+    manifest = root / "rust/window/Cargo.toml"
+    window.mkdir(parents=True, exist_ok=True)
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    lock = window / "Cargo.lock"
+    if not lock.exists():
+        lock.write_bytes(b"fixture window lock")
+    return {"WINDOW": window, "WINDOW_WITH_APP": manifest}
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -55,7 +66,7 @@ class BuildTests(unittest.TestCase):
         self.version, self.built, self.ready, self.output = "Swift 6", [], self.root / "bin/helpers", self.root / "bin/app"
         self.output.mkdir(parents=True)
         self.write("grammars.dat", "words")
-        changed = {"ROOT": self.root, "HELPERS": {"Photos": ["PhotoService"], "Films": ["FilmService"]}, "GRAMMARS": self.root / "grammars.dat", "SYSTEM": "Linux", "PROGRAM": str, "run": self.run_command, "build_ffmpeg": lambda jobs: None, "rust_library": lambda *_, **__: True}
+        changed = {"ROOT": self.root, **window_fixture(self.root), "HELPERS": {"Photos": ["PhotoService"], "Films": ["FilmService"]}, "GRAMMARS": self.root / "grammars.dat", "SYSTEM": "Linux", "PROGRAM": str, "run": self.run_command, "build_ffmpeg": lambda jobs: None, "rust_library": lambda *_, **__: True}
         for name, value in changed.items():
             patcher = patch.object(build, name, value)
             patcher.start()
@@ -583,6 +594,10 @@ class BuildTests(unittest.TestCase):
             build.main()
         return self.built
 
+    def test_window_lock_is_copied_inside_the_build_fixture(self):
+        self.build_program()
+        self.assertEqual((self.root / "rust/window/Cargo.lock").read_bytes(), b"fixture window lock")
+
     def check_ready_programs(self):
         record = self.ready.parent / "last-build.json"
         photo = build.PROGRAM("PhotoService")
@@ -1085,7 +1100,7 @@ class ResourceStagingTests(unittest.TestCase):
 
     def start(self, root, *options, run=lambda *_, **__: None):
         arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent), *options]
-        with patch.object(sys, "argv", arguments), patch.multiple(build, ROOT=root, PACKAGE=root / "packages/TelegramHost",
+        with patch.object(sys, "argv", arguments), patch.multiple(build, ROOT=root, PACKAGE=root / "packages/TelegramHost", **window_fixture(root),
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
                 LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
@@ -1242,7 +1257,7 @@ class CallPreflightTests(unittest.TestCase):
         self.output.mkdir(parents=True)
         (self.root / "grammars.dat").write_text("words")
         self.jobs, self.checked, self.began = 4, [], []
-        changed = {"CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
+        changed = {**window_fixture(self.root), "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
                    "run": lambda *_, **__: None, "products": lambda *_, **__: self.output,
                    "app_information": lambda *_, **__: {"SOURCE": "DEBUG"}, "build_helpers": lambda *_, **__: None}
@@ -1390,7 +1405,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.engine = self.root / "engine"
         for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat"):
             self.write(path)
-        changed = {"ROOT": self.root, "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
+        changed = {"ROOT": self.root, **window_fixture(self.root), "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
                    "run": self.run_command, "products": lambda *_, **__: self.output, "app_information": lambda *_, **__: {"SOURCE": "DEBUG"},
                    "build_helpers": lambda *_, **__: None, "check_helpers": self.check_helpers, "build_ffmpeg": self.build_ffmpeg}
@@ -1641,6 +1656,10 @@ class FfmpegPreflightTests(unittest.TestCase):
             self.assertEqual(self.start("--unchecked"), "the call engine build began")
         self.assertEqual(checked, [])
         self.assertEqual(self.began, [self.jobs])
+
+    def test_window_lock_is_copied_inside_the_preflight_fixture(self):
+        self.assertEqual(self.start("--unchecked"), "the call engine build began")
+        self.assertEqual((self.root / "rust/window/Cargo.lock").read_bytes(), b"fixture window lock")
 
     def test_a_ready_windows_checkout_passes_the_preflight_without_any_build_tool(self):
         self.library()

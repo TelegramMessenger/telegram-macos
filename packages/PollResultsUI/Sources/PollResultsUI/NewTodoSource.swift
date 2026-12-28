@@ -64,7 +64,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
         _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
             guard let message = result?._asMessage(), let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
             let items = Self.items(tasks, opened: opened, current: current.items, appends: appends)
-            if appends { _ = engine.messages.appendTodoMessageItems(messageId: messageId, items: items).startStandalone() } else {
+            if appends { interaction.interactionContext.sayIfRefused(engine.messages.appendTodoMessageItems(messageId: messageId, items: items)) } else {
                 engine.account.pendingUpdateMessageManager.add(messageId: messageId, text: "", media: .update(.message(message: MessageReference(message), media: checklist(title, items, fields))), entities: nil, richText: nil, inlineStickers: [:])
             }
         })

@@ -58,6 +58,7 @@ class ReleaseTests(unittest.TestCase):
                     link.external_attr = (stat.S_IFLNK | 0o777) << 16
                     archive.writestr(link, b"Info.plist")
             return path
+        files[f"{root}/Telegram"] = b'#!/bin/sh\nexec ./Telegram.bin "$@"\n'
         with tarfile.open(path, "w:gz") as archive:
             if directory_entry:
                 directory = tarfile.TarInfo(root)
@@ -66,6 +67,8 @@ class ReleaseTests(unittest.TestCase):
             for file, data in files.items():
                 member = tarfile.TarInfo(file)
                 member.size = len(data)
+                if file in (f"{root}/Telegram", f"{program_root or root}/Telegram.bin"):
+                    member.mode = 0o755
                 archive.addfile(member, io.BytesIO(data))
             if symlink:
                 link = tarfile.TarInfo(alias)
@@ -94,6 +97,86 @@ class ReleaseTests(unittest.TestCase):
 
     def stand_in(self, *arguments):
         return {"public": KEY, "sign": "signature+/=", "sign-feed": ""}[arguments[0]]
+
+    def linux_entrypoint_archive(self, entries):
+        path = self.folder / "linux-entrypoint.tar.gz"
+        information = {
+            "CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875",
+            "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key,
+        }
+        with tarfile.open(path, "w:gz") as archive:
+            for name, data, mode in [("Info.plist", plistlib.dumps(information), 0o644)] + entries:
+                member = tarfile.TarInfo("Telegram/" + name)
+                member.mode = mode
+                if data is None:
+                    member.type = tarfile.DIRTYPE
+                    archive.addfile(member)
+                elif isinstance(data, tuple):
+                    member.type = tarfile.LNKTYPE
+                    member.linkname = data[0]
+                    archive.addfile(member)
+                else:
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+        return path
+
+    def test_linux_missing_or_unusable_entrypoints_refused_before_signing(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        binary = linux_program(62)
+        good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
+        cases = [
+            (good[1:], "regular Linux entry point Telegram"),
+            ([("resources/Telegram", launcher, 0o755), good[1]], "regular Linux entry point Telegram"),
+            ([("Telegram", None, 0o755), good[1]], "regular Linux entry point Telegram"),
+            ([("Telegram", launcher, 0o644), good[1]], "Telegram without owner execute"),
+            ([("Telegram", launcher, 0o645), good[1]], "Telegram without owner execute"),
+            ([good[0], ("Telegram.bin", binary, 0o650)], "Telegram.bin without owner execute"),
+            ([("Telegram", launcher, 0o100), good[1]], "Telegram without owner read"),
+            (good + [("Telegram", launcher, 0o644)], "Telegram without owner execute"),
+            (good + [("Telegram.bin", binary, 0o644)], "Telegram.bin without owner execute"),
+            (good + [("Telegram.bin", None, 0o755)], "regular Linux entry point Telegram.bin"),
+            ([("target", launcher, 0o644), ("Telegram", ("Telegram/target",), 0o755), good[1]], "Telegram without owner execute"),
+            (good + [("target", binary, 0o644), ("Telegram.bin", ("Telegram/target",), 0o755)], "Telegram.bin without owner execute"),
+        ]
+        for entries, error in cases:
+            with self.subTest(entries=entries, error=error):
+                package = self.linux_entrypoint_archive(entries)
+                output = self.folder / "versions.xml"
+                for previous in (None, b"previous feed"):
+                    if previous is None:
+                        output.unlink(missing_ok=True)
+                    else:
+                        output.write_bytes(previous)
+                    with patch.object(release, "signer") as signer, self.assertRaisesRegex(SystemExit, error):
+                        self.run_script(package)
+                    signer.assert_not_called()
+                    if previous is None:
+                        self.assertFalse(output.exists())
+                    else:
+                        self.assertEqual(output.read_bytes(), previous)
+
+    def test_linux_entrypoint_effective_regular_and_hardlink_modes(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        binary = linux_program(62)
+        good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
+        cases = [
+            [("Telegram", launcher, 0o500), ("Telegram.bin", binary, 0o100)],
+            [("Telegram", binary, 0o100), good[1]],
+            [("./Telegram", launcher, 0o755), good[1]],
+            [("Telegram", launcher, 0o644), *good],
+            good + [("Telegram.bin", binary, 0o755)],
+            [("target", launcher, 0o755), ("Telegram", ("Telegram/target",), 0o644), good[1]],
+            [("target", launcher, 0o755), ("middle", ("Telegram/target",), 0o644), ("Telegram", ("Telegram/middle",), 0o644), good[1]],
+            [("target", launcher, 0o755), ("Telegram", ("Telegram/target",), 0o644), ("target", launcher, 0o644), good[1]],
+            good + [("target", binary, 0o755), ("Telegram.bin", ("Telegram/target",), 0o644)],
+        ]
+        for entries in cases:
+            with self.subTest(entries=entries):
+                package = self.linux_entrypoint_archive(entries)
+                with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    output = self.run_script(package)
+                self.assertTrue(output.is_file())
+                self.assertEqual(signer.call_args.args[0], "sign-feed")
 
     def test_one_item_holds_every_system(self):
         packages = self.four()

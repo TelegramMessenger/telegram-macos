@@ -128,6 +128,19 @@ test "specific pack dedups against saved and recent and orders regular before pr
     ]) == ["saved": nil, "recent": nil, "specific": []])
 }
 
+test "Saved Messages offers a reminder for an installed sticker" {
+    set(isSelfChat: true, chat: ["banned": nil, "canSchedule": true])
+    handle("cellMenu", args: [["id": "pack.1_2", "kind": "pack", "packId": "1_2", "installed": true], ["id": "21", "premium": false]])
+    expectCall("ui.menu", args: ["cellMenuPicked", [
+        ["id": "favorite", "title": "Add to Favorites", "icon": "menu_add_to_favorites"],
+        ["id": "schedule", "title": "Set a Reminder", "icon": "menu_schedule_message"]
+    ]])
+    handle("cellMenuPicked", args: ["schedule"])
+    expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:pack.1_2:21", "1_2", false, true])
+    set(isSelfChat: false, chat: ["banned": nil, "canSchedule": false])
+    expect(count(cellMenu(picked.section, picked.item)) == 2 && cellMenu(picked.section, picked.item)[1].id == "silent")
+}
+
 test "send forwards section packId for pack, specific, found and empty for saved or recent" {
     handle("send", args: [["id": "pack.1_2", "packId": "1_2"], ["id": "21", "premium": false], false, false])
     expectCall("stickerPanel.sendSticker", args: ["stickerPanel:c:pack.1_2:21", "1_2", false, false])
