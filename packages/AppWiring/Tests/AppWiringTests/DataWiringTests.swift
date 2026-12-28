@@ -315,11 +315,7 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testClearingAHistoryAsksTheLockdown() throws {
-        let enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: .destructiveActions)
-        defer {
-            LockdownMode.setRule(rule, for: .destructiveActions)
-            LockdownMode.isEnabled = enabled
-        }
+        restoreLockdown(.destructiveActions)
         let context = try account(), call = try call(from: context)
         var answers: [Bool] = []
         LockdownMode.isEnabled = false
