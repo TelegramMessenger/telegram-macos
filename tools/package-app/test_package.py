@@ -2036,6 +2036,21 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual(generated, [])
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_release_when_path_has_equals(self):
+        self.installed("Release=old")
+        self.put("Release=old/Telegram.bin", b"binary").chmod(0o755)
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop",
+                             f"[Desktop Entry]\nTryExec={self.output}/Telegram\nExec=\"{self.output}/Telegram\"\n")
+        moved = self.output.rename(self.root / "Release moved")
+        self.output = moved
+        result = self.script("add-to-menu", "--moved")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(autostart.read_text(),
+                         f"[Desktop Entry]\nTryExec={moved}/Telegram\nExec=\"{moved}/Telegram\"\n")
+        self.assertIn(f"TryExec={moved}/Telegram",
+                      (self.root / "data/applications/telegram.desktop").read_text())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
         entry = self.installed()
         written, first = entry.read_text(), self.output
