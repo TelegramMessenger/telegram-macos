@@ -324,6 +324,31 @@ test "the account row selects the active profile and clears on Back" {
     expect(selectedSection() == "")
 }
 
+test "the row of a section stays selected on the pages inside it" {
+    set(destination: ["screen": "settings.notificationsound"])
+    expect(selectedSection() == "notifications")
+    set(destination: ["screen": "settings.auto_download"])
+    expect(selectedSection() == "data")
+    set(destination: ["screen": "settings.privacy.selective"])
+    expect(selectedSection() == "privacy")
+    set(destination: ["screen": "settings.passcode_settings"])
+    expect(selectedSection() == "privacy")
+    set(destination: ["screen": "settings.twostep"])
+    expect(selectedSection() == "privacy")
+    set(destination: ["screen": "sessions.session"])
+    expect(selectedSection() == "sessions")
+    set(destination: ["screen": "stickers.archived"])
+    expect(selectedSection() == "stickers")
+    set(destination: ["screen": "settings.autonight"])
+    expect(selectedSection() == "appearance")
+    set(destination: ["screen": "settings.notificationcategory"])
+    expect(selectedSection() == "notifications")
+    set(destination: ["screen": "proxy.edit"])
+    expect(selectedSection() == "proxy")
+    set(destination: ["screen": "wallet.card"])
+    expect(selectedSection() == "")
+}
+
 test "opens account editing from the header" {
     expect(element("account-edit").exists)
     handle("headerAction", args: ["headerEdit"])
