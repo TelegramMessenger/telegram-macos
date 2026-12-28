@@ -40,6 +40,10 @@ state button = ["enabled": false]
 state pending = nil
 state sending = false
 state canClose = true
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !sending && opened != nil && opened != [amountText, currency, duration]
 
 func minStars() = details.minOfferStars ?? minStarsConfig ?? 125
 func maxStars() = maxStarsConfig ?? 100000
@@ -73,6 +77,7 @@ func giftLabel() = "\(details.giftTitle) #\(details.giftNumber)"
 func currencyLabel() = l10n(currency == "TON" ? "StarGift.Offer.CurrencyTon" : "StarGift.Offer.CurrencyStars")
 
 on appear() {
+    if opened == nil { opened = [amountText, currency, duration] }
     acceptedText = amountText
     button = buttonFor(amount(amountText, currency))
 }

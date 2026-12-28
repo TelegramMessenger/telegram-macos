@@ -116,3 +116,26 @@ test "an offer before the balance is known does not open a top-up" {
     expectCall("navigate.buyStars", count: 0)
     expectCall("ui.confirmTable", count: 1)
 }
+
+test "the offer asks only for changes to its opening amount, currency or duration" {
+    handle("appear")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["amount", "125"])
+    expectCall("ui.unsaved", args: [true])
+    handle("appear")
+    expect(hasDraft())
+    handle("input", args: ["amount", ""])
+    expect(!hasDraft())
+    tap("ton")
+    expect(hasDraft())
+    tap("stars")
+    expect(!hasDraft())
+    handle("durationPicked", args: [21600])
+    expect(hasDraft())
+    set(sending: true)
+    expect(!hasDraft())
+    set(sending: false)
+    expect(hasDraft())
+    handle("durationPicked", args: [172800])
+    expect(!hasDraft())
+}
