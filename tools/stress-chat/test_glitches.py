@@ -169,6 +169,35 @@ class DetectorTests(unittest.TestCase):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_static_stickers_keep_picture_checks_without_motion_warnings(self):
+        import shutil
+
+        if not shutil.which("ffmpeg"):
+            self.skipTest("This test encodes injected frames with ffmpeg")
+        w, h = glitches.WIDTH, glitches.HEIGHT
+        checker = bytes(25 + 95 * ((i // 12 + i // w // 12) % 2) for i in range(w * h))
+        with tempfile.TemporaryDirectory() as path:
+            frames = Path(path)
+            fade = b"".join(bytes(value + step * 7 for value in checker) for step in range(13))
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-filter_threads", "1", "-f", "rawvideo", "-s", f"{w}x{h}",
+                            "-pix_fmt", "gray", "-i", "pipe:0", "-threads", "1", "-start_number", "0", str(frames / "%d.jpg")],
+                           input=fade + bytes(w * h), check=True)
+            plan = [dict(kind="stickers", style=style) for style in ("static", "animated", "video")] + [dict(kind="stickers")]
+            rows = [[n, 52 * n - 48, 48, 20, 0, 120, 48] for n in range(1, 5)]
+            tiles = [[5, 212, 48, 20, 0, 120, 48, False]]
+            images = [min(i, 12) for i in range(70)] + [0, 0, 13, 0, 12, 0]
+            samples = [[i / 120] + [0] * 7 + [dict(rows=rows, tiles=tiles, image=f"{image}.jpg", bounds=[0, 0, w, h, w, h])]
+                       for i, image in enumerate(images)]
+            detector = Detector()
+            for frame in glitches.decode(samples, frames, plan):
+                detector.add(frame)
+            for n in range(1, 6):
+                faults = {hit["fault"] for hit in detector.findings if hit["id"] == n}
+                expected = {"black picture", "flash"}
+                if n in (2, 3, 4):
+                    expected.update(("animation stopped", "animation restarted"))
+                self.assertEqual(faults, expected, n)
+
     def test_incomplete_capture_is_rejected_before_decoding(self):
         import tempfile
         from pathlib import Path
