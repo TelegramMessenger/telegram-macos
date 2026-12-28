@@ -1,4 +1,5 @@
 import XCTest
+import WidgetSandbox
 @testable import WidgetRenderXPC
 
 final class MainTimeMeterTests: WidgetRenderTestCase {
