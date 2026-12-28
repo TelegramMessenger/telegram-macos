@@ -20,7 +20,7 @@ package final class StoryPhotoPreviewAnimation {
     package func place(_ frame: CGRect, scale: CGFloat) {
         for layer in [layer, photo?.layer].compactMap({ $0 }) {
             (layer.contentsScale, layer.frame) = (scale, frame)
-            layer.setNeedsLayout()
+            layer.layoutSublayers()
         }
     }
 
