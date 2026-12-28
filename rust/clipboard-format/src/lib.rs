@@ -263,6 +263,10 @@ fn utf16(mut data: &[u8], charset: Charset) -> Option<String> {
         }
     }
     let (units, _) = data.as_chunks::<2>();
+    let low = usize::from(is_big);
+    if units.iter().all(|pair| pair[1 - low] == 0 && pair[low].is_ascii()) {
+        return String::from_utf8(units.iter().map(|pair| pair[low]).collect()).ok();
+    }
     let unit = |&pair: &[u8; 2]| {
         if is_big { u16::from_be_bytes(pair) } else { u16::from_le_bytes(pair) }
     };
