@@ -1244,10 +1244,9 @@ extension ChatInteraction {
 
     func submitDraft(_ text: String, _ attributes: [MessageAttribute], silent: Bool, schedule: Schedule?, _ origin: AnalyticsContext,
                      custom: () -> Void = {}, sent: @escaping ([MessageId?]) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
-        let reply = presentation.interfaceState.replyMessageId ?? makeThreadReplySubject(peerId: peerId, threadId: chatLocation.threadId, isMonoforum: isMonoforum)
-        let delivery = Sender.deliveryAttributes(peerId, silent: silent, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod, paidStars: presentation.sendPaidMessageStars)
+        let delivery = Sender.deliveryAttributes(peerId, silent: silent, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod, effect: presentation.messageEffect, suggestPost: presentation.interfaceState.suggestPost, paidStars: presentation.sendPaidMessageStars)
         let draft = EnqueueMessage.message(text: text, attributes: attributes + delivery, inlineStickers: [:], mediaReference: nil,
-                                           threadId: chatLocation.threadId, replyToMessageId: reply, replyToStoryId: nil,
+                                           threadId: sendingThread(), replyToMessageId: replySubject, replyToStoryId: nil,
                                            localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         if let contents = mode.customChatContents {
             custom()
@@ -1255,12 +1254,9 @@ extension ChatInteraction {
         } else {
             _ = origin.preservingPresentation(Sender.enqueue(messages: [draft], context: interactionContext, peerId: peerId)).start(next: sent, completed: completed)
         }
-        update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
+        update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil).withUpdatedMessageEffect(nil).withUpdatedSuggestPost(nil) } }
         if mode != .scheduled && schedule != nil {
-            delay(0.1) { [weak self] in
-                guard let self else { return }
-                self.captureAnalyticsContext(inherited: origin).withChatPresentation { self.openScheduledMessages() }
-            }
+            delay(0.1) { [weak self] in self?.captureAnalyticsContext(inherited: origin).withChatPresentation { self?.openScheduledMessages() } }
         }
     }
 }
