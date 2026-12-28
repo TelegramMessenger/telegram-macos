@@ -386,7 +386,7 @@ private final class Picture: PlatformPicture {
 
     func cropped(to rect: CGRect) -> PlatformPicture {
         let bounds = extent.clipped(to: rect)
-        return Picture(bounds, cost: cost + 1, encoded: encoded?.cropped(to: rect) as? Picture, direct: bounds == extent ? direct : nil) { [prepare] space in
+        return Picture(bounds, cost: cost + 1, encoded: encoded?.cropped(to: rect) as? Picture, direct: NSEqualRects(bounds, extent) ? direct : nil) { [prepare] space in
             guard let source = prepare(space) else { return nil }
             return Source(row: { first, y, line in
                 let covered = { (i: Int) in bounds.covers(CGPoint(x: first + CGFloat(i) + 0.5, y: y)) }

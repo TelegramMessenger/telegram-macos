@@ -137,7 +137,7 @@ final class MediaPictures {
     func image(at time: MediaTicks) throws -> PlatformImage? {
         let bounds = NSMakeRect(0, 0, CGFloat(size.width), CGFloat(size.height))
         guard let picture = try picture(at: time) else { return nil }
-        if isOpaque, picture.extent == bounds, let image = ownRenderer?.image(picture, in: bounds) {
+        if isOpaque, NSEqualRects(picture.extent, bounds), let image = ownRenderer?.image(picture, in: bounds) {
             isOpaque = image.pixels?.isOpaque == true
             if isOpaque { return image }
         }
