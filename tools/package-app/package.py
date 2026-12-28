@@ -95,7 +95,7 @@ config=${XDG_CONFIG_HOME:-}
 case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
 runnable() { [ -f "$1" ] && [ -x "$1" ]; }
-started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
+started_by() { sed -n 's/\r$//; s/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     # Ярлык нужен, чтобы определить владельца при повторной попытке.

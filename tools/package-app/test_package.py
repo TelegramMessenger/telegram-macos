@@ -1547,17 +1547,23 @@ class LinuxPackageTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_follows_a_moved_folder_but_not_a_second_copy(self):
-        entry = self.installed()
-        written = entry.read_text()
-        shutil.copytree(self.output, self.root / "Second copy")
-        first, self.output = self.output, self.root / "Second copy"
-        self.assertEqual((self.script("add-to-menu", "--moved").returncode, entry.read_text()), (0, written))
-        shutil.rmtree(first)
-        self.script("add-to-menu", "--moved")
-        self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
-        entry.unlink()
-        self.script("add-to-menu", "--moved")
-        self.assertFalse(entry.exists())
+        for label, ending in (("LF", b"\n"), ("CRLF", b"\r\n")):
+            with self.subTest(line_endings=label):
+                entry = self.installed(f"First copy {label}")
+                lines = entry.read_bytes().splitlines() + ["Name[ru]=Телеграм".encode(), b""]
+                written = ending.join(lines)
+                entry.write_bytes(written)
+                first, second = self.output, self.root / f"Second copy {label}"
+                shutil.copytree(first, second)
+                self.output = second
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                self.assertEqual(entry.read_bytes(), written)
+                first.rename(self.root / f"Moved original {label}")
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                self.assertEqual(entry.read_bytes(), written.replace(os.fsencode(first), os.fsencode(second)))
+                entry.unlink()
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                self.assertFalse(entry.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_follows_a_move_when_the_old_path_is_no_longer_a_program(self):
