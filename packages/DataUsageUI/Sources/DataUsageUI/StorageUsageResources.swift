@@ -31,6 +31,10 @@ enum StorageUsageResources {
         return image.precomposed()
     }
 
+    static func cached(_ images: [String: () -> LoomPixelImage?]) -> [String: () -> LoomPixelImage?] {
+        images.mapValues { make in var image: LoomPixelImage?; return { if image == nil { image = make() }; return image } }
+    }
+
     static var storiesIcon: LoomPixelImage? {
         image("StorageStories").cgImage(scale: System.backingScale)
     }
