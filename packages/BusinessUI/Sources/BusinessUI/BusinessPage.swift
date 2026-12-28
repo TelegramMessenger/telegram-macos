@@ -16,7 +16,7 @@ final class BusinessPage: LoomAppDataHost, LoomBoundLibrary {
     typealias Recipients = TelegramBusinessRecipients
     private let context: any AccountContextProtocol
     private weak var screen: LoomScreenController?
-    private var avatars: (any LoomPeerAvatarSource)?
+    private var avatars: (any LoomPeerAvatarSource)?, opened: Any?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
@@ -52,7 +52,7 @@ final class BusinessPage: LoomAppDataHost, LoomBoundLibrary {
             values = engine.data.subscribe(Item.BusinessChatLinks(id: me)) |> map { .list(($0?.links ?? []).map(Self.link)) }
         case let .businessRecipients(ids): values = recipients(ids.map(\.text))
         case .businessChatbot:
-            values = engine.data.get(Item.BusinessConnectedBot(id: me)) |> mapToSignal { connected -> Signal<(TelegramAccountConnectedBot?, EnginePeer?), NoError> in
+            values = opening(engine.data.get(Item.BusinessConnectedBot(id: me))) |> mapToSignal { connected -> Signal<(TelegramAccountConnectedBot?, EnginePeer?), NoError> in
                 guard let connected else { return .single((nil, nil)) }
                 return engine.data.get(Item.Peer(id: connected.id)) |> map { (connected, $0) }
             } |> deliverOnMainQueue |> map { [weak self] connected, peer in
@@ -76,6 +76,8 @@ final class BusinessPage: LoomAppDataHost, LoomBoundLibrary {
 }
 
 extension BusinessPage {
+    private func opening<Setting>(_ saved: Signal<Setting, NoError>) -> Signal<Setting, NoError> { saved |> deliverOnMainQueue |> beforeNext { [weak self] in self?.opened = self?.opened ?? $0 } }
+
     private func sticker(_ file: TelegramMediaFile?) -> String? { file.flatMap { screen?.stickerFiles.register($0) } }
 
     private func recipients(_ ids: [String]) -> Signal<Value, NoError> {
@@ -98,8 +100,8 @@ extension BusinessPage {
     private func message(away: Bool) -> Signal<Value, NoError> {
         let context = self.context, data = context.engine.data, me = context.peerId, names = away ? ["away", "_away"] : ["hello", "_hello"]
         let saved: Signal<(Value, Int32?), NoError> = away
-            ? data.get(Item.BusinessAwayMessage(id: me)) |> map { ($0.map(Self.away) ?? .null, $0?.shortcutId) }
-            : data.get(Item.BusinessGreetingMessage(id: me)) |> map { ($0.map(Self.greeting) ?? .null, $0?.shortcutId) }
+            ? opening(data.get(Item.BusinessAwayMessage(id: me))) |> map { ($0.map(Self.away) ?? .null, $0?.shortcutId) }
+            : opening(data.get(Item.BusinessGreetingMessage(id: me))) |> map { ($0.map(Self.greeting) ?? .null, $0?.shortcutId) }
         return combineLatest(queue: .mainQueue(), saved, context.engine.accountData.shortcutMessageList(onlyRemote: false), data.subscribe(Item.Peer(id: me))) |> map { [weak self] saved, list, peer in
             self?.avatars?.update([peer?._asPeer()].compactMap { $0 })
             let item = list.items.first { saved.1 != nil && $0.id == saved.1 } ?? list.items.first { names.contains($0.shortcut) }
@@ -139,20 +141,13 @@ extension BusinessPage {
             let file = screen?.stickerFiles.file(sticker)
             guard sticker.isEmpty || file != nil else { return call.fail("failed") }
             let intro = title.isEmpty && text.isEmpty && file == nil ? nil : TelegramBusinessIntro(title: title, text: text, stickerFile: file)
-            save(.known(intro), over: data.get(Item.BusinessIntro(id: me)), call) {
-                guard case let .known(intro) = $0 else { return .complete() }
-                return account.updateBusinessIntro(intro: intro)
-            }
+            save(.known(intro), over: data.get(Item.BusinessIntro(id: me)), call) { if case let .known(intro) = $0 { account.updateBusinessIntro(intro: intro) } else { .complete() } }
         case let .setChatbot(config):
-            save(Self.record(config).flatMap(Self.connectedBot), over: data.get(Item.BusinessConnectedBot(id: me)), call) { account.setAccountConnectedBot(bot: $0) }
+            save(config, Self.connectedBot, Self.merged, over: data.get(Item.BusinessConnectedBot(id: me)), call) { account.setAccountConnectedBot(bot: $0) }
         case let .setBusinessMessage("away", draft):
-            let message = Self.record(draft).flatMap(Self.away)
-            guard message != nil || draft == .null else { return call.fail("failed") }
-            save(message, over: data.get(Item.BusinessAwayMessage(id: me)), call) { account.updateBusinessAwayMessage(awayMessage: $0) }
+            save(draft, Self.away, Self.merged, over: data.get(Item.BusinessAwayMessage(id: me)), call) { account.updateBusinessAwayMessage(awayMessage: $0) }
         case let .setBusinessMessage(_, draft):
-            let message = Self.record(draft).flatMap(Self.greeting)
-            guard message != nil || draft == .null else { return call.fail("failed") }
-            save(message, over: data.get(Item.BusinessGreetingMessage(id: me)), call) { account.updateBusinessGreetingMessage(greetingMessage: $0) }
+            save(draft, Self.greeting, Self.merged, over: data.get(Item.BusinessGreetingMessage(id: me)), call) { account.updateBusinessGreetingMessage(greetingMessage: $0) }
         default:
             call.onCancel((account.createBusinessChatLink(message: "", entities: [], title: nil) |> deliverOnMainQueue).start(next: { call.reply(.string($0.url)) }, error: { error in
                 if case .tooManyLinks = error { call.fail("limit") } else { call.fail("failed") }
@@ -160,39 +155,64 @@ extension BusinessPage {
         }
     }
 
+    private var refresh: Signal<Never, NoError> { context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues }
     private func save<Setting: Equatable>(_ value: Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
-        Self.save(value, over: saved, refresh: context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues, call, by: send)
+        Self.save({ _ in value }, over: saved, refresh: refresh, call, by: send)
+    }
+    private func save<Setting: Equatable>(_ draft: Value, _ read: (LoomRecord) -> Setting?, _ merge: @escaping (Versions<Setting>) -> Setting?, over saved: Signal<Setting?, NoError>, _ call: LoomCall, by send: @escaping (Setting?) -> Signal<Never, NoError>) {
+        let mine = Self.record(draft).flatMap(read), seen = opened as? Setting
+        guard mine != nil || draft == .null else { return call.fail("failed") }
+        Self.save({ now in
+            guard let mine, let seen else { return .some(mine) }
+            return now.flatMap { merge(Versions(mine: mine, seen: seen, now: $0)) }.map(Optional.some)
+        }, over: refresh |> map { _ -> Setting? in } |> then(saved), refresh: refresh, call, by: send)
     }
 
-    static func save<Setting: Equatable>(_ value: Setting, over saved: Signal<Setting, NoError>, refresh: Signal<Never, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
+    static func save<Setting: Equatable>(_ value: @escaping (Setting) -> Setting?, over saved: Signal<Setting, NoError>, refresh: Signal<Never, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
         call.waiveTimeout()
         call.onCancel((saved |> take(1) |> deliverOnMainQueue).start(next: { old in
+            guard let value = value(old) else { return call.fail("changed") }
             let answer = send(value) |> then(refresh) |> map { _ -> Setting in } |> then(saved |> take(1)) |> deliverOnMainQueue
             let request = answer.start(next: { $0 == value || $0 != old ? call.reply() : call.fail("refused") })
-            call.onCancel {
-                request.dispose()
-                _ = send(old).start()
-            }
+            call.onCancel { request.dispose(); _ = send(old).start() }
         }).dispose)
     }
 }
 
 extension BusinessPage {
+    struct Versions<Setting> {
+        let mine, seen, now: Setting
+        func kept<Part: Equatable>(_ part: KeyPath<Setting, Part>) -> Part { mine[keyPath: part] == seen[keyPath: part] ? now[keyPath: part] : mine[keyPath: part] }
+        func joined<Parts: SetAlgebra>(_ part: KeyPath<Setting, Parts>) -> Parts { now[keyPath: part].subtracting(seen[keyPath: part].subtracting(mine[keyPath: part])).union(mine[keyPath: part].subtracting(seen[keyPath: part])) }
+        func recipients(_ chats: (Setting) -> Recipients) -> Recipients {
+            let all = Versions<Recipients>(mine: chats(mine), seen: chats(seen), now: chats(now))
+            guard all.mine.exclude == all.seen.exclude, all.now.exclude == all.seen.exclude else { return all.kept(\.self) }
+            return Recipients(categories: all.joined(\.categories), additionalPeers: all.joined(\.additionalPeers), excludePeers: all.joined(\.excludePeers), exclude: all.now.exclude)
+        }
+    }
+    static func merged(_ all: Versions<TelegramBusinessAwayMessage>) -> TelegramBusinessAwayMessage? {
+        .init(shortcutId: all.kept(\.shortcutId), recipients: all.recipients(\.recipients), schedule: all.kept(\.schedule), sendWhenOffline: all.kept(\.sendWhenOffline))
+    }
+    static func merged(_ all: Versions<TelegramBusinessGreetingMessage>) -> TelegramBusinessGreetingMessage? {
+        .init(shortcutId: all.kept(\.shortcutId), recipients: all.recipients(\.recipients), inactivityDays: all.kept(\.inactivityDays))
+    }
+    static func merged(_ all: Versions<TelegramAccountConnectedBot>) -> TelegramAccountConnectedBot? {
+        let picked = all.mine.id != all.seen.id, chats = all.recipients { bot in
+            let chats = bot.recipients
+            return chats.exclude ? .init(categories: chats.categories, additionalPeers: chats.additionalPeers, excludePeers: chats.additionalPeers, exclude: true) : chats
+        }
+        return picked || all.now.id == all.seen.id ? .init(id: all.mine.id, recipients: chats, rights: picked ? all.mine.rights : all.joined(\.rights)) : nil
+    }
+
     static let categories: [(name: String, flag: Recipients.Categories)] = [("existingChats", .existingChats), ("newChats", .newChats), ("contacts", .contacts), ("nonContacts", .nonContacts)]
 
-    static func record(_ value: Value) -> LoomRecord? {
-        guard case let .record(record) = value else { return nil }
-        return record
-    }
+    static func record(_ value: Value) -> LoomRecord? { if case let .record(record) = value { record } else { nil } }
     static func names(_ flags: Recipients.Categories) -> [Value] { categories.compactMap { flags.contains($0.flag) ? .string($0.name) : nil } }
     static func ids<Ids: Sequence>(_ ids: Ids) -> [Value] where Ids.Element == PeerId { ids.sorted().map { .string("\($0.toInt64())") } }
     static func peers(_ value: Value?) -> Set<PeerId> { Set((value?.asList ?? []).compactMap { Int64($0.text).map(PeerId.init) }) }
-    static func flags(_ value: Value?) -> Recipients.Categories {
-        let names = (value?.asList ?? []).map(\.text)
-        return Recipients.Categories(categories.filter { names.contains($0.name) }.map(\.flag))
-    }
+    static func flags(_ value: Value?) -> Recipients.Categories { Recipients.Categories((value?.asList ?? []).compactMap { name in categories.first { $0.name == name.text }?.flag }) }
     static func recipients(_ draft: LoomRecord) -> Recipients {
-        Recipients(categories: flags(draft["ids"]), additionalPeers: peers(draft["ids"]), excludePeers: [], exclude: draft["exclude"]?.isTruthy ?? true)
+        Recipients(categories: flags(draft["categories"] ?? draft["ids"]), additionalPeers: peers(draft["peers"] ?? draft["ids"]), excludePeers: peers(draft["excluded"]), exclude: draft["exclude"]?.isTruthy ?? true)
     }
 
     static func hours(_ hours: TelegramBusinessHours?) -> Value {
@@ -200,10 +220,8 @@ extension BusinessPage {
     }
     static func hours(_ schedule: LoomRecord) -> TelegramBusinessHours? {
         guard let timezone = schedule["timezone"]?.asString, let items = schedule["intervals"]?.asList else { return nil }
-        return TelegramBusinessHours(timezoneId: timezone, weeklyTimeIntervals: items.compactMap { item in
-            guard let pair = item.asList, pair.count == 2, let start = pair[0].asInt, let end = pair[1].asInt else { return nil }
-            return .init(startMinute: start, endMinute: end)
-        })
+        let pairs = items.compactMap { $0.asList?.compactMap(\.asInt) }.filter { $0.count == 2 }
+        return TelegramBusinessHours(timezoneId: timezone, weeklyTimeIntervals: pairs.map { .init(startMinute: $0[0], endMinute: $0[1]) })
     }
     static func location(_ location: TelegramBusinessLocation?) -> Value {
         ["enabled": .bool(location != nil), "address": .string(location?.address ?? ""), "lat": location?.coordinates.map { .double($0.latitude) } ?? .null, "lon": location?.coordinates.map { .double($0.longitude) } ?? .null]
@@ -217,8 +235,7 @@ extension BusinessPage {
         ["id": item.id.map { .int(Int($0)) } ?? .null, "shortcut": .string(item.shortcut), "preview": chatListPreviewText(context: context, for: item.topMessage._asMessage()).loomModel(), "total": .int(item.totalCount)]
     }
     static func bot(_ peer: EnginePeer) -> Value {
-        var business = true
-        if case let .user(user) = peer, let info = user.botInfo { business = info.flags.contains(.isBusiness) }
+        let business = (peer._asPeer() as? TelegramUser)?.botInfo?.flags.contains(.isBusiness) ?? true
         return ["id": .string("\(peer.id.toInt64())"), "title": .string(peer._asPeer().displayTitle), "username": .string(peer.addressName ?? ""), "avatar": .string(LoomPeerAvatars.name(peer.id)), "business": .bool(business)]
     }
     static func connected(_ bot: TelegramAccountConnectedBot) -> Value {
@@ -227,22 +244,18 @@ extension BusinessPage {
                 "excludePeers": .list(ids(recipients.excludePeers)), "rightsMask": .int(Int(bot.rights.rawValue))]
     }
     static func connectedBot(_ config: LoomRecord) -> TelegramAccountConnectedBot? {
-        guard let id = config["bot"].flatMap({ Int64($0.text) }) else { return nil }
-        let recipients = Recipients(categories: flags(config["categories"]), additionalPeers: peers(config["peers"]), excludePeers: peers(config["excluded"]), exclude: config["exclude"]?.isTruthy ?? true)
-        return TelegramAccountConnectedBot(id: PeerId(id), recipients: recipients, rights: TelegramBusinessBotRights(rawValue: Int32(clamping: config["rights"]?.asInt ?? 0)))
+        config["bot"].flatMap { Int64($0.text) }.map { .init(id: PeerId($0), recipients: recipients(config), rights: TelegramBusinessBotRights(rawValue: Int32(clamping: config["rights"]?.asInt ?? 0))) }
     }
     private static func saved(_ shortcutId: Int32, _ recipients: Recipients) -> LoomRecord {
         ["shortcutId": .int(Int(shortcutId)), "exclude": .bool(recipients.exclude), "ids": .list(names(recipients.categories) + ids(recipients.additionalPeers))]
     }
     static func away(_ message: TelegramBusinessAwayMessage) -> Value {
-        var record = saved(message.shortcutId, message.recipients)
-        record["offline"] = .bool(message.sendWhenOffline)
-        switch message.schedule {
-        case .always: record["schedule"] = "always"
-        case .outsideWorkingHours: record["schedule"] = "outside"
-        case let .custom(start, end): record = record.merging(["schedule": "custom", "start": .int(Int(start)), "end": .int(Int(end))])
+        let schedule: LoomRecord = switch message.schedule {
+        case .always: ["schedule": "always"]
+        case .outsideWorkingHours: ["schedule": "outside"]
+        case let .custom(start, end): ["schedule": "custom", "start": .int(Int(start)), "end": .int(Int(end))]
         }
-        return .record(record)
+        return .record(saved(message.shortcutId, message.recipients).merging(schedule).merging(["offline": .bool(message.sendWhenOffline)]))
     }
     static func away(_ draft: LoomRecord) -> TelegramBusinessAwayMessage? {
         func number(_ key: String) -> Int32? { draft[key]?.asInt.flatMap(Int32.init(exactly:)) }
