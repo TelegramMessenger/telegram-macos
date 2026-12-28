@@ -164,8 +164,8 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         case .audioPlaylistSetSaved(let id, let add, let fromRow):
             let playing = player.currentSong?.fileReference.flatMap { String($0.media.fileId.id) == id ? $0 : nil }
             guard let reference = fromRow ? reference(id) ?? file(id).map({ .standalone(media: $0) }) : playing else { return }
-            if let music = profile?.music { _ = add ? music.addMusic(file: reference).start() : music.removeMusic(file: reference).start() }
-            else { _ = add ? context.engine.peers.addSavedMusic(file: reference).start() : context.engine.peers.removeSavedMusic(file: reference).start() }
+            if !add { _ = profile?.music.removeMusic(file: reference).start() ?? context.engine.peers.removeSavedMusic(file: reference).start() }
+            else { _ = ((profile?.music.addMusic(file: reference) ?? context.engine.peers.addSavedMusic(file: reference)) |> deliverOnMainQueue).start(error: { [window = context.window] _ in LoomAppUI.toast(L.unscoped.unknownError, for: window) }) }
         case .audioPlaylistSendToSelf(let id): if let file = file(id) { _ = Sender.enqueue(media: file, context: context, peerId: context.peerId, replyId: nil, threadId: nil).start() }
         case .audioPlaylistMove(let id, let after):
             guard let profile, let movablePeer, let file = files[id], id != after else { return }

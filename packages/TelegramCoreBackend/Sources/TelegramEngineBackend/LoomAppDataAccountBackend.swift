@@ -1283,7 +1283,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .clearRecentSettings:
             _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
         case .deleteHiddenSpace: hooks.deleteHiddenSpace(call)
-        case .setUsername(let inputName): _ = engine.peers.updateAddressName(domain: .account, name: (inputName ?? "")).startStandalone()
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
@@ -1524,6 +1523,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .checkOwnershipTransfer(let inputAdminId):
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
+        case .setUsername(let name): complete(call, engine.peers.updateAddressName(domain: .account, name: name ?? ""))
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
         case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }

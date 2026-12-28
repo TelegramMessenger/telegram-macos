@@ -51,6 +51,15 @@ test "a username changed elsewhere replaces an untouched name" {
     expectCall("account.setUsername", count: 0)
 }
 
+test "a name the server refuses to save keeps the page and says so" {
+    scenario("saveFails")
+    handle("done", args: [])
+    expectCall("account.setUsername", args: ["adanew"], count: 1)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(name == "adanew" && !saving)
+}
+
 test "one username too many says to hide one first" {
     scenario("toggleLimit")
     tap("lovelace")

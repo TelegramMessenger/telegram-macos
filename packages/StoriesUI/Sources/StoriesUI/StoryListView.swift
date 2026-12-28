@@ -648,8 +648,8 @@ final class StoryListView {
                 _ = Sender.enqueue(messages: [.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: context, peerId: context.peerId).start()
                 arguments?.actions?.notice("musicSaved")
             case "profile":
-                _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()
-                arguments?.actions?.notice("musicAddedToProfile")
+                _ = (context.engine.peers.addSavedMusic(file: .standalone(media: file)) |> deliverOnMainQueue).start(error: { _ in arguments?.actions?.notice("error") },
+                    completed: { arguments?.actions?.notice("musicAddedToProfile") })
             default:
                 break
             }
