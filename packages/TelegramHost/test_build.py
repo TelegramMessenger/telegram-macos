@@ -1447,8 +1447,13 @@ class FfmpegPreflightTests(unittest.TestCase):
         for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
             self.write(path)
 
+    def pkg_config(self, command, *, capture_output):
+        self.assertEqual(command[:2], ["pkg-config", "--exists"])
+        return subprocess.CompletedProcess(command, 0)
+
     def start(self, *arguments, system="Windows"):
-        with patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
+        probes = patch.object(subprocess, "run", self.pkg_config) if system == "Linux" else contextlib.nullcontext()
+        with probes, patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
              patch.object(build, "SYSTEM", system), patch.object(platform, "machine", lambda: self.machine), \
              patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer), \
              contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
