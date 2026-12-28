@@ -120,6 +120,7 @@ TELEGRAM_RUST_FILL(telegram_svg_document_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_open);
 TELEGRAM_RUST_FILL(telegram_svg_color_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_image);
+TELEGRAM_RUST_ANSWER(telegram_svg_color_step);
 
 TELEGRAM_RUST_ANSWER(telegram_webp_encode);
 TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
