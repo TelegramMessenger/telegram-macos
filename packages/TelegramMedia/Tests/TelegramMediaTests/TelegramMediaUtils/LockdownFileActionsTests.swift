@@ -21,6 +21,15 @@ final class LockdownFileActionsTests: XCTestCase {
         return TelegramMediaFile(fileId: MediaId(namespace: 0, id: 9001), partialReference: nil, resource: LocalFileMediaResource(fileId: 9001), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
+    func testAFileWithoutANameIsSavedUnderTheDate() throws {
+        for type in ["audio/ogg", "video/mp4", "application/x-telegram-nothing"] {
+            let nameless = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 9002), partialReference: nil, resource: LocalFileMediaResource(fileId: 9002), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: nil, attributes: [], alternativeRepresentations: [])
+            let saved = try XCTUnwrap(downloadName(nameless)).fileName
+            let pattern = #"^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}\.[0-9]{2}\.[0-9]{2}\."# + (fileExt(type) ?? "file") + "$"
+            XCTAssertNotNil(saved.range(of: pattern, options: .regularExpression), saved)
+        }
+    }
+
     func testNeverRefusesDownloadedRiskyFileCopy() throws {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data("already downloaded".utf8).write(to: source)

@@ -39,7 +39,7 @@ final class ChatLoomDrawnMediaDrag {
     func begin(_ media: Media, message: Message, cachedData: CachedPeerData?, context: any AccountContextProtocol,
                frame: CGRect, root: LoomView, event: PlatformInputEvent) -> Bool {
         guard !dragging, !approvalPending, Self.allowsExport(message, cachedData: cachedData),
-              let resource = mediaResource(from: media), let mimeType = mediaResourceMIMEType(from: media),
+              let resource = mediaResource(from: media), media is TelegramMediaImage || media is TelegramMediaFile,
               frame.width >= 1, frame.height >= 1 else { return false }
         if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
             let id = file.resource.id
@@ -61,15 +61,12 @@ final class ChatLoomDrawnMediaDrag {
         dragging = true
         let signal = context.account.postbox.mediaBox.resourceData(resource)
             |> take(1)
-            |> mapToSignal { data -> Signal<String?, NoError> in
-                guard data.complete else { return .single(nil) }
-                return resourceType(mimeType: mimeType) |> map { ext in
-                    let name = mediaResourceName(from: media, ext: ext)
-                    if let file = media as? TelegramMediaFile {
-                        return lockdownFileTemporaryCopy(file, path: data.storagePath, fileName: name)
-                    }
-                    return MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: name)
+            |> map { data -> String? in
+                guard data.complete else { return nil }
+                if let file = media as? TelegramMediaFile {
+                    return lockdownFileTemporaryCopy(file, path: data.storagePath, fileName: savedName(file))
                 }
+                return MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: savedName(nil))
             }
             |> deliverOnMainQueue
         load.set(signal.start(next: { [weak self, weak root] path in

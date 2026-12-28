@@ -10,9 +10,5 @@ final class SavedFileNameTests: XCTestCase {
         XCTAssertEqual(savedFileDate(date), "2026-12-23 14.05.33")
         XCTAssertEqual(fileNameDateFormatter("yyyy").locale.identifier, "en_US_POSIX")
 
-        let year = calendar.component(.year, from: Date())
-        let name = mediaResourceName(from: nil, ext: "jpg")
-        XCTAssertTrue(name.hasPrefix("FILE \(year)-"), name)
-        XCTAssertNotNil(name.range(of: #"^FILE [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.jpg$"#, options: .regularExpression), name)
     }
 }
