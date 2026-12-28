@@ -567,7 +567,7 @@ InfoSheet(blocks: [
 | `card` | a `Card` holding a paragraph | `text`, `markdown`, `bottom` (11), `trailing` |
 | `options` | icon, bold title and description per option | `options` (`InfoOption`: `image`, `title`, `text`, `id`, `links`, `selectable`), `spacing` (20), `font` (`medium`, or `headline` for 40 pt icon columns) |
 | `box` | a rounded box with a title and a paragraph | `title`, `text` |
-| `button` | an accent capsule button; emits `button(id)` | `title`, `radius` (20), `id` (`button`) |
+| `button` | an accent capsule button; emits `button(id)` | `title`, `radius` (20), `id` (`button`), `loading` |
 | `gap` | only its `gap` | |
 | any other | the caller's `slot custom(b) { … }` | any `InfoBlock` field |
 
