@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import PlatformServices
+import SwiftSignalKit
 import XCTest
 @testable import StoryCreation
 
@@ -14,6 +15,26 @@ final class StoryPhotoDrawingTests: XCTestCase {
         let bytes = try XCTUnwrap(image.pixels(width: image.width, height: image.height, colorSpace: .sRGB)).premultipliedRGBA
         let start = bytes.startIndex + (y * image.width + x) * 4
         return bytes[start ..< start + 3].map(Int.init)
+    }
+
+    func testAnAnimatedPhotoRestsWithItsStageAndGoesOnFromThere() throws {
+        let photo = try picture(CGSize(width: 32, height: 32), (0.2, 0.4, 0.8)), drawn = Atomic<[Double]>(value: [])
+        let animation = StoryPhotoPreviewAnimation(prepare: { { time in _ = drawn.modify { $0 + [time] }; return photo } }, onFrame: { _ in })
+        func times(after seconds: Double) -> [Double] {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+            return drawn.with { $0 }
+        }
+        [true, false].forEach(animation.setPlayable)
+        XCTAssertEqual(times(after: 0.3), [])
+        animation.setPlayable(true)
+        XCTAssertGreaterThan(times(after: 0.6).count, 3)
+        animation.setPlayable(false)
+        let rest = times(after: 0.3)
+        XCTAssertEqual(times(after: 0.5), rest)
+        animation.setPlayable(true)
+        let next = times(after: 0.6).dropFirst(rest.count)
+        XCTAssertGreaterThan(next.count, 3)
+        for time in next.prefix(2) { XCTAssertEqual(time, try XCTUnwrap(rest.last), accuracy: 0.3) }
     }
 
     func testAPhotoLosesItsColourWithoutSaturation() throws {

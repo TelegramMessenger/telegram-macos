@@ -35,7 +35,7 @@ private final class FakeStoryCamera: PlatformStoryCamera {
     func capturePhoto(_ completion: @escaping (Data?) -> Void) { completion(photoData) }
 }
 
-private final class FakeRecorder: PlatformCameraVideoRecorder {
+final class FakeRecorder: PlatformCameraVideoRecorder {
     var hasVideoConnection = true
     var onStarted: (() -> Void)?
     var onFinished: ((URL?, Double) -> Void)?

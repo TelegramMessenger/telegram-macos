@@ -203,6 +203,9 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
     let videoPlayer: PlatformMediaPlayer? = Platform.current.makeMediaPlayer()
     private var videoLayer: LoomHostLayer? { videoPlayer?.videoLayer as? LoomHostLayer }
     private let animatedPhotoLayer = SimpleLayer()
+    var animatedPhoto: StoryPhotoPreviewAnimation? {
+        didSet { if animatedPhoto !== oldValue { animatedPhoto == nil ? setAnimatedPhotoFrame(nil) : playbackChanged() } }
+    }
     private var dualPreviewFrameValue = CGRect.zero
     private var dualPublished: Value = .null
     private var dualMotionSerial = 0
@@ -250,7 +253,7 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
     }
 
     init() {
-        super.init(playsMedia: false)
+        super.init(playsMedia: true)
         layer.masksToBounds = true
 
         previewLayer.contentsGravity = .resizeAspect
@@ -280,6 +283,8 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
             session?.attachHostView(loom)
         }
     }
+
+    override func playbackChanged() { animatedPhoto?.setPlayable(isPlayable) }
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if stageSize != size {
@@ -769,7 +774,6 @@ private final class StoryCreationSession {
     private weak var appearedCanvas: LoomScreenHost?
     private var canvasEdits: (any StoryCanvasEdits)?
     private var animatedPhotoBase: PlatformImage?
-    private var animatedPhoto: StoryPhotoPreviewAnimation?
     private var sharing = false
 
     private var noteCamera: StoryCreationCamera?
@@ -1686,9 +1690,8 @@ private final class StoryCreationSession {
                 canvasEdits.flatMap { canvas in pixelImage(base).flatMap { Platform.current.image(canvas.renderPhoto($0)) } } ?? base
             }
         }
-        animatedPhoto = nil
+        stageLayer.animatedPhoto = nil
         animatedPhotoBase = source.videoDuration == nil && canvasEdits?.hasAnimation == true ? base : nil
-        stageLayer.setAnimatedPhotoFrame(nil)
         stageLayer.setPreview(image)
         if animated { revealPreview() }
         updateAnimatedPhotoPlayback()
@@ -1708,14 +1711,11 @@ private final class StoryCreationSession {
 
     private func updateAnimatedPhotoPlayback() {
         guard editorFacts.playsAnimatedPhoto, let image = animatedPhotoBase, let canvasEdits else {
-            if animatedPhoto != nil {
-                animatedPhoto = nil
-                stageLayer.setAnimatedPhotoFrame(nil)
-            }
+            stageLayer.animatedPhoto = nil
             return
         }
-        if animatedPhoto == nil {
-            animatedPhoto = StoryPhotoPreviewAnimation(image: image, canvas: canvasEdits) { [weak self] image in
+        if stageLayer.animatedPhoto == nil {
+            stageLayer.animatedPhoto = StoryPhotoPreviewAnimation(prepare: { canvasEdits.animatedPreviewFrames(image) }) { [weak self] image in
                 self?.stageLayer.setAnimatedPhotoFrame(image)
             }
         }

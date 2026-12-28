@@ -5,22 +5,6 @@ import PlatformServices
 
 private final class DummySession {}
 
-private final class FakeCameraVideoRecorder: PlatformCameraVideoRecorder {
-    var hasVideoConnection: Bool
-    var onStarted: (() -> Void)?
-    var onFinished: ((URL?, Double) -> Void)?
-    var installed = false
-    var recorded = false
-    var stopped = false
-    var cancelled = false
-
-    init(hasVideoConnection: Bool) { self.hasVideoConnection = hasVideoConnection }
-    func install(in session: AnyObject, allowsAudio: Bool) { installed = true }
-    func record(maximumDuration: Double) { recorded = true }
-    func stop() { stopped = true }
-    func cancel() { cancelled = true }
-}
-
 final class StoryCameraVideoRecorderTests: XCTestCase {
     func testHeadlessRecorderFinishesWithoutAFile() {
         let recorder = StoryCameraVideoRecorder(queue: .main, recorder: nil)
@@ -39,7 +23,7 @@ final class StoryCameraVideoRecorderTests: XCTestCase {
     }
 
     func testRecorderForwardsOperationsAndCallbacks() {
-        let fake = FakeCameraVideoRecorder(hasVideoConnection: true)
+        let fake = FakeRecorder()
         let recorder = StoryCameraVideoRecorder(queue: .main, recorder: fake)
         var started = false
         var finishedCount = 0
@@ -65,7 +49,7 @@ final class StoryCameraVideoRecorderTests: XCTestCase {
     }
 
     func testRecorderOwnsFinishedFile() throws {
-        let fake = FakeCameraVideoRecorder(hasVideoConnection: true)
+        let fake = FakeRecorder()
         let recorder = StoryCameraVideoRecorder(queue: .main, recorder: fake)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         FileManager.default.createFile(atPath: url.path, contents: Data())
