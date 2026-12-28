@@ -607,6 +607,13 @@ component StarsShowMoreRow(id, text) {
         Spacer()
     }.padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).mask("row").id(id)
 }
+component PeerGiftsCollectionStrip(width) {
+    HStack(spacing: 0) {
+        ScrollView(.horizontal, wheel: "pass") {
+            HStack(spacing: 0) { content }.justify(.center).frame(minWidth: max(0, width - 40), height: 40).pixelCenter("round")
+        }.frame(height: 40).fillWidth()
+    }.padding(h: infoInset).frame(height: 40).fillWidth()
+}
 component PeerGiftsCollectionChip(chip, selected, ink, fill, addEmoji) {
     let emoji = chip.kind == "add" ? addEmoji : (chip.hasIcon ? "giftColl." + str(chip.id) : "")
     let label = chip.kind == "all" ? l10n("PeerMedia.Gifts.Collection.All") : (chip.kind == "add" ? l10n("PeerMedia.Gifts.Collection.Add") : chip.title)

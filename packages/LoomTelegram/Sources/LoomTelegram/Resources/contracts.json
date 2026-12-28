@@ -4170,6 +4170,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: nil, text: nil"
     },
+    "PeerGiftsCollectionStrip": {
+      "family": "stars", "version": 1, "protected": false,
+      "summary": "The horizontally scrolling row of collection tabs above the gifts of a profile around caller content, centred while the tabs are narrower than width. The caller owns the tabs, their ids and reordering.",
+      "parameters": ["width"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 392"
+    },
     "PeerGiftsCollectionChip": {
       "family": "stars", "version": 1, "protected": false,
       "summary": "A gift collection chip in a profile's gifts: All, Add or a collection with its emoji, selected or not.",
