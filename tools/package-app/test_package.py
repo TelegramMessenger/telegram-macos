@@ -162,8 +162,60 @@ class LinuxLibraryTests(unittest.TestCase):
                     subprocess.CompletedProcess([], 0, "/lib64/ld-linux-x86-64.so.2 => /usr/lib/ld-linux-x86-64.so.2 (0x1234)\n"),
                 ]
                 package.collect_libraries(output, ["App", "Helper"], [])
-                line = next(line for line in (output / "Telegram").read_text().splitlines() if line.startswith("for folder in "))
+                lines = (line.strip() for line in (output / "Telegram").read_text().splitlines())
+                line = next(line for line in lines if line.startswith("for folder in "))
                 self.assertEqual(line.removeprefix("for folder in ").removesuffix("; do").split(), ["/lib", "/usr/lib", "/lib64", "/usr/lib64", *folders])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_launcher_uses_a_sound_library_its_helper_can_load(self):
+        def build(target, source, *arguments):
+            subprocess.run(["cc", "-x", "c", "-", "-x", "none", "-o", target, *arguments], input=source, text=True, check=True)
+
+        libc = Path(subprocess.check_output(["cc", "-print-file-name=libc.so.6"], text=True).strip())
+        if not libc.is_file():
+            self.skipTest("needs the glibc loader")
+        with tempfile.TemporaryDirectory(prefix="Telegram sound ") as scratch:
+            root = Path(scratch)
+            output, host, caller = root / "app", root / "system sound", root / "caller path"
+            for folder in (output / "runtime", host, caller):
+                folder.mkdir(parents=True)
+            (output / "runtime/libc.so.6").symlink_to(libc.resolve())
+            sound = host / "libasound.so.2"
+
+            def build_sound(value):
+                build(sound, f'const char *snd_asoundlib_version(void) {{ return "@{value}"; }}',
+                      "-shared", "-fPIC", "-Wl,-soname,libasound.so.2")
+
+            build_sound(31)
+            build(output / "App", "#include <unistd.h>\nint main(int argc, char **argv) { if (argc > 1) execv(argv[1], argv + 1); return 1; }")
+            # The audio plugin is loaded at runtime, so packaging does not copy it.
+            build(caller / "libaudio-test-plugin.so", "int plugin(void) { return 0; }", "-shared", "-fPIC")
+            # Leave default library directories out of this helper's search.
+            helper = output / "Helper"
+            build(helper, "#include <stdlib.h>\n#include <dlfcn.h>\nconst char *snd_asoundlib_version(void);\n"
+                  'int main(void) { if (!dlopen("libaudio-test-plugin.so", RTLD_NOW)) return 1; '
+                  "const char *v = snd_asoundlib_version(); return v[0] == '@' ? atoi(v + 1) : 9; }",
+                  sound, "-ldl", "-Wl,-z,nodefaultlib,-rpath,$ORIGIN/runtime")
+            with patch.dict(os.environ, {"LD_LIBRARY_PATH": str(host)}):
+                package.collect_libraries(output, ["App", "Helper"], [])
+            build_sound(47)
+
+            def launch(arguments, path):
+                return subprocess.run(arguments, capture_output=True, text=True, env={**os.environ, "LD_LIBRARY_PATH": path})
+
+            # A non-default ld.so.cache directory can still provide real system ALSA. It must win if present.
+            direct = launch([helper, caller], str(caller))
+            if direct.returncode == 127:
+                self.assertIn("libasound.so.2", direct.stderr)
+            else:
+                self.assertEqual(direct.returncode, 9, direct.stderr)
+            for path, expected in ((str(caller), 31 if direct.returncode == 127 else 9), (os.pathsep.join(map(str, (host, caller))), 47)):
+                with self.subTest(path=path):
+                    result = launch([output / "Telegram", helper, caller], path)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+            helper.write_text('#!/bin/sh\n[ "$LD_LIBRARY_PATH" = "$1" ]\n')
+            unknown = launch([output / "Telegram", helper, caller], str(caller))
+            self.assertEqual(unknown.returncode, 0, unknown.stderr)
 
     def test_library_paths_with_spaces_are_preserved(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run, patch("shutil.copy2") as copy:
