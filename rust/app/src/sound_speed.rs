@@ -83,7 +83,9 @@ mod tests {
     use super::*;
 
     fn id(answer: LoomBridgeAnswer) -> Option<u64> {
-        (answer.state == 0).then_some(answer.id)
+        let text = format!("{answer:?}");
+        let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok();
+        id.filter(|_| answer.state == 0)
     }
 
     #[test]
