@@ -1068,6 +1068,19 @@ def publish(unfinished):
         raise
 
 
+def check_output_name_lengths(parent, names):
+    if not hasattr(os, "pathconf"):
+        return
+    directory = next(path for path in (parent, *parent.parents) if path.is_dir())
+    limit = os.pathconf(directory, "PC_NAME_MAX")
+    if limit < 0:
+        return
+    for path in names:
+        size = len(os.fsencode(path.name))
+        if size > limit:
+            sys.exit(f"{path.name} is too long for the output filesystem ({size} bytes, limit {limit}): choose a shorter output name")
+
+
 def update_feed(value: str) -> str:
     try:
         address = urllib.parse.urlsplit(value)
@@ -1115,16 +1128,18 @@ def main():
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.parent.resolve() / options.output.name
-    symbols = output.with_name(f"{output.name}-symbols")
     kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
+    symbols = output.with_name(f"{output.name}-symbols") if kind and app.programs else None
+    setup = output.with_name(f"{output.name}-setup.exe") if options.setup else None
+    related = [path for path in (Path(f"{output}.{ending}") if kind else None, setup) if path is not None]
     if os.path.lexists(output):
         sys.exit(f"{output.name} is already there: move it away or name a new folder")
-    if os.path.lexists(symbols):
+    if symbols is not None and os.path.lexists(symbols):
         sys.exit(f"{symbols.name} is already beside the new folder: move it away, it belongs to an older package")
-    setup = output.with_name(f"{output.name}-setup.exe")
-    for older in [Path(f"{output}.{ending}")] * bool(kind) + [setup] * options.setup:
+    for older in related:
         if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
+    check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
     output.parent.mkdir(parents=True, exist_ok=True)
     unfinished = Path(tempfile.mkdtemp(prefix="unfinished-", dir=output.parent))
     try:
@@ -1167,9 +1182,9 @@ def main():
     publish(unfinished)
     shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)
-    if symbols.is_dir():
+    if symbols is not None and symbols.is_dir():
         print(f"keep {symbols}: crash reports of this package can only be read with it")
-    if options.setup:
+    if setup is not None:
         print(setup)
 
 

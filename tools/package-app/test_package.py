@@ -990,6 +990,28 @@ class WholePackageTests(unittest.TestCase):
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
 
+    @unittest.skipUnless(hasattr(os, "pathconf"), "needs the filesystem name limit")
+    def test_output_name_lengths_include_only_requested_paths(self):
+        limit = os.pathconf(self.root, "PC_NAME_MAX")
+        if limit < 8:
+            self.skipTest("needs a finite filesystem name limit")
+        parent = self.root / "missing"
+        for character in ("x", "é"):
+            for size in (limit - 8, limit - 7):
+                with self.subTest(character=character, size=size):
+                    count, rest = divmod(size, len(os.fsencode(character)))
+                    name = character * count + "x" * rest
+                    output = parent / name
+                    archive = parent / f"{name}.tar.gz"
+                    symbols = parent / f"{name}-symbols"
+                    package.check_output_name_lengths(parent, [output, archive])
+                    if size == limit - 8:
+                        package.check_output_name_lengths(parent, [output, archive, symbols])
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "too long for the output filesystem"):
+                            package.check_output_name_lengths(parent, [output, archive, symbols])
+                    self.assertFalse(parent.exists())
+
     def test_invalid_job_counts_are_rejected_before_packaging(self):
         script = str(Path(package.__file__).resolve())
         for value, error in (("0", "positive integer"), ("-1", "positive integer"), ("many", "invalid int value")):
@@ -1123,7 +1145,7 @@ class LinuxPackageTests(unittest.TestCase):
                 patch.object(sys, "argv", ["package.py", str(output)]), patch("shutil.which"), patch("shutil.make_archive", return_value="new.tar.gz"), \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
             package.app_information.return_value = {}
-            app.return_value.script, app.return_value.resources, app.return_value.library_licences, app.return_value.programs = None, None, None, []
+            app.return_value.script, app.return_value.resources, app.return_value.library_licences, app.return_value.programs = None, None, None, ["Telegram"]
             app.return_value.build.return_value = (self.root, None)
             app.return_value.collect.side_effect = lambda folder, *_: folder.with_name("new-symbols").mkdir()
             package.main()
