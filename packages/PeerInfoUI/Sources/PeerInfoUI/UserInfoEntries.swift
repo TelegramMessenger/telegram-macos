@@ -1148,7 +1148,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
             return cached?.note.map { note in
                 .init([note]) {
                     TextAndLabelItem($1, stableId: $0.stableId.hashValue, label: $0.title, copyMenuText: copyTitle, text: note.text, context: arguments.context, viewType: $0.viewType, profileStyle: true,
-                                     openInfo: { peerId, toChat, postId, _ in arguments.openPeer(peerId, toChat: toChat, postId: postId) }, description: role["text"]?.asString, entities: note.entities)
+                                     openInfo: { peerId, toChat, postId, action in arguments.openPeer(peerId, toChat: toChat, postId: postId, action: action) }, description: role["text"]?.asString, entities: note.entities)
                 }
             }
         case "manager": return manager.map { arguments.linkedPeerRow(EnginePeer($0), title: "@\($0.addressName ?? $0.displayTitle)") }
