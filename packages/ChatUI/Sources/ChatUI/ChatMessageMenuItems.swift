@@ -53,7 +53,6 @@ struct ChatMenuItemsData {
     let chatLocation: ChatLocation
     let disableSelectAbility: Bool
     let isLogInteraction: Bool
-    let canPinMessage: Bool
     let pinnedMessage: ChatPinnedMessage?
     let peer: Peer?
     let peerId: PeerId
@@ -134,7 +133,6 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
     let pinnedMessage = chatInteraction.presentation.pinnedMessageId
     let peerId = chatInteraction.peerId
     let peer = chatInteraction.peer
-    let canPinMessage = chatInteraction.presentation.canPinMessage && peerId.namespace != Namespaces.Peer.SecretChat
     let additionalData = entry?.additionalData ?? MessageEntryAdditionalData()
     
     var canViewAuthor: Bool = false
@@ -215,7 +213,7 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
     |> take(1)
 
     return combined |> map { dialogs, recentUsedPeers, favoritePeers, accountPeer, resourceData, isStickerSaved, isGifSaved, updatingMessageMedia, availableReactions, notifications, cachedData, counts, groupedMessages, folders in
-        return .init(chatInteraction: chatInteraction, message: message, accountPeer: accountPeer, resourceData: resourceData, chatMode: chatMode, chatLocation: chatLocation, disableSelectAbility: disableSelectAbility, isLogInteraction: isLogInteraction, canPinMessage: canPinMessage, pinnedMessage: pinnedMessage, peer: peer, peerId: peerId, isStickerSaved: isStickerSaved, dialogs: dialogs, recentUsedPeers: recentUsedPeers, favoritePeers: favoritePeers, isGifSaved: isGifSaved, updatingMessageMedia: updatingMessageMedia, additionalData: additionalData, file: file, image: image, textLayout: textLayout, availableReactions: availableReactions, notifications: notifications, cachedData: cachedData, savedStickersCount: counts.stickers, savedGifsCount: counts.gifs, groupedMessages: groupedMessages, folders: folders, folderPeers: folderPeers, isMediaStory: isMediaStory, isRead: isRead, canViewAuthor: canViewAuthor)
+        return .init(chatInteraction: chatInteraction, message: message, accountPeer: accountPeer, resourceData: resourceData, chatMode: chatMode, chatLocation: chatLocation, disableSelectAbility: disableSelectAbility, isLogInteraction: isLogInteraction, pinnedMessage: pinnedMessage, peer: peer, peerId: peerId, isStickerSaved: isStickerSaved, dialogs: dialogs, recentUsedPeers: recentUsedPeers, favoritePeers: favoritePeers, isGifSaved: isGifSaved, updatingMessageMedia: updatingMessageMedia, additionalData: additionalData, file: file, image: image, textLayout: textLayout, availableReactions: availableReactions, notifications: notifications, cachedData: cachedData, savedStickersCount: counts.stickers, savedGifsCount: counts.gifs, groupedMessages: groupedMessages, folders: folders, folderPeers: folderPeers, isMediaStory: isMediaStory, isRead: isRead, canViewAuthor: canViewAuthor)
     }
 }
 
@@ -1160,14 +1158,13 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
         "ephemeralNoReply": facts["ephemeralNoReply"] ?? .bool(false),
         "pinned": .bool(data.message.tags.contains(.pinned)),
         "older": .bool(data.pinnedMessage?.others.last.map { $0 > data.message.id } ?? false),
-        "channelCanPin": .bool(channel.map { $0.hasPermission(.pinMessages) || ($0.isChannel && $0.hasPermission(.editAllMessages)) } ?? false),
+        "canPin": .bool(data.chatInteraction.presentation.canPinMessageInPeer),
+        "channel": .bool(channel != nil),
         "supergroup": .bool(channel?.isSupergroup == true),
-        "canSend": .bool(peer.canSendMessage(data.chatMode.isThreadMode || data.chatMode.isTopicMode, media: data.message.media.first, threadData: data.chatInteraction.presentation.threadInfo)),
         "thread": .bool(data.chatMode.isThreadMode),
         "pinnedMode": .bool(data.chatMode == .pinned),
         "isSelf": .bool(messageId.peerId == context.peerId),
-        "groupCanPin": .bool((peer as? TelegramGroup)?.canPinMessage == true),
-        "dialogCanPin": .bool(data.canPinMessage),
+        "group": .bool(peer is TelegramGroup),
         "hasDialogPeer": .bool(data.peer != nil),
         "peerTitle": .string(data.peer?.displayTitle ?? "")
     ])

@@ -23,7 +23,7 @@ public final class PortableFilms: PlatformFilms {
         let samples = PlatformMediaSampleMaker(picture: encoders.sample, sound: { PlatformAudioSample(samples: $0, channels: $1, sampleRate: $2, time: $3) })
         (self.decoder, self.pictures, self.openMovie, self.makeSurface) = (decoder, pictures, openMovie, makeSurface)
         self.makeVideoMedia = makeVideoMedia
-        mediaEditing = PortableMediaEditing(decoder: decoder, pictures: pictures, samples: samples, openMovie: openMovie)
+        mediaEditing = PortableMediaEditing(decoder: decoder, pictures: pictures, samples: samples, openMovie: openMovie, makeSurface: makeSurface)
     }
 
     public func makeMediaPlayer() -> PlatformMediaPlayer { PortableMediaPlayer(surface: makeSurface(), decoder: decoder, pictures: pictures) }

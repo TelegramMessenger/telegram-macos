@@ -12,7 +12,6 @@ public enum FeatureFilePanelsHooks {
     public static var mediaExts: [String] { photoExts + ["mp4", "mov", "avi", "gif", "m4v"] }
     public static var photoExts: [String] { ["png", "jpg", "jpeg", "tiff", "tif", "heic", "bmp", "webp"] + ["jfif"].filter { MIMEType($0, isExt: true) == "image/jpeg" } }
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
-    public static let audioExts: [String] = ["mp3", "wav", "m4a", "ogg"]
 
     public static var presentFilePanel: ([String]?, Bool, Bool, PlatformWindow, PlatformAppearance?, AnalyticsContext?, (() -> Void)?, @escaping ([String]?) -> Void) -> Void = openFiles
     public static var showSavedPathSuccess: (String) -> Void = { _ in }

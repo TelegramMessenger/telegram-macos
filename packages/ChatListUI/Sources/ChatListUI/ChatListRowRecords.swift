@@ -884,7 +884,7 @@ enum ChatListLoomRows {
             .string(badge),
             .bool(item.readCounters?.isMuted == true),
             .bool(channel?.flags.contains(.hasActiveVoiceChat) == true),
-            .bool(peer.canSendMessage(false, threadData: thread?.data)),
+            .bool(peer.canSendAnyMessage(threadData: thread?.data)),
             .bool(!isTopic || channel?.hasPermission(.manageTopics) == true),
             .bool(canPreview),
             .string(chatType),

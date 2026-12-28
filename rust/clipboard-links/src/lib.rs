@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::fmt::Write;
 use telegram_characters::{canonical, cluster_end, extends_the_last};
 use telegram_host_names::to_ascii;
 
@@ -23,6 +22,13 @@ fn clusters(text: &str) -> impl Iterator<Item = &str> {
 }
 
 fn is_mozilla(format: &str) -> bool {
+    if format.is_ascii() {
+        return format
+            .bytes()
+            .filter(|&byte| byte != b'"' && !char::from(byte).is_whitespace())
+            .map(|byte| byte.to_ascii_lowercase())
+            .eq(MOZILLA.bytes());
+    }
     let lower: String = format.chars().flat_map(char::to_lowercase).collect();
     let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
     canonical(&clusters(&lower).filter(kept).collect::<String>()) == MOZILLA
@@ -40,13 +46,20 @@ fn is_escape(bytes: &[u8], place: usize) -> bool {
     matches!(bytes.get(place..place + 3), Some([b'%', high, low]) if high.is_ascii_hexdigit() && low.is_ascii_hexdigit())
 }
 
+fn escape(out: &mut String, byte: u8) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    out.push('%');
+    out.push(char::from(HEX[usize::from(byte >> 4)]));
+    out.push(char::from(HEX[usize::from(byte & 15)]));
+}
+
 fn append(out: &mut String, part: &str, also: &[u8]) {
     let bytes = part.as_bytes();
     for (place, &byte) in bytes.iter().enumerate() {
         if is_plain(byte) || also.contains(&byte) || is_escape(bytes, place) {
             out.push(char::from(byte));
         } else {
-            let _ = write!(out, "%{byte:02X}");
+            escape(out, byte);
         }
     }
 }
@@ -123,7 +136,7 @@ pub fn web_url(text: &str) -> Option<String> {
                     if is_unreserved(byte) {
                         out.push(char::from(byte));
                     } else {
-                        let _ = write!(out, "%{byte:02X}");
+                        escape(&mut out, byte);
                     }
                 }
             }
@@ -173,7 +186,7 @@ fn file_path_url(path: &str, is_directory: bool) -> String {
         if byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&byte) {
             url.push(char::from(byte));
         } else {
-            let _ = write!(url, "%{byte:02X}");
+            escape(&mut url, byte);
         }
     }
     if is_directory && !url.ends_with('/') {
@@ -210,6 +223,10 @@ fn has(text: &str, part: &str) -> bool {
 }
 
 fn after<'a>(text: &'a str, prefix: &str, count: usize) -> Option<&'a str> {
+    if text.is_ascii() {
+        let (head, rest) = text.split_at_checked(count)?;
+        return head.eq_ignore_ascii_case(prefix).then_some(rest);
+    }
     let mut end = 0;
     for _ in 0..count {
         end += clusters(&text[end..]).next()?.len();
@@ -267,7 +284,7 @@ pub fn links(data: &[u8], format: &str) -> Links {
         let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
         let Ok(line) = std::str::from_utf8(line) else { continue };
         let uri = line.trim_matches(is_blank);
-        let directory = uri.ends_with('/') && clusters(uri).last() == Some("/");
+        let directory = uri.ends_with('/') && (uri.is_ascii() || clusters(uri).last() == Some("/"));
         if let Some(file) = file_url(uri, directory) {
             found.files.push(file);
         } else if let Some(url) = web_url(uri) {
@@ -288,7 +305,12 @@ pub fn contents(links: &Links) -> Vec<(&'static str, Vec<u8>)> {
     }
     let mut result = vec![("text/uri-list", list.into_bytes())];
     if !links.files.is_empty() {
-        let files = format!("copy\n{}", links.files.join("\n"));
+        let mut files = String::with_capacity(4 + links.files.iter().map(|uri| uri.len() + 1).sum::<usize>());
+        files.push_str("copy");
+        for uri in &links.files {
+            files.push('\n');
+            files.push_str(uri);
+        }
         result.push(("x-special/gnome-copied-files", files.into_bytes()));
     }
     if let Some(url) = links.web.first() {

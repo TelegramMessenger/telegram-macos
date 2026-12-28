@@ -161,11 +161,13 @@ public func presentDateSelector(context: any AccountContextProtocol, window: Pla
 public struct CommunityViewPreview {
     public let messages: [Message]
     public let readCounters: EnginePeerReadCounters
+    public let isMuted: Bool
     public let unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)
 
-    public init(messages: [Message], readCounters: EnginePeerReadCounters, unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)) {
+    public init(messages: [Message], readCounters: EnginePeerReadCounters, isMuted: Bool, unseen: (mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32)) {
         self.messages = messages
         self.readCounters = readCounters
+        self.isMuted = isMuted
         self.unseen = unseen
     }
 }

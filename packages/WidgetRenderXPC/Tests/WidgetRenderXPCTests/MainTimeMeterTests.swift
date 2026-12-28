@@ -2,7 +2,7 @@ import XCTest
 import WidgetSandbox
 @testable import WidgetRenderXPC
 
-final class MainTimeMeterTests: WidgetRenderTestCase {
+final class MainTimeMeterTests: RemoteWidgetTestCase {
     private var trips = 0
 
     override func setUp() {

@@ -640,12 +640,27 @@ final class ShareThemeConstructionTests: BlankInkTestCase {
         XCTAssertEqual(values.count, 2)
         XCTAssertTrue(values[1].rightToLeft)
         XCTAssertFalse(values[0].isValueEqual(to: values[1]), "rows built for the old direction are rebuilt")
-        XCTAssertTrue(values[1].isValueEqual(to: Appearance(language: values[1].language, presentation: values[1].presentation, rightToLeft: true)))
+        XCTAssertTrue(values[1].isValueEqual(to: Appearance(language: values[1].language, presentation: values[1].presentation, rightToLeft: true, day: 1)))
         subscription.dispose()
         LoomNavigationStage.rightToLeft = false
         center.post(name: LoomNavigationStage.directionDidChange, object: nil)
         drainMainQueue("Released observers stay quiet")
         XCTAssertEqual(values.count, 2)
+    }
+
+    func testADayChangePublishesADifferentAppearance() {
+        _themeSignal.set(makeDarkTestTheme())
+        let center = NotificationCenter()
+        var day: Int32 = 1
+        let source = AppearanceObservers(notificationCenter: center, currentDay: { day })
+        var values: [Appearance] = []
+        let subscription = Signal(source.subscribe).start(next: { values.append($0) })
+        defer { subscription.dispose() }
+        day = 2
+        center.post(name: .NSCalendarDayChanged, object: nil)
+        drainMainQueue("Day change published")
+        XCTAssertEqual(values.count, 2)
+        XCTAssertFalse(values[0].isValueEqual(to: values[1]), "rows that name the day are rebuilt")
     }
 
     func testAZoneChangeOnTheSameDayPublishesADifferentAppearance() throws {

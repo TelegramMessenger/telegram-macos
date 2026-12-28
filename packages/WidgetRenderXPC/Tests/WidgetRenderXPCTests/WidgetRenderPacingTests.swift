@@ -5,7 +5,8 @@ import WidgetSandboxNova
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 
-final class WidgetRenderPacingTests: WidgetRenderTestCase {
+final class WidgetRenderPacingTests: RemoteWidgetTestCase {
+
     private let still = """
     <!DOCTYPE html><html><head><meta charset="utf-8"><style>
     body { margin: 0; font: 16px system-ui, sans-serif; }

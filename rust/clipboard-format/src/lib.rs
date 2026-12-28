@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::fmt::Write;
 use telegram_characters::{canonical, cluster_end};
 
 pub const STRING: &str = "public.utf8-plain-text";
@@ -106,10 +105,20 @@ fn split_semicolon(text: &str) -> Vec<&str> {
 }
 
 fn normalized(format: &str) -> String {
-    let lower: String = format.chars().flat_map(char::to_lowercase).collect();
-    let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
-    let filtered: String = clusters(&lower).filter(kept).collect();
-    let key = canonical(&filtered).into_owned();
+    let key = if format.is_ascii() {
+        let mut key = String::with_capacity(format.len());
+        for byte in format.bytes() {
+            if byte != b'"' && !char::from(byte).is_whitespace() {
+                key.push(char::from(byte.to_ascii_lowercase()));
+            }
+        }
+        key
+    } else {
+        let lower: String = format.chars().flat_map(char::to_lowercase).collect();
+        let kept = |cluster: &&str| *cluster != "\"" && !cluster.chars().next().is_some_and(char::is_whitespace);
+        let filtered: String = clusters(&lower).filter(kept).collect();
+        canonical(&filtered).into_owned()
+    };
     if !has_prefix(&key, "text/") || !clusters(&key).any(|cluster| cluster == ";") {
         return key;
     }
@@ -168,6 +177,9 @@ fn decoded(text: &str) -> Option<String> {
 
 pub fn pasteboard_type(format: &str) -> Option<String> {
     if has_prefix(&canonical(format), PRIVATE_PREFIX) {
+        if let Some(suffix) = format.strip_prefix(PRIVATE_PREFIX) {
+            return decoded(suffix);
+        }
         return decoded(&clusters(format).skip(PRIVATE_PREFIX.len()).collect::<String>());
     }
     let key = normalized(format);
@@ -181,7 +193,10 @@ fn private_format(kind: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"-._".contains(&byte) {
             name.push(char::from(byte));
         } else {
-            let _ = write!(name, "%{byte:02X}");
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            name.push('%');
+            name.push(char::from(HEX[usize::from(byte >> 4)]));
+            name.push(char::from(HEX[usize::from(byte & 15)]));
         }
     }
     name
@@ -258,7 +273,11 @@ pub fn text(data: &[u8], format: &str) -> Option<String> {
     match charset(format, data) {
         Some(Charset::Latin1) => {
             let end = data.iter().rposition(|&byte| byte != 0).map_or(0, |place| place + 1);
-            Some(data[..end].iter().map(|&byte| char::from(byte)).collect())
+            let data = &data[..end];
+            if data.is_ascii() {
+                return String::from_utf8(data.to_vec()).ok();
+            }
+            Some(data.iter().map(|&byte| char::from(byte)).collect())
         }
         Some(charset) => {
             if !data.len().is_multiple_of(2) {

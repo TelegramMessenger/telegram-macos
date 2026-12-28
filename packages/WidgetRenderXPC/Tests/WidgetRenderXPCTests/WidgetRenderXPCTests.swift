@@ -8,7 +8,7 @@ import WidgetSandboxNova
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 
-final class WidgetRenderXPCTests: WidgetRenderTestCase {
+final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     func testCheckedRendererReplyCarriesTypedGeometry() {
         let state = WidgetRenderState(hasSelection: true, selectedText: "Hello",
                                       horizontalScrollRegions: [CGRect(x: 10, y: 12, width: 100, height: 22)])

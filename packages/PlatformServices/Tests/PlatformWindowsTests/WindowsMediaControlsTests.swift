@@ -351,9 +351,6 @@ final class WindowsMediaControlsTests: XCTestCase {
     }
 
     func testArtworkThatCannotBeReadLeavesTheTrack() {
-        final class Unreadable: PlatformImageStorage {
-            func pixels() -> PlatformPixels? { nil }
-        }
         let host = ArtworkHost()
         controls = WindowsMediaControls(host: host)
         publish(artwork: PlatformImage(width: 8, height: 8, storage: Unreadable()))

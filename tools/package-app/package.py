@@ -30,6 +30,7 @@ TOOLS = {
 }
 if SYSTEM == "Linux":
     TOOLS["objcopy"] = "install the C toolchain"
+    TOOLS["ldd"] = "install your distribution's glibc utilities"
 NASM = {"Windows": "install it from nasm.us and add its folder to PATH", "Darwin": "run brew install nasm"}.get(SYSTEM, "install the nasm package")
 MACHINES = {0x8664: "x64", 0xAA64: "arm64", 0x14C: "x86"}
 ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
@@ -71,7 +72,7 @@ END
 LAUNCHER = """#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 [ -x "$here/add-to-menu" ] && "$here/add-to-menu" --moved >/dev/null 2>&1
-for folder in /lib /usr/lib /lib64 /usr/lib64 /lib/*-linux-gnu /usr/lib/*-linux-gnu; do
+for folder in /lib /usr/lib /lib64 /usr/lib64 @MULTIARCH@; do
     [ -e "$folder/libasound.so.2" ] && exec "$here/@PROGRAM@" "$@"
 done
 LD_LIBRARY_PATH="$here/lib/sound" exec "$here/@PROGRAM@" "$@"
@@ -95,7 +96,7 @@ config=${XDG_CONFIG_HOME:-}
 case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
 runnable() { [ -f "$1" ] && [ -x "$1" ]; }
-started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
+started_by() { sed -n 's/\r$//; s/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
@@ -593,9 +594,15 @@ def collect_libraries(output, programs, own):
     libraries = output / "lib"
     (libraries / "sound").mkdir(parents=True)
     found, used_by = {}, {}
+    multiarch = ""
+    loader_architectures = {"ld-linux-x86-64.so.2": "x86_64-linux-gnu", "ld-linux-aarch64.so.1": "aarch64-linux-gnu"}
     for program in (*programs, *own):
         for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
+            if program == programs[0] and name.startswith("/"):
+                loader = Path(name.partition(" (")[0]).name
+                if loader in loader_architectures:
+                    multiarch = loader_architectures[loader]
             if path == "not found":
                 sys.exit(f"{program} needs {name}")
             if path.startswith("/") and not name.startswith("/"):
@@ -616,7 +623,8 @@ def collect_libraries(output, programs, own):
             shutil.copy2(path, libraries / name)
         shipped[name] = path
     launcher = output / "Telegram"
-    launcher.write_text(LAUNCHER.replace("@PROGRAM@", programs[0]))
+    folders = f"/lib/{multiarch} /usr/lib/{multiarch}" if multiarch else ""
+    launcher.write_text(LAUNCHER.replace("@PROGRAM@", programs[0]).replace("@MULTIARCH@", folders))
     launcher.chmod(0o755)
     return shipped
 

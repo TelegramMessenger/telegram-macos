@@ -32,6 +32,7 @@ public final class PendingChatRemovals {
     private let hiddenValue = ValuePromise<Set<PeerId>>([], ignoreRepeated: true)
     private let toastValue = ValuePromise<PendingChatRemovalToast?>(nil, ignoreRepeated: true)
 
+    public let committed = ValuePipe<PeerId>()
     public var hiddenPeerIds: Signal<Set<PeerId>, NoError> { hiddenValue.get() }
     public var toast: Signal<PendingChatRemovalToast?, NoError> { toastValue.get() }
 
@@ -66,6 +67,7 @@ public final class PendingChatRemovals {
 
     private func commitPending() {
         guard let (peerId, _, commit) = takePending() else { return }
+        committed.putNext(peerId)
         _ = (commit() |> deliverOnMainQueue).start(completed: { [weak self] in self?.hidden.remove(peerId) })
     }
 }

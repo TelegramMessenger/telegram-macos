@@ -422,7 +422,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func dropOnLoomRow(_ key: String, files: [String], pasteboard: String) {
         guard !LoomModals.blocksContent(in: context.window), let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) as? ChatListRowItem,
-              let peer = item.peer, peer.canSendMessage(false, threadData: item.mode.threadData), let chatLocation = item.chatLocation else { return }
+              let peer = item.peer, peer.canSendAnyMessage(threadData: item.mode.threadData), let chatLocation = item.chatLocation else { return }
         let context = self.context
         let board = Platform.current.pasteboard(named: pasteboard)
         if let tiff = board.data(forType: .tiff) {

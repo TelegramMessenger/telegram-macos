@@ -376,14 +376,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func toggleCopyProtection(_ enabled: Bool) {
-        toggleCopyProtectionDisposable.set((context.engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .applied:
-                self.notice("copyProtection", [.bool(enabled), .bool(false)])
-            case .requested:
-                self.notice("copyProtection", [.bool(enabled), .bool(true)])
-            }
+        toggleCopyProtectionDisposable.set(context.sayIfRefused(context.setCopyProtection(enabled, in: peerId) |> deliverOnMainQueue |> afterNext { [weak self] result in
+            self?.notice("copyProtection", [.bool(enabled), .bool(result == .requested)])
         }))
     }
     

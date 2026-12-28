@@ -1,3 +1,4 @@
+import ContentDigest
 import Foundation
 #if os(Linux) || os(Android) || os(Windows)
 import FoundationNetworking
@@ -26,17 +27,21 @@ public final class AppUpdater {
     public static let maximumArchive: Int64 = 1 << 30
     private let source: Source, installation: UpdateInstallation, network: PlatformNetwork
     private let changed: (State) -> Void
-    private let queue = DispatchQueue(label: "org.telegram.app-updates", qos: .utility)
+    let queue = DispatchQueue(label: "org.telegram.app-updates", qos: .utility)
+    private let lock = NSLock()
     private var download: UpdateDownload?
-    private var isBusy = false
+    private var isBusy = false, isInstalling = false
     private var ready: UpdateItem?
     private var lastProgress = Date.distantPast
+    var extract = UpdateArchive.unpack
 
     public init(_ source: Source, installation: UpdateInstallation, network: PlatformNetwork = Platform.current.network, changed: @escaping (State) -> Void) {
         (self.source, self.installation, self.network, self.changed) = (source, installation, network, changed)
     }
 
-    private func report(_ state: State) { DispatchQueue.main.async { [changed] in changed(state) } }
+    private var isStopped: Bool { lock.withLock { isInstalling } }
+    private func report(_ state: State) { DispatchQueue.main.async { [weak self] in if let self, !self.isStopped { self.changed(state) } } }
+    private func progress(_ state: State) { if ready == nil { report(state) } }
 
     private func end(_ state: State) {
         (isBusy, download) = (false, nil)
@@ -45,12 +50,20 @@ public final class AppUpdater {
 
     private func fail(_ error: Error) { end(ready.map(State.ready) ?? .failed(error.localizedDescription)) }
 
+    public func beginInstall(_ build: String? = nil) -> Bool {
+        lock.withLock {
+            guard build == nil || ready?.build == build else { return false }
+            isInstalling = true
+            return true
+        }
+    }
+
     public func check() {
         queue.async { [self] in
-            guard !isBusy else { return }
+            guard !isBusy, !isStopped else { return }
             guard installation.claim() else { return report(.failed(UpdateFailure.stillRunning.localizedDescription)) }
             isBusy = true
-            if ready == nil { report(.checking) }
+            progress(.checking)
             let read: (Result<Data, Error>) -> Void = { [weak self] result in
                 self?.queue.async { self?.receive(result) }
             }
@@ -62,10 +75,11 @@ public final class AppUpdater {
     }
 
     private func receive(_ feed: Result<Data, Error>) {
+        guard !isStopped else { return }
         do {
             guard let signed = UpdateFeed.signedContent(try feed.get()), let signature = Data(base64Encoded: signed.signature),
-                  UpdateFeed.isValid(signature, for: signed.content, publicKey: source.publicKey) else { throw UpdateFailure.unsigned }
-            guard let items = UpdateFeedReader(signed.content)?.items else { throw UpdateFailure.unreadableFeed }
+                  Ed25519.isValidSignature(signature, for: signed.content, publicKey: source.publicKey) else { throw UpdateFailure.unsigned }
+            guard let items = UpdateItem.feed(signed.content) else { throw UpdateFailure.unreadableFeed }
             guard let item = UpdateItem.newest(in: items, system: source.system, installed: ready?.build ?? source.build, refused: installation.refused) else {
                 return end(ready.map(State.ready) ?? .upToDate)
             }
@@ -81,20 +95,21 @@ public final class AppUpdater {
         guard manager.createFile(atPath: archive.path, contents: nil) else { throw UpdateFailure.notWritable }
         let file = try FileHandle(forWritingTo: archive)
         var received: Int64 = 0, failure: Error?
-        report(.downloading(item, received: 0))
+        progress(.downloading(item, received: 0))
         download = UpdateDownload(URLRequest(url: item.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60), limit: item.length, network: network, receive: { [weak self] data in
             self?.queue.async {
+                guard let self, !self.isStopped else { return }
                 do { try file.write(contentsOf: data) } catch { failure = failure ?? error }
                 received += Int64(data.count)
-                self?.reportProgress(item, received)
+                self.reportProgress(item, received)
             }
         }) { [weak self] error in
             self?.queue.async {
                 try? file.close()
-                guard let self else { return }
+                guard let self, !self.isStopped else { return }
                 do {
                     if let error = error ?? failure { throw error }
-                    self.report(.preparing(item))
+                    self.progress(.preparing(item))
                     guard let file = UpdateArchive.openIntact(archive, item: item, publicKey: self.source.publicKey) else {
                         try? manager.removeItem(at: archive)
                         throw UpdateFailure.damagedArchive
@@ -109,21 +124,28 @@ public final class AppUpdater {
         let now = Date()
         guard now.timeIntervalSince(lastProgress) > 0.1 else { return }
         lastProgress = now
-        report(.downloading(item, received: received))
+        progress(.downloading(item, received: received))
     }
 
     private func unpack(_ item: UpdateItem, _ file: FileHandle) throws {
-        ready = nil
-        installation.discard()
+        let folder = installation.unpacked.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var temporary: URL?
         do {
-            try FileManager.default.createDirectory(at: installation.unpacked, withIntermediateDirectories: true)
-            let contents = try UpdateArchive.unpack(file, named: installation.archive.lastPathComponent, into: installation.unpacked, program: installation.program)
-            try installation.prepare(build: item.build, root: contents.root, files: contents.files)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let contents = try extract(file, installation.archive.lastPathComponent, folder, installation.program)
+            let staged = try installation.stage(build: item.build, root: contents.root, files: contents.files)
+            temporary = staged.temporary
+            try lock.withLock {
+                guard !isInstalling else { throw CancellationError() }
+                try installation.commit(staged.temporary)
+                ready = item
+            }
+            installation.cleanUnpacked(keeping: staged.stage)
+            end(.ready(item))
         } catch {
-            installation.discard()
+            if let temporary { try? FileManager.default.removeItem(at: temporary) }
+            if ready == nil, !isStopped { installation.discard() } else { try? FileManager.default.removeItem(at: folder) }
             throw error
         }
-        ready = item
-        end(.ready(item))
     }
 }

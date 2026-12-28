@@ -184,7 +184,7 @@ extension RemoteWidgetRenderer {
     }
 }
 
-class WidgetRenderTestCase: XCTestCase {
+class RemoteWidgetTestCase: XCTestCase {
     var rig: WidgetHelperRig!
     var service: WidgetRenderService!
     var window: NSWindow!

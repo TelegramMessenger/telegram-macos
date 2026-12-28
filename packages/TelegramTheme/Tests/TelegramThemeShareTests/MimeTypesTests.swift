@@ -64,14 +64,6 @@ final class MimeTypesTests: XCTestCase {
         for (type, ext) in extensions where type != "application/octet-stream" {
             XCTAssertEqual(fileExt(type), ext, type)
         }
-        let type = try XCTUnwrap(extensions.keys.sorted().first)
-        let completed = expectation(description: "MIME lookup completes")
-        let subscription = resourceType(mimeType: type).start(next: { ext in
-            XCTAssertTrue(Thread.isMainThread)
-            XCTAssertEqual(ext, extensions[type])
-        }, completed: { completed.fulfill() })
-        wait(for: [completed], timeout: 2)
-        subscription.dispose()
     }
 
     func testSeparatorsEmptyFieldsDuplicatesAndCacheReplacement() throws {

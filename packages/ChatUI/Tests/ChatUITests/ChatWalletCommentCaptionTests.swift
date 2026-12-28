@@ -32,7 +32,7 @@ final class ChatWalletCommentCaptionTests: XCTestCase {
         let host = try XCTUnwrap(ChatPlainLabel.hostLayout(caption))
         XCTAssertEqual(host.spoilers.count, 1)
         XCTAssertEqual(host.spoilers[0].range, NSRange(location: 0, length: caption.attributedString.length))
-        XCTAssertEqual(host.spoilers[0].rect.minX, 0)
+        XCTAssertEqual(host.spoilers[0].rect.minX, caption.drawnOrigins[0].x, accuracy: 0.01)
         XCTAssertEqual(host.spoilers[0].rect.minY, 0)
         XCTAssertEqual(host.spoilers[0].rect.width, ink, accuracy: 0.01)
         #if canImport(CoreText)

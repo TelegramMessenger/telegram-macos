@@ -185,7 +185,14 @@ extension ChatController {
     private func applySelectionStateChange(_ value: ChatPresentationInterfaceState) {
         let mode = chatInteraction.mode
         cancel(.selection)
+        cancel(.selectedMessages)
         if let selectionState = value.selectionState {
+            var seen = Set<MessageId>()
+            run(.selectedMessages, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: selectionState.selectedIds)) |> deliverOnMainQueue).start(next: { [weak self] found in
+                let gone = seen.subtracting(found.keys)
+                seen.formUnion(found.keys)
+                if !gone.isEmpty { self?.chatInteraction.update { $0.withUpdatedSelectedMessages(($0.selectionState?.selectedIds ?? []).subtracting(gone)) } }
+            }))
             let messages = chatInteraction.selectionMessages(selectionState.selectedIds)
             let context = self.context
             run(.selection, (messages |> deliverOnMainQueue).start(next: { [weak self] messages, sendNow in

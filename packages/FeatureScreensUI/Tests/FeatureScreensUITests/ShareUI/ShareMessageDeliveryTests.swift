@@ -41,4 +41,15 @@ final class ShareMessageDeliveryTests: XCTestCase {
         let d2 = shareAwaitMessageDelivery(ids: [one], status: { _ in pipe.signal() }).start(next: { _ in count += 1 })
         pipe.putNext(.pending); d2.dispose(); pipe.putNext(.delivered); XCTAssertEqual(count, 0)
     }
+
+    func testEveryRefusingChatIsNamed() {
+        func outcome(_ peer: Int64, _ failed: Bool, _ reason: PendingMessageFailureReason? = nil) -> ShareMessageDeliveryOutcome {
+            ShareMessageDeliveryOutcome(id: id(Int32(peer), peer: peer), failed: failed, failureReason: reason)
+        }
+        let five = [outcome(1, false), outcome(2, true, .flood), outcome(3, false), outcome(4, true, .slowmodeActive), outcome(2, true, .flood)]
+        let refusal = shareRefusal(five.filter(\.failed))
+        XCTAssertEqual(refusal.peerIds, [five[1].id.peerId, five[3].id.peerId])
+        XCTAssertNil(refusal.reason)
+        XCTAssertEqual(shareRefusal([five[1], five[4]]).reason, .flood)
+    }
 }

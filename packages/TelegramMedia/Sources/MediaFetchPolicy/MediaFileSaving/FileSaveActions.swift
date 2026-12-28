@@ -58,7 +58,6 @@ public struct MediaExport {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
 
-    private var name: String? { file?.fileName.flatMap { $0.isEmpty ? nil : $0 } }
     private var pathExtension: String { file.map { savedExtension($0) } ?? kMediaImageExt }
     private var mediaBox: MediaBox { postbox.mediaBox }
     private var isBlocked: Bool { file.map { lockdownFileRule($0, scope: .extended) == .never } ?? false }
@@ -68,7 +67,7 @@ public struct MediaExport {
         authorize {
             let isVideo = file?.mimeType.hasPrefix("video/") == true
             let ext = pathExtension
-            let request = PlatformSavePanelRequest(nameFieldStringValue: name ?? "\(savedFileDate()).\(ext)", fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
+            let request = PlatformSavePanelRequest(nameFieldStringValue: savedName(file), fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
             FeatureFilePanelsHooks.askWhereToSave(request, host: .above(window: window), for: noticeWindow) { result in
                 guard let url = result.value else { return }
                 guard !isBlocked else { return explainLockdownFileBlock(for: noticeWindow) }
@@ -107,7 +106,7 @@ public struct MediaExport {
     }
 
     private func temporaryCopy(of path: String) -> String? {
-        let name = name ?? path.nsstring.lastPathComponent + "." + pathExtension
+        let name = savedName(file)
         return file.map { lockdownFileTemporaryCopy($0, path: path, fileName: name) } ?? MediaBoxContent.temporaryCopy(path: path, fileName: name)
     }
 

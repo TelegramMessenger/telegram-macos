@@ -178,8 +178,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private let statisticsAds = DisposableDict<PeerId>()
     deinit { savedOrder.dispose(); statisticsAds.dispose() }
 
-    public func setStatisticsAdsRestricted(_ restricted: Bool, for id: PeerId) {
-        statisticsAds.set(engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted).start(), forKey: id)
+    public func setStatisticsAdsRestricted(_ restricted: Bool, for id: PeerId, refused: @escaping () -> Void) {
+        statisticsAds.set((engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted) |> deliverOnMainQueue).start(error: { _ in refused() }), forKey: id)
     }
 
     public func setting(_ key: String) -> LoomAppSetting? { nil }

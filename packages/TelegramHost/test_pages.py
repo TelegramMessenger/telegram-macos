@@ -813,6 +813,17 @@ final class Host {
         self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
         self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
 
+    def test_the_survey_supplies_a_channel_post_and_a_venue_only_to_their_pages(self):
+        post = pages.request({"id": "statistics.message", "requires": ["account", "postId"]}, 'state peerId = ""')
+        self.assertEqual(post["state"]["peerId"], pages.CHANNEL)
+        self.assertEqual(post["state"]["postId"], f"message:{pages.CHANNEL}:0:2")
+        preview = pages.request({"id": "location.preview", "requires": ["account", "venue"]}, "")
+        self.assertEqual(preview["state"]["venue"], {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"})
+        plain = pages.request({"id": "chat.screen"}, 'state postId = ""\nstate venue = nil')
+        self.assertEqual(plain["state"]["peerId"], pages.USER)
+        self.assertNotIn("postId", plain["state"])
+        self.assertNotIn("venue", plain["state"])
+
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
         source = 'state peer = ""'

@@ -51,6 +51,10 @@ public extension AccountContextProtocol {
     func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
+    func setCopyProtection(_ enabled: Bool, in peerId: PeerId) -> Signal<CopyProtectionResult, Void> {
+        engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> map(Optional.some) |> then(.single(nil)) |> take(1)
+        |> castError(Void.self) |> mapToSignal { $0.map { .single($0) } ?? .fail(()) }
+    }
     func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: PeerId) -> Signal<Never, Void> {
         let missing = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> castError(Void.self) |> map { peer -> TelegramChatBannedRightsFlags in
             let peer = peer?._asPeer()

@@ -7,7 +7,7 @@ import TelegramCore
 
 final class UpdatesServer: OfflineServer {
     private enum Wire {
-        static let getDifference = int(432207715), differenceEmpty = int(1567990072), updateShortMessage = int(826001400), updateShort = int(2027216577), updateDeleteMessages = int(-1576161051), updateEditMessage = int(-469536605), updateReadMessagesContents = int(-131960447), message = int(-117332866), peerUser = int(1498486562)
+        static let getDifference = int(432207715), differenceEmpty = int(1567990072), updateShortMessage = int(826001400), updateShort = int(2027216577), updateDeleteMessages = int(-1576161051), updateEditMessage = int(-469536605), updateReadMessagesContents = int(-131960447), message = int(-117332866), updateReadChannelDiscussionInbox = int(-693004986), peerUser = int(1498486562)
         static let messageReactions = int(171155211), reactionCount = int(-1546531968), messagePeerReaction = int(-1938180548), reactionEmoji = int(455247544), vector = int(481674261), silent: Int32 = 1 << 13
 
         static func int(_ value: Int32) -> Data { Data((0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }) }
@@ -47,6 +47,11 @@ final class UpdatesServer: OfflineServer {
         let recent = one + Wire.messagePeerReaction + Wire.int(isUnseen ? 1 << 1 : 0) + user + now + reaction
         let message = [1 << 1 | 1 << 20, 0, id.id].map(Wire.int).reduce(Wire.message, +) + user + now + Wire.string("Question")
         update(Wire.updateEditMessage + message + count + recent)
+    }
+
+    func readTopic(_ id: Int32, in chat: PeerId, upTo max: Int32) {
+        let read = Wire.updateReadChannelDiscussionInbox + Wire.int(0) + Wire.id(chat) + Wire.int(id) + Wire.int(max)
+        receive(Wire.updateShort + read + Wire.int(Int32(Date().timeIntervalSince1970)))
     }
 
     private func update(_ body: Data, _ ids: [Int32]? = nil) {

@@ -3,6 +3,23 @@ mod support;
 use telegram_display_layout::{Layout, MOST_MONITORS, Monitor, Rect};
 
 #[test]
+fn whole_and_partial_windows_keep_the_largest_intersection() {
+    use telegram_display_layout::{Layout, Monitor, Rect};
+    let monitor = |left: i32, id, scale| Monitor {
+        identifier: id,
+        bounds: Rect { left, top: 0, right: left + 100, bottom: 100 },
+        work_area: None, scale, refresh_rate: 60.0, is_primary: left == 0,
+    };
+    let layout = Layout::new(&[monitor(0, "A", 1.0), monitor(120, "B", 2.0)]).unwrap();
+    let screen = |left, right| layout.screen_of(Rect { left, top: 0, right, bottom: 50 });
+    assert_eq!(screen(0, 100), Some(0));
+    assert_eq!(screen(100, 120), None);
+    assert_eq!(screen(120, 200), Some(1));
+    assert_eq!(screen(75, 145), Some(0));
+    assert_eq!(screen(75, 146), Some(1));
+}
+
+#[test]
 fn the_answers_of_swift_are_repeated_to_the_bit() {
     for (number, line) in include_str!("swift.txt").lines().enumerate() {
         let (case, expected) = line.split_once('\t').expect("a case and its answer");
@@ -26,4 +43,19 @@ fn a_list_it_does_not_answer_for_is_left_to_the_caller() {
     let far = Rect { left: i32::MIN, top: i32::MIN, right: i32::MAX, bottom: i32::MAX };
     let layout = Layout::new(&[Monitor { bounds: far, ..monitor }]).expect("the largest monitor");
     assert!(layout.frame_of(far).is_some() && layout.location(i32::MIN, i32::MAX).is_some());
+}
+
+#[test]
+fn pointer_position_matches_the_frame_of_the_nearest_pixel() {
+    use telegram_display_layout::{Layout, Monitor, Rect};
+    let monitor = |left: i32, id, scale| Monitor {
+        identifier: id,
+        bounds: Rect { left, top: 0, right: left + 100, bottom: 100 },
+        work_area: None, scale, refresh_rate: 60.0, is_primary: left == 0,
+    };
+    let layout = Layout::new(&[monitor(0, "A", 1.0), monitor(120, "B", 2.0)]).unwrap();
+    for (x, pixel) in [(0, 0), (99, 99), (100, 99), (109, 99), (110, 120), (121, 121), (240, 219)] {
+        let frame = layout.frame_of(Rect { left: pixel, top: 5, right: pixel, bottom: 5 }).unwrap();
+        assert_eq!(layout.location(x, 5), Some((frame.x, frame.y)));
+    }
 }

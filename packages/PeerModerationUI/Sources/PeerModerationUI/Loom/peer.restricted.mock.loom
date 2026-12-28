@@ -2,6 +2,7 @@ scenario "default" {
     width(350)
     height(1200)
     library("time.now", 1800000000)
+    library("ui.request", ["flags": nil])
     state(
         peerId: "10", memberId: "1", participant: "member", reference: 1800000000,
         chat: ["defaults": 8388608, "isForum": false, "isGroup": true, "isChannel": true],
@@ -13,6 +14,7 @@ scenario "exception" {
     width(350)
     height(1200)
     library("time.now", 1800000000)
+    library("ui.request", ["flags": 17, "until": 1800003600])
     state(
         peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
         banFlags: 17, banUntil: 1800003600, bannedBy: "5", bannedAt: 1799996400,
@@ -26,6 +28,7 @@ scenario "stickers" {
     width(350)
     height(1200)
     library("time.now", 1800000000)
+    library("ui.request", ["flags": 524296, "until": 2147483647])
     state(
         peerId: "10", memberId: "3", participant: "member", reference: 1800000000,
         banFlags: 524296, banUntil: 2147483647,
@@ -38,4 +41,100 @@ scenario "unavailable" {
     width(350)
     height(600)
     state(peerId: "10", memberId: "1", chat: ["defaults": nil, "isForum": false, "isGroup": true, "isChannel": true])
+}
+
+scenario "all media banned" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["flags": 167248376, "until": 2147483647])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 167248376, banUntil: 2147483647, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil]
+    )
+}
+
+scenario "run out" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["flags": 120, "until": 1799999700])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 120, banUntil: 1799999700, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 131072, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil]
+    )
+}
+
+scenario "banned elsewhere" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["flags": 33685632, "until": 1800086400])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 131072, banUntil: 1800604800, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil],
+        group: ["id": "10", "kind": "channel", "title": "Lab Group"]
+    )
+}
+
+scenario "lifted elsewhere" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["flags": nil])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 131072, banUntil: 1800604800, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil],
+        group: ["id": "10", "kind": "channel", "title": "Lab Group"]
+    )
+}
+
+scenario "removed elsewhere" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["flags": 1, "until": 2147483647])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 131072, banUntil: 1800604800, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil],
+        group: ["id": "10", "kind": "channel", "title": "Lab Group"]
+    )
+}
+
+scenario "left elsewhere" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["value": nil])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 131072, banUntil: 1800604800, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil],
+        group: ["id": "10", "kind": "channel", "title": "Lab Group"]
+    )
+}
+
+scenario "no answer" {
+    width(350)
+    height(1200)
+    library("time.now", 1800000000)
+    library("ui.request", ["error": "timeout"])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 131072, banUntil: 1800604800, bannedBy: "5", bannedAt: 1799996400,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen", "deleted": false, "presence": nil],
+        group: ["id": "10", "kind": "channel", "title": "Lab Group"]
+    )
 }
