@@ -98,8 +98,6 @@
  "packages/SettingsUI:tests": 10,
  "packages/StarsUI": 32,
  "packages/StarsUI:tests": 2,
- "packages/StatisticsUI": 3,
- "packages/StatisticsUI:tests": 1,
  "packages/StoriesUI": 32,
  "packages/StoriesUI:tests": 8,
  "packages/TelegramCallsCore": 13,
