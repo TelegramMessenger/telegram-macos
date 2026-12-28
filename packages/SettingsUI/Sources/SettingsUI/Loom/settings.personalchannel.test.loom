@@ -11,6 +11,18 @@ test "the selected channel follows the hide row and deferred rows continue the c
 test "picking a deferred channel sets it" {
     tap("25")
     expectCall("account.setPersonalChannel", args: ["25"])
+    expectCall("ui.toast", args: ["Personal Channel Updated"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a channel that the server refused is not shown as saved" {
+    scenario("refused")
+    tap("25")
+    tap("1")
+    expectCall("account.setPersonalChannel", count: 2)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
 }
 
 test "the hide row clears the channel" {
