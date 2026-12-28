@@ -119,13 +119,19 @@ def bash(script, *arguments):
 def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
+    outputs = [library]
+    if SYSTEM == "Windows" and any(script == media[0] for media in MEDIA_LIBRARIES):
+        outputs.append(library.with_suffix(".dll"))
+    ready = all(file.is_file() for file in outputs)
     cargo_ready = cargo_tree is None or all((cargo_tree / name).is_file() for name in ("Cargo.toml", "Cargo.lock"))
-    if not build and (not library.is_file() or not cargo_ready):
+    if not build and (not ready or not cargo_ready):
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
     built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
-    if cargo_ready and built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
-        return True
+    if ready and cargo_ready and built and stamp.saved(folder) == [built]:
+        stamped = (folder / stamp.NAME).stat().st_mtime_ns
+        if all(file.stat().st_mtime_ns <= stamped for file in outputs):
+            return True
     if not build:
         return False
     stamp.begin(folder)
