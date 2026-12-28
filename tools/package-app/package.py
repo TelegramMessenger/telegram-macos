@@ -76,7 +76,7 @@ here=${launcher%/*}
 for folder in /lib /usr/lib /lib64 /usr/lib64 @MULTIARCH@; do
     [ -e "$folder/libasound.so.2" ] && exec "$here/@PROGRAM@" "$@"
 done
-LD_LIBRARY_PATH="$here/lib/sound" exec "$here/@PROGRAM@" "$@"
+LD_LIBRARY_PATH='$ORIGIN/lib/sound' exec "$here/@PROGRAM@" "$@"
 """
 MENU = r"""#!/bin/sh
 set -e
