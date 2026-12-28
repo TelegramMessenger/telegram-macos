@@ -1678,7 +1678,7 @@ private final class PreviewSenderSession {
                 let batch: [Media] = state.payAmount.map { amount in
                     part.paid.map { TelegramMediaPaidContent(amount: amount, extendedMedia: medias[$0].map { .full(media: $0) }) }
                 } ?? Array(medias[part.items])
-                self.chat.sendMediasObserved(batch, input, part.isAlbum,
+                self.chat.sendMediasObserved(batch, index == 0 ? input : .init(), part.isAlbum,
                     index == 0 ? additionalMessage : nil, silent, atDate, false, effect, delivery.leading,
                     submission: submission, part: index + 1, spoilerIndices: Set(spoilers.indices.filter { spoilers[$0] }))
             }
