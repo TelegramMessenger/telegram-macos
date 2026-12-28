@@ -240,16 +240,19 @@ test "stickers send only into a chat, never masks or locked premium, and schedul
     expectCall("ui.commitMedia", count: 0)
 }
 
-test "custom emoji insert needs Premium and a chat in its normal state" {
-    set(chat: ["hasChat": true, "normalState": true], isPremium: true)
-    expect(canInsertEmoji())
+test "custom emoji insert needs a chat in its normal state, and Premium only for a premium emoji" {
     set(chat: ["hasChat": true, "normalState": false], isPremium: true)
-    expect(!canInsertEmoji())
-    set(chat: ["hasChat": true, "normalState": true], isPremium: false)
-    expect(!canInsertEmoji())
-    set(chat: ["hasChat": true, "normalState": false], isPremium: true)
-    handle("emojiPressed", args: [["id": "1"], ["id": "7"]])
+    expect(!canInsertEmoji(["premiumEmoji": true]) && !canInsertEmoji(["premiumEmoji": false]))
+    handle("emojiPressed", args: [["id": "1"], ["id": "7", "premiumEmoji": true]])
+    set(chat: ["hasChat": true, "normalState": true])
+    expect(canInsertEmoji(["premiumEmoji": true]) && canInsertEmoji(["premiumEmoji": false]))
+    set(isPremium: false)
+    expect(!canInsertEmoji(["premiumEmoji": true]))
+    handle("emojiPressed", args: [["id": "1"], ["id": "7", "premiumEmoji": true]])
     expectCall("ui.commitMedia", count: 0)
+    expectCall("ui.alert", args: [l10n("EmojiPack.PremiumAlert"), "", "unlockEmoji"], count: 1)
+    handle("emojiPressed", args: [["id": "1"], ["id": "8", "premiumEmoji": false]])
+    expectCall("ui.commitMedia", args: ["sent", "packFile:1/8", "emoji", false, false], count: 1)
 }
 
 test "an own pack accepts new stickers until it holds 120" {

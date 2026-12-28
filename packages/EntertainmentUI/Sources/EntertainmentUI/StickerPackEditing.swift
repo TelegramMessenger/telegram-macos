@@ -363,7 +363,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
                 }
                 let mask = file.attributes.contains { if case .Sticker(_, _, .some) = $0 { return true }; return false }
                 return ["id": .string(id), "emojiText": item.file.customEmojiAlt.map(Value.string) ?? .null,
-                        "stickerText": item.file.stickerDisplayText.map(Value.string) ?? .null, "premium": .bool(premium), "mask": .bool(mask),
+                        "stickerText": item.file.stickerDisplayText.map(Value.string) ?? .null, "premium": .bool(premium), "premiumEmoji": .bool(file.isPremiumEmoji), "mask": .bool(mask),
                         "dimensions": StickerPremiumPreview.dimensionsRecord(file.dimensions?.size), "effectDimensions": premium ? StickerPremiumPreview.dimensionsRecord(file.premiumEffect?.dimensions.size) : .null]
             }
             if sets[key] == nil { sets[key] = pack }

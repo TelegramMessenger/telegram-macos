@@ -111,7 +111,7 @@ func packMenu(pack) = [["id": "share", "title": l10n("Modal.Share"), "icon": "me
         : mode == "install" && count(packs) == 1 && installed(pack) ? [removeItem("remove")] : [])
 func canSchedule() = chat.hasChat && chat.canSchedule == true
 func canSendSticker(file, scheduled) = chat.hasChat && !file.mask && (!file.premium || isPremium) && (!scheduled || canSchedule())
-func canInsertEmoji() = chat.hasChat && isPremium && chat.normalState == true
+func canInsertEmoji(file) = chat.hasChat && (isPremium || !file.premiumEmoji) && chat.normalState == true
 func stickerMenu(pack, file) = file.premium && !isPremium ? []
     : (chat.hasChat && !file.mask ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]]
         + (canSchedule() ? [["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : []) : [])
@@ -266,9 +266,9 @@ on stickerPressed(pack, file) {
 
 on emojiPressed(pack, file) {
     if chat.hasChat {
-        if !isPremium {
+        if file.premiumEmoji && !isPremium {
             ui.alert(l10n("EmojiPack.PremiumAlert"), "", "unlockEmoji")
-        } else if !sending && canInsertEmoji() {
+        } else if !sending && canInsertEmoji(file) {
             sending = true
             ui.commitMedia("sent", "packFile:" + pack.id + "/" + file.id, "emoji", false, false)
         }
