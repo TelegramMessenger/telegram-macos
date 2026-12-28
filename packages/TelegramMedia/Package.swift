@@ -67,7 +67,7 @@ package = Package(
         .testTarget(
             name: "TelegramMediaTests",
             dependencies: [
-                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices", condition: .when(platforms: [.linux])),
+                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),

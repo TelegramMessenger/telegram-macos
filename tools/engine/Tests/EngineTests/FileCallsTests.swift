@@ -37,6 +37,8 @@ final class FileCallsTests: FolderTests {
         try write("first", to: "partial")
         XCTAssertEqual(posix_rename(partial, complete), 0)
         XCTAssertEqual(try read("complete"), "first")
+        XCTAssertTrue(MediaBoxContent.export(path: complete, to: partial))
+        XCTAssertEqual(try names(), ["complete", "partial"])
         let reader = posix_open(complete, POSIX_O_RDONLY, 0)
         XCTAssertEqual([posix_fsync(reader), posix_fcntl(reader, POSIX_F_FULLFSYNC, 0), posix_close(reader)], [0, 0, 0])
         try write("second", to: "partial")

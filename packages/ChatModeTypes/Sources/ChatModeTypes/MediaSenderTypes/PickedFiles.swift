@@ -1,9 +1,10 @@
 import Foundation
 import Localization
+import PlatformServices
 
 public func readableFiles(_ urls: [URL], refused: @escaping (String) -> Void) -> [URL] {
     let readable = urls.filter { url in
-        let path = url.resolvingSymlinksInPath().path, type = (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType
+        let path = url.followingLinks.path, type = (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType
         return (type == .typeRegular || type == .typeDirectory) && FileManager.default.isReadableFile(atPath: path)
     }
     let names = urls.filter { !readable.contains($0) }.map(\.lastPathComponent)

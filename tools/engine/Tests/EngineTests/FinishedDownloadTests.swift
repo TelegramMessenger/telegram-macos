@@ -1,4 +1,5 @@
 import Foundation
+import PortableFoundation
 import SwiftSignalKit
 @testable import Postbox
 import XCTest
@@ -69,7 +70,7 @@ final class FinishedDownloadTests: XCTestCase {
 
     private func encrypt() { (box.encryption.keyProvider, box.encryption.encryptsWrites) = ({ MediaBoxEncryptionKey(id: 1, key: Data(repeating: 7, count: 32)) }, true) }
 
-    private func smallFiles(_ resource: PictureResource) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: box.basePath + "/cache")) ?? []).filter { $0.hasPrefix(resource.id.stringRepresentation + ":") } }
+    private func smallFiles(_ resource: PictureResource) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: box.basePath + "/cache")) ?? []).filter { $0.hasPrefix(resource.id.stringRepresentation + String(mediaBoxRepresentationSeparator)) } }
 
     func testThirtySmallerPicturesFlushTogetherAndOneAskedAgainIsMadeOnce() {
         let resources = (0 ..< 30).map { PictureResource("small-\($0)") }, shown = expectation(description: "shown")
@@ -126,7 +127,7 @@ final class FinishedDownloadTests: XCTestCase {
         let running = holding(1) { [ask(resource)] }
         defer { try? FileManager.default.removeItem(at: after) }
         try FileManager.default.copyItem(at: root, to: after)
-        for name in smallFiles(resource) { truncate(after.path + "/cache/" + name, 1000) }
+        for name in smallFiles(resource) { _ = posix_truncate(after.path + "/cache/" + name, 1000) }
         let held = box
         box = MediaBox(basePath: after.path, isMainProcess: true)
         encrypt()

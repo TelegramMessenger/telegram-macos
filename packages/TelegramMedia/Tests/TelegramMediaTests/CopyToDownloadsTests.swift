@@ -5,9 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
-#if os(Linux)
 import PlatformTestSupport
-#endif
 import XCTest
 
 final class CopyToDownloadsTests: XCTestCase {
@@ -15,16 +13,8 @@ final class CopyToDownloadsTests: XCTestCase {
     private let names = ["photo.jpg", "README", "Кэш 動画.tar.gz", String(repeating: "я", count: 125) + ".txt"]
 
     func testDownloadKeepsWhatAnotherProgramStagesAndLeavesNothing() throws {
-        try checkDownloads(in: [manager.temporaryDirectory])
+        try checkDownloads(in: [manager.temporaryDirectory] + otherVolumes())
     }
-
-    #if os(Linux)
-    func testDownloadReachesAFolderOutsideTheTemporaryVolume() throws {
-        let volumes = try otherVolumes()
-        try XCTSkipIf(volumes.isEmpty, "needs a second volume")
-        try checkDownloads(in: volumes)
-    }
-    #endif
 
     func testOnlyAFolderInsideTheHomeFolderIsCreatedAgain() throws {
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)

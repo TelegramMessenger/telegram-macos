@@ -55,9 +55,10 @@ public extension PlatformServicing {
 public extension URL {
     var followingLinks: URL {
         #if os(Windows)
-        let target = absoluteURL.resolvingSymlinksInPath()
-        guard target.relativePath.hasPrefix("UNC/") else { return path.hasPrefix("//") ? self : target }
-        return URL(fileURLWithPath: "//" + target.relativePath.dropFirst(4))
+        let target = absoluteURL.resolvingSymlinksInPath(), name = target.relativePath
+        let start = name.hasPrefix("UNC/") ? 4 : name.hasPrefix("/") && !path.hasPrefix("/") ? 1 : 0
+        guard start > 0 else { return path.hasPrefix("//") ? self : target }
+        return URL(fileURLWithPath: "//" + name.dropFirst(start))
         #else
         return resolvingSymlinksInPath()
         #endif
