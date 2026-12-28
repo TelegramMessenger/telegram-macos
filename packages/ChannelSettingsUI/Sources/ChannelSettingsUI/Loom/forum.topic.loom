@@ -199,7 +199,7 @@ ZStack(alignment: .topLeading) {
             Spacer().frame(height: sectionGap)
             Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicName" : "ForumTopic.Edit.TopicName"))
             Card {
-                ZStack(alignment: .topLeading) {
+                ZStack(alignment: .leading) {
                     HStack(spacing: 0) {
                         InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true)
                             .busy(creating())
@@ -218,8 +218,8 @@ ZStack(alignment: .topLeading) {
                             .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
                                 scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
                                 duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
-                    }.padding(leading: 12, top: 4)
-                }.fillWidth()
+                    }.padding(leading: 12)
+                }.pixelCenter("round").fillWidth().id("nameRow")
             }
             SectionGap()
             Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))

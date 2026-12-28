@@ -261,3 +261,7 @@ test "Done sends only the name or the icon that was changed" {
     handle("done")
     expectCall("peers.editForumTopic", args: [peer, "7", "DesignNews", nil, nil], count: 1)
 }
+
+test "the icon of the topic stands in the middle of the row with its name" {
+    expect(abs(element("topicIcon").frame.y * 2 + element("topicIcon").frame.height - element("nameRow").frame.y * 2 - element("nameRow").frame.height) <= 1)
+}
