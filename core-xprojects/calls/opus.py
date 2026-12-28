@@ -52,8 +52,10 @@ def build(archive, checksum, output, system=os.name, jobs=os.cpu_count()):
 def main():
     parser = argparse.ArgumentParser(description="Build only Opus, for the voice recorder in packages/MediaRecorder")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     options = parser.parse_args()
+    if options.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     missing = [tool for tool in TOOLS[os.name] if shutil.which(tool) is None]
     if missing:
         sys.exit(f"install {' '.join(missing)}")
