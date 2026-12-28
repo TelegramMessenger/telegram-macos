@@ -7,11 +7,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasSpanTests: AppKitTestCase {
     private func canvas(_ texts: [String]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs(texts.enumerated().map {
-            ParagraphBlock(id: BlockID("p\($0.offset)"), runs: [TextRun(text: $0.element)])
-        }, width: 300)
-        return v
+        makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: 300)
     }
 
     func test_spansMatchCorePositionModel() {

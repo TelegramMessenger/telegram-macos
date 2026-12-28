@@ -13,8 +13,7 @@ extension DocumentEditor {
     }
 
     func replace(globalRange r: (Int, Int), withText text: String) {
-        let lo = min(r.0, r.1), hi = max(r.0, r.1)
-        editing { applySelectionReplace(globalFrom: lo, globalTo: hi, text: text) }
+        editing { applySelectionReplace(globalFrom: r.0, globalTo: r.1, text: text) }
     }
 
     func typingAttributeDict(region: LeafTextRegion, atLocal location: Int) -> [NSAttributedString.Key: Any] {

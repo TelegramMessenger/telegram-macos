@@ -33,18 +33,18 @@ extension DocumentEditor {
         }
     }
 
-    func mediaBoxesFullyCovered() -> [CanvasBlock] {
-        guard selFrom != selTo else { return [] }
+    func mediaBoxesFullyCovered(from: Int, to: Int) -> [CanvasBlock] {
+        guard from != to else { return [] }
         return boxes.filter { box in
             if box is CaptionedMediaBlock {
-                return selFrom <= box.nodeStart && selTo >= box.textStart + box.textLength
+                return from <= box.nodeStart && to >= box.textStart + box.textLength
             }
             if box is TableBlockBox {
                 guard let last = box.leafRegions().last else { return false }
-                return selFrom <= box.nodeStart && selTo >= last.globalStart + last.length
+                return from <= box.nodeStart && to >= last.globalStart + last.length
             }
             if box is ButtonRowBox {
-                return selFrom <= box.nodeStart && selTo >= box.nodeStart + box.nodeSize - 2
+                return from <= box.nodeStart && to >= box.nodeStart + box.nodeSize - 2
             }
             return false
         }
