@@ -132,6 +132,29 @@ class RewriteManifestTests(unittest.TestCase):
         self.assertEqual(result.count("packages/LoomNative"), 1)
         self.assertEqual(result.count('.product(name: "LoomNative", package: "LoomNative")'), 1)
 
+    def test_preserve_target_name(self):
+        source = '.target(name: "TGUIKit", dependencies: [])'
+        self.assertEqual(tool.rewrite_manifest(source), source)
+
+    def test_ignore_commented_package(self):
+        source = 'dependencies: [\n// .package(path: "../LoomNative"),\n.package(path: "../TGUIKit"),\n]'
+        expected = 'dependencies: [\n// .package(path: "../LoomNative"),\n.package(name: "LoomNative", path: "../LoomNative"),\n]'
+        self.assertEqual(tool.rewrite_manifest(source), expected)
+
+    def test_dedupe_inline_packages(self):
+        source = 'dependencies: [.package(path: "../LoomNative"), .package(path: "../TGUIKit"),]'
+        expected = 'dependencies: [.package(path: "../LoomNative"), ]'
+        result = tool.rewrite_manifest(source)
+        self.assertEqual(result.count('.package('), 1)
+        self.assertNotIn("TGUIKit", result)
+        self.assertEqual(result.strip(), expected.strip())
+
+    def test_bare_relative_package(self):
+        self.assertEqual(
+            tool.rewrite_manifest('.package(path: "TGUIKit")'),
+            '.package(name: "LoomNative", path: "LoomNative")',
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

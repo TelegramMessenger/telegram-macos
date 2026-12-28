@@ -25,11 +25,11 @@ IMPORT = re.compile(r"^(\s*)(@testable\s+)?import\s+TGUIKit(\s*//.*)?\s*$")
 SCOPED = re.compile(r"^(\s*import\s+(?:class|struct|enum|protocol|func|var|let|typealias)\s+)TGUIKit\.")
 LOOM_NATIVE = re.compile(r"^\s*(@testable\s+)?import\s+LoomNative\s*(?://.*)?$")
 QUALIFIED = re.compile(r"(?<![\w.\"])TGUIKit\.(?=[A-Za-z_])")
-PACKAGE_DEP = re.compile(r"\.package\((name:\s*\"TGUIKit\",\s*)?path:\s*\"([^\"]*/)TGUIKit\"\)")
+PACKAGE_DEP = re.compile(r"\.package\((name:\s*\"TGUIKit\",\s*)?path:\s*\"((?:[^\"/]*/)*)TGUIKit\"\)")
 PRODUCT = re.compile(r"\.product\(name:\s*\"TGUIKit\",\s*package:\s*\"TGUIKit\"")
 TARGET_NAME = re.compile(r"(?<=[\[,\s])\"TGUIKit\"(?=\s*[,\]])")
-LOOM_NATIVE_PACKAGE = re.compile(r"path:\s*\"[^\"]*/LoomNative\"")
-PACKAGE_LINE = re.compile(r"\n[ \t]*\.package\((?:name:\s*\"TGUIKit\",\s*)?path:\s*\"[^\"]*/TGUIKit\"\),[ \t]*(?=\n)")
+LOOM_NATIVE_PACKAGE = re.compile(r"\.package\([^)]*path:\s*\"(?:[^\"/]*/)*LoomNative\"")
+PACKAGE_LINE = re.compile(r"(?:\n[ \t]*\.package\((?:name:\s*\"TGUIKit\",\s*)?path:\s*\"(?:[^\"/]*/)*TGUIKit\"\),[ \t]*(?=\n)|\.package\((?:name:\s*\"TGUIKit\",\s*)?path:\s*\"(?:[^\"/]*/)*TGUIKit\"\),[ \t]*)")
 PRODUCT_LINE = re.compile(r"\n[ \t]*(?:\.product\(name:\s*\"TGUIKit\",\s*package:\s*\"TGUIKit\"[^)]*\)|\"TGUIKit\"),[ \t]*(?=\n)")
 DEPENDENCIES = re.compile(r'\bdependencies\s*:\s*\[(?:[^\[\]]|\[[.\w,\s]*\])*\]')
 NATIVE_PRODUCT = re.compile(r'(?:\[|,)\s*(?:\.product\(name:\s*"LoomNative",\s*package:\s*"LoomNative"\)|"LoomNative")\s*(?=,|\])')
@@ -101,13 +101,23 @@ def drop_duplicate_products(match):
     return PRODUCT_LINE.sub("", dependencies)
 
 
+def _has_active_loom_native_package(text):
+    if swift_code_tokens is None:
+        return LOOM_NATIVE_PACKAGE.search(text) is not None
+    code_starts = {token.start for token in swift_code_tokens(text)}
+    return any(match.start() in code_starts for match in LOOM_NATIVE_PACKAGE.finditer(text))
+
+
 def rewrite_manifest(text):
-    if LOOM_NATIVE_PACKAGE.search(text):
+    if _has_active_loom_native_package(text):
         text = PACKAGE_LINE.sub("", text)
         text = DEPENDENCIES.sub(drop_duplicate_products, text)
     text = PACKAGE_DEP.sub(lambda m: f'.package(name: "LoomNative", path: "{m.group(2)}LoomNative")', text)
     text = PRODUCT.sub('.product(name: "LoomNative", package: "LoomNative"', text)
-    return TARGET_NAME.sub('.product(name: "LoomNative", package: "LoomNative")', text)
+    return DEPENDENCIES.sub(
+        lambda m: TARGET_NAME.sub('.product(name: "LoomNative", package: "LoomNative")', m.group()),
+        text,
+    )
 
 
 def main():
