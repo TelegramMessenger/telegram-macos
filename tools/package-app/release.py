@@ -73,28 +73,37 @@ def linux_entrypoint_problem(archive, entries, root):
 def beginnings(path, wanted):
     found = {}
     roots = set()
+    problem = None
 
-    def parts_in_root(name, symlink):
+    def parts_in_root(name, symlink, directory):
+        nonlocal problem
         if symlink:
             raise ValueError("the updater cannot install symbolic links")
         parts = name.split("/")
         roots.add(parts[0])
         if parts[0] in ("", ".", "..") or len(roots) != 1:
             raise ValueError("archive must contain a single app directory")
+        relative = tar_path(parts[1:])
+        if not directory and relative and relative[0].lower().startswith(".telegram-update") and problem is None:
+            problem = f"contains reserved update path {'/'.join(relative)}"
         return parts
 
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:
             for member in archive.infolist():
-                parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(member.external_attr >> 16))
+                mode = member.external_attr >> 16
+                directory = (member.is_dir() or
+                             (member.create_system == 3 and stat.S_ISDIR(mode)) or
+                             (member.create_system == 0 and bool(member.external_attr & 0x10)))
+                parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(mode), directory)
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
-        return found, None
+        return found, problem
     entries = {}
     with tarfile.open(path) as archive:
         for member in archive:
-            parts = parts_in_root(member.name, member.issym())
+            parts = parts_in_root(member.name, member.issym(), member.isdir())
             canonical = tar_path(parts)
             if canonical is not None:
                 if member.isfile():
@@ -107,13 +116,14 @@ def beginnings(path, wanted):
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
                 found[parts[1]] = archive.extractfile(member).read(1 << 16)
         system = package_system(found)
-        problem = linux_entrypoint_problem(archive, entries, next(iter(roots))) if system and system.startswith("linux-") else None
+        if problem is None and system and system.startswith("linux-"):
+            problem = linux_entrypoint_problem(archive, entries, next(iter(roots)))
     return found, problem
 
 
 def read_package(path):
     try:
-        files, entrypoint_problem = beginnings(path, {"Info.plist", *PROGRAMS})
+        files, archive_problem = beginnings(path, {"Info.plist", *PROGRAMS})
         information = plistlib.loads(files["Info.plist"])
     except FileNotFoundError:
         sys.exit(f"{path} does not exist")
@@ -122,8 +132,8 @@ def read_package(path):
     system = package_system(files)
     if system is None:
         sys.exit(f"{path} holds no program for Linux or Windows")
-    if entrypoint_problem:
-        sys.exit(f"{path} {entrypoint_problem}")
+    if archive_problem:
+        sys.exit(f"{path} {archive_problem}")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
     return {
