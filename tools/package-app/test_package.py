@@ -1618,6 +1618,52 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
                          f"[Added Associations]\n{tg}={other};\n{removed}")
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib on Linux")
+    def test_remove_forgets_its_default_in_the_current_desktops(self):
+        release = os.environ.get("TELEGRAM_TEST_RELEASE")
+        if not release:
+            self.skipTest("requires TELEGRAM_TEST_RELEASE")
+        self.output = self.root / "Release with spaces"
+        self.output.mkdir()
+        shutil.copy2(Path(release) / "Telegram", self.output / "Telegram")
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        env = os.environ | {"HOME": str(self.root), "XDG_CURRENT_DESKTOP": "Unlisted:KDE",
+                            "XDG_CONFIG_HOME": str(self.root / "config"), "XDG_CONFIG_DIRS": str(self.root / "system-config"),
+                            "XDG_DATA_HOME": str(self.root / "data"), "XDG_DATA_DIRS": str(self.root / "system-data"),
+                            "LC_ALL": "C"}
+        tg = "x-scheme-handler/tg"
+        other = self.put("data/applications/other.desktop",
+                         f"[Desktop Entry]\nType=Application\nName=Other\nExec=/bin/sh\nMimeType={tg};\n")
+        foreign = self.put("data/applications/org.telegram.LinkHandler.tg.desktop",
+                           "[Desktop Entry]\nType=Application\nName=Foreign\nExec=/bin/sh\nTryExec=/bin/sh\n")
+        generic = self.put("config/mimeapps.list", f"[Default Applications]\n{tg}=other.desktop;\n")
+        desktop_default = "[Default Applications]\n"
+        preserved = "text/plain=telegram.desktop;\n[Added Associations]\n" + f"{tg}=telegram.desktop;\n"
+        original = desktop_default + f"{tg}=telegram.desktop;other.desktop;\n" + preserved
+        kde = self.put("config/kde-mimeapps.list", original)
+        archived = self.put("data/applications/kde-mimeapps.list", original)
+        inactive = self.put("config/gnome-mimeapps.list", original)
+        protected = {file: file.read_bytes() for file in (other, foreign, generic, inactive)}
+
+        def run(*command):
+            return subprocess.run(command, env=env, capture_output=True, text=True, timeout=5, check=True).stdout
+
+        def default():
+            return run("gio", "mime", tg).splitlines()[0].rsplit(" ", 1)[-1]
+
+        run(self.output / "add-to-menu")
+        before = default()
+        run(self.output / "add-to-menu", "--remove")
+        removed = default()
+        run(self.output / "add-to-menu")
+        reinstalled = default()
+        self.assertEqual((before, removed, reinstalled), ("telegram.desktop", "other.desktop", "other.desktop"))
+        for file in (kde, archived):
+            self.assertEqual(file.read_text(), desktop_default + f"{tg}=other.desktop;\n" + preserved)
+        for file, contents in protected.items():
+            self.assertEqual(file.read_bytes(), contents)
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_can_retry_a_failed_mimeapps_update(self):
         entry = self.installed("Телеграм для Linux")

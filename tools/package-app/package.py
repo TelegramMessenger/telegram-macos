@@ -110,6 +110,13 @@ forget() {
     for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
         forget_links "$1" "$list" || return $?
     done
+    printf '%s\n' "${XDG_CURRENT_DESKTOP:-}" | LC_ALL=C tr '[:upper:]:' '[:lower:]\n' |
+    while IFS= read -r desktop; do
+        case $desktop in ''|*[!a-z0-9_.-]*) continue ;; esac
+        for list in "$config/$desktop-mimeapps.list" "$applications/$desktop-mimeapps.list"; do
+            forget_links "$1" "$list" 'Default Applications' || return $?
+        done
+    done || return $?
     rm -f "$applications/$1"
 }
 forget_links() {
@@ -120,7 +127,7 @@ forget_links() {
         /^[[:blank:]]*\[/h
         /^[[:blank:]]*x-scheme-handler\/tg[[:blank:]]*=/!b
         x
-        /^[[:blank:]]*\[(Default Applications|Added Associations)\][[:space:]]*$/!{x;b;}
+        /^[[:blank:]]*\[('"${3:-Default Applications|Added Associations}"')\][[:space:]]*$/!{x;b;}
         x
         :remove
         s/([=;])[[:blank:]]*'"$id"'[[:blank:]]*(;|([[:space:]]*)$)/\1\3/
