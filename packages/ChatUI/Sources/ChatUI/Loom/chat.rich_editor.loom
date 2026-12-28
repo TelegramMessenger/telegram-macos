@@ -5,7 +5,6 @@ meta height = 500
 meta widthState = "modalWidth"
 meta acceptsFocus = false
 meta analytics = "chat.rich_editor"
-meta holdsInput = true
 requires account
 
 import messages
