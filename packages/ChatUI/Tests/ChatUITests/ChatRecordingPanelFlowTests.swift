@@ -277,4 +277,15 @@ extension ChatHistoryMediaModeTests {
         glow.updateLevel(1)
         XCTAssertEqual(drawn("level")?.asDouble, 0)
     }
+
+    func testFormattedTextPastedOverAWordChangesTheInputOnce() throws {
+        try cardContext { _, _, chat in
+            chat.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "one two three", selectionRange: 4 ..< 7, attributes: [])) }
+            var inputs = [ChatTextInputState]()
+            let updates = chat.effectiveInputUpdates.start(next: { inputs.append($0.value) })
+            defer { updates.dispose() }
+            ChatDocumentPasteCoordinator().paste(.single(RichTextPaste(runs: [.init(text: "bold", isBold: true)])), interaction: chat) { $1($0.state) }
+            XCTAssertEqual(inputs.dropFirst(), [ChatTextInputState(inputText: "one bold three", selectionRange: 8 ..< 8, attributes: [.bold(4 ..< 8)])])
+        }
+    }
 }
