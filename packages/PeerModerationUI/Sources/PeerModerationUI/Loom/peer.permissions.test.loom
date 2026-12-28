@@ -193,6 +193,25 @@ test "opening an exception passes the ban author and dates to the editor" {
     expect(exceptionRow(["peer": ["id": "8", "deleted": true, "title": "Old name"], "ban": nil]).title == "Deleted Account")
 }
 
+test "a refused switch goes back alone and says so" {
+    scenario("refused")
+    set(modifiedFlags: [["bit": 131072, "banned": true]])
+    tap("perm.33554432")
+    expectCall("peers.setDefaultRights", count: 1)
+    expect(effectiveFlags() == 131072)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a refused Save keeps the page and the draft" {
+    scenario("refused")
+    set(deferChanges: true)
+    tap("perm.33554432")
+    handle("primary")
+    expect(!slowBusy && effectiveFlags() == 33554560)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("navigate.back", count: 0)
+}
+
 test "draft permissions wait for Save and commit only once" {
     set(deferChanges: true)
     tap("perm.33554432")

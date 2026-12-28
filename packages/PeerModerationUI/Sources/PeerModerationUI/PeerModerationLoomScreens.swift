@@ -93,10 +93,6 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
             backend.whenVisible(id) { run(id) }
         }
         switch action.fields {
-        case let .setDefaultRights(key, mask):
-            guard let flags = Int32(exactly: mask) else { return true }
-            let rights = TelegramChatBannedRights(flags: .init(rawValue: flags), untilDate: .max)
-            update(key) { _ = peers.updateDefaultChannelMemberBannedRights(peerId: $0, rights: rights).startStandalone() }
         case let .setBoostsToUnrestrict(key, boosts):
             update(key) { _ = peers.updateChannelBoostsToUnlockRestrictions(peerId: $0, boosts: Int32(boosts ?? 0)).startStandalone() }
         case let .setPaidMessagePrice(key, price):
@@ -112,6 +108,11 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         let peers = backend.engine.peers
         let operation: (PeerId) -> Signal<Void, ConvertGroupToSupergroupError>
         switch write.fields {
+        case let .setDefaultRights(key, mask):
+            guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { call.fail("failed"); return true }
+            let signal = context.setDefaultRights(.init(flags: .init(rawValue: Int32(clamping: mask)), untilDate: .max), in: id)
+            backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
+            return true
         case let .setSlowMode(key, timeout) where backend.peerId(key) == peerId:
             operation = { peers.updateChannelSlowModeInteractively(peerId: $0, timeout: Int32(clamping: timeout)) |> mapError { _ in .generic } }
         case let .setMemberRights(key, user, flags, until) where backend.peerId(key) == peerId:

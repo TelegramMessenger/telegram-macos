@@ -114,7 +114,7 @@ final class PageWiringTests: WiringTestCase {
 
     private func channelAccount(_ id: PeerId, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {
         let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
-            transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
+            transaction.updatePeersInternal([wiringUser(OfflineAccount.ownId, "Owner", "One"), TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
             if defaults != nil { transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData() } }
         }
         let opened = WiredAccount(offline, window: window, environment: environment, navigation: navigation)
@@ -122,16 +122,17 @@ final class PageWiringTests: WiringTestCase {
         return opened
     }
 
-    func testARefusedJoinSettingIsNotShownAsSaved() throws {
-        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server)
-        for (name, fields) in [("approve new members", ["approve": true]), ("who can send", ["joinToSend": "members"])] as [(String, Value)] {
-            let page = try XCTUnwrap(LoomScreens.configuration("channel.visibility", account: context, state: ["peerId": .peerKey(id)])?.hosts.first as? any LoomPageBackend)
+    func testARefusedSettingOfAGroupIsNotShownAsSaved() throws {
+        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "editChatDefaultBannedRights"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
+        for (name, screen, write, args, reason) in [("approve new members", "channel.visibility", .setVisibility, [key, ["approve": true]], "generic"), ("who can send", "channel.visibility", .setVisibility, [key, ["joinToSend": "members"]], "generic"),
+                                                    ("a permission", "peer.permissions", .setDefaultRights, [key, 2], "failed")] as [(String, String, LoomAppDataWrite, [Value], Value)] {
+            let page = try XCTUnwrap(LoomScreens.configuration(screen, account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend)
             var failure: Value?
             let token = LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }
-            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.setVisibility, [.peerKey(id), fields])), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
             waitUntil("\(name) asks the server") { server.requestCount == 1 }
             server.refuse("CHAT_ADMIN_REQUIRED")
-            waitUntil("\(name) is reported as not saved") { failure == "generic" }
+            waitUntil("\(name) is reported as not saved") { failure == reason }
         }
     }
 
