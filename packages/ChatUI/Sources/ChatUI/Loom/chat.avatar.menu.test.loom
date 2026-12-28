@@ -36,7 +36,7 @@ test "a supergroup admin gets edit tag, the moderation rows and promote after a 
         ["separator": true],
         ["title": "Edit Tag", "icon": "menu_tag_rename", "id": "editTag"],
         ["custom": "moderation"],
-        ["title": "Promote", "icon": "menu_promote", "id": "promote"],
+        ["custom": "promote"],
     ])
 }
 
