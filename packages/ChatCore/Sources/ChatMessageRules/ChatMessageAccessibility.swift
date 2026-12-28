@@ -166,8 +166,7 @@ public struct ChatMessageAccessibility {
         case let .location(title, address):
             return ["type": .string("location"), "title": optional(title), "address": optional(address)]
         case let .checklist(title, group, tasks):
-            return ["type": .string("checklist"), "title": .string(title), "group": .bool(group), "done": .int(tasks.filter { $0.done }.count),
-                    "tasks": .list(tasks.map { .record(["text": .string($0.text), "done": .bool($0.done)]) })]
+            return ["type": .string("checklist"), "title": .string(title), "group": .bool(group), "tasks": .list(tasks.map { .record(["text": .string($0.text), "done": .bool($0.done)]) })]
         }
     }
 }

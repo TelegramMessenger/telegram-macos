@@ -73,7 +73,7 @@ func taskText(task) = task.text + ", " + l10n(task.done ? "VoiceOver.Chat.TaskDo
 
 func checklistParts(k) = [
     l10n("VoiceOver.Chat.Title", k.title),
-    l10n("Chat.Message.Todo.Total", "\(k.done)", "\(count(k.tasks))"),
+    l10n("Chat.Message.Todo.Total", "\(count(filter(k.tasks, task => task.done)))", "\(count(k.tasks))"),
     join(map(k.tasks, task => taskText(task)), ". ")
 ]
 
