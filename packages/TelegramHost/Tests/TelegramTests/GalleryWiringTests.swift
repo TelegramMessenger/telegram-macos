@@ -6,6 +6,7 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import IsolatedProcess
+import Localization
 import LockdownMode
 import LoomNavigation
 import LoomSignalBridge
@@ -343,7 +344,7 @@ final class GalleryWiringTests: XCTestCase {
             guard case let .record(data)? = page(video)?.runtime.value(of: "data") else { return XCTFail("the film has no page") }
             XCTAssertEqual([data["isPipMode"], data["isCarriedBySystem"]], [.bool(true), .bool(true)])
             XCTAssertTrue(film.isBorderless)
-            XCTAssertEqual(film.title, "Picture-in-Picture")
+            XCTAssertEqual(film.title, translate(key: "VoiceOver.Common.PictureInPicture", []))
         }
     }
 
