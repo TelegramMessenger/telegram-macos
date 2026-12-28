@@ -1793,7 +1793,8 @@ class LinuxPackageTests(unittest.TestCase):
             return [file.read_text(encoding="utf-8") for file in output.rglob("*Autostart*.service")
                     if not file.is_symlink()]
 
-        for scenario in ("owned", "foreign", "hidden", "disabled", "absent"):
+        for scenario in ("owned", "spaced", "foreign", "hidden", "hidden-spaced", "disabled",
+                         "disabled-spaced", "duplicate", "duplicate-group", "absent"):
             with self.subTest(scenario=scenario):
                 case = self.root / scenario
                 old = case / "Release old"
@@ -1811,12 +1812,17 @@ class LinuxPackageTests(unittest.TestCase):
                 if scenario != "absent":
                     entry.parent.mkdir(parents=True)
                     command = "/usr/bin/true" if scenario == "foreign" else f'"{old}/Telegram"'
-                    flags = {"hidden": "Hidden=true\n", "disabled": "X-GNOME-Autostart-enabled=false\n"}
+                    separator = " = " if scenario in ("spaced", "foreign", "duplicate") else "="
+                    flags = {"hidden": "Hidden=true\n", "hidden-spaced": "Hidden = true\n",
+                             "disabled": "X-GNOME-Autostart-enabled=false\n",
+                             "disabled-spaced": "X-GNOME-Autostart-enabled = false\n",
+                             "duplicate": f"TryExec = {old}/Telegram\n",
+                             "duplicate-group": f"[Desktop Entry]\nTryExec = {old}/Telegram\n"}
                     entry.write_text(f"[Desktop Entry]\nType=Application\nName=Telegram\n"
-                                     f"TryExec={old}/Telegram\nExec={command}\nTerminal=false\n"
+                                     f"TryExec{separator}{old}/Telegram\nExec{separator}{command}\nTerminal=false\n"
                                      + flags.get(scenario, ""), encoding="utf-8")
                 previous = entry.read_bytes() if entry.exists() else None
-                if scenario == "owned":
+                if scenario in ("owned", "spaced"):
                     self.assertTrue(services(case, "original", env))
                 moved = old.rename(case / "Release moved")
                 self.assertEqual(services(case, "stale", env), [])
@@ -1824,8 +1830,9 @@ class LinuxPackageTests(unittest.TestCase):
                 menu = case / "data/applications/telegram.desktop"
                 self.assertIn(f"TryExec={moved}/Telegram", menu.read_text(encoding="utf-8"))
                 generated = services(case, "updated", env)
-                if scenario == "owned":
-                    self.assertEqual(entry.read_bytes(), previous.replace(os.fsencode(old), os.fsencode(moved)))
+                if scenario in ("owned", "spaced"):
+                    expected = previous.replace(os.fsencode(old), os.fsencode(moved))
+                    self.assertEqual(entry.read_bytes(), expected.replace(b"Exec = ", b"Exec="))
                     self.assertEqual(len(generated), 1)
                     self.assertIn(f"{moved}/Telegram", generated[0])
                 else:

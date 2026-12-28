@@ -145,21 +145,30 @@ move_autostart() {
     new_exec=$(printf 'Exec=%s"%s/Telegram"' "$new_prefix" "$argument")
     autostart_text=$(
         section=
+        desktop_seen=
         found_exec=
         found_try=
         while IFS= read -r line || [ -n "$line" ]; do
             key=${line%"$cr"}
             ending=${line#"$key"}
-            case $key in '['*) section=$key ;; esac
+            case $key in
+                '[Desktop Entry]') [ -z "$desktop_seen" ] || exit 1; desktop_seen=yes; section=$key ;;
+                '['*) section=$key ;;
+            esac
             if [ "$section" = '[Desktop Entry]' ]; then
+                normalized=$key
                 case $key in
+                    Exec*|TryExec*|Hidden*|X-GNOME-Autostart-enabled*)
+                        normalized=$(printf '%s\n' "$key" | LC_ALL=C sed 's/[[:blank:]]*=[[:blank:]]*/=/; s/[[:blank:]]*$//') ;;
+                esac
+                case $normalized in
                     Hidden=true|X-GNOME-Autostart-enabled=false) exit 1 ;;
                     Exec=*)
-                        [ -z "$found_exec" ] && [ "$key" = "$old_exec" ] || exit 1
+                        [ -z "$found_exec" ] && [ "$normalized" = "$old_exec" ] || exit 1
                         found_exec=yes
                         key=$new_exec ;;
                     TryExec=*)
-                        [ -z "$found_try" ] && [ "$key" = "TryExec=$old_try" ] || exit 1
+                        [ -z "$found_try" ] && [ "$normalized" = "TryExec=$old_try" ] || exit 1
                         found_try=yes
                         key=TryExec=$icon/Telegram ;;
                 esac
