@@ -42,6 +42,19 @@ class ModalProgressTests(unittest.TestCase):
         })
         self.assertEqual((code, uses), (0, []))
 
+    def test_ignore_swift_literal(self):
+        code, uses = self.lint({
+            "packages/Demo/Sources/Demo/Demo.swift": 'let s = "showModalProgress"\n// showModalProgress()\n',
+        })
+        self.assertEqual((code, uses), (0, []))
+
+    def test_member_after_comment(self):
+        path = "packages/Demo/Sources/Demo/Demo.swift"
+        code, uses = self.lint({
+            path: "ProgressModalExternal /* note */ .presentProgress()\n",
+        })
+        self.assertEqual((code, uses), (1, [(path, "ProgressModalExternal.presentProgress", 1)]))
+
 
 if __name__ == "__main__":
     unittest.main()

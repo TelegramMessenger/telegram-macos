@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from lint_common import EXCLUDED, SWIFT_ROOTS, production_swift
+from swift_masking import mask_source
 
 HINT = "The full-window progress is deleted; loading shows inline in the control that started it, or in pendingToast when nothing on screen started it: docs/loom/design/guidelines.md 2.10, 2.11"
 
@@ -59,10 +60,11 @@ def scan(root):
             continue
         with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
             source = handle.read()
+        searchable = mask_source(source) if path.endswith(".swift") else source
         for pattern in PATTERNS:
             if not pattern.applies(path):
                 continue
-            for match in pattern.regex.finditer(source):
+            for match in pattern.regex.finditer(searchable):
                 start = source.rfind("\n", 0, match.start()) + 1
                 end = source.find("\n", match.end())
                 text = " ".join(source[start:end if end >= 0 else len(source)].split())
