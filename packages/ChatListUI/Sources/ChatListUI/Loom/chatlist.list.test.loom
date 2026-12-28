@@ -632,7 +632,7 @@ test "the rows on the screen take the narrow form and the wide form again withou
     set(viewportWidth: 165)
     expect(fold == 0.5 && foldingWidth() == 240)
     set(minimised: true, viewportWidth: 90)
-    expect(fold == 0 && narrowForm)
+    expect(fold == 0 && narrowForm && foldingShift(50) == 10 && rowShift(rows.rest[0]) == 10)
     set(minimised: false, viewportWidth: 240)
     expect(fold == 0 && foldingWidth() == nil)
     set(savedMessages: true, viewportWidth: 170)
