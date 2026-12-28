@@ -424,7 +424,7 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertTrue(Self.wait { list.filterValue.filter == Self.lab })
             XCTAssertFalse(Self.wait(1) { LoomHostMotion.advance(to: LoomHostMotion.now() + 1); return false })
             XCTAssertEqual(context.globalLocationId?.peerId, kept ? Self.alice : nil, "\(layout)")
-            list.updateFilter { $0.withUpdatedFilter(nil) }
+            context.bindings.rootNavigation().close(animated: false)
         }
     }
 
