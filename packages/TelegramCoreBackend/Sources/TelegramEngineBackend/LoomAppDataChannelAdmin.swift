@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -25,7 +24,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func channelAdminInfo(_ peerId: PeerId, adminId: PeerId) -> AppDataSignal {
+    func channelAdminInfo(_ peerId: EnginePeer.Id, adminId: EnginePeer.Id) -> AppDataSignal {
         let accountPeerId = engine.account.peerId
         let cached = engine.data.get(EngineItem.Peer.CachedData(id: peerId))
         let peers = engine.data.subscribe(EngineItem.Peer.Peer(id: peerId), EngineItem.Peer.Peer(id: adminId))

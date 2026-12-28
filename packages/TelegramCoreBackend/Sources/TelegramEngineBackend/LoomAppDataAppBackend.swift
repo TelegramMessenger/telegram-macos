@@ -4,7 +4,6 @@ import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TextDetection

@@ -3,7 +3,6 @@ import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest

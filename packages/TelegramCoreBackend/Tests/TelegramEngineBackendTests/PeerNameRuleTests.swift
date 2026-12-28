@@ -1,15 +1,14 @@
 import LoomCore
 import PeerDisplayName
-import Postbox
 import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
 
 final class PeerNameRuleTests: XCTestCase {
-    private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
+    private let records = LoomAppDataRecords(accountPeerId: EnginePeer.Id(1))
 
     private func user(_ first: String?, _ last: String?, phone: String? = nil, id: Int64 = 7) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last,
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last,
                      username: nil, phone: phone, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [],
                      storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
                      subscriberCount: nil, verificationIconFileId: nil)
@@ -65,8 +64,8 @@ final class PeerNameRuleTests: XCTestCase {
         XCTAssertEqual(field(records.peer(.channel(channel), presence: nil), "title"), "News")
         XCTAssertEqual(field(project(EnginePeer.channel(channel)), "title"), "News")
         XCTAssertEqual(field(records.peer(.channel(untitled), presence: nil), "title"), "")
-        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(9)), creationDate: 0,
-                                        regularPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), accessHash: 0,
+        let secret = TelegramSecretChat(id: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(9)), creationDate: 0,
+                                        regularPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), accessHash: 0,
                                         role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         XCTAssertEqual(field(records.peer(.secretChat(secret), presence: nil), "title"), "")
         XCTAssertEqual(project(EnginePeer.secretChat(secret)), .null)
