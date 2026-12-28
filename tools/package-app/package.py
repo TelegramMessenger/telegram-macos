@@ -93,6 +93,7 @@ entry=$applications/@ENTRY@
 config=${XDG_CONFIG_HOME:-}
 case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
+runnable() { [ -f "$1" ] && [ -x "$1" ]; }
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
@@ -120,7 +121,11 @@ case ${1-} in
     --moved)
         listed=$(printf '%b' "$(started_by @ENTRY@)")
         [ -n "$listed" ] || exit 0
-        if [ -f "$listed" ] && [ -x "$listed" ]; then exit 0; fi ;;
+        if runnable "$listed"; then
+            # Узнаём только такую же оболочку пакета и сохраняем чужие программы.
+            runnable "$here/Telegram.bin" && cmp -s -- "$listed" "$here/Telegram" || exit 0
+            if runnable "${listed%/*}/Telegram.bin"; then exit 0; fi
+        fi ;;
 esac
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"

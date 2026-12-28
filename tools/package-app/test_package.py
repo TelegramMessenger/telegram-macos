@@ -1501,6 +1501,25 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_the_menu_follows_the_binary_when_only_its_old_launcher_remains(self):
+        for kind in ("missing binary", "working copy", "other launcher", "incomplete new copy"):
+            with self.subTest(kind=kind):
+                entry = self.installed(kind)
+                written, first = entry.read_text(), self.output
+                launcher = package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin")
+                self.put(f"{kind}/Telegram", launcher if kind != "other launcher" else "#!/bin/sh\nexit 0\n").chmod(0o755)
+                if kind == "working copy":
+                    self.put(f"{kind}/Telegram.bin").chmod(0o755)
+                self.output = self.root / f"Moved {kind}"
+                shutil.copytree(first, self.output)
+                self.put(f"Moved {kind}/Telegram", launcher).chmod(0o755)
+                if kind != "incomplete new copy":
+                    self.put(f"Moved {kind}/Telegram.bin").chmod(0o755)
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                expected = written.replace(str(first), str(self.output)) if kind == "missing binary" else written
+                self.assertEqual(entry.read_text(), expected)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
         entry = self.installed()
         written, first = entry.read_text(), self.output
