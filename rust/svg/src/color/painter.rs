@@ -14,6 +14,7 @@ use super::pattern::TileKey;
 use super::picture::{PictureReader, Pictures};
 use super::region::{Rect, Units};
 use super::shade::Shade;
+use super::text::{self, FontReader, TypeCase};
 use super::texture::{Texture, TexturePixels};
 use super::tint;
 use super::tree::Tree;
@@ -44,6 +45,7 @@ pub struct Painter<'a> {
     pub(super) stops: HashMap<usize, KeptStops>,
     pub(super) kept: Kept,
     pub(super) pictures: Pictures<'a>,
+    pub(super) fonts: TypeCase<'a>,
 }
 
 #[derive(Clone)]
@@ -54,7 +56,7 @@ pub struct Spot<'a> {
     room: [Option<&'a [u8]>; 2],
     pub(super) window: Option<[Point; 4]>,
     pub(super) opacity: f32,
-    is_clip: bool,
+    pub(super) is_clip: bool,
     is_masked: bool,
     pub(super) veil: Option<Rc<Sheet>>,
     pub(super) depth: usize,
@@ -93,7 +95,7 @@ impl<'a> Spot<'a> {
 }
 
 #[derive(Clone, Copy)]
-struct Ink {
+pub(super) struct Ink {
     paint: Paint,
     opacity: f32,
     is_stroke: bool,
@@ -106,6 +108,7 @@ pub(super) struct Part<'a> {
     inks: Vec<Ink>,
     has_markers: bool,
     is_picture: bool,
+    pub(super) line: Option<Rc<text::Line>>,
     count: usize,
     blend: Blend,
     veils: Vec<Rc<Sheet>>,
@@ -126,10 +129,12 @@ impl<'a> Painter<'a> {
         scale: f64,
         limits: Limits,
         reader: Option<&'a dyn PictureReader>,
+        fonts: Option<&'a dyn FontReader>,
     ) -> Result<Image, Error> {
         let canvas = Canvas::new(size.map(|side| f64::from(side) * scale), limits)?;
         let mut painter = Self::new(tree, canvas);
         painter.pictures = Pictures::new(reader);
+        painter.fonts = TypeCase::new(fonts);
         let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
         if let Some(frame) = frame {
             painter.fit(&mut spot, frame, size, 0);
@@ -165,7 +170,15 @@ impl<'a> Painter<'a> {
             stops: HashMap::new(),
             kept: Kept::default(),
             pictures: Pictures::default(),
+            fonts: TypeCase::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_test(tree: &'a Tree, canvas: Canvas, fonts: &'a dyn FontReader) -> Self {
+        let mut painter = Self::new(tree, canvas);
+        painter.fonts = TypeCase::new(Some(fonts));
+        painter
     }
 
     pub(super) fn path_contains(&mut self, spot: &Spot, index: usize) -> bool {
@@ -197,6 +210,9 @@ impl<'a> Painter<'a> {
         child.path.extend_from_slice(&self.path[..user.depth]);
         child.tiles = std::mem::take(&mut self.tiles);
         child.pictures = std::mem::take(&mut self.pictures);
+        if self.fonts.has_reader() {
+            child.fonts = std::mem::take(&mut self.fonts);
+        }
         let look = child.inherited(key.owner);
         let spot = Spot { depth: user.depth, ..Spot::new(look, content, view) };
         let drawn = child.enter(key.owner, &spot).is_some_and(|spot| {
@@ -210,6 +226,9 @@ impl<'a> Painter<'a> {
         }
         self.tiles = child.tiles;
         self.pictures = child.pictures;
+        if child.fonts.has_reader() {
+            self.fonts = child.fonts;
+        }
         let texture = Rc::new(self.canvas.finish_tile(child.canvas, drawn)?);
         self.tiles.insert(key, Rc::clone(&texture));
         Some(texture)
@@ -265,7 +284,9 @@ impl<'a> Painter<'a> {
         let mut part = self.part(index, spot);
         if part.count > 0 {
             self.draw_part(&mut part);
-        } else if !part.spot.is_clip && (!part.children.is_empty() || part.spot.look.own.filter.is_some()) {
+        } else if !part.spot.is_clip
+            && (!part.children.is_empty() || part.spot.look.own.filter.is_some() && self.kind(index) != Kind::Text)
+        {
             self.attempt(|painter| {
                 painter.draw_part(&mut part);
                 Some(())
@@ -282,6 +303,7 @@ impl<'a> Painter<'a> {
             inks: Vec::new(),
             has_markers: false,
             is_picture: false,
+            line: None,
             count: 0,
             blend: Blend::Normal,
             veils: Vec::new(),
@@ -299,9 +321,31 @@ impl<'a> Painter<'a> {
         part
     }
 
-    fn add_inks(&mut self, index: usize, part: &mut Part) {
-        let Spot { look, is_clip, .. } = &part.spot;
+    pub(super) fn inks_for_look(&self, look: &Look, is_clip: bool) -> Vec<Ink> {
+        if is_clip {
+            return vec![Ink { paint: Paint::WHITE, opacity: 1.0, is_stroke: false }];
+        }
+        let fill = Ink { paint: look.fill, opacity: look.fill_opacity, is_stroke: false };
+        let stroke = look.stroke.filter(|_| look.width > 0.0);
+        let stroke = stroke.map(|paint| Ink { paint, opacity: look.stroke_opacity, is_stroke: true });
+        let inks = if look.strokes_first { [stroke, Some(fill)] } else { [Some(fill), stroke] };
+        inks.into_iter().flatten().filter(|ink| !ink.paint.is_none()).collect()
+    }
+
+    fn add_inks(&mut self, index: usize, part: &mut Part<'a>) {
         let kind = self.kind(index);
+        if kind == Kind::Text {
+            if self.fonts.has_reader() {
+                if let Some(line) = self.build_line(&part.spot) {
+                    part.count = 2;
+                    part.line = Some(Rc::new(line));
+                }
+            } else {
+                self.canvas.budget.leave_out();
+            }
+            return;
+        }
+        let Spot { look, is_clip, .. } = &part.spot;
         if kind == Kind::Image && look.is_visible && !is_clip {
             if self.pictures.reader.is_some() {
                 part.count = 1;
@@ -311,9 +355,6 @@ impl<'a> Painter<'a> {
             }
             return;
         }
-        if kind == Kind::Text {
-            self.canvas.budget.leave_out();
-        }
         if !look.is_visible || !kind.is_shape() {
             return;
         }
@@ -322,11 +363,7 @@ impl<'a> Painter<'a> {
             part.inks.push(Ink { paint: Paint::WHITE, opacity: 1.0, is_stroke: false });
             return;
         }
-        let fill = Ink { paint: look.fill, opacity: look.fill_opacity, is_stroke: false };
-        let stroke = look.stroke.filter(|_| look.width > 0.0);
-        let stroke = stroke.map(|paint| Ink { paint, opacity: look.stroke_opacity, is_stroke: true });
-        let inks = if look.strokes_first { [stroke, Some(fill)] } else { [Some(fill), stroke] };
-        part.inks.extend(inks.into_iter().flatten().filter(|ink| !ink.paint.is_none()));
+        part.inks = self.inks_for_look(look, false);
         part.count = part.inks.len();
         if look.markers.iter().any(Option::is_some) {
             part.count = 2;
@@ -375,6 +412,8 @@ impl<'a> Painter<'a> {
         if part.is_picture {
             let index = self.path[part.spot.depth - 1];
             self.paint_picture(index, &part.spot);
+        } else if part.line.is_some() {
+            self.paint_letters(part);
         } else if !part.inks.is_empty() || part.has_markers {
             self.paint_shape(part);
         }
@@ -392,15 +431,22 @@ impl<'a> Painter<'a> {
         child.path.extend_from_slice(&self.path[..part.spot.depth]);
         child.tiles = std::mem::take(&mut self.tiles);
         child.pictures = std::mem::take(&mut self.pictures);
+        if self.fonts.has_reader() {
+            child.fonts = std::mem::take(&mut self.fonts);
+        }
         let mut local = part.clone();
         local.veils.clear();
         let spot = &mut local.spot;
         spot.window = spot.window.map(|corners| corners.map(|point| window.point(point)));
+        spot.context = spot.context.as_deref().map(|context| Rc::new(context.moved_by(&window)));
         (spot.opacity, spot.is_masked, spot.veil, spot.matrix) = (1.0, false, None, matrix);
         child.paint_all(&mut local);
         child.release(local);
         self.tiles = child.tiles;
         self.pictures = child.pictures;
+        if child.fonts.has_reader() {
+            self.fonts = child.fonts;
+        }
         self.canvas.finish_film(child.canvas, area.low)
     }
 
@@ -427,6 +473,9 @@ impl<'a> Painter<'a> {
     pub(super) fn filter_bounds(&mut self, spot: &Spot<'a>) -> Option<Rect> {
         let children = self.children(spot);
         if children.is_empty() {
+            if self.kind_at(spot) == Kind::Text && self.fonts.has_reader() {
+                return self.text_filter_bounds(spot);
+            }
             let rect: Rect = self.bounds(spot)?.into();
             let look = &spot.look;
             let line = if look.stroke.is_some_and(|paint| !paint.is_none()) {
@@ -543,6 +592,7 @@ impl<'a> Painter<'a> {
             inks: Vec::new(),
             has_markers: false,
             is_picture: false,
+            line: None,
             count: 0,
             blend: Blend::Normal,
             veils: Vec::new(),
@@ -608,15 +658,16 @@ impl<'a> Painter<'a> {
         }
         let Bounds { left, top, right, bottom } = self.box_of(spot)?;
         let look = &spot.look;
-        let is_shape = self.kind(self.path[spot.depth - 1]).is_shape();
-        let has_stroke = is_shape && look.stroke.is_some_and(|stroke| !stroke.is_none());
-        let reach = if has_stroke { f64::from(look.width) / 2.0 } else { 0.0 };
+        let kind = self.kind(self.path[spot.depth - 1]);
+        let is_shape = kind.is_shape();
+        let has_stroke = (is_shape || kind == Kind::Text) && look.stroke.is_some_and(|stroke| !stroke.is_none());
+        let reach = if has_stroke { f64::from(look.width) / if is_shape { 2.0 } else { 1.0 } } else { 0.0 };
         let low = [left, top].map(|side| f64::from(side) - reach);
         let high = [right, bottom].map(|side| f64::from(side) + reach);
         let shape = ClipShape::parse(text, low, high, look.font_size)?;
         let attributes = shape.attributes.iter().map(|(name, value)| (*name, value.as_bytes()));
         trace(shape.kind, attributes, spot.view, look.font_size, false, &mut self.outline).ok()?;
-        self.flatten(TOLERANCE / spot.matrix.scale());
+        self.flatten(TOLERANCE / spot.matrix.scale(), 16);
         self.place(false, &spot.matrix);
         self.veil(if shape.is_even_odd { Rule::EvenOdd } else { Rule::NonZero }, spot.veil.as_deref())
     }
@@ -632,6 +683,9 @@ impl<'a> Painter<'a> {
             return self.picture_bounds(index, spot);
         }
         if kind == Kind::Text {
+            if self.fonts.has_reader() {
+                return self.text_bounds(spot);
+            }
             self.canvas.budget.leave_out();
             return None;
         }
@@ -792,7 +846,7 @@ impl<'a> Painter<'a> {
         }
     }
 
-    fn flatten(&mut self, tolerance: f64) {
+    fn flatten(&mut self, tolerance: f64, work_of_a_point: usize) {
         let Self { lines, outline, canvas, .. } = self;
         lines.clear();
         if !tolerance.is_finite() {
@@ -809,7 +863,7 @@ impl<'a> Painter<'a> {
             for index in (1..points.len()).step_by(3) {
                 let end = point(index + 2);
                 let bend = Bend::new(start, point(index), point(index + 1), end, tolerance);
-                if !canvas.budget.allows_points(bend.parts()) {
+                if !canvas.budget.allows_lines(bend.parts() * work_of_a_point) {
                     return;
                 }
                 lines.curve(&bend);
@@ -834,14 +888,31 @@ impl<'a> Painter<'a> {
     fn paint_shape(&mut self, part: &Part<'a>) {
         let spot = &part.spot;
         let look = &spot.look;
-        let tolerance = TOLERANCE / spot.matrix.scale();
         self.trace(spot, part.has_markers);
-        if !part.inks.is_empty() {
-            self.flatten(tolerance);
-        }
         let even_odd = if spot.is_clip { look.clips_even_odd } else { look.is_even_odd };
-        for &ink in &part.inks {
-            let Some(source) = marker::source(ink.paint, spot) else {
+        self.paint_inks(spot, &part.inks, None, even_odd, 16);
+        if part.has_markers {
+            let bounds = self.bounds_of_outline();
+            let outline = std::mem::replace(&mut self.outline, line::Lines::new(Memory::of(0)));
+            self.paint_markers(&outline, spot, bounds);
+            self.outline = outline;
+        }
+    }
+
+    pub(super) fn paint_inks(
+        &mut self,
+        spot: &Spot<'a>,
+        inks: &[Ink],
+        bounds: Option<Bounds>,
+        even_odd: bool,
+        work_of_a_point: usize,
+    ) {
+        let tolerance = TOLERANCE / spot.matrix.scale();
+        if !inks.is_empty() || bounds.is_some() {
+            self.flatten(tolerance, work_of_a_point);
+        }
+        for &ink in inks {
+            let Some(source) = marker::source(ink.paint, spot, bounds) else {
                 continue;
             };
             let opacity = ink.opacity * spot.opacity;
@@ -857,12 +928,6 @@ impl<'a> Painter<'a> {
             if !covered && let Some(shade) = self.shade(&source, opacity) {
                 self.paint_ink(spot, ink, tolerance, rule, &shade);
             }
-        }
-        if part.has_markers {
-            let bounds = self.bounds_of_outline();
-            let outline = std::mem::replace(&mut self.outline, line::Lines::new(Memory::of(0)));
-            self.paint_markers(&outline, spot, bounds);
-            self.outline = outline;
         }
     }
 

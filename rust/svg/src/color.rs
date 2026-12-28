@@ -22,9 +22,11 @@ mod region;
 mod shade;
 mod sheet;
 mod sweep;
+mod text;
 mod texture;
 mod tint;
 mod tree;
+mod unicode;
 mod window;
 mod words;
 
@@ -36,6 +38,7 @@ pub use letters::{Baseline, Family, LetterLook};
 pub use look::{Look, Own};
 pub use paint::{Ink, Paint, Reference};
 pub use picture::{PictureReader, PreparedTexture};
+pub use text::{FontFace, FontMetrics, FontReader, FontStyle};
 pub use tint::Tint;
 pub use tree::{Declaration, Element, Span, Tree};
 pub use words::{Blend, Kind, Name};
@@ -95,7 +98,7 @@ impl ColorPicture {
 
     pub fn image_within(&self, scale: f64, limits: Limits) -> Result<Image, Error> {
         let size = self.size.ok_or(Error::LeftOut)?;
-        painter::Painter::image(&self.tree, self.frame.as_ref(), size, scale, limits, None)
+        painter::Painter::image(&self.tree, self.frame.as_ref(), size, scale, limits, None, None)
     }
 
     pub fn with_picture_reader<'a>(
@@ -113,6 +116,11 @@ impl ColorPicture {
         };
         Ok(ColorPictureWithReader { tree: &self.tree, frame, size, reader })
     }
+
+    pub fn with_font_reader<'a>(&'a self, fonts: &'a dyn FontReader) -> Result<ColorPictureWithFonts<'a>, Error> {
+        let size = self.size.ok_or(Error::LeftOut)?;
+        Ok(ColorPictureWithFonts { tree: &self.tree, frame: self.frame, size, fonts })
+    }
 }
 
 pub struct ColorPictureWithReader<'a> {
@@ -128,7 +136,24 @@ impl ColorPictureWithReader<'_> {
     }
 
     pub fn image_within(&self, scale: f64, limits: Limits) -> Result<Image, Error> {
-        painter::Painter::image(self.tree, self.frame.as_ref(), self.size, scale, limits, Some(self.reader))
+        painter::Painter::image(self.tree, self.frame.as_ref(), self.size, scale, limits, Some(self.reader), None)
+    }
+}
+
+pub struct ColorPictureWithFonts<'a> {
+    tree: &'a Tree,
+    frame: Option<Frame>,
+    pub size: [f32; 2],
+    fonts: &'a dyn FontReader,
+}
+
+impl ColorPictureWithFonts<'_> {
+    pub fn image(&self, scale: f64) -> Result<Image, Error> {
+        self.image_within(scale, Limits::PICTURE)
+    }
+
+    pub fn image_within(&self, scale: f64, limits: Limits) -> Result<Image, Error> {
+        painter::Painter::image(self.tree, self.frame.as_ref(), self.size, scale, limits, None, Some(self.fonts))
     }
 }
 

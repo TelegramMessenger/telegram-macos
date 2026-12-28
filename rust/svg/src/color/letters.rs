@@ -25,7 +25,7 @@ const FAMILIES: [(Family, &[&[u8]]); 3] = [
     (Family::Serif, &[b"serif", b"times", b"georgia", b"roman", b"garamond", b"cambria", b"palatino"]),
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Family {
     Sans,
     Serif,
