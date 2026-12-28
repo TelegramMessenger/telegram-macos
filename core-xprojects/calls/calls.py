@@ -81,7 +81,7 @@ RECIPES = {
     "tde2e": [
         "cmake -G Ninja -B generated -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 -DTD_GENERATE_SOURCE_FILES=ON -DTDUTILS_MIME_TYPE=OFF",
         "ninja -C generated -j{jobs} tl_generate_common",
-        "cmake {toolchain} -B build -DOPENSSL_FOUND=1 -DOPENSSL_INCLUDE_DIR={output}/build/openssl/include -DTDUTILS_MIME_TYPE=OFF -DCMAKE_CXX_FLAGS=-ffile-prefix-map={output}=.",
+        "cmake {toolchain} -B build -DOPENSSL_FOUND=1 -DOPENSSL_INCLUDE_DIR={openssl_include} -DTDUTILS_MIME_TYPE=OFF -DCMAKE_CXX_FLAGS={cxx_flags}",
         "ninja -C build -j{jobs} tde2e",
     ],
 }
@@ -177,13 +177,20 @@ def values(arch, jobs, output):
     machine = MACHINES[arch]
     target = f"{machine}-linux-gnu"
     known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "output": output, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}", "pkgconfig": HERE / "pkg-config", "formats": ffmpeg_formats()}
-    tools = {name: shutil.which(f"llvm-{name}-18") for name in ("ar", "ranlib", "objcopy")}
+    tools = {name: shlex.quote(shutil.which(f"llvm-{name}-18") or "") for name in ("ar", "ranlib", "objcopy")}
     is_native = native(arch)
-    emulator = "" if is_native else shutil.which(f"qemu-{machine}-static")
-    return known | {"native": is_native, "toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
+    emulator = "" if is_native else shutil.which(f"qemu-{machine}-static") or ""
+    return known | {"native": is_native, "toolchain": TOOLCHAIN.format(**known, **tools, emulator=shlex.quote(emulator))}
 
 
 def commands(name, known):
+    if name == "tde2e":
+        output = Path(known["output"])
+        compiler_flag = f"-ffile-prefix-map={shlex.quote(str(output))}=."
+        known = known | {
+            "openssl_include": shlex.quote(str(output / "build/openssl/include")),
+            "cxx_flags": shlex.quote(compiler_flag),
+        }
     build = [shlex.split(line.format(**known)) for line in RECIPES[name]]
     if name == "ffmpeg":
         return [["cp", str(known["pkgconfig"]), "codecs-pkg-config"], *build]
