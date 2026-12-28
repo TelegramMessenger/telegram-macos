@@ -152,6 +152,7 @@ final class ChatListLoomBody {
     private let context: any AccountContextProtocol
     var makeItem: ((AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow)?
     private var update: ((Value) -> Void)?
+    private static let chatsShown: Void = NotificationCenter.default.post(name: Notification.Name("LaunchTimeline.mark"), object: "chatList.chats")
     private var hasPublishedChatRows = false
     private var sawLoadingRows = false
 
@@ -176,6 +177,7 @@ final class ChatListLoomBody {
             guard let self, self.fillPending else { return }
             self.fillPending = false
             _ = self.screen.handle("revealFill")
+            if self.makeItem != nil { _ = Self.chatsShown }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 self?.fillActive = false
                 self?.screen.set("filling", .bool(false))
@@ -523,6 +525,7 @@ final class ChatListLoomBody {
         if let loomView {
             finishRowUpdate(in: loomView, animated: prepared.animated, scrollToTop: scrollToTop, hold: hold, collapse: collapse, keepsTop: atTop)
         }
+        if firstChatSnapshot && !fillPending && makeItem != nil { _ = Self.chatsShown }
         scheduleRefresh(at: result.refreshAt)
         updateWindow()
         if result.pending { completeDeferred() }

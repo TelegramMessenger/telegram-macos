@@ -15,14 +15,20 @@ public func telegramAndroidMain() {
     for name in ["TELEGRAM_API_ID", "TELEGRAM_API_HASH"] {
         if let value = Bundle.main.object(forInfoDictionaryKey: name) as? String { setenv(name, value, 1) }
     }
-    DispatchQueue.global(qos: .userInitiated).async { _ = NSStringFromClass(NSKeyedArchiver.self) }
     let files = URL(fileURLWithPath: environment["LOOM_ANDROID_FILES"] ?? NSHomeDirectory())
     let folder = files.appendingPathComponent("accounts")
     var value = [CChar](repeating: 0, count: 92) // PROP_VALUE_MAX
     __system_property_get("debug.telegram.arguments", &value)
     var arguments = String(cString: value).split(separator: " ").map(String.init)
+    let isVariable = { (word: String) in word.hasPrefix("TG_") && word.contains("=") }
+    for variable in arguments.filter(isVariable) {
+        let pair = variable.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        setenv(pair[0], pair[1], 1)
+    }
+    DispatchQueue.global(qos: .userInitiated).async { _ = NSStringFromClass(NSKeyedArchiver.self) }
     let isSample = arguments.contains("--sample"), usesTestServers = arguments.contains("--test-servers")
-    arguments.removeAll { ["--sample", "--test-servers"].contains($0) }
+    arguments.removeAll { ["--sample", "--test-servers"].contains($0) || isVariable($0) }
+    if isSample { _ = NotificationCenter.default.addObserver(forName: Notification.Name("LaunchTimeline.mark"), object: nil, queue: nil) { loom_android_log("mark \($0.object ?? "")") } }
     do {
         let helpers: Set<String> = telegram_android_install_media() ? ["ImageDecodeService", "LottieRenderService"] : []
         let panels = DesktopFilePanels(startOpen: { request, _, panel in

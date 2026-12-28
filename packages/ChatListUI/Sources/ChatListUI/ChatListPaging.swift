@@ -52,24 +52,14 @@ struct ChatListPagingSnapshot {
 }
 
 public struct FilterData : Equatable {
-    public private(set) var filter: ChatListFilter
-    public private(set) var tabs: [ChatListFilter]
-    public private(set) var sidebar: Bool
-    public private(set) var showTags: Bool
-    public private(set) var request: ChatListIndexRequest
-    public private(set) var badges: ChatListFilterBadges
-    public private(set) var requestTimestamp: TimeInterval
-    public var isTop: Bool
-    public init(filter: ChatListFilter = .allChats, tabs: [ChatListFilter] = [], sidebar: Bool = false, showTags: Bool = false, request: ChatListIndexRequest = .Initial(50, nil), badges: ChatListFilterBadges = .init(total: 0, filters: []), requestTimestamp: TimeInterval = PlatformClock.now, isTop: Bool = true) {
-        self.filter = filter
-        self.tabs = tabs
-        self.sidebar = sidebar
-        self.request = request
-        self.badges = badges
-        self.showTags = showTags
-        self.requestTimestamp = requestTimestamp
-        self.isTop = isTop
-    }
+    public private(set) var filter = ChatListFilter.allChats
+    public private(set) var tabs: [ChatListFilter] = []
+    public private(set) var sidebar = false
+    public private(set) var showTags = false
+    public private(set) var request = ChatListIndexRequest.Initial(50, nil)
+    public private(set) var badges = ChatListFilterBadges(total: 0, filters: [])
+    public private(set) var requestTimestamp = PlatformClock.now
+    public var isTop = true
 
     var query: ChatListQuery { ChatListQuery(filter: filter, request: request) }
 

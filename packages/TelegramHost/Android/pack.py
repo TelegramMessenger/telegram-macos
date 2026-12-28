@@ -19,6 +19,10 @@ CREDENTIALS = ("TELEGRAM_API_ID", "TELEGRAM_API_HASH")
 NEEDED = re.compile(r"\(NEEDED\)\s+Shared library: \[(.+)\]")
 
 
+def commit():
+    return os.environ.get("COMMIT") or subprocess.run(["git", "-C", PACKAGE, "describe", "--always", "--dirty", "--abbrev=10", "--exclude=*"], capture_output=True, text=True).stdout.strip()
+
+
 def copy(source, target):
     if source.is_dir():
         shutil.copytree(source, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
@@ -39,7 +43,8 @@ def gather(products, output, configuration):
     copy_data(build.ROOT, "Telegram-Mac/*.lproj/Localizable.strings", output)
     copy_data(build.ROOT, "packages/Loom/Devkit/desktop/zoneinfo", output)
     build.copy_plane(output)
-    (output / "Info.plist").write_bytes(plistlib.dumps(app_information(PACKAGE, configuration.capitalize()) | {"CFBundleIdentifier": IDENTIFIER, "CFBundleName": "Telegram"} | {name: os.environ[name] for name in CREDENTIALS if os.environ.get(name)}))
+    named = {"Commit": commit()} | {name: os.environ.get(name) for name in CREDENTIALS}
+    (output / "Info.plist").write_bytes(plistlib.dumps(app_information(PACKAGE, configuration.capitalize()) | {"CFBundleIdentifier": IDENTIFIER, "CFBundleName": "Telegram"} | {name: value for name, value in named.items() if value}))
     if not all(os.environ.get(name) for name in CREDENTIALS):
         print(f"warning: {' and '.join(CREDENTIALS)} are not set, so nobody can sign in", file=sys.stderr)
     program = output / "Telegram"

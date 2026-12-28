@@ -37,7 +37,7 @@ if [[ -n "${TELEGRAM_ENGINE:-${ENGINE:-}}" ]]; then
     export TELEGRAM_ENGINE="$(cd "${ENGINE:-$TELEGRAM_ENGINE}" && pwd)"
     export CLIENT_NATIVE_LIBRARY="$TELEGRAM_ENGINE/native/target/aarch64-linux-android/release"
 fi
-build=(swift build --package-path "$host" --scratch-path "$scratch/swift" --swift-sdk "swift-${swift_version}_android" --triple aarch64-unknown-linux-android28 --toolset "$host/Android/toolset.json" -c "$configuration")
+build=(swift build --package-path "$host" --scratch-path "$scratch/swift" --swift-sdk "swift-${swift_version}_android" --triple aarch64-unknown-linux-android28 --toolset "$host/Android/toolset.json" -c "$configuration" ${SWIFT_FLAGS:-})
 
 if [[ "${SKIP_SWIFT:-0}" != 1 ]]; then
     (cd "$TELEGRAM_ENGINE/native" && cargo ndk -t arm64-v8a --platform 28 build --release --lib -j "$jobs")
