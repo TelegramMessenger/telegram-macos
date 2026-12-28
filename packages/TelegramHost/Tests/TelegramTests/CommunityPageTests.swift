@@ -22,7 +22,7 @@ final class CommunityPageTests: AccountPageTestCase {
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
     private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
-    private static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, logger: Logger?, problem = "the account is not open"
+    private static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, problem = "the account is not open"
 
     override class func setUp() {
         StartTheme.install()
@@ -30,22 +30,9 @@ final class CommunityPageTests: AccountPageTestCase {
         TelegramPeerAvatars.install()
         installChatListActions()
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })
-            let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), accounts = shared.openAccounts!
-            logger = .shared
-            let libraries = StartLibraries(shared, window: window), environment = LoomUIEnvironment { libraries.context() }, subscriptions = DisposableSet()
-            InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
-            subscriptions.add(accounts.signIns.start(next: { request in
-                if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accounts: accounts, accountManager: shared.accountManager, folder: folder.path) }
-            }))
-            subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { state in
-                context = context ?? state.primary.map { StartContext($0, shared: shared, window: window, environment: environment) }
-            }))
             let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window), main = LoomScreenHost(frame: .zero)
-            (self.libraries, self.pages, account) = (libraries, pages, subscriptions)
-            accounts.start()
-            _ = wait { context != nil }
+            (context, libraries, account) = try openOfflineAccount(in: folder, window: window) { environment in InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment }) }
+            self.pages = pages
             context?.bindings = AccountContextBindings(rootNavigation: { pages }, mainController: { main })
         } catch {
             problem = "\(error)"

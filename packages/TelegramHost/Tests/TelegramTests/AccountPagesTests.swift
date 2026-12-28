@@ -27,6 +27,25 @@ import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
+func openOfflineAccount(in folder: URL, window: PortableWindow, prepare: (LoomUIEnvironment) -> Void = { _ in }) throws -> (context: StartContext?, libraries: StartLibraries, account: Disposable) {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })
+    let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), accounts = shared.openAccounts!
+    OfflineAccountsTestCase.loggers.append(.shared)
+    let libraries = StartLibraries(shared, window: window), environment = LoomUIEnvironment { libraries.context() }, subscriptions = DisposableSet()
+    var context: StartContext?
+    prepare(environment)
+    subscriptions.add(accounts.signIns.start(next: { request in
+        if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accounts: accounts, accountManager: shared.accountManager, folder: folder.path) }
+    }))
+    subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { state in
+        context = context ?? state.primary.map { StartContext($0, shared: shared, window: window, environment: environment) }
+    }))
+    accounts.start()
+    _ = XCTestCase.settles { context != nil }
+    return (context, libraries, subscriptions)
+}
+
 class AccountPageTestCase: XCTestCase {
     static func wait(until isReady: () -> Bool) -> Bool { settles(isReady) }
 
