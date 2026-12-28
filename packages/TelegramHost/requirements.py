@@ -18,7 +18,7 @@ TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos
 LLVM_TOOLS = ("llvm-ar-18", "llvm-nm-18", "llvm-ranlib-18", "llvm-strip-18", "llvm-objcopy-18")
 FFMPEG_TOOLS = ("clang-18", "clang++-18", "ld.lld-18", *LLVM_TOOLS, "make", "meson", "nasm", "ninja", "perl")
 CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
-APP_TOOLS = ("cc",)
+APP_TOOLS = ("cc", "nm")
 WINDOWS_CALL_TOOLS = ("cmake", "make", "meson", "ninja")
 WINDOWS_FFMPEG_TOOLS = ("make", "meson", "ninja")
 TOOL_PACKAGES = {
@@ -34,6 +34,7 @@ TOOL_PACKAGES = {
     "meson": ("meson", "meson"),
     "nasm": ("nasm", "nasm"),
     "ninja": ("ninja-build", "ninja-build"),
+    "nm": ("binutils", "binutils"),
     "patch": ("patch", "patch"),
     "perl": ("perl", "perl"),
     "pkg-config": ("pkg-config", "pkgconf-pkg-config"),
