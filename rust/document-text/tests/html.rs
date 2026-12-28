@@ -228,9 +228,28 @@ fn a_table_whose_cells_hold_paragraphs_keeps_its_rows() {
     let word = "<table>\n <tr>\n  <td><p class=MsoNormal>a<o:p></o:p></p></td>\n  <td><p class=MsoNormal>b<o:p></o:p></p></td>\n </tr>\n</table>";
     let two = "<table><tr><td><p>a</p><p>b</p></td><td><p><br></p></td><td><div>c</div></td></tr></table>";
     let bold = "<table><tr><td><div><b>a</b><br></div></td><td>b</td></tr></table>";
-    for (input, expected) in [(docs, "a\tb\nc\td\n"), (word, "a\tb\n"), (two, "a\nb\t\tc\n"), (bold, "a\tb\n")] {
+    check_tables(&[(docs, "a\tb\nc\td\n"), (word, "a\tb\n"), (two, "a\nb\t\tc\n"), (bold, "a\tb\n")]);
+}
+
+#[test]
+fn a_table_with_empty_cells_or_a_table_inside_keeps_its_rows() {
+    let first = "a<table><tr><td></td><td>b</td></tr><tr><td></td><td>c</td></tr></table>";
+    let last =
+        "<table><tr><td>a</td><td></td></tr><tr><td>b</td><td><p></p></td></tr><tr><td>c</td><td></td></tr></table>d";
+    let inside = "<table><tr><td>a<table><tr><td>b<td>c</table><td>d</table>";
+    let after = "<table><tr><td><table><tr><td>a</table><p>b</p><td>c</table>";
+    check_tables(&[
+        (first, "a\n\tb\n\tc\n"),
+        (last, "a\t\nb\t\nc\t\nd"),
+        (inside, "a\nb\tc\n\td\n"),
+        (after, "a\nb\tc\n"),
+    ]);
+}
+
+fn check_tables(tables: &[(&str, &str)]) {
+    for (input, expected) in tables {
         let html = html::read(input.as_bytes(), true, |_| false).unwrap();
-        assert_eq!(String::from_utf8_lossy(&html.text), expected, "{input}");
+        assert_eq!(String::from_utf8_lossy(&html.text), *expected, "{input}");
     }
 }
 

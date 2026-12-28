@@ -127,7 +127,13 @@ impl<'a, 'b> Tree<'a, 'b> {
             let is_pre = inner.has(PREFORMATTED) || closed.tag.name.element == Element::Pre;
             let is_empty = is_pre && closed.start == self.output.text.len();
             self.output.is_started |= is_empty;
+            if closed.tag.has(GRID) {
+                self.output.cell_start = None;
+            }
             self.output.push_line(is_empty)?;
+            if closed.tag.has(GRID) {
+                self.output.cell_start = Some(self.output.text.len());
+            }
         }
         if closed.tag.has(CELL) {
             self.unfinished = closed.unfinished;
@@ -319,11 +325,10 @@ impl<'a, 'b> Tree<'a, 'b> {
         };
         self.output.space = None;
         match row.has_cell {
-            true => self.output.push_tab(),
-            false => {
-                row.has_cell = true;
-                Ok(())
-            }
+            true => self.output.push_tab()?,
+            false => row.has_cell = true,
         }
+        self.output.cell_start = Some(self.output.text.len());
+        Ok(())
     }
 }
