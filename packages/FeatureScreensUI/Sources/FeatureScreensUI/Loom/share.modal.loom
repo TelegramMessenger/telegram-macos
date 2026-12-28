@@ -392,7 +392,7 @@ on fieldKey(name, id, send) {
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
     let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
+    if name == "return" && focusedField == "search" && showCaption() && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if name == "escape" && (query != "" || searchText != "" || tokenText != "") && count(modifiers ?? []) == 0 {
         emit("clearSearch")
@@ -490,7 +490,7 @@ on submitDone(result) {
             let reason = seconds == nil ? l10n("SlowMode.Multiple.Error")
                 : l10n("Channel.SlowMode.ToolTip", padStart(str(floor(seconds / 60)), 2, "0"), padStart(str(seconds % 60), 2, "0"))
             if reason != "" {
-                share.tooltip("tokenField", reason, result.targetId ?? "")
+                share.tooltip("search", reason, result.targetId ?? "")
             }
         }
     }
@@ -582,7 +582,7 @@ Surface(role: .card) { VStack(spacing: 0) {
 
             HStack(spacing: 0) {
                 if showCaption() {
-                    RecipientInput(placeholder: layout.placeholder ?? l10n(placeholderKey), text: $tokenText, tokens: tokenItems(), failed: failedTokenIds, fieldId: "tokenField", changed: "tokenTextChanged")
+                    RecipientInput(placeholder: layout.placeholder ?? l10n(placeholderKey), text: $tokenText, tokens: tokenItems(), failed: failedTokenIds, changed: "tokenTextChanged")
                         .fillWidth()
                 } else {
                     SearchInputFrame(placeholder: layout.placeholder ?? searchPlaceholder(), filled: searchText != "") {

@@ -29,9 +29,14 @@ test "page and boundary keys move between recipients" {
     expect(highlighted == "peer:100")
 }
 
+test "the field with the chips is the search that typed letters go to" {
+    focus("search")
+    expect(showCaption())
+}
+
 test "return in the field with the chips picks the marked recipient or the first one found" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
-    focus("tokenField")
+    focus("search")
     handle("key", args: ["end"])
     handle("key", args: ["up"])
     handle("key", args: ["return"])
@@ -50,11 +55,11 @@ test "return in the field with the chips picks the marked recipient or the first
 test "return in the empty field with the chips sends a comment only with the key for sending" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
     type("comment", "Have a look")
-    focus("tokenField")
-    handle("fieldKey", args: ["return", "tokenField", false])
+    focus("search")
+    handle("fieldKey", args: ["return", "search", false])
     handle("key", args: ["return"])
     expectCall("share.submit", count: 0)
-    handle("fieldKey", args: ["return", "tokenField", true])
+    handle("fieldKey", args: ["return", "search", true])
     handle("key", args: ["return"])
     expectCall("share.submit", count: 1)
 }
@@ -62,7 +67,7 @@ test "return in the empty field with the chips sends a comment only with the key
 test "return in the field with the chips picks nobody once the last chip is gone" {
     handle("togglePeer", args: ["400", "Bob", false, ""])
     handle("togglePeer", args: ["400", "Bob", false, ""])
-    focus("tokenField")
+    focus("search")
     handle("key", args: ["return"])
     expect(count(tokens) == 0)
     expectCall("share.submit", count: 0)
