@@ -49,3 +49,32 @@ fn mixed_samples_round_away_from_zero_and_clip_before_taking_the_peak() {
     }
     assert_eq!(wave.levels(), expected);
 }
+
+#[test]
+fn story_block_wire_keeps_prior_peaks_and_custom_timing() {
+    use telegram_sound::story_waveform_wire;
+    let prior = [5u16, 20, 0, 0];
+    let bytes = |time: f64, samples: &[i16]| {
+        [4.0f64, 1.0, time]
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .chain(prior.iter().flat_map(|x| x.to_le_bytes()))
+            .chain(samples.iter().flat_map(|s| s.to_le_bytes()))
+            .collect::<Vec<_>>()
+    };
+    let mut out = [0; 8];
+    let input = bytes(0.0, &[100, -400, 200, i16::MIN]);
+    assert!(story_waveform_wire(0, &input, &mut out));
+    assert_eq!(
+        std::array::from_fn::<_, 4, _>(|i| u16::from_le_bytes(out[i * 2..i * 2 + 2].try_into().unwrap())),
+        [100u16, 400, 200, 32768]
+    );
+    assert!(story_waveform_wire(0, &bytes(f64::NAN, &[100]), &mut out));
+    assert_eq!(
+        std::array::from_fn::<_, 4, _>(|i| u16::from_le_bytes(out[i * 2..i * 2 + 2].try_into().unwrap())),
+        prior
+    );
+    assert!(!story_waveform_wire(1, &input, &mut out));
+    assert!(!story_waveform_wire(0, &input[..23], &mut out));
+    assert!(!story_waveform_wire(0, &input, &mut out[..7]));
+}

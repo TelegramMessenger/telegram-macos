@@ -19,7 +19,7 @@ pub use message::Message;
 pub use pages::{Pages, Reader, packets, stored_samples};
 pub use rate::Rate;
 pub use recode::{again, trim};
-pub use story::StoryWaveform;
+pub use story::{StoryWaveform, story_waveform_wire};
 
 pub const RATE: usize = 48_000;
 pub const FRAME: usize = 960;
