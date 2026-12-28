@@ -1,7 +1,8 @@
 import io
+import ntpath
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 import manifest
 
@@ -64,6 +65,39 @@ class ManifestTests(unittest.TestCase):
                         manifest.generate(None)
                 self.assertEqual(opened_for_write, [])
                 makedirs.assert_not_called()
+
+    def test_is_remote_accepts_windows_resource_paths(self):
+        with patch.object(manifest, 'ROOT', r'C:\repo'), \
+                patch.object(manifest.os, 'path', ntpath):
+            self.assertTrue(manifest.is_remote('gift', r'C:\repo\Resources\tgs\gift.tgs'))
+
+    def test_prelogin_swift_reference_allows_whitespace_before_delimiter(self):
+        files = [('AuthUI', [], ['A.swift'])]
+        for src in ('show(.gift)', 'show(.gift\n)'):
+            with self.subTest(src=src):
+                with patch.object(manifest.os, 'walk', return_value=files), \
+                        patch('builtins.open', mock_open(read_data=src)):
+                    self.assertTrue(manifest.used_before_login('gift'))
+
+    def test_prelogin_swift_ignores_commented_animation_references(self):
+        files = [('AuthUI', [], ['A.swift'])]
+        with patch.object(manifest.os, 'walk', return_value=files), \
+                patch('builtins.open', mock_open(read_data='// show(.gift)\n/* show(.gift) */')):
+            self.assertFalse(manifest.used_before_login('gift'))
+
+    def test_check_rejects_remote_animation_newly_used_before_login(self):
+        catalog = manifest.load(manifest.MANIFEST)
+        gift = next(entry for entry in catalog['entries'] if entry['name'] == 'gift')
+        catalog['entries'] = [gift]
+        path = os.path.join(manifest.ROOT, 'Resources/tgs/gift.tgs')
+        with open(path, 'rb') as handle:
+            data = handle.read()
+        with patch.object(manifest, 'bundled_files', return_value={'gift': path}), \
+                patch.object(manifest, 'remote_files', return_value={}), \
+                patch.object(manifest, 'used_before_login', return_value=True), \
+                patch('builtins.open', mock_open(read_data=data)):
+            failures = manifest.problems(catalog)
+        self.assertIn('gift is shown before login and cannot load remotely', failures)
 
 
 if __name__ == '__main__':
