@@ -11,6 +11,7 @@ import HiddenChats
 @testable import InputDataUI
 import Localization
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -109,16 +110,20 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         ChatLoomScreens.register()
         let context = parents[0], message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: friend, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Sent", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        var asked = 0, ui = LoomUIContext(theme: .light, localize: { $0 })
+        ui.libraries = LoomTelegramLibraries.registry()
+        ui.libraries.implementAction("ui.confirm") { _, _ in asked += 1 }
         for changed in [false, true] {
             request(friend)
             let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: message)
-            let sheet = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", context: context, state: ["isEditing": true], native: ["session": session]))
+            let sheet = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": true], native: ["session": session]))
             XCTAssertTrue(LoomScreens.present(sheet, for: own, style: .overlay.animated(false)))
             defer { LoomModals.closeAll(in: own) }
             session.handleAppear()
             if changed { session.editor.canvas.insert(" more", replacing: NSRange(location: NSNotFound, length: 0)) }
             own.close()
             XCTAssertEqual(own.isVisible, changed, "Only the changes to a sent message are asked about")
+            XCTAssertEqual(asked, changed ? 1 : 0)
         }
     }
 
