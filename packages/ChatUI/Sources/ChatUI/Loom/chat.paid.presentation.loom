@@ -1,3 +1,5 @@
+import amounts from "telegram:amounts"
+
 meta background = "clear"
 meta acceptsFocus = false
 
@@ -8,8 +10,8 @@ on stamp(stars, messages, privateChat) {
 }
 
 on media(amount, preview, admin, symbol) {
-    output = preview ? ["kind": "unlock", "text": l10nPlural("PaidMedia.UnlockFor", amount)]
-        : admin ? ["kind": "price", "text": symbol + " " + str(amount)]
+    output = preview ? ["kind": "unlock", "text": amounts.groupStars(l10nPlural("PaidMedia.UnlockFor", amount), amount)]
+        : admin ? ["kind": "price", "text": symbol + " " + amounts.stars(amount, 0)]
         : ["kind": "purchased", "text": l10n("PaidMedia.Status.Purchased")]
 }
 

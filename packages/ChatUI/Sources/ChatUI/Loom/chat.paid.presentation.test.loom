@@ -14,6 +14,13 @@ test "locked media keeps its localized unlock action even for an administrator" 
     expect(state("output") == ["kind": "unlock", "text": "Unlock for # 1"])
 }
 
+test "locked media shows a large price grouped, as the window that takes the payment" {
+    handle("media", args: [12750, true, false, "🤡"])
+    expect(state("output") == ["kind": "unlock", "text": "Unlock for # 12,750"])
+    handle("media", args: [12750, false, true, "🤡"])
+    expect(state("output") == ["kind": "price", "text": "🤡 12,750"])
+}
+
 test "an administrator sees the price while a purchaser sees the localized badge" {
     handle("media", args: [75, false, true, "🤡"])
     expect(state("output") == ["kind": "price", "text": "🤡 75"])
