@@ -30,10 +30,7 @@ final class RefusedEditsTests: XCTestCase {
 
     private func place(_ peer: PeerId? = nil, account: PeerId? = nil, thread: Int64? = nil, mode: ChatMode = .history) -> SubmittedEdit.Place {
         let peer = peer ?? anna
-        return .init(account: account ?? me, location: thread.map { id in
-            .thread(.init(peerId: peer, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0,
-                          initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
-        } ?? .peer(peer), mode: mode)
+        return .init(account: account ?? me, location: thread.map { .makeSaved(peer, threadId: $0, isMonoforum: true) } ?? .peer(peer), mode: mode)
     }
 
     private func refuse(_ edit: ChatEditState, over composer: ChatInterfaceState? = nil) {
@@ -52,12 +49,12 @@ final class RefusedEditsTests: XCTestCase {
     }
 
     func testTheEditWaitsWhileTheFieldHoldsSomethingNew() {
-        refuse(edit(7, "typed"), over: composer("draft", reply: 3))
         let offer = ChatInterfaceState.ChannelSuggestPost(amount: nil, date: nil, mode: .new)
-        for busy in [composer("a new message"), composer("draft", forwards: [message(1).id]), composer("draft", reply: 4), composer(edit: edit(8, "another")), composer(offer: offer)] {
+        refuse(edit(7, "typed"), over: composer("draft", reply: 3, offer: offer))
+        for busy in [composer("a new message"), composer("draft", forwards: [message(1).id]), composer("draft", reply: 4), composer(edit: edit(8, "another")), composer(offer: .init(amount: nil, date: 5, mode: .new))] {
             XCTAssertNil(edits.next(in: place(), over: busy))
         }
-        for free in [composer(), composer("draft"), composer("draft", reply: 3)] { XCTAssertNotNil(edits.next(in: place(), over: free)) }
+        for free in [composer(), composer("draft"), composer("draft", reply: 3), composer("draft", offer: offer)] { XCTAssertNotNil(edits.next(in: place(), over: free)) }
     }
 
     func testTheEditComesBackOnlyInItsChat() {
@@ -65,6 +62,7 @@ final class RefusedEditsTests: XCTestCase {
         for other in [place(boris), place(account: boris), place(thread: 9), place(mode: .scheduled)] { XCTAssertNil(edits.next(in: other, over: composer())) }
         XCTAssertNil(edits.take(message(7).id, account: boris))
         XCTAssertNotNil(edits.next(in: place(), over: composer()))
+        XCTAssertEqual(place(thread: 9, mode: .thread(mode: .topic(origin: message(9).id))), place(thread: 9))
     }
 
     func testSeveralEditsComeBackOneByOneAndTheLastTextOfAMessageWins() {

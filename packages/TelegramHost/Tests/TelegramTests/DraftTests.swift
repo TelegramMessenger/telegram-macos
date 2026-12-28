@@ -82,24 +82,34 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(stored(context).state?.forwardMessageIds, [message.id])
         change { $0.withUpdatedReplyMessageId(nil).withUpdatedForwardMessageIds([]) }
 
+        func edit(_ text: String) { change { $0.withEditMessage(message).updatedEditState { $0?.withUpdated(state: .init(inputText: text)) } } }
+        func offered(over field: String) -> String? {
+            let edits = RefusedEdits(), place = SubmittedEdit.Place(account: context.peerId, location: .peer(friend), mode: .history)
+            edits.restore(context.peerId, from: context.account.postbox)
+            _ = read(context.account.postbox.transaction { _ in })
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil else { return nil }
+            edits.forget(message.id, in: context.account.postbox)
+            return edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText
+        }
         type("typed before the edit")
-        change { $0.withEditMessage(message).updatedEditState { $0?.withUpdated(state: .init(inputText: "an open edit")) } }
+        edit("an open edit")
         end()
         XCTAssertEqual(stored(context).draft?.text, "typed before the edit")
+        XCTAssertEqual(offered(over: "typed before the edit"), "an open edit")
 
         interaction.sendMessage(false, nil, nil)
         XCTAssertNil(interaction.presentation.interfaceState.editState)
-        let place = SubmittedEdit.Place(account: context.peerId, location: .peer(friend), mode: .history)
-        var edits = RefusedEdits()
-        edits.restore(context.peerId, from: context.account.postbox)
-        XCTAssertTrue(wait { edits.next(in: place, over: .init()) != nil })
-        XCTAssertEqual(edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText, "an open edit")
-        edits.forget(message.id, in: context.account.postbox)
-        edits = RefusedEdits()
-        edits.restore(context.peerId, from: context.account.postbox)
-        _ = read(context.account.postbox.transaction { _ in })
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertNil(edits.next(in: place, over: .init()))
+        XCTAssertEqual(offered(over: ""), "an open edit")
+
+        for meanwhile in [{}, { self.end(); _ = self.read(context.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) }) }] {
+            edit("a dropped edit")
+            interaction.saveState()
+            meanwhile()
+            interaction.cancelEditing(true)
+            end()
+            XCTAssertNil(offered(over: ""))
+        }
 
         _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 6) }.start()
         send("sent while the database is busy")

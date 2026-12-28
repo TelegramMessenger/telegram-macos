@@ -853,7 +853,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.text, "")
         chat.close()
         XCTAssertEqual(chat.savedText(in: anna), "typed")
-        XCTAssertNotNil(ChatUnfinishedEdits.state(chat.context, peerId: anna.id, threadId: nil))
+        XCTAssertNotNil(ChatUnfinishedEdits.state(in: .init(account: chat.context.peerId, peer: anna.id, thread: nil), of: chat.context.account.postbox))
         for (mode, ids) in [(ChatMode.pinned, (1 ... 20).map { Int32($0) * 15 }), (.scheduled, Array(1 ... 5))] {
             chat.close()
             chat.open(anna, mode: mode)
