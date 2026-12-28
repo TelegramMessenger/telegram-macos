@@ -15,6 +15,30 @@ func testStory(id: Int32, owner: PeerId) -> StoryContentItem {
 }
 
 final class StoryInteractionTests: XCTestCase {
+    func testTheViewerPausesThePlayerOnceAndLetsItGoOnOnce() {
+        let interaction = StoryInteraction()
+        var pauses = 0
+        var resumes = 0
+        var playing = false
+        func film() {
+            interaction.quietAudio {
+                guard playing else { return nil }
+                playing = false
+                pauses += 1
+                return { resumes += 1 }
+            }
+        }
+        film()
+        interaction.resumeAudio()
+        XCTAssertEqual([pauses, resumes], [0, 0])
+        playing = true
+        film()
+        film()
+        interaction.resumeAudio()
+        interaction.resumeAudio()
+        XCTAssertEqual([pauses, resumes], [1, 1])
+    }
+
     private func author(_ id: Int64) -> EnginePeer {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
         return .user(TelegramUser(id: peerId, accessHash: .personal(id), firstName: "Author", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
