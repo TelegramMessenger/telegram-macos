@@ -345,6 +345,12 @@ test "the row of a section stays selected on the pages inside it" {
     expect(selectedSection() == "notifications")
     set(destination: ["screen": "proxy.edit"])
     expect(selectedSection() == "proxy")
+    set(destination: ["screen": "settings.folders.folder"])
+    expect(selectedSection() == "filters")
+    set(destination: ["screen": "settings.username"])
+    expect(selectedSection() == "info")
+    set(destination: ["screen": "hiddenchats.phrase"])
+    expect(selectedSection() == "privacy")
     set(destination: ["screen": "wallet.card"])
     expect(selectedSection() == "")
 }
