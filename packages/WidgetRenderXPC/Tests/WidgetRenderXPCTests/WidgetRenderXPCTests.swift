@@ -74,7 +74,9 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     private func makeHost(_ html: String) throws -> (WidgetHost, RemoteWidgetRenderer) {
-        try makeRemoteHost(html, in: window)
+        let made = try makeRemoteHost(html, in: window)
+        addTeardownBlock { made.0.destroy() }
+        return made
     }
 
     private func makeShownHost(_ html: String) throws -> (WidgetHost, RemoteWidgetRenderer) {
@@ -133,13 +135,12 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
 
     func testTheContentFilterMatrixGraysFramesInTheServiceAndRedrawsWhenItChanges() throws {
         let monochrome = (0 ..< 3).flatMap { _ in [0.299, 0.587, 0.114] }
-        let (host, renderer) = try makeHost(redBox)
+        let (_, renderer) = try makeHost(redBox)
         renderer.colorMatrix = monochrome
         XCTAssertTrue(spin(until: { self.colorCounts(renderer.snapshot()).gray > 100 }), "frames were not grayed: \(self.colorCounts(renderer.snapshot()))")
         XCTAssertEqual(colorCounts(renderer.snapshot()).red, 0)
         renderer.colorMatrix = nil
         XCTAssertTrue(spin(until: { self.colorCounts(renderer.snapshot()).red > 100 }), "no colored frame after the filter was removed: \(self.colorCounts(renderer.snapshot()))")
-        host.destroy()
     }
 
     func testAWidgetRunsInTheServiceAndItsFramesComeBack() throws {
@@ -148,7 +149,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         let state = agentState(renderer)
         XCTAssertTrue((state?["text"] as? String)?.contains("Count 0") == true, "\(String(describing: state))")
         XCTAssertNotNil(element(state, id: "count"))
-        host.destroy()
     }
 
     private func send(_ type: NSEvent.EventType, to view: NSView, at point: NSPoint) throws {
@@ -162,7 +162,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     func testAClickOnTheShownFrameReachesTheWidget() throws {
-        let (host, renderer) = try makeHost(counter)
+        let (_, renderer) = try makeHost(counter)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "count") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "count"))
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
@@ -173,11 +173,10 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         XCTAssertTrue(spin(until: { (self.agentState(renderer)?["text"] as? String)?.contains("Count 1") == true }, timeout: 10), "the click didn't reach the widget: \(String(describing: agentState(renderer)?["text"]))")
         XCTAssertTrue(spin(until: { renderer.snapshot()?.tiffRepresentation != before }, timeout: 5), "the change was not drawn into a new frame")
         XCTAssertEqual(picture?.tiffRepresentation, before, "a snapshot keeps its own pixels")
-        host.destroy()
     }
 
     func testHoverEventsWithoutClicksAreForwarded() throws {
-        let (host, renderer) = try makeShownHost(counter)
+        let (_, renderer) = try makeShownHost(counter)
         let view = renderer.view
         let location = view.convert(NSPoint(x: 20, y: 20), to: nil)
         let time = ProcessInfo.processInfo.systemUptime
@@ -188,7 +187,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         view.mouseMoved(with: moved)
         view.mouseExited(with: exited)
         XCTAssertTrue(spin(until: { self.agentState(renderer) != nil }, timeout: 5), "the service stopped answering after hover events")
-        host.destroy()
     }
 
     private func pixel(_ image: PlatformServices.PlatformImage?, x: Int, y: Int) -> (red: UInt8, alpha: UInt8)? {
@@ -201,7 +199,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     func testANewFrameDoesNotKeepWhatAnOlderFrameDrewThere() throws {
-        let (host, renderer) = try makeHost(fading)
+        let (_, renderer) = try makeHost(fading)
         XCTAssertTrue(spin(until: { renderer.framesShown > 6 && (self.pixel(renderer.snapshot(), x: 200, y: 200)?.alpha ?? 0) == 255 }), "the red box never showed: frames \(renderer.framesShown)")
         XCTAssertEqual(pixel(renderer.snapshot(), x: 200, y: 200)?.red, 255)
         XCTAssertEqual(pixel(renderer.snapshot(), x: 390, y: 310)?.red, 255, "the right and bottom of the box are drawn at the screen's scale")
@@ -213,7 +211,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         let shown = renderer.framesShown
         XCTAssertTrue(spin(until: { renderer.framesShown > shown + 6 }), "frames stopped after the click")
         XCTAssertEqual(pixel(renderer.snapshot(), x: 200, y: 200)?.alpha, 0, "the box's old pixels stayed in the frame")
-        host.destroy()
     }
 
     func testAnimatedHeightChangesReuseTheFrameSurfaces() throws {
@@ -229,11 +226,10 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         host.view.frame = NSRect(x: 0, y: 0, width: 320, height: 700)
         XCTAssertTrue(spin(until: { renderer.surfaceResets == resets + 1 }, timeout: 5))
         XCTAssertTrue(spin(until: { renderer.framesShown > shown }, timeout: 5), "no frame after the canvas grew")
-        host.destroy()
     }
 
     func testAStillWidgetKeepsTwoSurfacesAndAHiddenOneGivesThemBack() throws {
-        let (host, renderer) = try makeShownHost(counter)
+        let (_, renderer) = try makeShownHost(counter)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         XCTAssertLessThanOrEqual(renderer.heldSurfaces, WidgetRenderXPCInterface.initialSlots, "a widget that doesn't move needs no more than two surfaces")
         XCTAssertTrue(spin(until: { renderer.heldSurfaces == 1 }, timeout: 4), "a still widget kept a surface it doesn't show")
@@ -255,18 +251,16 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         let shown = renderer.framesShown
         renderer.setVisible(true)
         XCTAssertTrue(spin(until: { renderer.framesShown > shown }, timeout: 5), "no frame after the widget came back")
-        host.destroy()
     }
 
     func testAnAnimationIsDeliveredAtTheDisplayRate() throws {
-        let (host, renderer) = try makeShownHost(fading)
+        let (_, renderer) = try makeShownHost(fading)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         let start = renderer.framesShown
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         let rate = renderer.framesShown - start
         XCTAssertGreaterThanOrEqual(rate, 30, "a running animation reached the app at \(rate) frames a second")
         XCTAssertLessThanOrEqual(rate, 250, "frames are not paced to the display: \(rate) a second")
-        host.destroy()
     }
 
     private let selectableText = """
@@ -278,7 +272,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     """
 
     func testCopyTakesTheLatestSelection() throws {
-        let (host, renderer) = try makeHost(selectableText)
+        let (_, renderer) = try makeHost(selectableText)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "line") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "line"))
         func send(_ type: NSEvent.EventType, _ x: CGFloat) throws { try self.send(type, to: renderer.view, at: NSPoint(x: x, y: rect.midY)) }
@@ -292,7 +286,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         try send(.leftMouseDragged, rect.maxX - 2)
         try send(.leftMouseUp, rect.maxX - 2)
         XCTAssertTrue(spin(until: { renderer.selectedText?.contains("epsilon") == true }, timeout: 5), "Copy would take the first selection: \(renderer.selectedText ?? "nil")")
-        host.destroy()
     }
 
     private let picker = """
@@ -328,7 +321,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     func testARightClickTheWidgetClaimsGoesToTheWidget() throws {
-        let (host, renderer) = try makeHost(picker)
+        let (_, renderer) = try makeHost(picker)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "ctx") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "ctx"))
         var claimed: Bool?
@@ -341,7 +334,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         XCTAssertTrue(spin(until: { plain != nil }, timeout: 10))
         XCTAssertEqual(plain, false, "a right click on plain text must fall through to the chat menu")
         XCTAssertEqual(claimed, true, "the widget's contextmenu listener did not claim the right click")
-        host.destroy()
     }
 
     private var stageWindows: Int {
@@ -428,8 +420,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     func testARightClickQueryGrantsOnlyOneContextMenu() throws {
-        let (host, renderer) = try makeShownHost(counter)
-        defer { host.destroy() }
+        let (_, renderer) = try makeShownHost(counter)
         var answered = false
         renderer.ask(WidgetRemoteAsk(call: .menuClick, x: 1, y: 1)) { _ in answered = true }
         XCTAssertNil(renderer.admitted(Self.event("pointerdown")), "a right click query opened the press window")
@@ -443,8 +434,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     private func flood(_ name: String, _ count: Int, timeout: TimeInterval, _ complaint: String, send: @escaping (Receiver, Int) -> Void) throws {
-        let (host, renderer) = try makeShownHost(counter)
-        defer { host.destroy() }
+        let (_, renderer) = try makeShownHost(counter)
         var died: String?
         renderer.onDied = { died = $0 }
         let receiver = renderer.receiver
@@ -477,8 +467,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     func testAFloodWhileTheMainThreadIsBusyTripsTheBudgetAndEndsTheService() throws {
-        let (host, renderer) = try makeShownHost(counter)
-        defer { host.destroy() }
+        let (_, renderer) = try makeShownHost(counter)
         var died: String?
         renderer.onDied = { died = $0 }
         let receiver = renderer.receiver
@@ -520,8 +509,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
             completion(0)
         }
         defer { RemoteWidgetRenderer.presentMenu = nil }
-        let (host, renderer) = try makeShownHost(counter)
-        defer { host.destroy() }
+        let (_, renderer) = try makeShownHost(counter)
         let menu = WidgetRemoteMenu(items: [WidgetRemoteMenu.Item(kind: .option, title: "A", enabled: true, selected: false)], x: 1, top: 1, width: 10, height: 10)
         var answer: Int?
         renderer.received(menu: menu) { answer = $0 }
@@ -551,7 +539,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     func testTheAppHearsWhenTheServiceGoesAway() throws {
-        let (host, renderer) = try makeShownHost(counter)
+        let (_, renderer) = try makeShownHost(counter)
         var died: String?
         renderer.onDied = { died = $0 }
         rig.crash()
@@ -563,7 +551,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         destroyed.destroy()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertTrue(quiet, "closing a widget is not a lost service")
-        host.destroy()
     }
 
     func testShowingAWidgetAgainNeverFlashesABlankFrame() throws {
@@ -575,7 +562,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     }
 
     private func showAgain(preparesOffscreen: Bool) throws {
-        let (host, renderer) = try makeHost(counter)
+        let (_, renderer) = try makeHost(counter)
         renderer.preparesOffscreen = preparesOffscreen
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && opaquePixelCount(renderer.snapshot()) > 100 }))
         let full = opaquePixelCount(renderer.snapshot())
@@ -594,7 +581,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
             renderer.onFrame = nil
             XCTAssertGreaterThan(worst, full / 2, "a frame shown after the widget came back was missing most of its content (\(worst) of \(full) pixels)")
         }
-        host.destroy()
     }
 
     func testANarrowerBubbleLaysTheWidgetOutAgain() throws {
@@ -610,7 +596,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         }, timeout: 5), "the widget wasn't laid out again at 240 points: \(String(describing: renderer.snapshot()?.size))")
         let element = self.element(agentState(renderer), id: "bar")
         XCTAssertEqual(element?.width, 240, "the bar follows the new width")
-        host.destroy()
     }
 
     func testAThemeChangeRedrawsTheWidget() throws {
@@ -626,13 +611,12 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
             let offset = 40 * cgImage.bytesPerRow + 100 * 4
             return bytes[offset] == 255 && bytes[offset + 2] == 0
         }, timeout: 5), "the dark theme didn't reach the frame")
-        host.destroy()
     }
 
     func testTheServiceDropsItsCachesWhenNoWidgetIsVisible() throws {
         WidgetRenderSession.purgeDelay = 0.2
         defer { WidgetRenderSession.purgeDelay = 5 }
-        let (host, renderer) = try makeShownHost(counter)
+        let (_, renderer) = try makeShownHost(counter)
         let purges = WidgetRenderSession.purges
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         XCTAssertEqual(WidgetRenderSession.purges, purges, "caches were dropped while a widget was on screen")
@@ -642,11 +626,10 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         let shown = renderer.framesShown
         XCTAssertTrue(spin(until: { renderer.framesShown > shown }, timeout: 5), "the widget didn't draw again after the caches were dropped")
         XCTAssertGreaterThan(opaquePixelCount(renderer.snapshot()), 100)
-        host.destroy()
     }
 
     func testTheAgentControlsTheRemoteWidget() throws {
-        let (host, renderer) = try makeHost(counter)
+        let (_, renderer) = try makeHost(counter)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "count") != nil }))
         let elements = agentState(renderer)?["elements"] as? [[String: Any]] ?? []
         let id = try XCTUnwrap(elements.first { $0["elementId"] as? String == "count" }?["id"] as? Int)
@@ -659,7 +642,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         XCTAssertTrue(spin(until: { done }))
         XCTAssertNotNil(clicked)
         XCTAssertTrue(spin(until: { (self.agentState(renderer)?["text"] as? String)?.contains("Count 1") == true }, timeout: 10))
-        host.destroy()
     }
 
     func testAServiceThatIsNotSandboxedRefusesToRender() throws {
@@ -887,7 +869,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         XCTAssertTrue(spin(until: { clicked && renderer.hostedSurfaces.isEmpty && made.superlayer == nil }), "a removed element kept its surface: \(renderer.hostedSurfaces)")
         XCTAssertEqual(layouts.last?.token, "5")
         XCTAssertEqual(layouts.last?.size, .zero)
-        host.destroy()
     }
 
     func testOnlyAnswersToTheHostsOwnQueriesWaitForHeldSizes() {
@@ -911,8 +892,7 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
         #box{width:60px;height:60px;background:#08f;animation:spin 0.4s linear infinite;}
         </style></head><body><div id="box"></div></body></html>
         """
-        let (host, renderer) = try makeHost(spinning)
-        defer { host.destroy() }
+        let (_, renderer) = try makeHost(spinning)
         XCTAssertTrue(spin(until: { renderer.framesShown >= 2 }, timeout: 10))
         let framesBefore = renderer.framesShown
         let callsBefore = WidgetFrameRing.beginFrameCalls
@@ -1129,7 +1109,6 @@ final class WidgetRenderXPCTests: RemoteWidgetTestCase {
     func testMatchingQueryAnswersKeepTheMainThreadResponsive() throws {
         let html = "<div id='d'>a</div><script>var d=document.getElementById('d');setInterval(function(){for(var i=0;i<4;i++){d.style.height=(10+i)+'px';d.textContent='h'+d.offsetHeight;}},16);</script>"
         let (host, renderer) = try makeHost(html)
-        defer { host.destroy() }
         _ = drainMainGap(10, until: { host.diagnostics.loaded && renderer.framesShown > 0 })
         let receiver = renderer.receiver
         let padding = Array(repeating: "[0]", count: ((1 << 20) - 128) / 4).joined(separator: ",")
