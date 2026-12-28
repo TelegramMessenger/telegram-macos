@@ -51,6 +51,7 @@ public class APController: Equatable {
     private let playlist = MetaDisposable(), observation = MetaDisposable(), consumption = MetaDisposable()
     private let players = Promise<MediaPlayer?>(nil)
     private let ranges = Promise<(RangeSet<Int64>, Int64)?>()
+    private let moved = ValuePipe<MessageIndex>()
     private var listeners: [Weak<AnyObject>] = []
     private var items: [APSongItem] = []
     private var song: APSongItem?
@@ -118,7 +119,7 @@ public class APController: Equatable {
             pending?.load.dispose()
             pending = (subscription, pending?.end)
         } else { playlist.set(subscription) }
-        subscription.set(source.snapshots(account: account, filter: messageFilter, original: selection?.anchor).start(next: { [weak self, weak subscription] snapshot in
+        subscription.set(source.snapshots(account: account, filter: messageFilter, moved: moved.signal(), original: selection?.anchor).start(next: { [weak self, weak subscription] snapshot in
             guard let self, let subscription, self.model.subscription == id else { return }
             let select = pick != nil
             if let target = pick {
@@ -209,6 +210,7 @@ public class APController: Equatable {
                 guard let self, self.model.session == session else { return }
                 self.notifyGlobalStateChanged(animated: true)
             }))
+            if case let .song(message) = song.entry { moved.putNext(MessageIndex(message)) }
         case let .authorize(token):
             let initial = song?.status
             guard let file = song?.mediaFile else { return forward(.authorized(token, true, initial)) }
