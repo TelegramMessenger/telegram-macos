@@ -149,8 +149,10 @@ final class MiniAppBridgeRulesTests: XCTestCase {
             XCTAssertTrue(MiniAppBridgeRules.storageRequest(kind: .device, operation: .save, parsed: saved, hasBot: true) == .save(requestId: "r6", key: "k", value: value))
         }
 
-        XCTAssertEqual(MiniAppBridgeRules.parseEmojiStatus(["custom_emoji_id": "12345", "duration": NSNull()], timestamp: 1000), .success(MiniAppEmojiStatusParameters(fileId: 12345, duration: nil)))
-        for bad: Any in [Double.nan, Double.infinity, 1.5, Int32.max] {
+        for (value, duration) in [(NSNull(), nil), (NSNumber(value: 0), nil), (NSNumber(value: 1), 1), (NSNumber(value: 3600), 3600), (60, 60), ("120", 120)] as [(Any, Int32?)] {
+            XCTAssertEqual(MiniAppBridgeRules.parseEmojiStatus(["custom_emoji_id": "12345", "duration": value], timestamp: 1000), .success(MiniAppEmojiStatusParameters(fileId: 12345, duration: duration)))
+        }
+        for bad: Any in [Double.nan, Double.infinity, 1.5, Int32.max, true, false, NSNumber(value: true), NSNumber(value: false), -1, Int64(Int32.max) + 1, Int64.max] {
             XCTAssertEqual(MiniAppBridgeRules.parseEmojiStatus(["custom_emoji_id": "12345", "duration": bad], timestamp: 1000), .failure(.invalidDuration))
         }
     }
