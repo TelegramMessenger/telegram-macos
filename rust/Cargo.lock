@@ -999,6 +999,7 @@ dependencies = [
  "telegram-folder-badges",
  "telegram-formulas",
  "telegram-frame-pixels",
+ "telegram-h264-units",
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
