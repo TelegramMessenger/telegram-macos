@@ -146,13 +146,16 @@ impl Filter {
 }
 
 fn has_characters(text: &str, count: usize) -> bool {
+    let Some(prefix) = text.as_bytes().get(..count) else { return false };
+    if prefix.is_ascii() && !prefix.contains(&b'\r') {
+        return true;
+    }
     let mut end = 0;
-    text.len() >= count
-        && (0..count).all(|_| {
-            let start = end;
-            if start < text.len() {
-                end = cluster_end(text, start);
-            }
-            end > start
-        })
+    (0..count).all(|_| {
+        let start = end;
+        if start < text.len() {
+            end = cluster_end(text, start);
+        }
+        end > start
+    })
 }
