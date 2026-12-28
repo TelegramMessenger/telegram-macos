@@ -12,6 +12,7 @@ meta modalBackground = "card"
 import account
 import stories
 import ui
+import searchField from "telegram:searchfield"
 
 state width = 350
 state isPremium = nil from account.isPremium()
@@ -21,6 +22,7 @@ state sort = ""
 state query = ""
 state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, query)
 state opening = ""
+state mark = nil
 
 func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
 func viewDate(seconds) = calendarDay(seconds) == calendarDay(story.timestamp) ? l10n("Time.TodayAt", formatDate(seconds, "time")) : formatDate(seconds, "mediumDateTime")
@@ -49,11 +51,21 @@ func viewerMenu(row) = [
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
-on key(name) {
+func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : page.rows
+
+on key(name, modifiers, repeated) {
     if name == "escape" && query != "" {
         query = ""
     } else {
-        ui.pass()
+        let hit = searchField.pressResult(name, modifiers, repeated, focusedField == "search" ? map(shownRows(), "id") : [], mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            ui.done(find(shownRows(), row => row.id == hit.open).peerId)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
     }
 }
 on closeButton() { ui.done() }
@@ -197,7 +209,7 @@ FillScreen(bottom: 0, surface: "card") {
     List(spacing: 0) {
         ViewersHeader().sticky("fixed")
         if page != nil {
-            let rows = expired() && story.views != nil && reacted() == 0 ? [] : page.rows
+            let rows = shownRows()
             if count(rows) == 0 {
                 if query != "" || mode != 0 {
                     ZStack {
@@ -209,7 +221,7 @@ FillScreen(bottom: 0, surface: "card") {
                     ViewerEmpty().id("empty")
                 }
             } else {
-                for row in rows key row.id { ViewerRow(row: row) }
+                for row in rows key row.id { Surface(role: searchField.marksResult(mark, query, row.id) ? "selection" : "plain") { ViewerRow(row: row) } }
                 if showFooter() {
                     ZStack {
                         Label(hasPremium() ? l10n("StoryViewers.NotRecorded") : premiumText(), role: .caption)
