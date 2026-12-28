@@ -33,6 +33,16 @@ class HostHelpersTests(unittest.TestCase):
         self.assertIn(name, build.HELPERS["TelegramXPC"])
         self.assertEqual(build.GRAMMARS.name, file)
 
+    def test_a_library_is_found_in_the_folder_that_its_script_was_given_until_a_source_changes(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, "ROOT", Path(folder)), mock.patch.object(build, "SYSTEM", "Linux"), \
+                mock.patch.object(build.stamp, "digest") as digest, mock.patch.object(build, "bash") as bash:
+            products = Path(folder, "core-xprojects/speech-native/build")
+            bash.side_effect = lambda *_: (products / "libtelegram_speech.a").write_text("library")
+            for sources, builds in (("first", 1), ("first", 1), ("second", 2), ("second", 2)):
+                digest.return_value = sources
+                build.rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", Path(folder, "third-party/speech-native"), products)
+                self.assertEqual(bash.call_count, builds)
+
     def test_a_rust_library_is_built_once_and_again_after_a_change(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, "ROOT", Path(folder)), mock.patch.object(build, "SYSTEM", "Linux"), \
                 mock.patch.object(build.stamp, "digest", return_value="first") as digest, mock.patch.object(build, "bash") as bash:

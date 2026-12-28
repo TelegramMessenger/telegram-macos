@@ -5,6 +5,7 @@ from contextlib import suppress
 
 LEFT_OUT = (".git", ".build")
 OF_THE_TERMINAL = ("_", "PWD", "OLDPWD", "SHLVL", "SSH_AUTH_SOCK", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "TERM_SESSION_ID", "WINDOWID", "XDG_SESSION_ID", "CODEX_TOOL_CALL_ID")
+LISTS_OLD_FOLDER_TIMES = os.name == "nt"
 
 
 def footprint(folders, left_out=(), generated_in=()):
@@ -21,7 +22,7 @@ def footprint(folders, left_out=(), generated_in=()):
             entries = sorted(found, key=lambda entry: entry.name)
         kept = [entry for entry in entries if entry.name not in LEFT_OUT and entry.path not in seen]
         if len(kept) == len(entries) and folder not in destinations:
-            info = directory.stat() if directory is not None else os.stat(folder)
+            info = os.lstat(folder) if directory is None or LISTS_OLD_FOLDER_TIMES else directory.stat()
             digest.update(f"{info.st_mtime_ns}\0".encode())
         for entry in kept:
             linked = entry.is_symlink()
