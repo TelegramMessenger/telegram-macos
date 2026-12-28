@@ -432,6 +432,20 @@ test "requested and joined people open their profile" {
     expectCall("navigate.peer", args: ["22"])
 }
 
+test "more people are asked for when the box has nothing to scroll" {
+    set(peerId: "10", link: "https://t.me/+A")
+    set(details: [...details, "joinedCount": 30, "moreJoined": true])
+    expectCall("peers.moreInviteImporters", args: ["10", "https://t.me/+A", false], count: 1)
+}
+
+test "people waiting to join are asked for first, then the joined ones" {
+    set(peerId: "10", link: "https://t.me/+A")
+    set(details: [...details, "requestedCount": 9, "moreRequested": true, "moreJoined": true])
+    expectCall("peers.moreInviteImporters", args: ["10", "https://t.me/+A", true], count: 1)
+    set(details: [...details, "moreRequested": false])
+    expectCall("peers.moreInviteImporters", args: ["10", "https://t.me/+A", false], count: 1)
+}
+
 test "a link without people shows the usage limit" {
     scenario("limit")
     expect(element("requested.11").exists)
