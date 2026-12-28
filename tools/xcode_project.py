@@ -60,12 +60,11 @@ class _Parser:
             simple = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "\\": "\\", '"': '"', "'": "'"}
             if escape in simple:
                 out.append(simple[escape])
-            elif escape == "U" and self.i + 4 <= len(self.text):
+            elif escape == "U":
                 digits = self.text[self.i:self.i + 4]
-                try:
-                    out.append(chr(int(digits, 16)))
-                except ValueError:
+                if len(digits) != 4 or any(c not in "0123456789abcdefABCDEF" for c in digits):
                     self.error("invalid Unicode escape")
+                out.append(chr(int(digits, 16)))
                 self.i += 4
             elif escape in "01234567":
                 digits = escape
@@ -162,7 +161,11 @@ class _Parser:
 
 
 def loads(text):
-    return _Parser(text).parse()
+    parser = _Parser(text)
+    try:
+        return parser.parse()
+    except RecursionError:
+        parser.error("property list nesting too deep")
 
 
 def load(path):
