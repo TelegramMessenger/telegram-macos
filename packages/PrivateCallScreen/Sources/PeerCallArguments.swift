@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import CallVideoLayer
 import InputDataUI
@@ -19,7 +18,7 @@ internal final class Arguments {
 }
 
 public final class PeerCallArguments {
-    let peerId: PeerId
+    let peerId: EnginePeer.Id
     let engine: TelegramEngine
     let toggleMute: () -> Void
     let setCamera: (Bool) -> Void
@@ -33,7 +32,7 @@ public final class PeerCallArguments {
     let openSettings: (PeerCallWindow) -> Void
     let upgradeToConference: (PeerCallWindow, String) -> Void
     public var loomEnvironment: LoomUIEnvironment?
-    public init(engine: TelegramEngine, peerId: PeerId, toggleMute: @escaping () -> Void, setCamera: @escaping (Bool) -> Void, openCameraSettings: @escaping () -> Void, toggleScreencast: @escaping () -> Void, endcall: @escaping (ExternalPeerCallState) -> Void, recall: @escaping () -> Void, acceptcall: @escaping () -> Void, video: @escaping (Bool) -> CallVideoPictures?, audioLevel: @escaping () -> Signal<Float, NoError>, openSettings: @escaping (PeerCallWindow) -> Void, upgradeToConference: @escaping (PeerCallWindow, String) -> Void) {
+    public init(engine: TelegramEngine, peerId: EnginePeer.Id, toggleMute: @escaping () -> Void, setCamera: @escaping (Bool) -> Void, openCameraSettings: @escaping () -> Void, toggleScreencast: @escaping () -> Void, endcall: @escaping (ExternalPeerCallState) -> Void, recall: @escaping () -> Void, acceptcall: @escaping () -> Void, video: @escaping (Bool) -> CallVideoPictures?, audioLevel: @escaping () -> Signal<Float, NoError>, openSettings: @escaping (PeerCallWindow) -> Void, upgradeToConference: @escaping (PeerCallWindow, String) -> Void) {
         self.engine = engine
         self.peerId = peerId
         self.toggleMute = toggleMute

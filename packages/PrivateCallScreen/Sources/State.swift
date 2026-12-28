@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 
 public extension PeerCallSessionTerminationReason {
     var recall: Bool {
@@ -85,10 +84,10 @@ public struct ExternalPeerCallState: Equatable {
     public var isScreenCapture: Bool
     public var canBeRemoved: Bool
     public var participants: [EnginePeer]
-    public var conferenceReference: MessageId?
+    public var conferenceReference: EngineMessage.Id?
     public var supportsConferenceCalls: Bool
 
-    public init(state: State, videoState: VideoState, remoteVideoState: RemoteVideoState, isMuted: Bool, isOutgoingVideoPaused: Bool, remoteAspectRatio: Float, remoteAudioState: RemoteAudioState, remoteBatteryLevel: RemoteBatteryLevel, isScreenCapture: Bool, canBeRemoved: Bool, participants: [EnginePeer], conferenceReference: MessageId?, supportsConferenceCalls: Bool) {
+    public init(state: State, videoState: VideoState, remoteVideoState: RemoteVideoState, isMuted: Bool, isOutgoingVideoPaused: Bool, remoteAspectRatio: Float, remoteAudioState: RemoteAudioState, remoteBatteryLevel: RemoteBatteryLevel, isScreenCapture: Bool, canBeRemoved: Bool, participants: [EnginePeer], conferenceReference: EngineMessage.Id?, supportsConferenceCalls: Bool) {
         self.state = state
         self.videoState = videoState
         self.remoteVideoState = remoteVideoState

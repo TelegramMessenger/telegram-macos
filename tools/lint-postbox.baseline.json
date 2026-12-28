@@ -90,8 +90,6 @@
  "packages/PremiumUI:tests": 2,
  "packages/PreviewSenderUI": 4,
  "packages/PreviewSenderUI:tests": 3,
- "packages/PrivateCallScreen": 3,
- "packages/PrivateCallScreen:tests": 2,
  "packages/QrStudioUI": 2,
  "packages/SceneEffects": 1,
  "packages/SettingsUI": 23,
