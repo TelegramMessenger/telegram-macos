@@ -36,8 +36,12 @@ state nanotons = 1000000000
 state amountText = ""
 state button = [:]
 state submitted = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func isTon() = currency == "TON"
+func terms() = [currency, stars, starsNanos, nanotons, date]
+func hasDraft() = !submitted && opened != nil && opened != terms()
 func dateLabel(seconds) {
     let parts = dateParts(seconds)
     return l10n("Time.PreciseMediumDate_m\(parts.month)", str(parts.day), shortTime(parts.hour, parts.minute))
@@ -98,6 +102,7 @@ on refresh() {
 
 on select(id, index) {
     if id == "currency" && mode == "new" {
+        if opened == nil { opened = terms() }
         currency = index == 0 ? "XTR" : "TON"
         emit("refresh")
     }
@@ -110,6 +115,7 @@ on input(raw) {
         let value = min(entered ?? maximum(), maximum())
         fractional = !isTon() && amounts.isFraction(typed)
         changedPrice = true
+        if opened == nil { opened = terms() }
         if isTon() {
             nanotons = value
         } else {
@@ -129,7 +135,17 @@ on open(id) {
     }
 }
 
-on datePicked(seconds) { date = seconds }
+on datePicked(seconds) {
+    if opened == nil { opened = terms() }
+    date = seconds
+}
+
+on dismiss() {
+    if hasDraft() { ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK")) }
+    else { ui.done() }
+}
+
+on discarded() { ui.done() }
 
 on primary() {
     if fractional {
@@ -163,7 +179,7 @@ FillScreen(bottom: 0) {
         ZStack {
             HStack(spacing: 0) {
                 IconAction(variant: .close)
-                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("dismiss") }.id("dismiss")
                 Spacer()
                 if checksBalance() {
                     VStack(spacing: 0, alignment: .leading) {
