@@ -548,6 +548,8 @@ def add_menu_entry(tree, desktop, output):
 
 def list_files(output):
     names = [path.relative_to(output).as_posix() + ("/" if path.is_dir() else "") for path in sorted(output.rglob("*"), reverse=True)]
+    if any("\n" in name for name in names):
+        sys.exit("a package file name contains a line break, which uninstall cannot represent")
     (output / FILES).write_text("\n".join([*names, FILES, ""]))
 
 

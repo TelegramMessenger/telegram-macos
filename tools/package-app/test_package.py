@@ -1632,6 +1632,13 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "data").exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "an uninstall manifest for Linux")
+    def test_a_file_with_a_line_break_is_refused_before_writing_the_uninstall_manifest(self):
+        self.put("output/notes\nbackup")
+        with self.assertRaisesRegex(SystemExit, "package file name contains a line break"):
+            package.list_files(self.output)
+        self.assertFalse((self.output / package.FILES).exists())
+
     def script(self, name, *arguments):
         return subprocess.run(["sh", str(self.output / name), *arguments], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data"), "XDG_CONFIG_HOME": str(self.root / "config")}, capture_output=True, text=True)
 
