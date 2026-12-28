@@ -696,6 +696,9 @@ final class PageWiringTests: WiringTestCase {
         for (kind, count) in [("pinned", 2), ("favedStickers", 0), ("none", .null)] as [(Value, Value)] {
             XCTAssertEqual(try answer("premium.limit", .limitUsage, [kind]).record, ["kind": kind, "count": count])
         }
+        XCTAssertEqual(LoomScreens.configuration("premium.boarding", account: context, state: ["sourceName": "businessStandalone", "focus": "toggle_ads"])?.state["focus"], "toggle_ads")
+        XCTAssertEqual(AppActions.perform(.featureFileSizeLimitExceed, context, Int64(context.limit(.uploadBytes))), true)
+        XCTAssertEqual(AppActions.perform(.featureFileSizeLimitExceed, context, Int64(context.limit(.uploadBytes)) + 1), false)
     }
 
     func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {

@@ -286,3 +286,11 @@ test "an ads switch that the server refuses says so" {
     expectCall("messages.setSponsoredEnabled", args: [true], count: 1)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "loaded reveals the focused row only when focus is set" {
+    handle("loaded")
+    expectCall("ui.reveal", count: 0)
+    set(focus: "toggle_ads")
+    handle("loaded")
+    expectCall("ui.reveal", args: ["toggle_ads"], count: 1)
+}
