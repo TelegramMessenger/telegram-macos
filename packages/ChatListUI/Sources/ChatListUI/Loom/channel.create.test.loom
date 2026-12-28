@@ -208,7 +208,7 @@ test "a description over 255 characters shakes instead of being sent" {
 
 test "a refused name is scrolled back into view" {
     scenario("short")
-    set(name: "")
+    set(name: "", about: "line\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline")
     scroll(100000)
     expect(element("name").frame.y < 0)
     handle("done")

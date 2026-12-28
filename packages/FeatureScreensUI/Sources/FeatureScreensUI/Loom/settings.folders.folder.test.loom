@@ -215,13 +215,16 @@ test "both creating and sharing require a visible folder name within the field l
 test "a refused name is scrolled back into view" {
     scenario("many")
     set(title: "")
-    for refuse in ["done", "shareInvite"] {
-        scroll(100000)
-        expect(element("name").frame.y < 0)
-        handle(refuse)
-        advance(1)
-        expect(element("name").frame.y >= 0)
-    }
+    scroll(100000)
+    expect(element("name").frame.y < 0)
+    handle("done")
+    advance(1)
+    expect(element("name").frame.y >= 0)
+    scroll(100000)
+    expect(element("name").frame.y < 0)
+    handle("shareInvite")
+    advance(1)
+    expect(element("name").frame.y >= 0)
 }
 
 test "both plus signs stand one under the other" {
