@@ -1,14 +1,13 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 public enum LaunchNavigation : Equatable {
-    case chat(PeerId, necessary: Bool)
-    case thread(MessageId, MessageId?, MessageHistoryThreadData?, necessary: Bool)
+    case chat(EnginePeer.Id, necessary: Bool)
+    case thread(EngineMessage.Id, EngineMessage.Id?, MessageHistoryThreadData?, necessary: Bool)
     case profile(EnginePeer, necessary: Bool)
     case settings
-    case story(PeerId)
+    case story(EnginePeer.Id)
 }
 
 private final class PrimaryAccountSelection<Primary: AnyObject>: Disposable {
