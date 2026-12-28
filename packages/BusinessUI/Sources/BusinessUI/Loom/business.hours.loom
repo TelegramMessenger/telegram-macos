@@ -65,7 +65,7 @@ on change(name) {
     }
 }
 on daySwitch(i) {
-    hours["days"] = map(hours.days, (d, j) => j == i ? ["open": !d.open, "hours": []] : d)
+    hours["days"] = map(hours.days, (d, j) => j == i ? mergeRecord(d, ["open": !d.open]) : d)
     emit("edited")
 }
 on dayChanged(i, day) {
