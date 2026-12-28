@@ -14,7 +14,7 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices
 
-final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow {
+final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryMessageRow {
     private static let presentationDocument = ChatPresentationDocument("chat.history.content-fallback", bundle: .module)
     private static let summarySources = presentationDocument.initial("summarySources")?.asList?.compactMap(\.asString) ?? []
     private static let bubbleRadius = CGFloat(presentationDocument.initial("bubbleRadius")?.asDouble ?? 12)
@@ -23,12 +23,8 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         presentationDocument.format(.string(source))?.asString ?? L.voiceOver.chatMessage
     }
 
-    let entry: ChatHistoryEntry
-    let chatInteraction: ChatInteraction
-    let presentation: TelegramPresentationTheme
     let renderedMessage: Message
     let isBubbled: Bool
-    let isIncoming: Bool
     let historyChannelCommentButton: Bool?
     let textLayout: ChatResizableLabel
     let updateLayout: ChatResizableLabel?
@@ -92,15 +88,11 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
 
     private init(_ size: CGSize, entry: ChatHistoryEntry, message: Message, text: String, restricted: Bool, hasMessageText: Bool, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
-        self.entry = entry
         self.renderedMessage = message
-        self.chatInteraction = interaction
-        self.presentation = presentation
         self.historyChannelCommentButton = channelCommentButton
         let bubbled = entry.renderType == .bubble
         let incoming = message.isIncoming(interaction.interactionContext.account, bubbled)
         self.isBubbled = bubbled
-        self.isIncoming = incoming
         self.bubbleColor = bubbled ? presentation.chat.bubble(incoming, true).bubbleBackground : .clear
         let font = restricted ? LoomFont.italic(presentation.fontSize) : .normal(presentation.fontSize)
         let color = restricted ? presentation.colors.grayText : presentation.chat.bubble(incoming, bubbled).text
@@ -130,7 +122,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
                                              mayItems: !message.isCopyProtected(cachedData: interaction.presentation.cachedData), alwaysStaticItems: true) {
             paragraph.layout(width: $0)
         }
-        super.init(size, stableId: entry.stableId)
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
         if size.width > 0 { _ = makeSize(size.width, oldWidth: 0) }
     }
 
@@ -154,7 +146,6 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         }
     }
 
-    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { rowHeight }
     override var accessibilityLabel: String? { textLayout.value.spoken }
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
@@ -165,13 +156,6 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         })]
     }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != renderedMessage.id }
-    override var accessibilityIsSelected: Bool { isSelectedMessage }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard isSelectable, chatInteraction.presentation.selectionState != nil else { return false }
-        toggleSelect()
-        return true
-    }
 
     var message: Message? { renderedMessage }
     var messages: [Message] { entry.messages }
@@ -182,8 +166,6 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         return entry.itemType ?? .Full(rank: nil, rankType: .none, header: .normal)
     }
     var hasBubble: Bool { isBubbled }
-    var isSharable: Bool { false }
-    var canHasFloatingPhoto: Bool { false }
     var isSelectedMessage: Bool { messages.allSatisfy { chatInteraction.presentation.isSelectedMessageId($0.id) } }
     var historyRowActions: ChatHistoryRowActions {
         ChatHistoryRowActions.compactMessage(self, message: renderedMessage, sending: renderedMessage.flags.contains(.Unsent),
@@ -236,11 +218,6 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
 
     private static func sizeValue(_ size: CGSize) -> Value {
         .list([.double(Double(size.width)), .double(Double(size.height))])
-    }
-
-    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        guard !context.isFrozen else { return .single([]) }
-        return chatMenuItems(for: renderedMessage, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }
 
     override func viewClass() -> AnyClass { LoomView.self }

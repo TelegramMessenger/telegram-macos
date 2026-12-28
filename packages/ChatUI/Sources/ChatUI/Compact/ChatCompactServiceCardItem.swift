@@ -55,17 +55,10 @@ extension ChatLoomDrawnCard {
     }
 }
 
-class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
-    let entry: ChatHistoryEntry
-    let chatInteraction: ChatInteraction
-    let presentation: TelegramPresentationTheme
+class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactActionRow {
     let firstMessage: Message?
     let historyChannelCommentButton: Bool?
     let header: ChatServicePayloads.SuggestpostHeader?
-    let isIncoming = false
-    let hasBubble = false
-    let isSharable = false
-    let canHasFloatingPhoto = false
     let itemType: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
 
     static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
@@ -87,13 +80,10 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
 
     init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
          header: ChatServicePayloads.SuggestpostHeader?, channelCommentButton: Bool?) {
-        self.entry = entry
-        self.chatInteraction = interaction
-        self.presentation = presentation
         self.firstMessage = message
         self.header = header
         self.historyChannelCommentButton = channelCommentButton
-        super.init(size, stableId: entry.stableId)
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation, incoming: false)
     }
 
     var isBubbled: Bool { renderType == .bubble && presentation.showsServicePill }
@@ -105,21 +95,13 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
 
     var cardHeight: CGFloat { header?.height ?? 0 }
     override var height: CGFloat { (isBubbled ? 0 : 12) + cardHeight + (isBubbled ? 9 : 6) }
-    override var backdorColor: PlatformColor { .clear }
     override var canBeAnchor: Bool { !entry.isFakeMessage }
-    override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id }
-    override var accessibilityIsSelected: Bool { isSelectedMessage }
-    override func accessibilityPerformPress() -> Bool { performSelectionPress() }
     override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     override var accessibilityLabel: String? {
         guard let header else { return nil }
         return ([header.attributes.header.value.string] + header.attributes.attributes.map {
             $0.name.value.string + " " + $0.value.value.string
         }).joined(separator: ", ")
-    }
-
-    override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
-        historyResizeAnchor(previous: previous)
     }
 
     func cardFrame(rowWidth: CGFloat) -> CGRect {
@@ -141,32 +123,16 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         return card
     }
 
-    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        guard let message, !context.isFrozen else { return .single([]) }
-        return ChatUI.chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
-    }
-
     override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    var historyRowActions: ChatHistoryRowActions {
-        ChatHistoryRowActions(isSelectable: isSelectable, sending: false, isFailed: false,
-                              resendFailed: { _ in },
-                              reply: { [weak self] in self?.reply() ?? false },
-                              edit: { false },
-                              forward: { false },
-                              react: { false },
-                              menuItems: { [weak self] _, point in self?.menuItems(in: point) ?? .single([]) },
-                              menuAdditionView: { .single(nil) },
-                              menuSideView: { [weak self] in self?.menuSideView ?? .single(nil) },
-                              menuPresentation: menuPresentation)
-    }
+    func allowsEdit(_ message: Message) -> Bool { false }
+    func allowsForward(_ message: Message) -> Bool { false }
+    func reactAction() -> Bool { false }
 
-    private func reply() -> Bool {
-        guard let message, isSelectable, chatInteraction.presentation.canReplyInRestrictedMode else { return false }
-        chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
-        return true
+    var historyRowActions: ChatHistoryRowActions {
+        compactActions(sending: false, isFailed: false, resend: { _ in })
     }
 }
