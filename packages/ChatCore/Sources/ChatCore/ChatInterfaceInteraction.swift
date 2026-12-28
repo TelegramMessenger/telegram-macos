@@ -1632,6 +1632,7 @@ public final class ChatInteraction {
     }
 
     private func finishSession() {
+        if storesDraft { saveState() }
         cancelMessageWaits()
         composerUpdates.dispose()
         savesComposer = false
