@@ -11,38 +11,18 @@ import Postbox
 import SwiftSignalKit
 import TelegramTheme
 
-class ChatCompactBubbleItem: HostedRowItem {
+class ChatHistoryMessageItem: HostedRowItem {
     let entry: ChatHistoryEntry
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
     let isIncoming: Bool
-    let itemType: ChatItemType
-    let statusLook: ChatHistoryStatus.Look
-    let sending: Bool
-    let isFailed: Bool
-    let compactReply: ChatCompactReply?
-    let neighbors: MessageBubbleImageNeighbors
-    var richStatusSubscriptions: [MetaDisposable] = []
 
-    init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                incoming: Bool, itemType: ChatItemType, look: ChatHistoryStatus.Look, delivery: (sending: Bool, failed: Bool),
-                reply: ChatCompactReply?, neighbors: MessageBubbleImageNeighbors) {
+    init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, incoming: Bool) {
         self.entry = entry
         chatInteraction = interaction
         self.presentation = presentation
         isIncoming = incoming
-        self.itemType = itemType
-        statusLook = look
-        sending = delivery.sending
-        isFailed = delivery.failed
-        compactReply = reply
-        self.neighbors = neighbors
         super.init(size, stableId: entry.stableId)
-    }
-
-    deinit {
-        guard !richStatusSubscriptions.isEmpty else { return }
-        Queue.mainQueue().async { [richStatusSubscriptions] in richStatusSubscriptions.forEach { $0.dispose() } }
     }
 
     final override var backdorColor: PlatformColor { .clear }
@@ -70,6 +50,38 @@ class ChatCompactBubbleItem: HostedRowItem {
 
     override var menuSideView: Signal<PlatformWindow?, NoError> {
         (self as? ChatCompactMediaChromeRow)?.historyRowActions.menuSideView() ?? super.menuSideView
+    }
+
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
+        guard let row = self as? ChatHistoryMessageRow, let message = row.message, !row.context.isFrozen else { return .single([]) }
+        return ChatUI.chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
+    }
+}
+
+class ChatCompactBubbleItem: ChatHistoryMessageItem {
+    let itemType: ChatItemType
+    let statusLook: ChatHistoryStatus.Look
+    let sending: Bool
+    let isFailed: Bool
+    let compactReply: ChatCompactReply?
+    let neighbors: MessageBubbleImageNeighbors
+    var richStatusSubscriptions: [MetaDisposable] = []
+
+    init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+                incoming: Bool, itemType: ChatItemType, look: ChatHistoryStatus.Look, delivery: (sending: Bool, failed: Bool),
+                reply: ChatCompactReply?, neighbors: MessageBubbleImageNeighbors) {
+        self.itemType = itemType
+        statusLook = look
+        sending = delivery.sending
+        isFailed = delivery.failed
+        compactReply = reply
+        self.neighbors = neighbors
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
+    }
+
+    deinit {
+        guard !richStatusSubscriptions.isEmpty else { return }
+        Queue.mainQueue().async { [richStatusSubscriptions] in richStatusSubscriptions.forEach { $0.dispose() } }
     }
 
     static func statusIcons(bubbled: Bool, incoming: Bool, read: Bool, log: Bool, delivery: (sending: Bool, failed: Bool),

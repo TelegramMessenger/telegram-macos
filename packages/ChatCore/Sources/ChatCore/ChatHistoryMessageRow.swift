@@ -39,6 +39,9 @@ public extension ChatHistoryMessageRow {
     var context: any AccountContextProtocol { chatInteraction.interactionContext }
     var renderType: ChatItemRenderType { entry.renderType }
     var isBubbled: Bool { renderType == .bubble }
+    var hasBubble: Bool { false }
+    var isSharable: Bool { false }
+    var canHasFloatingPhoto: Bool { false }
     var isSelectedMessage: Bool { !messages.isEmpty && messages.allSatisfy { chatInteraction.presentation.isSelectedMessageId($0.id) } }
     var compactReply: ChatCompactReply? { nil }
     var historyEffectContentSize: CGSize { .zero }
