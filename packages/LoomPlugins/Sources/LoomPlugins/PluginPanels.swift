@@ -207,7 +207,7 @@ public final class LoomPluginPanels {
     }
 
     private func save(_ panel: LoomPluginPanel) {
-        if placements.count >= 384, placements[panel.key] == nil, let oldest = placements.keys.sorted().first {
+        if placements.count >= 384, placements[panel.key] == nil, let oldest = placements.keys.min() {
             placements.removeValue(forKey: oldest)
         }
         placements[panel.key] = panel.placement

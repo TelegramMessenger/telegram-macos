@@ -518,7 +518,7 @@ public final class LoomPluginRegistry {
             if label.isEmpty {
                 map.removeValue(forKey: peer)
             } else {
-                if map[peer] == nil, map.count >= 64, let oldest = map.keys.sorted().first { map.removeValue(forKey: oldest) }
+                if map[peer] == nil, map.count >= 64, let oldest = map.keys.min() { map.removeValue(forKey: oldest) }
                 map[peer] = label
             }
             record.badges = map
