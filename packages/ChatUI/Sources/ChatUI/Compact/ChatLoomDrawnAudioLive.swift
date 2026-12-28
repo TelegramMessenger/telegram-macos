@@ -922,7 +922,7 @@ final class ChatLoomModelPreview: LoomSlotView {
         if file != row.file.fileId {
             (file, lease) = (row.file.fileId, nil)
             let fileName = row.file.fileName ?? "model"
-            let signal = item.context.account.postbox.mediaBox.resourceData(row.file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(Queue()) |> map { data -> MediaBoxPlaintextLease? in
+            let signal = item.context.engine.resources.data(resource: EngineMediaResource(row.file.resource)) |> filter { $0.isComplete } |> take(1) |> deliverOn(Queue()) |> map { data -> MediaBoxPlaintextLease? in
                 data.lease(fileName: fileName)
             } |> deliverOnMainQueue
             loading.set(signal.start(next: { [weak self] lease in
