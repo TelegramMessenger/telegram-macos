@@ -5,9 +5,10 @@ func historyWindow(hasWindow, outsideText) = allows(hasWindow && !outsideText)
 func historyUp(allowed, command, empty, normal, replying) =
     !allowed || command || !empty ? "reject" : (normal && !replying ? "tryEdit" : "scroll")
 func historyScroll(allowed, empty) = !allowed ? "reject" : (empty ? "scroll" : "propagate")
-func replyStep(allowed, editing, empty, up) =
-    !allowed || editing || !empty ? "reject" : (up ? "replyPrevious" : "replyNext")
+func replyStep(allowed, editing, empty, mac, selecting) = allows(allowed && !editing && (empty || !mac && !selecting))
 func replyCandidate(up, hasReply, older, newer) = allows(hasReply ? (up ? older : newer) : up)
+func replyResult(found, replying, up, atNewest, mac) =
+    !found && replying && !up && atNewest && !mac ? "cancelReply" : allows(found || replying)
 func deleteSelection(forward, allowed, outsideText, selected) = allows(selected && (forward ? !outsideText : allowed))
 func tabFocus(alreadyFocused) = allows(!alreadyFocused)
 func searchFocus(scheduled, available, searching) =
@@ -20,11 +21,10 @@ func swipeRow(messageRow, serviceRow, sharable, hasMessage) =
 state routes = [
     "historyWindow": map(range(4), bits => historyWindow(flag(bits, 1), flag(bits, 2))),
     "historyUp": map(range(32), bits => historyUp(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8), flag(bits, 16))),
-    "editResult": ["scroll", "invoke"],
     "historyScroll": map(range(4), bits => historyScroll(flag(bits, 1), flag(bits, 2))),
-    "replyStep": map(range(16), bits => replyStep(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
+    "replyStep": map(range(32), bits => replyStep(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8), flag(bits, 16))),
     "replyCandidate": map(range(16), bits => replyCandidate(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
-    "replyResult": ["reject", "invoke"],
+    "replyResult": map(range(32), bits => replyResult(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8), flag(bits, 16))),
     "deleteSelection": map(range(16), bits => deleteSelection(flag(bits, 1), flag(bits, 2), flag(bits, 4), flag(bits, 8))),
     "tabFocus": map(range(2), bits => tabFocus(flag(bits, 1))),
     "searchFocus": map(range(8), bits => searchFocus(flag(bits, 1), flag(bits, 2), flag(bits, 4))),

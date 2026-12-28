@@ -11,16 +11,16 @@ import ChatModeTypes
 
 private enum ChatWindowInputPresentation {
     enum Route: String, CaseIterable {
-        case historyWindow, historyUp, editResult, historyScroll, replyStep, replyCandidate, replyResult
+        case historyWindow, historyUp, historyScroll, replyStep, replyCandidate, replyResult
         case deleteSelection, tabFocus, searchFocus, swipeWindow, swipeProbe, swipeRow
     }
 
     enum Choice: String {
-        case reject, invoke, propagate, tryEdit, scroll, replyPrevious, replyNext, openSearch, focusSearch, validateReply
+        case reject, invoke, propagate, tryEdit, scroll, cancelReply, openSearch, focusSearch, validateReply
 
         var keyResult: KeyHandlerResult {
             switch self {
-            case .invoke: return .invoked
+            case .invoke, .tryEdit, .scroll, .cancelReply: return .invoked
             case .propagate: return .invokeNext
             default: return .rejected
             }
@@ -71,34 +71,27 @@ extension ChatController {
     private func editOrScrollHistory(command: Bool) -> KeyHandlerResult {
         let presentation = chatInteraction.presentation
         let choice = ChatWindowInputPresentation.choose(.historyUp, acceptsHistoryKeys, command, presentation.effectiveInput.inputText.isEmpty, presentation.state == .normal, presentation.interfaceState.replyMessageId != nil)
-        switch choice {
-        case .tryEdit:
-            if ChatWindowInputPresentation.choose(.editResult, findAndSetEditableMessage()) == .scroll { genericView.history.scrollUp() }
-            return .invoked
-        case .scroll:
-            genericView.history.scrollUp()
-            return .invoked
-        default:
-            return choice.keyResult
-        }
+        if choice == .scroll || choice == .tryEdit && !findAndSetEditableMessage() { genericView.history.scrollUp() }
+        return choice.keyResult
     }
 
-    private func stepReply(up: Bool) -> KeyHandlerResult {
-        let state = chatInteraction.presentation.interfaceState
-        let choice = ChatWindowInputPresentation.choose(.replyStep, acceptsHistoryKeys, state.editState != nil, state.inputState.inputText.isEmpty, up)
-        guard choice == .replyPrevious || choice == .replyNext else { return choice.keyResult }
+    private func stepReply(up: Bool, selecting: Bool) -> KeyHandlerResult {
+        let state = chatInteraction.presentation.interfaceState, reply = state.replyMessage
+        guard ChatWindowInputPresentation.choose(.replyStep, acceptsHistoryKeys, state.editState != nil, state.inputState.inputText.isEmpty, LoomSystem.current == .mac, selecting) == .invoke else { return .rejected }
 
-        var reply = state.replyMessage
-        self.genericView.history.enumerateItems(reversed: choice == .replyNext, with: { item in
+        var found = false
+        self.genericView.history.enumerateItems(reversed: !up, with: { item in
             guard let item = item as? ChatHistoryMessageRow, let message = item.message,
                   canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatLocation, mode: self.chatInteraction.mode),
-                  ChatWindowInputPresentation.choose(.replyCandidate, choice == .replyPrevious, reply != nil, reply.map { message.id < $0.id } ?? false, reply.map { message.id > $0.id } ?? false) == .invoke else { return true }
-            reply = message
+                  ChatWindowInputPresentation.choose(.replyCandidate, up, reply != nil, reply.map { message.id < $0.id } ?? false, reply.map { message.id > $0.id } ?? false) == .invoke else { return true }
+            found = true
             self.chatInteraction.setupReplyMessage(message, EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil))
             self.genericView.history.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0))
             return false
         })
-        return ChatWindowInputPresentation.choose(.replyResult, reply != nil).keyResult
+        let result = ChatWindowInputPresentation.choose(.replyResult, found, reply != nil, up, historyState.isDownOfHistory, LoomSystem.current == .mac)
+        if result == .cancelReply { chatInteraction.setupReplyMessage(nil, nil) }
+        return result.keyResult
     }
 
     private func deleteSelectionKeyAction(forward: Bool) -> KeyHandlerResult {
@@ -121,8 +114,8 @@ extension ChatController {
         on(.DownArrow) { chat, _ in chat.scrollHistory { $0.scrollDown() } }
         on(.PageUp) { chat, _ in chat.scrollHistory { $0.scrollPage(up: true) } }
         on(.PageDown) { chat, _ in chat.scrollHistory { $0.scrollPage(up: false) } }
-        on(.UpArrow, .command) { chat, _ in chat.stepReply(up: true) }
-        on(.DownArrow, .command) { chat, _ in chat.stepReply(up: false) }
+        on(.UpArrow, .command) { $0.stepReply(up: true, selecting: $1.modifiers.contains(.shift)) }
+        on(.DownArrow, .command) { $0.stepReply(up: false, selecting: $1.modifiers.contains(.shift)) }
         on(.Delete) { chat, _ in chat.deleteSelectionKeyAction(forward: false) }
         on(.ForwardDelete) { chat, _ in chat.deleteSelectionKeyAction(forward: true) }
 
