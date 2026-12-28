@@ -813,6 +813,21 @@ final class Host {
         self.assertEqual((state["peerId"], state["memberId"]), (pages.GROUP, 7770003))
         self.assertEqual(pages.request({"id": "channel.participant"}, 'state memberId = ""')["state"]["memberId"], pages.USER)
 
+    def test_statistics_pages_use_the_peer_from_their_section(self):
+        for name, peer in (("statistics.groups", pages.GROUP), ("channel.statistics", pages.CHANNEL),
+                           ("monetization.stars", pages.CHANNEL), ("monetization.withdraw", pages.CHANNEL),
+                           ("monetization.promo", pages.USER)):
+            with self.subTest(page=name):
+                state = pages.request({"id": name}, 'state peerId = ""')["state"]
+                self.assertEqual(state["peerId"], peer)
+                self.assertNotIn("revenuePeerId", state)
+
+    def test_channel_revenue_gets_the_channel_in_its_own_slot(self):
+        header = {"id": "monetization.revenue", "requires": ["account"]}
+        state = pages.request(header, 'state revenuePeerId = ""')["state"]
+        self.assertEqual(state.get("revenuePeerId"), str(pages.CHANNEL))
+        self.assertEqual(state["peerId"], pages.CHANNEL)
+
     def test_the_survey_supplies_a_channel_post_and_a_venue_only_to_their_pages(self):
         post = pages.request({"id": "statistics.message", "requires": ["account", "postId"]}, 'state peerId = ""')
         self.assertEqual(post["state"]["peerId"], pages.CHANNEL)
