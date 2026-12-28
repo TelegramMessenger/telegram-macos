@@ -267,7 +267,7 @@ pub fn links(data: &[u8], format: &str) -> Links {
         let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
         let Ok(line) = std::str::from_utf8(line) else { continue };
         let uri = line.trim_matches(is_blank);
-        let directory = uri.ends_with('/') && clusters(uri).last() == Some("/");
+        let directory = uri.ends_with('/') && (uri.is_ascii() || clusters(uri).last() == Some("/"));
         if let Some(file) = file_url(uri, directory) {
             found.files.push(file);
         } else if let Some(url) = web_url(uri) {

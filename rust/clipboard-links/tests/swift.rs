@@ -6,6 +6,16 @@ fn bytes(hex: &str) -> Vec<u8> {
 }
 
 #[test]
+fn directory_separator_is_kept_for_plain_and_unicode_paths() {
+    use telegram_clipboard_links::links;
+    let input = "file:///tmp/photos/\r\nfile:///tmp/one\nfile:///tmp/é/\r\n";
+    assert_eq!(
+        links(input.as_bytes(), "text/uri-list").files,
+        ["file:///tmp/photos/", "file:///tmp/one", "file:///tmp/%C3%A9/"]
+    );
+}
+
+#[test]
 fn answers_of_swift() {
     let recorded = include_str!("recorded.txt");
     assert!(recorded.lines().count() > 90);
