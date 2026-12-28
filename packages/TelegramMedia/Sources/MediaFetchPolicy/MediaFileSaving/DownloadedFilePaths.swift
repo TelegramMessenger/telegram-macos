@@ -130,7 +130,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
 
 private func downloadFilePath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Signal<(String, String, PlatformDownloadName)?, NoError> {
     return combineLatest(postbox.mediaBox.resourceData(file.resource), automaticDownloadSettings(postbox: postbox)) |> take(1) |> map { data, settings in
-        guard data.complete, let name = downloadName(file, nameless: data.storagePath.nsstring.lastPathComponent) else { return nil }
+        guard data.complete, let name = downloadName(file) else { return nil }
         return (data.storagePath, settings.downloadFolder, name)
     }
 }

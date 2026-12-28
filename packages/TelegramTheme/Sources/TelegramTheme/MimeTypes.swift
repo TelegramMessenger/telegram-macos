@@ -53,14 +53,6 @@ private func mimeTables() -> MimeTables {
     return _mimeTables.modify { $0 ?? loaded } ?? loaded
 }
 
-public func resourceType(mimeType: String) -> Signal<String?, NoError> {
-    return Signal<String?, NoError> { subscriber in
-        subscriber.putNext(fileExt(mimeType))
-        subscriber.putCompletion()
-        return EmptyDisposable
-    } |> runOn(Queue.mainQueue())
-}
-
 public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     let fileExtension = isExt ? path.lowercased() : path.pathWithSingleSlashes.pathExtension.lowercased()
     guard !fileExtension.isEmpty else {
