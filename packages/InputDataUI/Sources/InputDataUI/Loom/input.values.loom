@@ -8,11 +8,13 @@ meta analytics = "app.value_picker"
 
 import ui
 import names from "telegram:names"
+import searchField from "telegram:searchfield"
 
 state promptTitle = ""
 state values = []
 state query = ""
 state done = false
+state mark = nil
 
 func searchable() = count(values) > 10
 func found() {
@@ -29,9 +31,16 @@ on pick(index) {
     }
 }
 
-on key(name) {
-    let value = name == "return" && trim(query) != "" ? found()[0] : nil
-    if value != nil { emit("pick", value.index) } else { ui.pass() }
+on key(name, modifiers, repeated) {
+    let hit = searchField.pressResult(name, modifiers, repeated, map(found(), "index"), mark, query)
+    if hit == nil {
+        ui.pass()
+    } else if hit.open != nil {
+        emit("pick", hit.open)
+    } else if hit.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal("value-" + mark.id, hit.edge)
+    }
 }
 
 on primary() {
@@ -51,7 +60,7 @@ PageColumn(role: "card") {
             }
             for v in shown key v.index {
                 PressRow {
-                    ValuePickerRowFrame(title: v.title)
+                    Surface(role: searchField.marksResult(mark, query, v.index) ? "selection" : "plain") { ValuePickerRowFrame(title: v.title) }
                 }.fillWidth().accessibility(v.title, role: "button").id("value-" + v.index)
                     .onTap { emit("pick", v.index) }
             }

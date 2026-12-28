@@ -18,7 +18,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         XCTAssertTrue(bar.renderObject as? CALayer === barLayer && barLayer.superlayer != nil)
         list.show(.recordingVoice, of: peer)
         let recording = try XCTUnwrap(view.element(id: "chatlist-activity:chat-1"))
-        XCTAssertTrue(recording.keyframed.contains { ($0.renderObject as? CALayer)?.animation(forKey: "loom.kf.width") != nil })
+        XCTAssertTrue(recording.keyframed.contains { ($0.renderObject as? CALayer)?.animation(forKey: "loom.kf.opacity") != nil })
     }
 
     func testARowFollowsTheTrackpadAndStaysOpen() throws {

@@ -240,16 +240,19 @@ test "stickers send only into a chat, never masks or locked premium, and schedul
     expectCall("ui.commitMedia", count: 0)
 }
 
-test "custom emoji insert needs Premium and a chat in its normal state" {
-    set(chat: ["hasChat": true, "normalState": true], isPremium: true)
-    expect(canInsertEmoji())
+test "custom emoji insert needs a chat in its normal state, and Premium only for a premium emoji" {
     set(chat: ["hasChat": true, "normalState": false], isPremium: true)
-    expect(!canInsertEmoji())
-    set(chat: ["hasChat": true, "normalState": true], isPremium: false)
-    expect(!canInsertEmoji())
-    set(chat: ["hasChat": true, "normalState": false], isPremium: true)
-    handle("emojiPressed", args: [["id": "1"], ["id": "7"]])
+    expect(!canInsertEmoji(["premiumEmoji": true]) && !canInsertEmoji(["premiumEmoji": false]))
+    handle("emojiPressed", args: [["id": "1"], ["id": "7", "premiumEmoji": true]])
+    set(chat: ["hasChat": true, "normalState": true])
+    expect(canInsertEmoji(["premiumEmoji": true]) && canInsertEmoji(["premiumEmoji": false]))
+    set(isPremium: false)
+    expect(!canInsertEmoji(["premiumEmoji": true]))
+    handle("emojiPressed", args: [["id": "1"], ["id": "7", "premiumEmoji": true]])
     expectCall("ui.commitMedia", count: 0)
+    expectCall("ui.alert", args: [l10n("EmojiPack.PremiumAlert"), "", "unlockEmoji"], count: 1)
+    handle("emojiPressed", args: [["id": "1"], ["id": "8", "premiumEmoji": false]])
+    expectCall("ui.commitMedia", args: ["sent", "packFile:1/8", "emoji", false, false], count: 1)
 }
 
 test "an own pack accepts new stickers until it holds 120" {
@@ -261,4 +264,22 @@ test "an own pack accepts new stickers until it holds 120" {
     expect(!addable(packs[0]))
     handle("addSticker", args: ["create"])
     expectCall("stickers.editFile", count: 1)
+}
+
+test "Return adds the pack like its button does" {
+    set(packs: [["id": "7", "kind": "stickers", "title": "Cats", "installed": false, "files": [["id": "1"]]]])
+    key("pageDown")
+    expectCall("stickers.install", count: 0)
+    key("return")
+    expectCall("stickers.install", args: [["7"]], count: 1)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "Return waits while the pack is being deleted" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"]]]])
+    key("return")
+    expect(state("editing"))
+    handle("deletePackConfirmed")
+    key("return")
+    expect(state("editing"))
 }

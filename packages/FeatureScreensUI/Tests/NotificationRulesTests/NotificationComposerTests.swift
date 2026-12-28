@@ -76,6 +76,18 @@ final class NotificationComposerTests: XCTestCase {
         assert(compose(group, .reaction(group, ann, .stars, 0, nil, nil), hiddenSender), title: "Telegram", body: "New reaction", reply: true, photo: false)
     }
 
+    func testAHiddenReactionLeavesNothingAboutItselfInTheNotification() {
+        let heart = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .builtin("👍"), isLarge: false, isUnseen: true, isMy: false, peerId: ann.id, timestamp: 1)], topPeers: [])
+        let message = testMessage(in: ann, from: me, attributes: [heart])
+        for (presentation, composer) in [(.visible, composer(previews: false)), (.visible, composer(locked: true)), (hiddenSender, composer())] as [(NotificationPresentation, NotificationComposer)] {
+            let shown = compose(message, .reaction(message, ann, .builtin("👍"), 1, nil, nil), presentation, with: composer)
+            for request in [shown, hiddenChatNotification(shown, allowsActivity: true, hidden: true)!] {
+                XCTAssertFalse("\(request)".contains("👍"))
+                XCTAssertNotNil((request.userInfo["reaction"] as? String).flatMap(UUID.init(uuidString:)))
+            }
+        }
+    }
+
     func testMarkAsReadReadsWhatTheNotificationShows() {
         let secret = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 1), creationDate: 0, regularPeerId: ann.id, accessHash: 0, role: .participant, embeddedState: .active, messageAutoremoveTimeout: nil)
         let mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false), played = ConsumableContentMessageAttribute(consumed: true), unplayed = ConsumableContentMessageAttribute(consumed: false)

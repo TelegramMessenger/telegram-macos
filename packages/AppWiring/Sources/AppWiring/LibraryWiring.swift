@@ -567,7 +567,7 @@ public enum AppLibrary {
         }
         accountAction("navigate.support") { context, _, _ in
             _ = pendingToast(context.engine.peers.supportPeerId() |> take(1), for: context.window).start(next: { peerId in
-                if let peerId { context.pushChat(peerId) }
+                if let peerId { context.pushChat(peerId) } else { LoomAppUI.info(L.unscoped.unknownError, for: context.window) }
             })
         }
         accountAction("navigate.editSavedTag") { context, args, call in
@@ -608,6 +608,7 @@ public enum AppLibrary {
         accountAction("navigate.chat") { context, args, _ in
             guard let id = Int64(args[0].text) else { return }
             confirmLockdownChatNavigation(context: context, peerId: PeerId(id)) { context.openChat(.peer(PeerId(id))) }
+            if context.bindings.rootNavigation().asksWhenReplaced { context.updateGlobalPeer() }
         }
         libraries.implementAsync("navigate.lockdownMessage") { args, call in
             guard let context = account(call), let peer = Int64(args[0].text), let id = args[1].asInt else { return call.reply(.bool(false)) }

@@ -2,6 +2,7 @@ import Foundation
 import NewsRules
 import SwiftSignalKit
 import TelegramTheme
+import TelegramRust
 
 let newsReaderQueue = Queue(name: "NewsReaderPrepare", qos: .userInitiated)
 
@@ -52,15 +53,7 @@ final class NewsReaderPreparer {
         var stamp: Int
     }
 
-    private enum Plan {
-        case ready
-        case create
-        case later
-    }
-
     static let firstWindow = 15
-    static let batch = 60
-    static let smallChange = 12
     static let defaultCacheLimit = 800
     static let builtScreens: CGFloat = 3
     static let builtAround = 2
@@ -172,12 +165,17 @@ final class NewsReaderPreparer {
                 kept.insert(Key(feed: feed, id: key.id, mode: mode.other.rawValue))
             }
         }
-        let candidates = cache.filter { !kept.contains($0.key) }.sorted { $0.value.stamp < $1.value.stamp }
-        var excess = cache.count - max(cacheLimit, kept.count)
-        for (key, _) in candidates where excess > 0 {
-            cache[key] = nil
-            excess -= 1
+        let excess = cache.count - max(cacheLimit, kept.count)
+        guard excess > 0 else { return }
+        var keys: [Key] = []
+        var words: [UInt64] = [UInt64(max(0, cacheLimit)), UInt64(kept.count)]
+        keys.reserveCapacity(cache.count)
+        words.reserveCapacity(cache.count + 2)
+        for (key, value) in cache {
+            keys.append(key)
+            words.append(UInt64(value.stamp) | (kept.contains(key) ? 1 << 63 : 0))
         }
+        for index in newsReaderEvictions(words, excess: excess) { cache[keys[index]] = nil }
     }
 
     private func band(_ entries: [Wrapped], mode: NewsDisplayMode, feed: Int, request: NewsReaderBand) -> Set<String> {
@@ -216,52 +214,25 @@ final class NewsReaderPreparer {
         let shownById = feedChanged ? [:] : Dictionary(shown.map { ($0.entry.stableId, $0) }, uniquingKeysWith: { $1 })
         let anchorIdentity = windowed ? priority.anchor : priority.near
         let anchor = anchorIdentity.flatMap { anchor in target.firstIndex { NewsReaderPreparer.identity($0.entry) == anchor } } ?? 0
-        let windowStart = windowed ? max(0, anchor - 3) : 0
-        let windowEnd = windowed ? windowStart + NewsReaderPreparer.firstWindow : 0
-        let urgent = windowed || switching
-
-        var plans: [Plan] = []
-        plans.reserveCapacity(target.count)
-        var later: [Int] = []
-        for (position, entry) in target.enumerated() {
+        let flags: [UInt8] = target.map { entry in
             let old = shownById[entry.entry.stableId]
-            if old?.isValueEqual(to: entry) == true || cache[NewsReaderPreparer.key(entry, feed: feed)]?.entry.isValueEqual(to: entry) == true {
-                plans.append(.ready)
-                continue
-            }
-            let identity = NewsReaderPreparer.identity(entry.entry)
-            let wanted = switching || identity == nil || (position >= windowStart && position < windowEnd) || identity.map { priority.identities.contains($0) } == true
-            if wanted {
-                plans.append(.create)
-            } else {
-                plans.append(.later)
-                later.append(position)
-            }
+            if old?.isValueEqual(to: entry) == true || cache[NewsReaderPreparer.key(entry, feed: feed)]?.entry.isValueEqual(to: entry) == true { return 1 }
+            guard let identity = NewsReaderPreparer.identity(entry.entry) else { return 2 }
+            return priority.identities.contains(identity) ? 4 : 0
         }
+        guard let plans = newsReaderPlan(flags, anchor: anchor, windowed: windowed, switching: switching, restoresAll: priority.restoresAll) else { return nil }
         var background = Set<AnyHashable>()
-        var picked: ArraySlice<Int> = []
-        if priority.restoresAll || (!urgent && plans.reduce(0) { $1 == .create ? $0 + 1 : $0 } + later.count <= NewsReaderPreparer.smallChange) {
-            picked = later[...]
-        } else if !urgent {
-            picked = later.sorted { abs($0 - anchor) < abs($1 - anchor) }.prefix(NewsReaderPreparer.batch)
-        }
-        for position in picked {
-            plans[position] = .create
-            background.insert(target[position].entry.stableId)
-        }
 
         var result: [Wrapped] = []
         result.reserveCapacity(target.count)
         var pending = 0
         for (position, entry) in target.enumerated() {
-            switch plans[position] {
-            case .ready, .create:
+            if plans[position] != 2 {
+                if plans[position] == 3 { background.insert(entry.entry.stableId) }
                 result.append(entry)
-            case .later:
+            } else {
                 pending += 1
-                if let old = shownById[entry.entry.stableId] {
-                    result.append(old)
-                }
+                if let old = shownById[entry.entry.stableId] { result.append(old) }
             }
         }
 
@@ -409,4 +380,22 @@ final class NewsReaderPreparer {
         let payloads = others.filter { ($0.value.row as? NewsPostRowItem)?.hasPayload == true }.count
         return NewsReaderShadow(pending: pending, measured: measured, rows: others.count, payloads: payloads, ms: (ProcessInfo.processInfo.systemUptime - started) * 1000)
     }
+}
+
+private func newsReaderPlan(_ flags: [UInt8], anchor: Int, windowed: Bool, switching: Bool, restoresAll: Bool) -> [UInt8]? {
+    guard !flags.isEmpty else { return [] }
+    let mode = UInt64(anchor) << 3 | (windowed ? 1 : 0) | (switching ? 2 : 0) | (restoresAll ? 4 : 0)
+    var plans = [UInt8](repeating: 0, count: flags.count)
+    guard telegram_news_reader_plan(mode, flags, flags.count, &plans, plans.count) == TELEGRAM_RUST_DONE else { return nil }
+    return plans
+}
+
+private func newsReaderEvictions(_ words: [UInt64], excess: Int) -> [Int] {
+    guard excess > 0, words.count >= 2 else { return [] }
+    var out = [UInt64](repeating: 0, count: excess + 1)
+    guard telegram_news_reader_evict(0, words, words.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE,
+          out[0] <= UInt64(excess) else { return [] }
+    let indices = out[1..<(1 + Int(out[0]))]
+    guard indices.allSatisfy({ $0 < UInt64(words.count - 2) }) else { return [] }
+    return indices.map(Int.init)
 }

@@ -125,9 +125,33 @@ def split_args(args):
     return positional, labeled
 
 
+def mask_strings(text):
+    out = list(text)
+    in_string = False
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if in_string:
+            if c != "\n":
+                out[i] = " "
+            if c == "\\" and i + 1 < len(text):
+                if text[i + 1] != "\n":
+                    out[i + 1] = " "
+                i += 2
+                continue
+            if c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+            out[i] = " "
+        i += 1
+    return "".join(out)
+
+
 def calls(text, name, modifier):
     prefix = r"\." if modifier else r"(?<![.\w])"
-    for m in re.finditer(prefix + re.escape(name) + r"\s*\(", text):
+    masked = mask_strings(text)
+    for m in re.finditer(prefix + re.escape(name) + r"\s*\(", masked):
         args = balanced(text, m.end() - 1)
         if args is not None:
             yield args
@@ -150,7 +174,35 @@ def token(value):
 
 
 def squash(value):
-    return re.sub(r"\s+", " ", value).strip()
+    out = []
+    in_string = False
+    pending_space = False
+    i = 0
+    while i < len(value):
+        c = value[i]
+        if in_string:
+            out.append(c)
+            if c == "\\" and i + 1 < len(value):
+                out.append(value[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_string = False
+        elif c == '"':
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            in_string = True
+            out.append(c)
+        elif c.isspace():
+            pending_space = True
+        else:
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def top(counter, limit, render=str):
@@ -197,8 +249,34 @@ def balanced_braces(text, start):
     return ""
 
 
+def normalize_param(param):
+    depth = 0
+    in_string = False
+    i = 0
+    while i < len(param):
+        c = param[i]
+        if in_string:
+            if c == "\\" and i + 1 < len(param):
+                i += 2
+                continue
+            if c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "=" and depth == 0:
+            left = squash(param[:i])
+            right = squash(param[i + 1:])
+            return "%s = %s" % (left, right)
+        i += 1
+    return squash(param)
+
+
 def short_params(params, limit=7):
-    names = [re.sub(r"\s*=\s*", " = ", n) for n in params_list(params)]
+    names = [normalize_param(n) for n in params_list(params)]
     if len(names) > limit:
         return ", ".join(names[:limit]) + ", …"
     return ", ".join(names)
@@ -209,11 +287,18 @@ def params_list(params):
     depth = 0
     in_string = False
     current = ""
-    for c in params:
+    i = 0
+    while i < len(params):
+        c = params[i]
         if in_string:
             current += c
+            if c == "\\" and i + 1 < len(params):
+                current += params[i + 1]
+                i += 2
+                continue
             if c == '"':
                 in_string = False
+            i += 1
             continue
         if c == '"':
             in_string = True
@@ -226,6 +311,7 @@ def params_list(params):
             current = ""
         else:
             current += c
+        i += 1
     if current.strip():
         out.append(current.strip())
     return out
@@ -355,8 +441,9 @@ def document_usage(texts, names):
     declarations = re.compile(r"^component ([A-Z][A-Za-z0-9]*)\b", re.M)
     usage = collections.Counter()
     for text in texts:
-        used = components.intersection(calls.findall(text))
-        usage.update(used.difference(declarations.findall(text)))
+        masked = mask_strings(text)
+        used = components.intersection(calls.findall(masked))
+        usage.update(used.difference(declarations.findall(masked)))
     return usage
 
 

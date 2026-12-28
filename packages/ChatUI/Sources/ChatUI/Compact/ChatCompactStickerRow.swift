@@ -176,13 +176,12 @@ class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChromeRow {
         } else {
             self.stake = nil
         }
-        let hasEffect = entry.additionalData.messageEffect != nil
-        marks = .init([data.message], channel: mediaChrome?.channel ?? listChannel, interaction: interaction, look: look, pins: false, overlay: overlay, effect: hasEffect)
+        marks = .init([data.message], entry: entry, channel: mediaChrome?.channel ?? listChannel, interaction: interaction, look: look, pins: false, overlay: overlay)
         mediaChrome?.marks = marks
         let hidesDate = ChatCompactChrome.hidesTimestamp(data.message, mode: interaction.mode, isIncoming: incoming, isList: !bubbled)
         self.stampParts = ChatCompactStickerStamp(date: hidesDate ? nil : date.layoutSize, state: marked ? look.icon("stateIcon") : nil, read: marked && data.read ? look.icon("readIcon") : nil,
                                                   stateIsEnd: bubbled && !incoming, overlay: overlay,
-                                                  hasEffect: hasEffect, rightLead: marks.lead,
+                                                  rightLead: marks.lead,
                                                   stake: stake.flatMap { stake in look.icon("stakeIcon").map { ($0, stake.layoutSize) } },
                                                   sending: state.sending, failed: state.failed ? look.icon("failedIcon")?.backingSize : nil)
         super.init(size, stableId: entry.stableId)

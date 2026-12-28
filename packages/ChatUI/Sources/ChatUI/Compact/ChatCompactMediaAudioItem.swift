@@ -105,7 +105,7 @@ final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHo
         let incoming = message.isIncoming(context.account, bubbled)
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
         var list = bubbled ? nil : ChatCompactChrome.List(message, itemType: type, interaction: interaction, presentation: presentation,
-                                                         incoming: incoming, read: read, storyAvatar: entry.additionalData.authorStoryStats != nil, delivery: delivery)
+                                                         entry: entry, incoming: incoming, read: read, delivery: delivery)
         guard bubbled || list?.attach(message, entry: entry, interaction: interaction, presentation: presentation,
                                       showsForward: kind != .music || ChatCompactForward.showsMusicForward(message)) == true else { return nil }
         listChrome = list
@@ -128,7 +128,7 @@ final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHo
             ? ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: true, hasBubble: false) : nil
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: file.isInteractiveMedia), presentation: presentation) else { return nil }
         let channel = chrome?.channel
-        chrome?.marks = .init([message], channel: channel, interaction: interaction, look: look, overlay: overlay)
+        chrome?.marks = .init([message], entry: entry, channel: channel, interaction: interaction, look: look, overlay: overlay)
         self.mediaChrome = chrome
         let string = ChatTextSpans(ChatCompactChrome.stampTime(message, interaction: interaction, date: time), color: look.ink, font: look.font)
         guard let stamp = ChatHostSelectableText(string, width: .greatestFiniteMagnitude, alignment: .leading, mode: .singleLine, alwaysStaticItems: true) else { return nil }

@@ -36,7 +36,8 @@ final class ChatLoomDrawnFileStickerLayer: LoomHostedArtwork {
             return
         }
         sticker?.removeFromSuperlayer()
-        let policy: LottiePlayPolicy = LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) ? .onceEnd : .loop
+        let loops = source.context.autoplayMedia.loopAnimatedStickers && !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
+        let policy: LottiePlayPolicy = loops ? .loop : .onceEnd
         let current = InlineStickerItemLayer(account: source.context.account, file: source.file, size: frame.size, playPolicy: policy)
         current.superview = host
         current.isPlayable = false

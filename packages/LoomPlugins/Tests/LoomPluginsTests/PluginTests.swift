@@ -1134,8 +1134,8 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testLocalStoreReviewMetadataReachesTheConfirmationHost() throws {
-        let program = "import store\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\nText(\"Storage\")"
-        let package = try LoomPluginPackage(files: files(source: program, grants: ["store"]))
+        let program = "import store\nimport plugin\non remove { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non twice { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]) }\non mixed(peer) { store.remove(\"n.42\", [\"title\": \"Delete note?\", \"action\": \"Delete\", \"preview\": \"Trip notes\"]); plugin.setBadge(peer, \"new\") }\nText(\"Storage\")"
+        let package = try LoomPluginPackage(files: files(source: program, grants: ["store", "chats.read"], entries: [entry(.settings), entry(.chatListBadge)]))
         let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
         try install(package, into: registry)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
@@ -1153,6 +1153,14 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(review?.action, "Delete")
         XCTAssertEqual(review?.preview, "Trip notes")
         decisions[0](false)
+        XCTAssertTrue(view.handle("twice"))
+        XCTAssertTrue(waitFor { decisions.count == 2 })
+        XCTAssertEqual(review?.preview, "Trip notes\nTrip notes")
+        decisions[1](false)
+        XCTAssertTrue(view.handle("mixed", [.string(peer.id)]))
+        XCTAssertTrue(waitFor { decisions.count == 3 })
+        XCTAssertNil(review?.title)
+        decisions[2](false)
         session.cancel()
     }
 

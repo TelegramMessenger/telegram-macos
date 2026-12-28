@@ -288,7 +288,7 @@ VStack(spacing: 0) {
                         }
                     }
                 } else {
-                    AuthButton(title: l10n("Login.Next"), enabled: canSubmit(), variant: .next).id("next")
+                    AuthButton(title: l10n("Login.Next"), enabled: canSubmit(), loading: data.locked, variant: .next).id("next")
                         .onTap { submit() }
                 }
             }.frame(height: 82).fillWidth()

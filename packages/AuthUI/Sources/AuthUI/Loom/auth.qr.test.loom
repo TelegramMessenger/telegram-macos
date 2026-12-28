@@ -100,3 +100,14 @@ test "a tall viewport keeps the sign-in column centered without scrolling" {
     expectCall("auth.cancelQr", count: 1)
     expectCall("auth.passkey", count: 0)
 }
+
+test "the page says that it waits for the connection until the code is there" {
+    set(data: ["ready": true, "token": nil, "updatedAt": 100.0, "passkeyAvailable": false])
+    expect(!element("connection").exists)
+    set(shell: ["proxyConnection": "connecting", "proxyHasActiveServer": false])
+    expect(element("connection").text == "Connecting...")
+    set(shell: ["proxyConnection": "waitingForNetwork", "proxyHasActiveServer": false])
+    expect(element("connection").text == "Waiting For Network...")
+    set(data: ["ready": true, "token": "abc", "updatedAt": 101.0, "passkeyAvailable": false])
+    expect(!element("connection").exists)
+}

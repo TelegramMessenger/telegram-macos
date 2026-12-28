@@ -67,7 +67,7 @@ When nothing changed since the last build, `build.py` says so, prints where the 
 
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 
-On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. The Windows package has no such helper yet.
+On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. On Windows the text recognition of the system reads the text, in the languages that are added in the settings of Windows.
 
 | Option | Effect |
 |---|---|
@@ -108,7 +108,7 @@ sudo dnf install -y ca-certificates curl git python3 clang18 lld18 llvm18 cmake 
     fontconfig-devel freetype-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel webkit2gtk4.1-devel
 ```
 
-Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust from [rustup.rs](https://rustup.rs). The submodules are listed with SSH addresses; the setting on the command line takes them over HTTPS, without a key:
+Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust from [rustup.rs](https://rustup.rs). The Linux and Windows packages are built with Swift 6.4.4, the version of the CI and of `ubuntu-22.04.Dockerfile`. The submodules are listed with SSH addresses; the setting on the command line takes them over HTTPS, without a key:
 
 ```sh
 git clone --branch loom https://github.com/TelegramMessenger/telegram-macos.git

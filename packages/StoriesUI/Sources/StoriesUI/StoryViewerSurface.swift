@@ -1478,7 +1478,7 @@ public enum StoryViewerLoomLibrary {
                 interactions?.presentation.mediaCall?.call?.setDefaultSendAs(peerId)
             }
             chatSession.sendAppFile = { [weak self] file, _, _, _, _, _, _ in self?.handleSendStoryFile(file: file, inheritedContext: nil, stickerRequest: nil) }
-            chatSession.sendAppFileWithContext = { [weak self] file, _, _, _, _, _, _, inheritedContext in
+            chatSession.sendAppFileWithContext = { [weak self] file, _, _, _, _, _, _, _, inheritedContext in
                 self?.handleSendStoryFile(file: file, inheritedContext: inheritedContext, stickerRequest: nil)
             }
             chatSession.sendCreatedStickerWithAnalytics = { [weak self] file, inheritedContext, stickerRequest in

@@ -49,6 +49,10 @@ func sectionTitle(id) {
 func customHolders(text, scope, except) = filter(stored.custom, c => c.command != except && c.key == text && catalog.scopesOverlap(scopeOfCommand(c.command), scope))
 func pickable() = filter(stored.commands, c => customOf(c.id) == nil && actionById(c.id) == nil)
 func matches(command, typed) = names.fits(l10n(command.title) + "\n" + sectionTitle(command.section), typed)
+func foundCommands() {
+    let typed = names.typed(query)
+    return filter(pickable(), c => matches(c, typed))
+}
 func refusal(text) = text == "" ? l10n("ShortcutsController.Notice.Unsupported") : (catalog.isSystem(text) ? l10n("ShortcutsController.Notice.System", catalog.label(text)) : (catalog.isTaken(text) ? l10n("ShortcutsController.Notice.Taken", catalog.label(text)) : (catalog.needsModifier(text) ? keyLabel(l10n("ShortcutsController.Notice.NeedsModifier")) : "")))
 
 func startRecording(id) {
@@ -175,6 +179,11 @@ func removeCustom(id) {
 }
 
 on search(id, text) { query = text }
+
+on key(name) {
+    let command = name == "return" && picking && focusedField == "command_search" && trim(query) != "" ? first(foundCommands()) : nil
+    if command != nil { emit("open", "pick:" + command.id) } else { ui.pass() }
+}
 
 on resetAllConfirmed() {
     app.setShortcuts([], [])
@@ -366,8 +375,7 @@ SettingsPage(sections: [
                 }
                 Row(id: "add_shortcut") { ListRowTitle(text: l10n("ShortcutsController.AddShortcut"), role: .accent); Spacer() }
                 if picking {
-                    let typed = names.typed(query)
-                    let found = filter(pickable(), c => matches(c, typed))
+                    let found = foundCommands()
                     RowSeparator()
                     SearchRow(text: $query, id: "command_search", placeholder: l10n("ShortcutsController.SearchActions"))
                     for command in slice(found, 0, 64) key command.id {

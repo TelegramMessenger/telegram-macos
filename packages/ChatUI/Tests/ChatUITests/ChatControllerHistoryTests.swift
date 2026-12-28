@@ -119,13 +119,14 @@ final class OpenChat {
         settle()
     }
 
-    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false) {
+    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryLoader.OpeningView? = nil) {
         let location = topic.map { id in
             ChatLocation.thread(ChatReplyThreadMessage(peerId: peer.id, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil,
                                                        maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
         } ?? .peer(peer.id)
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: ["location": location, "mode": mode]) as! LoomScreenController
         self.page = page
+        chat.commentsOpeningView = opening
         navigation.push(page, animated)
     }
 
@@ -984,7 +985,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testAForwardAndAnArticleKeepThePriceTheRepeatAndTheSilence() throws {
+    func testAForwardAndAnArticleKeepEverythingThatWasChosenForThem() throws {
         let price = StarsAmount(value: 10, nanos: 0), daily = ChatInteraction.Schedule(date: Date(timeIntervalSinceNow: 3600), repeatPeriod: 86_400)
         let article = InstantPage(blocks: [.heading(text: .plain("News"), level: 1), .paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
         FastSettings.toggleChannelMessagesMuted(anna.id)
@@ -998,6 +999,7 @@ extension ChatHistoryMediaModeTests {
                     $0.starsState = .init(flags: [], balance: .init(value: 100, nanos: 0), subscriptions: [], canLoadMoreSubscriptions: false, transactions: [], canLoadMoreTransactions: false, isLoading: false)
                 }
             }
+            if count == 1 { interaction.update { $0.updatedInterfaceState { $0.withUpdatedMessageEffect(.init(effect: effect, fromRect: nil)).withUpdatedSuggestPost(offer) } } }
             if count == 1 { interaction.setRichTextDraft(article, persist: false) } else { chat.type("abc", forwarding: [MessageId(peerId: anna.id, namespace: cloud, id: 5)], in: anna) }
             interaction.sendMessage(false, schedule, nil)
             let stored = { chat.everyMessage(in: anna, schedule == nil ? Namespaces.Message.Local : Namespaces.Message.ScheduledLocal) }
@@ -1007,6 +1009,8 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(sent.map(\.scheduleRepeatPeriod), Array(repeating: schedule?.repeatPeriod, count: count), kind)
             XCTAssertEqual(sent.map(\.muted), Array(repeating: true, count: count), kind)
             XCTAssertEqual(sent.map { $0.attributes.contains { ($0 as? SendAsMessageAttribute)?.peerId == boris.id } }, Array(repeating: stars == nil, count: count), kind)
+            XCTAssertEqual(sent.contains { $0.suggestPostAttribute?.amount == offer.amount && $0.attributes.contains { $0 is EffectMessageAttribute } }, count == 1, kind)
+            XCTAssertTrue(chat.state.messageEffect == nil && chat.state.interfaceState.suggestPost == nil, kind)
             guard schedule != nil else { continue }
             XCTAssertTrue(chat.reach { !chat.navigation.isLocked && chat.presented?.mode == .scheduled }, kind)
             chat.navigation.back(animated: false, checkHandler: false)
@@ -1392,9 +1396,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.sent.count, 0)
         XCTAssertEqual(chat.text, "abc")
         XCTAssertEqual(chat.forwards, [forwarded])
-        interaction.sendAppFile(sticker, true, nil, false, nil, nil, nil)
+        interaction.sendAppFileObserved(sticker, true, nil, false, nil, nil, nil, effect: effect, analyticsContext: interaction.captureAnalyticsContext())
         XCTAssertTrue(chat.reach { chat.sent.count == 3 && chat.forwards.isEmpty })
         XCTAssertEqual(chat.sent.filter(\.muted).map(\.text).sorted(), ["", message(5, in: anna).text, "abc"])
+        XCTAssertEqual(chat.sent.filter { $0.attributes.contains { $0 is EffectMessageAttribute } }.map(\.text), [""])
         XCTAssertEqual(chat.text, "")
     }
 }

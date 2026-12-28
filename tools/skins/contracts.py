@@ -27,7 +27,13 @@ def registry(data):
             param_name = parameter.split("=")[0].split(":")[0].strip()
             if param_name not in allowed_values and param_name != "variant":
                 continue
-            default = parameter.split("=", 1)[1].strip().strip('"').lstrip(".")
+            raw_default = parameter.split("=", 1)[1].strip()
+            if len(raw_default) >= 2 and raw_default[0] == '"' and raw_default[-1] == '"':
+                default = raw_default[1:-1]
+            elif raw_default.startswith("."):
+                default = raw_default[1:]
+            else:
+                default = raw_default
             if param_name != "variant" and default in ("", "nil"):
                 continue
             if default not in allowed_values.get(param_name, []):
@@ -42,6 +48,8 @@ def registry(data):
             parent = ancestor["base"]
             if not isinstance(parent, str) or parent not in contracts or parent in seen:
                 raise ValueError(f"{name}: missing or cyclic base {parent}")
+            if not isinstance(contracts[parent], dict):
+                raise ValueError(f"Invalid contract {parent}")
             seen.add(parent)
             ancestor = contracts[parent]
         base = contracts[entry["base"]]

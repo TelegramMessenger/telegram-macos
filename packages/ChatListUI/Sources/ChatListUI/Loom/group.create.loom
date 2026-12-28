@@ -13,6 +13,7 @@ import navigate
 import typedName from "telegram:typedName"
 import peers
 import ui
+import scroll
 import timer from "telegram:timer"
 import people from "telegram:people"
 
@@ -73,10 +74,12 @@ on done() {
         let title = typedName.title(name)
         if title == "" {
             ui.shake("name")
+            scroll.to("name")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
         } else if requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
+            scroll.to("username")
         } else {
             creating = true
             submitted = name

@@ -182,7 +182,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         self.visibilityTitle = visibilityTitle
         let delivery = ChatCompactChrome.Delivery.state(messages, updating: entry.additionalData.updatingMedia != nil)
         var list = bubbled ? nil : ChatCompactChrome.List(parent, itemType: type, interaction: interaction, presentation: presentation,
-                                                         incoming: incoming, read: read, storyAvatar: entry.additionalData.authorStoryStats != nil, delivery: delivery,
+                                                         entry: entry, incoming: incoming, read: read, delivery: delivery,
                                                          group: messages)
         guard bubbled || list?.attach(parent, entry: first, interaction: interaction, presentation: presentation) == true else { return nil }
         listChrome = list
@@ -203,7 +203,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
             layout.botShare = layout.channel == nil && !layout.forwardShare && ChatCompactChrome.mediaShares(parent, interaction: interaction, isIncoming: incoming, single: messages.count == 1)
             layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
             layout.markup = self.markupSource
-            layout.marks = .init(messages, channel: layout.channel, interaction: interaction, look: look, overlay: overlay)
+            layout.marks = .init(messages, entry: entry, channel: layout.channel, interaction: interaction, look: look, overlay: overlay)
             chrome = layout
         }
         let processing = parent.pendingProcessingAttribute

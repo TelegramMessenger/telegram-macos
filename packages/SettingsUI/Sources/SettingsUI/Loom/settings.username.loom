@@ -24,6 +24,7 @@ state check = nil from account.checkUsername(query)
 state pending = [:]
 state toggling = nil
 state canSave = false
+state saving = false
 
 func validationState(status) = status.kind == "checking" ? "progress"
     : status.kind == "invalidFormat" && status.username != "" ? "fail"
@@ -66,9 +67,15 @@ on input(id, text) {
 
 on done() {
     let st = current()
-    if (st.state == "success" || st.state == "none") && saveable(st) {
-        account.setUsername(st.username)
-        ui.done()
+    if !saving && (st.state == "success" || st.state == "none") && saveable(st) {
+        saving = true
+        try {
+            await account.setUsername(st.username)
+            ui.done()
+        } catch err {
+            saving = false
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsDownloadMarkTests: XCTestCase {
@@ -28,6 +29,16 @@ final class WindowsDownloadMarkTests: XCTestCase {
         XCTAssertTrue(base.downloaded.isEmpty)
     }
 
+    func testADocumentOpensOnlyWithTheInternetMark() throws {
+        var saved: String?
+        let workspace = workspace(WindowsDownloadMark(isAllowed: { true }, write: { _, _, _ in }, read: { _ in saved.map { Data($0.utf8) } }))
+        let file = try XCTUnwrap(URL(string: "file:///C:/a.pdf")), mark = "[ZoneTransfer]\r\nZoneId=3\r\n"
+        for content in [nil, "", "[ZoneTransfer]\r\nZoneId=4\r\n", mark + "x", mark] {
+            saved = content
+            XCTAssertEqual(workspace.openDocument(file), content == mark, content ?? "no mark")
+        }
+    }
+
     func testThePolicyAndOtherAddressesLeaveNoMark() throws {
         for address in ["https://example.org/C:/a.exe", "file:///tmp/a.exe", "file:///C:/a%2Fb.exe", "file:///C:/a.exe?b", "file:///C:/a%00.exe"] {
             mark.apply(to: try XCTUnwrap(URL(string: address)))
@@ -39,9 +50,7 @@ final class WindowsDownloadMarkTests: XCTestCase {
 
     #if os(Windows)
     func testWindowsTakesSavedFilesForDownloads() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let workspace = workspace(WindowsDownloadMark(isAllowed: { true }, write: WindowsDownloadMark.writeStream))
         let longName = String(repeating: "a", count: 255 - folder.path.utf16.count)
         let saved = ["setup.exe", "звіт #1.docm", longName].map { folder.appendingPathComponent($0, isDirectory: false) }
@@ -50,6 +59,7 @@ final class WindowsDownloadMarkTests: XCTestCase {
         XCTAssertEqual(try zones(saved + [own]), ["MyComputer", "MyComputer", "MyComputer", "MyComputer"])
         for file in saved + saved + [folder, folder.appendingPathComponent("gone.exe", isDirectory: false)] { workspace.markDownloaded(file) }
         XCTAssertEqual(try zones(saved + [own, folder]), ["Internet", "Internet", "Internet", "MyComputer", "MyComputer"])
+        XCTAssertEqual((saved + [own]).map { WindowsDownloadMark.system?.isMarked($0) }, [true, true, true, false])
         XCTAssertEqual(try saved.map { try String(decoding: Data(contentsOf: $0), as: UTF8.self) }, ["content", "content", "content"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 4)
     }

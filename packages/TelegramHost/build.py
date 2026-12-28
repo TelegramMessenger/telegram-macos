@@ -44,7 +44,8 @@ MEDIA_LIBRARIES = (
     ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
 )
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
-HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
+HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
+HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
@@ -111,7 +112,7 @@ def bash(script, *arguments):
 
 
 def rust_library(script, name, sources, *arguments, inside="", build=True):
-    folder = (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
+    folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
     built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
     if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
@@ -127,7 +128,9 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
 def window_library(jobs):
     """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
     shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
-    target = ["--filter-platform", os.environ.get("CARGO_BUILD_TARGET") or "host-tuple"] if SYSTEM == "Linux" else []
+    requested = os.environ.get("CARGO_BUILD_TARGET")
+    filter_platform = SYSTEM == "Linux" or (SYSTEM == "Darwin" and not requested)
+    target = ["--filter-platform", requested or "host-tuple"] if filter_platform else []
     run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
     run("cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
 
@@ -199,11 +202,6 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
-def helper_environment(package):
-    # These standalone service packages don't link the combined window library.
-    return {"TELEGRAM_RUST_STANDALONE": "1"} if package in {"DocumentXPC", "TelegramXPC"} else {}
-
-
 def fingerprint(sources, version, package, name):
     try:
         manifests, folders, resources = sources.result()
@@ -213,7 +211,7 @@ def fingerprint(sources, version, package, name):
         def read(path):
             return tracked(path, path in resources, folders.get(path, frozenset()))
 
-        environment = os.environ | helper_environment(package)
+        environment = os.environ | HELPER_ENVIRONMENT
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
@@ -243,12 +241,11 @@ def helpers_can_run(ready, output):
 
 def build_helper(package, name, ready, jobs):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
-    environment = helper_environment(package)
-    built = products("release", "--scratch-path", shared, cwd=folder, **environment)
+    built = products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT)
     program = built / PROGRAM(name)
     forget_older(program)
     with short_folder(shared) as short:
-        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **environment)
+        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
     check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)
@@ -404,7 +401,7 @@ def place_helpers(output, ready):
     for names in HELPERS.values():
         for name in names:
             place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
-    shutil.copy2(GRAMMARS, output / GRAMMARS.name)
+    place_program(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 
@@ -533,6 +530,8 @@ def main():
     parser.add_argument("--only-app", action="store_true", help="on Linux and Windows, take the helper programs of the last build and stop if their sources have changed")
     parser.add_argument("--test", action="store_true", help="also run the tests")
     options = parser.parse_args()
+    if options.jobs < 1:
+        parser.error("--jobs must be positive")
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():
@@ -543,15 +542,14 @@ def main():
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
-    if SYSTEM == "Linux":
-        target = os.environ.pop("CARGO_BUILD_TARGET", "")
-        if target:
-            version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
-            host = re.search(r"^host: (\S+)$", version, re.M)
-            if not host:
-                sys.exit("Cannot determine the native Linux target from cargo -vV")
-            if target != host[1]:
-                sys.exit(f"TelegramHost builds natively on Linux: CARGO_BUILD_TARGET={target} does not match {host[1]}")
+    target = os.environ.pop("CARGO_BUILD_TARGET", "")
+    if target and target != "host-tuple":
+        version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
+        host = re.search(r"^host: (\S+)$", version, re.M)
+        if not host:
+            sys.exit(f"Cannot determine the native {SYSTEM} target from cargo -vV")
+        if target != host[1]:
+            sys.exit(f"TelegramHost builds natively on {SYSTEM}: CARGO_BUILD_TARGET={target} does not match {host[1]}")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()

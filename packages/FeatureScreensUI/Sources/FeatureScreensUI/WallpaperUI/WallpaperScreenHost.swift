@@ -222,7 +222,7 @@ final class WallpaperPickerHost: LoomAppDataHost, LoomBoundLibrary {
         case .previewWallpaper(let id): if let item = choices[id], item.canPreview { showPreview(item.wallpaper, cloud: item.cloud) }
         case .applyWallpaper(let id):
             guard let item = choices[id], !item.canPreview else { return }
-            if case let .chat(peer, _) = source { _ = context.engine.themes.setChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false).start() }
+            if case let .chat(peer, _) = source { _ = (context.engine.changeChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false) |> deliverOnMainQueue).start(error: { [context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }) }
             else { _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { $0.updateWallpaper { $0.withUpdatedWallpaper(item.wallpaper) }.saveDefaultWallpaper() }).start() }
         case .deleteWallpaper(let id):
             guard let item = choices[id], let cloud = item.cloud, !item.selected, item.kind != "default", item.kind != "builtin" else { return }
@@ -459,7 +459,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     }
 
     private func apply(forBoth: Bool) {
-        let current = state.wallpaper, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
+        let current = state.wallpaper, context = context, engine = context.engine, accountManager = context.sharedContext.accountManager, source = source, onComplete = onComplete
         let messageId: MessageId? = if case let .message(id, _) = source { id } else { nil }
         if case .custom = source {
             _ = cropAndCache(current).start(next: { onComplete?($0.cloudWallpaper) })
@@ -467,7 +467,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             _ = (updateThemeInteractivetly(accountManager: accountManager, f: { $0.withUpdatedBubbled(true) }) |> deliverOnMainQueue).start(completed: {
                 if case let .image(representations, settings) = current {
                     engine.account.pendingPeerMediaUploadManager.add(peerId: peerId, content: .wallpaper(wallpaper: .image(representations, settings), forBoth: forBoth))
-                } else { _ = engine.themes.setChatWallpaper(peerId: peerId, wallpaper: current.cloudWallpaper, forBoth: forBoth).start() }
+                } else { _ = (engine.changeChatWallpaper(peerId: peerId, wallpaper: current.cloudWallpaper, forBoth: forBoth) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }) }
                 onComplete?(current.cloudWallpaper)
             })
         } else {

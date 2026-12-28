@@ -71,10 +71,11 @@ extension XCTestCase {
     func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
-private final class HiddenSpace: HiddenChatsSpaceSlot {
-    let index = 0, directory = FileManager.default.temporaryDirectory
+final class HiddenSpace: HiddenChatsSpaceSlot {
+    let index = 0, directory: URL
     private var files: [String: Data] = [:]
 
+    init(directory: URL = FileManager.default.temporaryDirectory) { self.directory = directory }
     func readPaddedSealedFile(name: String, label: String) -> Data? { files[name] }
     func writePaddedSealedFile(_ data: Data, name: String, label: String) { files[name] = data }
     func scrubFile(name: String) { files[name] = nil }
@@ -826,11 +827,7 @@ final class AccountMediaTests: XCTestCase {
 
     func showAccount(_ libraries: LoomLibraries = .standard) -> StartContext {
         StartTheme.install()
-        let environment = LoomUIEnvironment {
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = libraries
-            return context
-        }
+        let environment = libraryEnvironment(libraries)
         return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
     }
 

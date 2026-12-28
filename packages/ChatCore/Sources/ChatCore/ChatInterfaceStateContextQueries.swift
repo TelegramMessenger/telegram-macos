@@ -279,13 +279,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
     }
 }
 
-public enum ContextQueryForSearchMentionFilter {
-    case plain(includeNameless: Bool, includeInlineBots: Bool)
-    case filterSelf(includeNameless: Bool, includeInlineBots: Bool)
-}
-
-
-public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ inputQuery: ChatPresentationInputQuery, currentQuery: ChatPresentationInputQuery?, context: any AccountContextProtocol, filter: ContextQueryForSearchMentionFilter = .plain(includeNameless: true, includeInlineBots: false), includeSelf: Bool = false)  ->ChatContextQueryResult?  {
+public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ inputQuery: ChatPresentationInputQuery, currentQuery: ChatPresentationInputQuery?, context: any AccountContextProtocol, excludeSelf: Bool = false, includeSelf: Bool = false)  ->ChatContextQueryResult?  {
     switch inputQuery {
     case let .mention(query: query, includeRecent: _):
         let normalizedQuery = query.lowercased()
@@ -298,19 +292,9 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
         
         let selfPeer: Signal<[Peer], NoError> = includeSelf ? context.engine.loadedChatPeer(context.peerId) |> map { [$0] } : .single([])
 
-        let includeNameless: Bool
-        let includeInlineBots: Bool
-        let filterSelf: Bool
-        switch filter {
-        case let .plain(nameless, inlineBots):
-            (includeNameless, includeInlineBots, filterSelf) = (nameless, inlineBots, false)
-        case let .filterSelf(nameless, inlineBots):
-            (includeNameless, includeInlineBots, filterSelf) = (nameless, inlineBots, true)
-        }
-
         let result = combineLatest(participants, peers, selfPeer) |> map { participants, peers, selfPeer -> ChatContextQueryUpdate in
             let filteredParticipants = ComposerSuggestions.searchedMentions(members: participants, chats: peers.filter { $0.isSupergroup }, account: selfPeer.first, query: query,
-                                                                            includesNameless: includeNameless, includesInlineBots: includeInlineBots, excluded: filterSelf ? context.peerId : nil,
+                                                                            includesNameless: true, includesInlineBots: false, excluded: excludeSelf ? context.peerId : nil,
                                                                             isDeleted: { $0.displayTitle == L.peer.deletedUser })
             return { _ in return .mentions(filteredParticipants) }
         }

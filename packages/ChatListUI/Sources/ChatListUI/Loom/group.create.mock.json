@@ -14,6 +14,7 @@
     }
   },
   "scenarios": {
+    "short": {"height": 260},
     "pending": {"state": {"creating": true, "bar": {"loading": true}}},
     "error": {"state": {"creating": false, "bar": {"loading": false}}},
     "refused": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"error": "privacy"}}},

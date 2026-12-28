@@ -116,11 +116,7 @@ final class LibraryWiringTests: WiringTestCase {
     }
 
     func testADestructiveActionIsConfirmedOnlyWhenTheLockdownAllowsIt() throws {
-        let enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: .destructiveActions)
-        defer {
-            LockdownMode.setRule(rule, for: .destructiveActions)
-            LockdownMode.isEnabled = enabled
-        }
+        restoreLockdown(.destructiveActions)
         let context = try account(), args: [Value] = [.string("Delete"), .string("All messages"), .string("Delete")]
         var answers: [Value?] = [], tokens: [LoomCallToken] = []
         func confirm(_ call: (LoomCallToken) throws -> LoomCall) rethrows {
@@ -145,15 +141,25 @@ final class LibraryWiringTests: WiringTestCase {
         waitUntil("An action without a window is refused") { answers == [.bool(true), .bool(false), .bool(false)] }
     }
 
+    func testARefusedChatPublishesTheShownContactOrGroupAgain() throws {
+        let context = try account(), page = try LoomScreenController(.source("Rect()"), environment: environment)
+        page.leavingQuestion = { _ in { _ in } }
+        navigation.push(page, false)
+        for shown in [PeerId(42), PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7))] {
+            var published: [PeerId?] = []
+            context.globalPeerHandler.set(.single(.peer(shown)))
+            let watch = context.globalPeerHandler.get().start(next: { published.append($0?.peerId) })
+            defer { watch.dispose() }
+            try act("navigate.chat", ["43"], from: context)
+            XCTAssertEqual(published, [shown, shown])
+        }
+    }
+
     func testTheLockdownLetsAPersonBackToAnOpenChatOnly() throws {
-        let enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: .nonContactChats)
+        restoreLockdown(.nonContactChats)
         var chats: [PeerId] = []
         AppActions.register(.chatOpen) { chats.append($1.location.peerId) }
-        defer {
-            AppActions.unregister(.chatOpen)
-            LockdownMode.setRule(rule, for: .nonContactChats)
-            LockdownMode.isEnabled = enabled
-        }
+        defer { AppActions.unregister(.chatOpen) }
         LockdownMode.isEnabled = true
         LockdownMode.setRule(.never, for: .nonContactChats)
         let context = try account(), open = PeerId(42), other = PeerId(43)

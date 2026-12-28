@@ -25,8 +25,7 @@ final class LoomDocumentMenuSession {
     init(view: LoomView?, leaves: [LoomMenuItem]) { (self.view, self.leaves) = (view, leaves) }
 
     func level(_ id: Value) -> LoomDocumentMenuLevel {
-        if let level = levels[id] { return level }
-        let level = LoomDocumentMenuLevel(id: id)
+        let level = levels[id] ?? LoomDocumentMenuLevel(id: id)
         levels[id] = level
         return level
     }
@@ -198,7 +197,7 @@ public final class LoomContextMenuRecords {
 
     @discardableResult
     public func hover(_ id: Value) -> Bool {
-        guard let index = id.asInt, let hover = hovers[index] else { return false }
+        guard let hover = id.asInt.flatMap({ hovers[$0] }) else { return false }
         hover()
         return true
     }
@@ -364,8 +363,7 @@ public extension LoomView {
                   topWindow: PlatformWindow? = nil, sideWindow: PlatformWindow? = nil, onClose: (() -> Void)? = nil) {
         guard !items.isEmpty, !menuIsShown else { return }
         let menu = LoomMenuHost.menu(items, presentation: appearance, topWindow: topWindow)
-        menu.options.sideWindow = sideWindow
-        menu.options.onClose = onClose
+        (menu.options.sideWindow, menu.options.onClose) = (sideWindow, onClose)
         showMenu(menu, event: event)
     }
     func showMenu(_ menu: LoomMenuHost, event: PlatformInputEvent? = nil) {
@@ -383,9 +381,10 @@ public extension LoomView {
         let session = LoomDocumentMenuSession(view: self, leaves: [])
         let (entries, leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         session.leaves = leaves
-        let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? PresentationTheme.current.colors)
-        let follows = options?.context == nil && options?.presentation == nil && options?.style == nil
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? context, style: style, followsTheme: follows) { document, context, state in
+        let own = LoomScreenController.owner(of: self)?.overridden(context) ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
+        let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
+        let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images, media: media, layers: options?.layers, trust: .app)
         }
         var trigger = presentation.event
@@ -409,10 +408,8 @@ public extension LoomView {
                 panel?.view.frame.size.width = width
             }
             presenter.topPanel = panel
-            presenter.bottomAnchor = options.bottomAnchor
-            presenter.blocksParentInput = options.blocksParentInput
-            presenter.announceAccessibility = options.announceAccessibility
-            presenter.betterInside = options.betterInside
+            (presenter.bottomAnchor, presenter.betterInside) = (options.bottomAnchor, options.betterInside)
+            (presenter.blocksParentInput, presenter.announceAccessibility) = (options.blocksParentInput, options.announceAccessibility)
         }
         presenter.rootSource = session
         presenter.anchor(to: presentation.view)

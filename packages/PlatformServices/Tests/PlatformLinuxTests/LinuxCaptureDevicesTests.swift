@@ -6,16 +6,13 @@ import PlatformTestSupport
 import XCTest
 
 final class LinuxCaptureDevicesTests: XCTestCase {
-    private var root = URL(fileURLWithPath: "/")
+    private lazy var root = temporaryFolder()
     private var devices: LinuxCaptureDevices { LinuxCaptureDevices(root: root, interval: 0.02) }
     private let usb = "sys/devices/pci0000:00/0000:00:14.0/usb1"
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("sys/class/video4linux"), withIntermediateDirectories: true)
     }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
 
     private func write(_ text: String, to path: String) throws {
         let file = root.appendingPathComponent(path)

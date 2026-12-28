@@ -102,6 +102,27 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testDrawnStickerPlaysOnceWithLoopingSwitchedOff() throws {
+        try cardContext { context, peer, interaction in
+            defer { context.autoplayMedia = .defaultSettings }
+            let file = localTestFile(9_300_041, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
+            let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
+            for loops in [true, false] {
+                context.autoplayMedia = AutoplayMediaPreferences.defaultSettings.with(\.loopAnimatedStickers, loops)
+                let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
+                _ = item.makeSize(460, oldWidth: 0)
+                let owner = ChatLoomDrawnRows(textOffset: 0); owner.rowItem = { _ in item }
+                let player = ChatLoomDrawnStickerPlayer(owner: owner, key: 1)
+                let media = Node(kind: .media, props: [Prop(.image, .constant(.string("sticker"))), Prop(.maxWidth, .constant(.string("infinity"))), Prop(.maxHeight, .constant(.string("infinity")))])
+                let host = LoomView(document: Document(nodes: [media]), frame: CGRect(x: 0, y: 0, width: 200, height: 200), layers: { _ in player }, trust: .app)
+                host.updateNow()
+                let sticker = try XCTUnwrap(player.layer.sublayers?.compactMap { $0 as? InlineStickerItemLayer }.first)
+                let policy = Mirror(reflecting: sticker).children.first { $0.label == "playPolicy" }?.value as? LottiePlayPolicy
+                XCTAssertEqual(policy, loops ? .loop : .onceEnd)
+            }
+        }
+    }
+
     func testMusicAndFileAlbumsKeepCaptionsRepliesAndHitTesting() throws {
         try cardContext { _, peer, interaction in
             let size = CGSize(width: 460, height: 0)

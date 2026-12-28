@@ -776,40 +776,26 @@ public class ChatListRowItem: ChatListRow {
 
     static func markAsRead(context: any AccountContextProtocol, peerIds: [PeerId]) {
         _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: peerIds, setToValue: false).start()
-        for peerId in peerIds {
-            _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: peerId, threadId: nil).start()
-        }
+        peerIds.forEach { _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: $0, threadId: nil).start() }
     }
 
     public static func markTopicAsRead(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64) {
         _ = context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: threadId).start()
+        _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: peerId, threadId: threadId).start()
     }
 
     public func toggleUnread() {
-        if let peerId = peerId {
-            switch mode {
-            case .chat:
-                _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: nil).start()
-            case .topic:
-                break
-            case .savedMessages:
-                break
-            }
-        }
+        guard let peerId, case .chat = mode else { return }
+        if markAsUnread { Self.markAsUnread(context: context, peerId: peerId) } else { Self.markAsRead(context: context, peerId: peerId) }
     }
     
     public func toggleMuted() {
-        let peerId = renderedPeer?.chatMainPeer?.id ?? peerId
-        if let peerId = peerId {
-            ChatListRowItem.toggleMuted(context: context, peerId: peerId, isMuted: isMuted, threadId: self.mode.threadId, threadData: self.mode.threadData)
-        }
+        guard let peerId = renderedPeer?.chatMainPeer?.id ?? peerId else { return }
+        ChatListRowItem.toggleMuted(context: context, peerId: peerId, isMuted: isMuted, threadId: self.mode.threadId, threadData: self.mode.threadData)
     }
     public func delete() {
-        if let peerId = peerId {
-            if let signal = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, self.mode.threadId, peer?.id)) {
-                _ = signal.start()
-            }
-        }
+        guard let peerId else { return }
+        _ = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, self.mode.threadId, peer?.id))?.start()
     }
     
     public static func toggleMuted(context: any AccountContextProtocol, peerId: PeerId, isMuted: Bool, threadId: Int64?, threadData: MessageHistoryThreadData?) {
@@ -833,9 +819,8 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public func togglePinned() {
-        if let peerId = peerId {
-            ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: self.mode, filter: filter, associatedGroupId: associatedGroupId)
-        }
+        guard let peerId else { return }
+        ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: self.mode, filter: filter, associatedGroupId: associatedGroupId)
     }
 
     public static func togglePinned(context: any AccountContextProtocol, peerId: PeerId, mode: ChatListRowItem.Mode, filter: ChatListFilter, associatedGroupId: EngineChatList.Group) {
@@ -880,7 +865,7 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public static func toggleTopic(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64, isClosed: Bool) {
-        _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosed).start()
+        context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !isClosed))
     }
     
     private var analyticsMenuScreen: AnalyticsScreen {
@@ -998,7 +983,7 @@ public class ChatListRowItem: ChatListRow {
                 case "preview":
                     ChatListRowItem.previewTopic(peerId: channel.id, threadId: threadId, context: context)
                 case "generalHidden":
-                    _ = context.engine.peers.setForumChannelTopicHidden(id: channel.id, threadId: threadId, isHidden: !data.isHidden).start()
+                    context.changeTopic(context.engine.peers.setForumChannelTopicHidden(id: channel.id, threadId: threadId, isHidden: !data.isHidden))
                 case "closeTopic":
                     ChatListRowItem.toggleTopic(context: context, peerId: channel.id, threadId: threadId, isClosed: isClosedTopic)
                 case let action:
@@ -1069,7 +1054,7 @@ public class ChatListRowItem: ChatListRow {
             let playSound: (PeerMessageSound) -> Void = { tone in
                 let effectiveTone = tone == .default ? appTone : tone
                 guard effectiveTone != .default && effectiveTone != .none else { return }
-                _ = fileNameForNotificationSound(postbox: context.account.postbox, sound: effectiveTone, defaultSound: nil, list: savedSounds).start(next: { resource in
+                _ = fileNameForNotificationSound(postbox: context.account.postbox, sound: effectiveTone, list: savedSounds).start(next: { resource in
                     if let resource { SoundEffectPlay.play(postbox: context.account.postbox, resource: resource) }
                 })
             }

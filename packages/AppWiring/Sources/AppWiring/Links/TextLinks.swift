@@ -14,6 +14,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramLinks
 import TelegramUtils
+import InAppSettings
 
 private final class HoverLinkAvatar: LoomImageSource {
     static let name = "hoverLink:avatar"
@@ -123,7 +124,7 @@ public var globalLinkExecutor: TextViewInteractions {
     interactions.translate = { text, window in
         translationAction(text, window: window).flatMap { open in LoomMenuHost.textItems("translation", facts: [:]) { _ in open() }.first }
     }
-    interactions.copyValue = { value, range in value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true }
+    interactions.copyValue = { value, range in FastSettings.enableRTF && value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true }
     return interactions
 }
 

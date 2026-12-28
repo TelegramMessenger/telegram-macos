@@ -7,13 +7,11 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import Postbox
-import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
-import TelegramTheme
 import TelegramUtils
 
 public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
@@ -71,7 +69,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             _ = (context.engine.storeSearchPeer(peer._asPeer()) |> deliverOnMainQueue).startStandalone(completed: { [context] in
                 if window == true { AppActions.perform(.chatListOpenPeerInNewWindow, context, target) }
             })
-        default: return false
+        default: return DialogAvatars.performSaved(action, backend, context: context)
         }
         return true
     }

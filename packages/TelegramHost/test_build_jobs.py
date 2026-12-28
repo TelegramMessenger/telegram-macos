@@ -63,6 +63,12 @@ class BuildJobsTests(unittest.TestCase):
         with self.counts(process=lambda: 2):
             self.assertEqual(main_jobs("--jobs", "7"), 7)
 
+    def test_non_positive_jobs_are_refused_before_building(self):
+        for value in ("0", "-1"):
+            with self.subTest(value=value), self.assertRaises(SystemExit) as refused:
+                main_jobs("--jobs", value)
+            self.assertEqual(refused.exception.code, 2)
+
     def test_python_process_count_is_preferred(self):
         def forbidden(_):
             raise AssertionError("process_cpu_count already supplied the count")

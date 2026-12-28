@@ -21,6 +21,10 @@ public enum NotificationSource {
         case .messages: return message.author
         }
     }
+    public var isUnseenReaction: Bool {
+        guard case let .reaction(message, _, _, _, _, _) = self else { return false }
+        return message.reactionsAttribute?.hasUnseen == true
+    }
     func shouldNotify(_ message: Message, accountPeerId: PeerId) -> Bool {
         return sender(of: message)?.id != accountPeerId || isScheduledDelivery(message)
     }

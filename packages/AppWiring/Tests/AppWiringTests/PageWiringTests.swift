@@ -93,28 +93,32 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
     }
 
-    func testPrivacyChangesAreOnTheirWayUntilTheServerHasThem() throws {
-        let server = PendingPageServer("lobalPrivacySettings"), context = try channelAccount(PeerId(2), server: server), backend = context.loomAppData
+    func testPrivacyChangesAreLaidOverWhatTheServerHas() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server), backend = context.loomAppData
         defer { context.cleanup() }
-        var sending: Value?
-        let stops = [backend.start(try XCTUnwrap(LoomReadRequest(.privacySending, []))) { sending = $0.value }, backend.start(try XCTUnwrap(LoomReadRequest(.archiveSettings, []))) { _ in }]
+        var sending: Value?, archive: LoomRecord?
+        let stops = [backend.start(try XCTUnwrap(LoomReadRequest(.privacySending, []))) { sending = $0.value }, backend.start(try XCTUnwrap(LoomReadRequest(.archiveSettings, []))) { if case let .record(value) = $0.value { archive = value } }]
         defer { stops.forEach { $0() } }
-        func answer(_ index: Int) { server.pending.with { $0 }[index].completed(.success(NetworkEngineResponse(result: BoxedMessage(Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 6, noncontactPeersPaidStars: nil, disallowedGifts: nil))), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
-        waitUntil("The page asked the server") { server.requestCount == 1 }
+        func settings(_ flags: Int32) -> Api.GlobalPrivacySettings { .globalPrivacySettings(.init(flags: flags, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0)))) }
+        func answer(_ flags: Int32) {
+            for request in server.pending.swap([]) {
+                let name = request.shortMetadata.description, days = Api.AccountDaysTTL.accountDaysTTL(.init(days: 365)), period = Api.DefaultHistoryTTL.defaultHistoryTTL(.init(period: 0)), rules = Api.account.PrivacyRules.privacyRules(.init(rules: [], chats: [], users: []))
+                let result: [Any] = name.contains("lobalPrivacy") ? [settings(flags)] : name.contains("AccountTTL") ? [days] : name.contains("TTL") ? [period] : [rules]
+                request.completed(.success(NetworkEngineResponse(result: BoxedMessage(result[0]), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
+            }
+        }
         backend.perform(try XCTUnwrap(LoomActionRequest(.setArchiveField, ["keepArchivedUnmuted", false])), LoomCall(trust: .app) { _, _ in })
-        waitUntil("The switch went out") { server.requestCount == 2 }
         backend.privacyChanges.edit("presence") { $0.hideReadTime = true }
-        waitUntil("The rule went out in its place") { server.requestCount == 3 && server.cancellations.with { $0 } == 1 }
-        [1, 0].forEach(answer)
-        waitUntil("The answer from before brought neither back") { server.requestCount == 4 && server.pending.with { $0[2].payload == $0[3].payload } }
-        XCTAssertEqual(sending, ["keepArchivedUnmuted", "presence"])
-        answer(3)
+        waitUntil("Both are shown, and the server is asked") { sending == ["keepArchivedUnmuted", "presence"] && archive?["keepArchivedUnmuted"] == false && server.requestCount > 30 }
+        answer(0b1100011)
+        waitUntil("One request has both and what another device changed") { server.pending.with { $0.map(\.payload) } == [Api.functions.account.setGlobalPrivacySettings(settings: settings(0b1101001)).1.makeData()] }
+        answer(0b1101001)
         waitUntil("The server has both") { sending == [] }
     }
 
     private func channelAccount(_ id: PeerId, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {
         let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
-            transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
+            transaction.updatePeersInternal([wiringUser(OfflineAccount.ownId, "Owner", "One"), TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
             if defaults != nil { transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData() } }
         }
         let opened = WiredAccount(offline, window: window, environment: environment, navigation: navigation)
@@ -122,16 +126,18 @@ final class PageWiringTests: WiringTestCase {
         return opened
     }
 
-    func testARefusedJoinSettingIsNotShownAsSaved() throws {
-        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server)
-        for (name, fields) in [("approve new members", ["approve": true]), ("who can send", ["joinToSend": "members"])] as [(String, Value)] {
-            let page = try XCTUnwrap(LoomScreens.configuration("channel.visibility", account: context, state: ["peerId": .peerKey(id)])?.hosts.first as? any LoomPageBackend)
+    func testARefusedSettingOfAGroupIsNotShownAsSaved() throws {
+        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "editChatDefaultBannedRights", "setHistoryTTL"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
+        for (name, screen, write, args, reason) in [("approve new members", "channel.visibility", .setVisibility, [key, ["approve": true]], "generic"), ("who can send", "channel.visibility", .setVisibility, [key, ["joinToSend": "members"]], "generic"),
+                                                    ("the auto-delete timer", "settings.chatautodelete", .setAutoremove, [key, 86400], "failed"),
+                                                    ("a permission", "peer.permissions", .setDefaultRights, [key, 2], "failed")] as [(String, String, LoomAppDataWrite, [Value], Value)] {
+            let page = LoomScreens.configuration(screen, account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend
             var failure: Value?
-            let token = LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }
-            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.setVisibility, [.peerKey(id), fields])), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
+            let request = try XCTUnwrap(LoomWriteRequest(write, args)), call = LoomCall(trust: .app, token: .init { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }
+            if page?.write(request, call, context.loomAppData) != true { context.loomAppData.write(request, call) }
             waitUntil("\(name) asks the server") { server.requestCount == 1 }
             server.refuse("CHAT_ADMIN_REQUIRED")
-            waitUntil("\(name) is reported as not saved") { failure == "generic" }
+            waitUntil("\(name) is reported as not saved") { failure == reason }
         }
     }
 
@@ -218,6 +224,31 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(OpenedScreen.opened.map { $0.native("forbidden") }, [[TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)], []])
     }
 
+    func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
+        watch("channel.visibility")
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var said = 0
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
+            said += 1
+            reply(.record(LoomRecord(["button": .string("ok"), "ok": .bool(true)])))
+        }
+        let server = PendingPageServer("create", "updateUsername"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server)
+        let made = Api.Updates.updateShort(.init(update: .updateNewMessage(.init(message: .messageEmpty(.init(flags: 1, id: 1, peerId: .peerChannel(.init(channelId: 2)))), pts: 0, ptsCount: 0)), date: 0))
+        for (name, write, args, isChannel) in [("channel.create", LoomAppDataWrite.createChannel, ["News", "", "lake"], true), ("group.create", .createGroup, ["Plans", [], .null, "lake", false, true], false)] as [(String, LoomAppDataWrite, [Value], Bool)] {
+            let page = try XCTUnwrap(LoomScreens.configuration(name, account: context, state: [:])?.hosts.first as? any LoomPageBackend, name)
+            OpenedScreen.opened = []
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app) { _, _ in }, context.loomAppData), name)
+            waitUntil("\(name) asks the server") { server.requestCount == 1 }
+            try server.reply { made.serialize($0, true) }
+            waitUntil("\(name) asks for the link") { server.requestCount == 1 }
+            server.refuse("USERNAME_OCCUPIED")
+            waitUntil("\(name) shows where the link is chosen") { OpenedScreen.opened.count == 1 }
+            XCTAssertEqual(said, isChannel ? 1 : 2, name)
+            XCTAssertEqual(OpenedScreen.opened.first?.state["isChannel"], .bool(isChannel), name)
+        }
+    }
+
     func testOnlyPeopleWhoCouldNotBeAddedAreOfferedTheLink() throws {
         let context = try account(), group = PeerId(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
@@ -265,6 +296,28 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("Two custom reactions require boost level two") {
             page.loomView?.elements(where: { $0.style.text == "ChannelReactions.LevelRequired" || $0.style.text == "2 Boost Level Required" }).isEmpty == false
         }
+    }
+
+    func testDoneOnAFolderLinkKeepsWhatAnotherDeviceChanged() throws {
+        let server = PendingPageServer("ExportedInvite"), context = try account(server: server)
+        let groups = (1 ... 4).map { TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value($0)), title: "Group", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) }
+        _ = context.account.postbox.transaction { $0.updatePeersInternal(groups) { $1 } }.start()
+        var included = ChatListFilterIncludePeers(), replies: [Value?] = []
+        included.setPeers(groups.map(\.id))
+        let filter = ChatListFilter.filter(id: 2, title: ChatFolderTitle(text: "Team", entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: true, hasSharedLinks: true, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [], color: nil))
+        let link = ExportedChatFolderLink(title: "Friends", link: "https://t.me/addlist/team", peerIds: groups.prefix(2).map(\.id), isRevoked: false), updated: (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void = { _, _ in }
+        let page = try XCTUnwrap(FolderLinkBinding(LoomScreenArguments(account: context, native: ["filter": filter, "link": link, "updated": updated])))
+        func done(_ invites: [Api.ExportedChatlistInvite]) throws {
+            page.write(try XCTUnwrap(LoomWriteRequest(.editLink, ["Friends", .list([0, 2].map { .peerKey(groups[$0].id) })])), call: try call(from: context, token: LoomCallToken { replies.append(try? $0.get()) }))
+            waitUntil("The current link is asked for") { server.requestCount == 1 }
+            try server.reply { Api.chatlists.ExportedInvites.exportedInvites(.init(invites: invites, chats: [], users: [])).serialize($0, true) }
+        }
+        try done([.exportedChatlistInvite(.init(flags: 0, title: "Work", url: link.link, peers: [1, 2, 4].map { .peerChat(.init(chatId: $0)) }))])
+        let expected = Api.functions.chatlists.editExportedInvite(flags: 4, chatlist: .inputChatlistDialogFilter(.init(filterId: 2)), slug: "team", title: nil, peers: [1, 4, 3].map { .inputPeerChat(.init(chatId: $0)) }).1.makeData()
+        waitUntil("Only the own changes are laid over it") { server.pending.with { $0.map(\.payload) } == [expected] }
+        server.refuse("INVITE_SLUG_EXPIRED")
+        try done([])
+        waitUntil("A refusal and a link that is gone are told") { replies == [nil, nil] && server.requestCount == 0 }
     }
 
     func testEmptyPageSurvivesSwitchingToHiddenChats() throws {
@@ -384,15 +437,15 @@ final class PageWiringTests: WiringTestCase {
                 transaction.replaceItemCollectionItems(collectionId: pack, items: [StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 7), file: file, indexKeys: [])])
             }
         }.start()
-        var hooks = context.hooks, previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
-        hooks.previewEmojiPack = { pack, _, _ in previews.append(pack) }
+        let hooks = context.hooks
+        var previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
         for (namespace, name) in kinds {
-            let pack = Value.string(String(namespace + 10)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
+            let rawId = Int64(namespace) + 10, pack = Value.string(String(rawId)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
             let stop = backend.start(try XCTUnwrap(LoomReadRequest(.resolveStickerPack, [.string(name)]))) { found[name] = try? LoomRecordFields(LoomRecordFields($0.value)["pack"])["kind"] }
             defer { stop() }
             waitUntil("The pack is found by its name") { found[name] == .string(name) }
-            backend.perform(try XCTUnwrap(LoomActionRequest(.previewEmojiPack, [pack, false])), LoomCall(trust: .app) { _, _ in })
+            if let entry = backend.emojiPackInfo(rawId) { previews.append(.id(id: entry.info.id.id, accessHash: entry.info.accessHash)) }
             backend.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in })
         }
         waitUntil("Only the sticker pack is sent") { errors == ["masks": "invalid", "emoji": "invalid"] && server.requestCount == 1 }
@@ -747,8 +800,8 @@ final class PendingPageServer: OfflineServer {
         _ = pending.modify { $0 + [request] }
         return ActionDisposable { [cancellations] in _ = cancellations.modify { $0 + 1 } }
     }
-    func refuse(_ reason: String) {
-        pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: reason), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+    func refuse(_ reason: String, code: Int32 = 400) {
+        pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: code, errorDescription: reason), info: .init(timestamp: 0, networkType: 0, duration: 0))))
     }
     func reply(_ write: (TelegramApi.Buffer) -> Void) throws {
         let data = TelegramApi.Buffer(), request = try XCTUnwrap(pending.swap([]).first)

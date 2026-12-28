@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 #if os(Windows)
 import WinSDK
@@ -47,14 +48,7 @@ final class WindowsSingleCopyTests: XCTestCase {
     }
 
     private static let variable = "TELEGRAM_SINGLE_COPY_TEST"
-    private var root = URL(fileURLWithPath: "")
-
-    override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("Копия \(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+    private lazy var root = temporaryFolder("Копия ")
 
     private func folder(_ name: String) throws -> String {
         let folder = root.appendingPathComponent(name)

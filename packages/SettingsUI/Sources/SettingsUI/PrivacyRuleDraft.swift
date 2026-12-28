@@ -157,7 +157,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
             if chosen.isEmpty { return }
             sending.change(row) { [weak sending] now in
                 let changes = edit.changes(selection, now: now)
-                if changes.global != nil { sending?.edit(row) { $0 = edit.changes(selection, global: $0).global ?? $0 } }
+                if changes.global != nil { sending?.edit(row, over: now) { $0 = edit.changes(selection, global: $0).global ?? $0 } }
                 return [changes.discovery.map { privacy.updatePhoneNumberDiscovery(value: $0) },
                         changes.settings.map { privacy.updateSelectiveAccountPrivacySettings(type: kind.update, settings: $0) },
                         changes.calls.map { privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: $0) }].compactMap { $0 }

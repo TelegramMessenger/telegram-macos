@@ -277,6 +277,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.state.interfaceState.editState)
         XCTAssertNil(openSecond(chat).state.interfaceState.editState)
         chat.click(showing: "from the phone")
+        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "new words")) }
+        chat.phone(draft("later from the phone", at: now + 5))
+        chat.delete(anna, [60])
+        XCTAssertTrue(chat.reach { chat.text == "later from the phone\nnew words\nfrom the phone" }, chat.text)
     }
 
     func testUntouchedDraftSentFromThePhoneDoesNotComeBack() throws {
@@ -702,6 +707,29 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(first.state.interfaceState.replyMessageId, newer == nil ? nil : answered)
             XCTAssertEqual(first.state.interfaceState.forwardMessageIds, newer == nil ? [] : [forwarded])
             first.leaveWindow(keeping: newer)
+        }
+    }
+
+    func testAForwardComesAlongIntoAWindowThatIsStillOpening() throws {
+        let forwarded = [MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)]
+        let article = InstantPage(blocks: [.paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        for (name, text, page, topic) in [("nothing stored", nil, nil, nil), ("stored", "", nil, nil), ("a draft", "old", nil, nil), ("an article", nil, article, nil), ("opened ahead", "", nil, 7), ("typed early", nil, nil, nil)] as [(String, String?, InstantPage?, Int64?)] {
+            let first = try makeChat(), second = OpenChat(first.context)
+            first.seed([anna], (1 ... 60).map { message($0, in: anna.id, thread: 7) })
+            first.open(anna, topic: topic)
+            let interaction = first.chat.chatInteraction, tracker: AccountViewTracker = first.context.account.viewTracker
+            addTeardownBlock { second.close(); second.window.close(); interaction.setRichTextDraft(nil, persist: false) }
+            if let text { first.typeAndLeave(text) }
+            if let page { interaction.setRichTextDraft(page, persist: false) }
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(forwarded) } }
+            second.push(anna, topic: topic, opening: tracker.aroundMessageOfInterestHistoryViewForLocation(.peer(peerId: anna.id, threadId: topic), count: 50, tag: nil, orderStatistics: [], additionalData: []) |> map { ($0.0, $0.1, nil) })
+            let early = name == "typed early" ? name : nil
+            if let early { second.type(early) }
+            first.close()
+            XCTAssertTrue(second.reach(within: 3) { !second.history.isEmpty && second.text == early ?? text ?? "" && (early != nil || second.forwards == forwarded) }, name)
+            second.close()
+            first.open(anna, topic: topic)
+            XCTAssertTrue(first.text == early ?? text ?? "" && (early != nil || first.forwards == forwarded), name)
         }
     }
 

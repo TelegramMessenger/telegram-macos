@@ -611,6 +611,24 @@ class TelegramPackageTests(unittest.TestCase):
             data = (output / source.name / strings.name).read_bytes()
             self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"Window": "Window"})
 
+    def test_english_strings_are_read_without_plutil(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            source, output = root / "en.lproj", root / "products"
+            source.mkdir()
+            output.mkdir()
+            strings = source / "Localizable.strings"
+            strings.write_bytes(('// a comment\r\n/* "no" = "entry"; */\r\n"a" = "1\\n2\\t\\"3\\" \\\\ \\U00e9";\r\n'
+                                 'bare.key = "two\r\nlines";\r\n').encode("utf-16"))
+            package.copy_data(root, "en.lproj/Localizable.strings", output)
+            data = (output / "en.lproj/Localizable.strings").read_bytes()
+            self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"a": '1\n2\t"3" \\ \u00e9', "bare.key": "two\r\nlines"})
+
+            strings.write_bytes('"a" = "1";\n"b" = "2"\n"c" = "3";\n'.encode("utf-16"))
+            with self.assertRaises(SystemExit) as stopped:
+                package.copy_data(root, "en.lproj/Localizable.strings", output)
+            self.assertIn("Localizable.strings:2:", str(stopped.exception.code))
+
     @unittest.skipUnless(package.SYSTEM == "Linux", "WebKitGTK runs on Linux")
     def test_webkit_is_packed_as_an_executable_beside_telegram(self):
         script = package.load(HOST / "build.py")
@@ -643,7 +661,7 @@ class TelegramPackageTests(unittest.TestCase):
 
     def test_the_app_and_every_helper_of_the_build_script_are_packed(self):
         app = package.App(HOST)
-        self.assertEqual("DocumentRecognitionService" in app.programs, package.SYSTEM != "Windows")
+        self.assertIn(package.PROGRAM("DocumentRecognitionService"), app.programs)
         helpers = package.load(HOST / "build.py").HELPERS
         self.assertEqual(app.programs, [package.PROGRAM(name) for name in ("Telegram", *(name for names in helpers.values() for name in names))])
         for folder, names in helpers.items():
@@ -751,6 +769,16 @@ class TelegramPackageTests(unittest.TestCase):
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
 
+    def test_foreign_cargo_target_is_rejected_before_building(self):
+        build = package.load(HOST / "build.py")
+        for system, host, target in (("Windows", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"),
+                                     ("Darwin", "aarch64-apple-darwin", "x86_64-apple-darwin")):
+            with self.subTest(system=system), patch.object(build, "SYSTEM", system), patch.object(sys, "argv", ["build.py", "--engine", str(HOST), "--unchecked"]), \
+                    patch.dict(os.environ, {"CARGO_BUILD_TARGET": target}), patch.object(build, "run", return_value=f"host: {host}\n") as run:
+                with self.assertRaisesRegex(SystemExit, f"{system}.*{target}.*{host}"):
+                    build.main()
+                run.assert_called_once_with("cargo", "-vV", cwd=build.WINDOW, output=subprocess.PIPE)
+
     def test_cargo_outputs_stay_where_swift_and_packaging_look_for_them(self):
         build = package.load(HOST / "build.py")
 
@@ -763,24 +791,27 @@ class TelegramPackageTests(unittest.TestCase):
             (engine / "Package.swift").touch()
             grammars = engine / "grammars.dat"
             grammars.touch()
-            for system in ("Linux", "Windows", "Darwin"):
-                for target in (None, str(engine / "external target"), "relative target"):
-                    with self.subTest(system=system, target=target):
+            for system, host in (("Linux", "x86_64-unknown-linux-gnu"), ("Windows", "x86_64-pc-windows-msvc"), ("Darwin", "aarch64-apple-darwin")):
+                cases = [{}, {"CARGO_TARGET_DIR": str(engine / "external target")}, {"CARGO_TARGET_DIR": "relative target"},
+                         {"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"}]
+                for environment in cases:
+                    with self.subTest(system=system, environment=environment):
                         outputs, variables = {}, {}
 
                         def run(*command, **options):
+                            if command == ("cargo", "-vV"):
+                                return f"host: {host}\n"
                             if command[0] == "cargo":
                                 cargo = command[:command.index("--")] if "--" in command else command
                                 destination = cargo[cargo.index("--target-dir") + 1] if "--target-dir" in cargo else os.environ.get("CARGO_TARGET_DIR", "target")
                                 cwd = Path(options["cwd"])
-                                outputs[cwd] = (cwd / destination / "release").resolve()
+                                outputs[cwd] = (cwd / destination / os.environ.get("CARGO_BUILD_TARGET", "") / "release").resolve()
                             elif command[:2] == ("swift", "build"):
                                 variables.update(options)
                                 raise ReachedSwift()
                             else:
                                 self.fail(f"Unexpected command: {command}")
 
-                        environment = {} if target is None else {"CARGO_TARGET_DIR": target}
                         with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
                                 patch.object(build, "inputs", return_value=None), patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
@@ -809,6 +840,7 @@ class WindowsPackageTests(unittest.TestCase):
                          "app/.build/helpers-build/release/Retired_Helper.resources/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf"):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(b"x")
+            (root / "app/data/en.lproj/Localizable.strings").write_text('"a" = "b";', encoding="utf-16")
             description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings"],
                            "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
             (root / "app/package.json").write_text(json.dumps(description))
@@ -1010,6 +1042,7 @@ class LinuxPackageTests(unittest.TestCase):
                      "app/.build/helpers-build/release/Retired_Helper.bundle/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf",
                      "app/data/de.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/zoneinfo/zones.res"):
             self.put(name)
+        (self.root / "app/data/en.lproj/Localizable.strings").write_text('"a" = "b";', encoding="utf-16")
         package.load(HOST / "build.py").copy_plane(self.root / "app/.build/debug")
         self.link("app/.build/debug/en.lproj", "app/data/en.lproj")
         self.link("app/.build/debug/duck.tgs", "app/data/duck.tgs")

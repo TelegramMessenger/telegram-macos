@@ -492,9 +492,13 @@ component InfoPillButton(p: InfoPill) {
         ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint, interactive: true).onTap { emit("button", p.id) }.id(p.id)
     }
 }
+func listMatches(items, query, match) {
+    let needle = lower(trim(str(query)))
+    return count(match) == 0 || needle == "" ? items : filter(items, it => any(match, f => contains(lower(str(it[f] ?? "")), needle)))
+}
 component ListPage(items, query, match = [], key = "id", placeholder = "", empty = "", emptyId = "empty", loading = false, limit = 200, separators = false, header = "", footer = "", top = sectionGap, ready = true, answered = true) {
     let needle = lower(trim(str(query)))
-    let shown = count(match) == 0 || needle == "" ? items : filter(items, it => any(match, f => contains(lower(str(it[f] ?? "")), needle)))
+    let shown = listMatches(items, query, match)
     Screen {
         if ready {
             Spacer().frame(height: top)
@@ -755,24 +759,15 @@ component ActivityTyping(color) {
         ActivityDot(x: 14.5, times: [0, 0.3902, 0.4146, 0.8049, 0.8293, 1], scales: [0.7, 0.9857, 0.9964, 0.7107, 0.7, 0.7], alphas: [0.75, 1.1071, 1.1205, 0.7634, 0.75, 0.75], color: color)
     }.frame(width: 26, height: 20)
 }
-component ActivityArc(size, widths, dx, up, down, alphas, color) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            Circle().border(color, 3).frame(width: size, height: size).margin(leading: 4 - size / 2, top: 13 - size / 2).anchor(.center)
-                .keyframes(width: widths, height: widths, duration: 0.7, repeat: true, curve: "linear")
-        }.frame(width: 26, height: 20)
-            .mask { Path("M4 13 L32.532 3.7294 L32.532 22.2706 Z").fill("#FFFFFFFF").frame(width: 28.532, height: 18.5412).margin(leading: 4, top: 3.7294) }
-        Circle().fill(color).frame(width: 3, height: 3).margin(leading: 2.5, top: 11.5)
-            .keyframes(x: dx, y: up, duration: 0.7, repeat: true, curve: "linear")
-        Circle().fill(color).frame(width: 3, height: 3).margin(leading: 2.5, top: 11.5)
-            .keyframes(x: dx, y: down, duration: 0.7, repeat: true, curve: "linear")
-    }.frame(width: 26, height: 20).keyframes(opacity: alphas, duration: 0.7, repeat: true, curve: "linear")
+component ActivityArc(from, to, alphas, color) {
+    Path(to).contentMode("original").border(color, 3).lineCap("round").frame(width: 26, height: 20)
+        .keyframes(path: [from, to], opacity: alphas, duration: 0.7, repeat: true, curve: "linear")
 }
 component ActivityRecording(color) {
     ZStack(alignment: .topLeading) {
-        ActivityArc(size: 12.7619, widths: [3, 12.7619], dx: [0, 4.6421], up: [0, -1.5083], down: [0, 1.5083], alphas: [0, 0.0039, 0.0154, 0.0344, 0.0603, 0.0926, 0.1306, 0.1736, 0.2205, 0.2705, 0.3226, 0.376, 0.4297, 0.4829, 0.5349, 0.585, 0.6326, 0.6774, 0.7191, 0.7573, 0.7921, 0.8233, 0.8511, 0.8756, 0.8969, 0.9153, 0.931, 0.9443, 0.9554, 0.9646, 0.9722, 0.9783, 0.9832, 0.9872, 0.9903, 0.9927, 0.9946, 0.996, 0.9971, 0.9979, 0.9985, 0.9989], color: color)
-        ActivityArc(size: 22.7619, widths: [13, 22.7619], dx: [4.7553, 9.3973], up: [-1.5451, -3.0534], down: [1.5451, 3.0534], alphas: [0.999, 0.9994], color: color)
-        ActivityArc(size: 32.7619, widths: [23, 32.7619], dx: [9.5106, 14.1526], up: [-3.0902, -4.5985], down: [3.0902, 4.5985], alphas: [0.999, 0.9985, 0.9978, 0.9968, 0.9954, 0.9936, 0.9911, 0.988, 0.9839, 0.9788, 0.9725, 0.9647, 0.9552, 0.9439, 0.9304, 0.9147, 0.8964, 0.8755, 0.8517, 0.825, 0.7954, 0.7627, 0.7271, 0.6886, 0.6475, 0.6041, 0.5586, 0.5115, 0.4631, 0.4142, 0.3652, 0.3168, 0.2696, 0.2242, 0.1815, 0.1419, 0.1062, 0.075, 0.0486, 0.0276, 0.0124, 0.0031], color: color)
+        ActivityArc(from: "M4 13 C4 13 4 13 4 13", to: "M8.6421 11.4917 C8.9606 12.472 8.9606 13.528 8.6421 14.5083", alphas: [0, 0.0039, 0.0154, 0.0344, 0.0603, 0.0926, 0.1306, 0.1736, 0.2205, 0.2705, 0.3226, 0.376, 0.4297, 0.4829, 0.5349, 0.585, 0.6326, 0.6774, 0.7191, 0.7573, 0.7921, 0.8233, 0.8511, 0.8756, 0.8969, 0.9153, 0.931, 0.9443, 0.9554, 0.9646, 0.9722, 0.9783, 0.9832, 0.9872, 0.9903, 0.9927, 0.9946, 0.996, 0.9971, 0.9979, 0.9985, 0.9989], color: color)
+        ActivityArc(from: "M8.7553 11.4549 C9.0816 12.4591 9.0816 13.5409 8.7553 14.5451", to: "M13.3973 9.9466 C14.0422 11.9311 14.0422 14.0689 13.3973 16.0534", alphas: [0.999, 0.9994], color: color)
+        ActivityArc(from: "M13.5106 9.9098 C14.1631 11.9183 14.1631 14.0817 13.5106 16.0902", to: "M18.1526 8.4015 C19.1237 11.3903 19.1237 14.6097 18.1526 17.5985", alphas: [0.999, 0.9985, 0.9978, 0.9968, 0.9954, 0.9936, 0.9911, 0.988, 0.9839, 0.9788, 0.9725, 0.9647, 0.9552, 0.9439, 0.9304, 0.9147, 0.8964, 0.8755, 0.8517, 0.825, 0.7954, 0.7627, 0.7271, 0.6886, 0.6475, 0.6041, 0.5586, 0.5115, 0.4631, 0.4142, 0.3652, 0.3168, 0.2696, 0.2242, 0.1815, 0.1419, 0.1062, 0.075, 0.0486, 0.0276, 0.0124, 0.0031], color: color)
     }.frame(width: 26, height: 20)
 }
 component ActivityUploading(color, base) {
@@ -783,18 +778,11 @@ component ActivityUploading(color, base) {
     }.frame(width: 13, height: 5).background(base).cornerRadius(2).clip().margin(leading: 7, top: 11)
 }
 component ActivityEye(color, x) {
-    ZStack(alignment: .topLeading) {
-        Circle().fill(color).frame(width: 7, height: 7).margin(top: 2.5)
-            .keyframes(scaleY: [1.7143, 1.4286, 1.7143, 1.4286, 1.7048], times: [0, 0.2521, 0.5042, 0.7563, 1],
-                curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: 2, repeat: true)
-    }.frame(width: 7, height: 12)
-        .mask {
-            Path("M0 0 H7 V40 H0 Z M6 20 C6 22.7614 4.8807 25 3.5 25 C2.1193 25 1 22.7614 1 20 C1 17.2386 2.1193 15 3.5 15 C4.8807 15 6 17.2386 6 20 Z")
-                .fillRule("evenOdd").fill("#FFFFFFFF").frame(width: 7, height: 40).margin(top: -14)
-                .keyframes(scaleY: [1, 0.8, 1, 0.8, 0.9933], times: [0, 0.2521, 0.5042, 0.7563, 1],
-                    curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: 2, repeat: true)
-        }
-        .margin(leading: x - 3.5, top: 4)
+    let wide = "M7 6 C7 9.3137 5.433 12 3.5 12 C1.567 12 0 9.3137 0 6 C0 2.6863 1.567 0 3.5 0 C5.433 0 7 2.6863 7 6 Z M6 6 C6 8.7614 4.8807 11 3.5 11 C2.1193 11 1 8.7614 1 6 C1 3.2386 2.1193 1 3.5 1 C4.8807 1 6 3.2386 6 6 Z"
+    let flat = "M7 6 C7 8.7614 5.433 11 3.5 11 C1.567 11 0 8.7614 0 6 C0 3.2386 1.567 1 3.5 1 C5.433 1 7 3.2386 7 6 Z M6 6 C6 8.2091 4.8807 10 3.5 10 C2.1193 10 1 8.2091 1 6 C1 3.7909 2.1193 2 3.5 2 C4.8807 2 6 3.7909 6 6 Z"
+    Path(wide).contentMode("original").fillRule("evenOdd").fill(color).frame(width: 7, height: 12).margin(leading: x - 3.5, top: 4)
+        .keyframes(path: [wide, flat, wide, flat, "M7 6 C7 9.2954 5.433 11.9668 3.5 11.9668 C1.567 11.9668 0 9.2954 0 6 C0 2.7046 1.567 0.0332 3.5 0.0332 C5.433 0.0332 7 2.7046 7 6 Z M6 6 C6 8.7429 4.8807 10.9665 3.5 10.9665 C2.1193 10.9665 1 8.7429 1 6 C1 3.2571 2.1193 1.0335 3.5 1.0335 C4.8807 1.0335 6 3.2571 6 6 Z"], times: [0, 0.2521, 0.5042, 0.7563, 1],
+            curves: [cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear", cubicBezier(0.333333, 0, 0.666667, 0.333333), "linear"], duration: 2, repeat: true)
 }
 component ActivityPupil(color, x) {
     Circle().fill(color).frame(width: 4, height: 4).margin(leading: x - 2, top: 8)
@@ -2955,7 +2943,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
         }.pixelCenter("round").frame(height: height).fillWidth()
     }.frame(height: height).fillWidth().id("modal.header")
 }
-func folderDisplayPath(path) = regexMatches(path ?? "", "^[A-Za-z]:[/\\\\]") ? replace(path, "/", "\\") : path
+func folderDisplayPath(path) = regexMatches(path ?? "", "^([A-Za-z]:[/\\\\]|//)") ? replace(path, "/", "\\") : path
 
 func acceptInk(destructive) = destructive == true ? "redText" : "accentText"
 func plainInk(destructive) = destructive == true ? "redText" : "accent"

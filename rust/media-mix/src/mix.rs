@@ -1,8 +1,31 @@
 use crate::audio::{add, multiply, ratio, taps};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const PHASES: usize = 512;
 const TOGETHER: usize = 8;
 const FARTHEST: f64 = (1u64 << 52) as f64;
+const CACHED_FILTERS: usize = 16;
+
+fn cached_weights(input: u32, output: u32, step: f64, reach: f64, half: usize) -> Arc<[f32]> {
+    static CACHE: OnceLock<Mutex<Vec<((u32, u32), Arc<[f32]>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(entries) = cache.lock()
+        && let Some((_, weights)) = entries.iter().find(|(rates, _)| *rates == (input, output))
+    {
+        return Arc::clone(weights);
+    }
+    let weights: Arc<[f32]> =
+        taps(1 - half as isize, 2 * half, PHASES, 0.96 * (1.0 / step).min(1.0), reach, false).into();
+    if let Ok(mut entries) = cache.lock() {
+        if entries.iter().all(|(rates, _)| *rates != (input, output)) {
+            if entries.len() >= CACHED_FILTERS {
+                entries.remove(0);
+            }
+            entries.push(((input, output), Arc::clone(&weights)));
+        }
+    }
+    weights
+}
 
 pub struct Track {
     input: u32,
@@ -11,7 +34,7 @@ pub struct Track {
     channels: usize,
     step: f64,
     half: usize,
-    weights: Vec<f32>,
+    weights: Arc<[f32]>,
 }
 
 impl Track {
@@ -23,9 +46,9 @@ impl Track {
         let reach = 16.0 * step.max(1.0);
         let half = if input == output { 0 } else { reach.ceil() as usize };
         let weights = if half == 0 {
-            Vec::new()
+            Arc::from([])
         } else {
-            taps(1 - half as isize, 2 * half, PHASES, 0.96 * (1.0 / step).min(1.0), reach, false)
+            cached_weights(input, output, step, reach, half)
         };
         Some(Self { input, output, source, channels, step, half, weights })
     }
@@ -256,3 +279,18 @@ fn mono(taps: &[Taps; TOGETHER]) -> [[f32; 2]; TOGETHER] {
 
 mod movie;
 pub use movie::{Clip, MovieBlock};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shares_filter_table_only_for_matching_sample_rates() {
+        let first = Track::new(44100, 48000, 2, 2).unwrap();
+        let second = Track::new(44100, 48000, 1, 2).unwrap();
+        let other = Track::new(96000, 48000, 2, 2).unwrap();
+        assert!(Arc::ptr_eq(&first.weights, &second.weights));
+        assert!(!Arc::ptr_eq(&first.weights, &other.weights));
+        assert_ne!(first.weights.as_ref(), other.weights.as_ref());
+    }
+}

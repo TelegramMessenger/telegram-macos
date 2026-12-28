@@ -651,6 +651,15 @@ public class GalleryViewer {
         }
     }
 
+    private func albumFacts(current: Message, members: [Message]) -> Value {
+        func mediaFacts(_ message: Message) -> Value {
+            let media = message.anyMedia ?? message.effectiveMedia.first
+            return .record(["photo": .bool(media is TelegramMediaImage), "video": .bool(media?.isVideoFile == true),
+                            "graphic": .bool(media?.isGraphicFile == true)])
+        }
+        return .record(["current": mediaFacts(current), "members": .list(members.map(mediaFacts))])
+    }
+
     private func showControlsPopoverReady(_ control: LoomPresentationHost, event: PlatformInputEvent, savedGifs: [RecentMediaItem]) {
         let context = self.context
         let selected = pager.selectedItem
@@ -733,11 +742,7 @@ public class GalleryViewer {
             if canDeleteMessage(message, account: context.account, chatLocation: location, mode: mode),
                !selected.entry.paidMedia, !isRichSharedMediaItem(message) {
                 let messages = pager.thumbsControl.items.compactMap { $0.entry.message }
-                let allPhotos = messages.allSatisfy { $0.anyMedia is TelegramMediaImage }
-                facts["delete"] = .record([
-                    "count": .int(messages.count), "thisIsPhoto": .bool(message.anyMedia is TelegramMediaImage),
-                    "allPhotos": .bool(allPhotos), "allFiles": .bool(!allPhotos && messages.allSatisfy { $0.anyMedia is TelegramMediaFile })
-                ])
+                facts["delete"] = albumFacts(current: message, members: messages)
                 actions["deleteMessage"] = { [weak self] in self?.deleteMessages([message]) }
                 actions["deleteAlbum"] = { [weak self] in self?.deleteMessages(messages) }
             }
@@ -917,18 +922,13 @@ public class GalleryViewer {
         analyticsOrigin.restrict(messages: [message])
         let origin = analyticsOrigin.context
         if message.groupInfo != nil, !messages.isEmpty {
-            func mediaFacts(_ message: Message) -> Value {
-                let media = message.anyMedia ?? message.effectiveMedia.first
-                return .record(["photo": .bool(media is TelegramMediaImage), "video": .bool(media?.isVideoFile == true),
-                                "graphic": .bool(media?.isGraphicFile == true)])
-            }
             let share: ([Message]?) -> () -> Void = { [weak self] album in {
                 guard let self, viewer === self, self.presentationGeneration == generation else { return }
                 if let album { self.analyticsOrigin.restrict(messages: album) }
                 GalleryAppActions.showShareObserved(self.context, message, album, self.window, analyticsContext: origin)
             } }
             let actions = ["shareItem": share(nil), "shareAlbum": share(messages)]
-            let facts = Value.record(["current": mediaFacts(message), "members": .list(messages.map(mediaFacts))])
+            let facts = albumFacts(current: message, members: messages)
             if let event = Platform.current.input.currentEvent {
                 controls.showMenu("prepareShareMenu", facts: facts, actions: actions, options: .init(event: event, anchor: control, betterInside: true))
             }
@@ -1059,6 +1059,17 @@ public class GalleryViewer {
 }
 
 public func closeGalleryViewer(_ animated: Bool) { viewer?.close(animated) }
+
+/// Pauses the video in the viewer and in picture in picture; the result plays them again.
+public func pauseGalleryVideo() -> () -> Void {
+    let video = (viewer?.pager.selectedItem as? MGalleryVideoItem).flatMap { $0.isPlaying ? $0 : nil }
+    video?.pause()
+    let pip = pausepip()
+    return { [weak video] in
+        if let video, !video.isPlaying, viewer?.pager.selectedItem === video { video.togglePlayerOrPause() }
+        if pip { playPipIfNeeded() }
+    }
+}
 
 func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
     let media: Media?, parent: Message?

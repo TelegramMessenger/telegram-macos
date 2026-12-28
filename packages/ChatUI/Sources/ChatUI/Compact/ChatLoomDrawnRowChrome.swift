@@ -452,12 +452,17 @@ struct ChatLoomDrawnRowChrome {
         message?.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
     }
 
-    mutating func addEffectBadge(_ effect: AvailableMessageEffects.MessageEffect, row: any ChatHistoryMessageRow, frame: CGRect) -> Bool {
+    mutating func addEffectBadge(_ effect: AvailableMessageEffects.MessageEffect, row: any ChatHistoryMessageRow, frame: CGRect) {
         let icon = row.context.reactions.available?.enabled.first(where: { $0.value.string == effect.emoticon })?.staticIcon
-        guard effect.effectAnimation != nil || icon != nil else { return false }
-        let file = icon?._parse() ?? effect.effectSticker._parse()
-        badges.append(.init(region: .effect, frame: frame, artwork: .effect(file: file, fallback: effect.emoticon)))
-        return true
+        families.insert(.effects)
+        if effect.effectAnimation != nil || icon != nil {
+            let file = icon?._parse() ?? effect.effectSticker._parse()
+            badges.append(.init(region: .effect, frame: frame, artwork: .effect(file: file, fallback: effect.emoticon)))
+        } else {
+            let layout = TelegramTextLayout(LoomCoreTextBackend.Label(effect.emoticon, font: .normal(10)))
+            let origin = frame.offsetBy(dx: -1, dy: 0).focus(layout.layoutSize).origin
+            parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin), region: .effect))
+        }
     }
 
     static func control(source: String, owner: ChatLoomDrawnRows, size: NSSize) -> LoomNativeControl? {

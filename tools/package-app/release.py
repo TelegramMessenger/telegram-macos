@@ -33,10 +33,10 @@ FEED = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def architecture(program):
-    if program[:4] == b"\x7fELF" and len(program) >= 20:
+def architecture(program, system):
+    if system == "linux" and program[:4] == b"\x7fELF" and len(program) >= 20:
         return ELF_MACHINES.get(struct.unpack_from("<H", program, 18)[0])
-    if program[:2] == b"MZ" and len(program) >= 0x40:
+    if system == "windows" and program[:2] == b"MZ" and len(program) >= 0x40:
         header = struct.unpack_from("<I", program, 0x3C)[0]
         if program[header:header + 4] == b"PE\0\0" and len(program) >= header + 6:
             return PE_MACHINES.get(struct.unpack_from("<H", program, header + 4)[0])
@@ -78,7 +78,7 @@ def read_package(path):
         information = plistlib.loads(files["Info.plist"])
     except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
         sys.exit(f"{path} is not a package of the app")
-    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b"")))), None)
+    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b""), system))), None)
     if system is None:
         sys.exit(f"{path} holds no program for Linux or Windows")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
@@ -149,12 +149,14 @@ def main():
         sys.exit("--address has to start with https://")
     packages = [read_package(path) for path in options.packages]
     check(packages)
+    output = options.output.resolve()
+    if any(output == path.resolve() for path in options.packages):
+        sys.exit("the feed output must not replace a package")
     if signer("public", options.key) != packages[0]["key"]:
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
     text = feed(packages, options.address.rstrip("/") + "/", options.notes.read_text("utf-8") if options.notes else "")
-    output = options.output.resolve()
     if output.exists():
         if not output.is_file():
             sys.exit(f"{options.output} is not a regular file")

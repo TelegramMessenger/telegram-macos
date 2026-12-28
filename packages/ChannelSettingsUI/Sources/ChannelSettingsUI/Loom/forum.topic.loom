@@ -66,9 +66,10 @@ func fields() = ["name": name, "icon": emojiId(), "hidden": hidden]
 func creating() = saving && purpose == "create"
 func hasDraft() = saving ? submitted != nil && fields() != submitted
     : titleKey != "" && (purpose == "create" ? name != originalName || emojiId() != originalIcon : edited())
-func infoEdited() = purpose == "create" || name != originalName || (!general && emojiId() != originalIcon)
+func nameEdited() = purpose == "create" || name != originalName
+func iconEdited() = !general && emojiId() != originalIcon
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
-func edited() = infoEdited() || hiddenEdited()
+func edited() = nameEdited() || iconEdited() || hiddenEdited()
 func savable() = typedName.title(name) != "" && edited()
 func doneBar() = ["title": purpose == "create" ? "ForumTopic.Done.New" : "ForumTopic.Done.Edit", "enabled": savable(), "loading": saving]
 func syncBar() { bar = doneBar(); canSave = savable() }
@@ -172,7 +173,7 @@ on done() {
                     titleKey = "ForumTopic.Title.Edit"
                     originalColor = icon.color
                 } else {
-                    await peers.editForumTopic(peer, threadId, infoEdited() ? title : nil, general ? "" : submitted.icon, hiddenEdited() ? submitted.hidden : nil)
+                    await peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil)
                 }
                 originalName = submitted.name
                 originalIcon = submitted.icon

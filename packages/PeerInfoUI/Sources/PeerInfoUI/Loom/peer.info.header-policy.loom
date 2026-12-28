@@ -92,7 +92,7 @@ func headerBlockStyle(d, bot) {
 
 func headerActionFor(d, id, muted, animateUnmute) {
     let style = id == "setAccountPhoto" ? headerActionStyle(l10n("UserInfo.SetPhoto.Title"), "photo", "menu_shared_media", nil)
-        : id == "addStory" ? headerActionStyle(l10n("StoryChatListView.AddStory"), "story", "menu_add_story", nil)
+        : id == "addStory" ? headerActionStyle(l10n("StoryChatListView.AddStory"), "story", "menu_stories", nil)
         : id == "editInfo" ? headerActionStyle(l10n("PeerInfo.Action.EditInfo"), "edit", "menu_edit", nil)
         : id == "messageUser" || id == "monoforum" ? headerActionStyle(l10n("PeerInfo.Action.Message"), "message", "menu_show_message", nil)
         : id == "autoDelete" ? headerActionStyle(l10n("PeerInfo.ContactActions.AutoDelete"), "autoDelete", "menu_autodelete_customize", nil)
@@ -210,7 +210,7 @@ func headerCommandButton(action, profile, subItems) {
 
 func headerCommandMenuItem(action, plan) = plan.desktop ?
     ["action": action.id, "text": chatMenuTitle(action, plan.broadcast), "chatMenu": true, "destruct": action.destruct, "analytics": action.analytics,
-     "animation": action.id == "addMembers" ? "menu_add_member" : action.id == "manage" ? "menu_settings" : action.animation] :
+     "animation": action.id == "addMembers" ? "menu_add_member" : action.id == "manage" ? "menu_gear" : action.animation] :
     ["action": action.id, "text": action.title, "animation": action.animation, "destruct": action.destruct, "analytics": action.analytics]
 
 func headerCommandList(d) {

@@ -37,7 +37,20 @@ extension TelegramEngine.EngineData {
 }
 
 extension TelegramEngine {
-    func loomPendingLogin() -> Signal<Int64?, NoError> { newSessionReviews(postbox: account.postbox) |> map { $0.first?.id } }
+    func loomReviewLogin(_ id: Int64, accept: Bool, in sessions: ActiveSessionsContext) -> Signal<Never, TerminateSessionError> {
+        newSessionReviews(postbox: account.postbox) |> take(1) |> castError(TerminateSessionError.self) |> mapToSignal { [self] reviews in
+            guard reviews.first?.id == id else { return .fail(.generic) }
+            return accept ? privacy.confirmNewSessionReview(id: id) |> castError(TerminateSessionError.self) : sessions.remove(hash: id) |> `catch` { error -> Signal<Never, TerminateSessionError> in
+                if error == .generic { sessions.loadMore() }
+                return sessions.state |> filter { !$0.isLoadingMore } |> take(1) |> castError(TerminateSessionError.self)
+                    |> mapToSignal { error == .freshReset || $0.sessions.contains { $0.hash == id } ? .fail(error) : .complete() }
+            } |> then(removeNewSessionReviews(postbox: account.postbox, ids: [id]) |> castError(TerminateSessionError.self))
+        }
+    }
+    public func setAutoremove(_ seconds: Int32, in id: PeerId) -> Signal<Never, SetChatMessageAutoremoveTimeoutError> {
+        peers.setChatMessageAutoremoveTimeoutInteractively(peerId: id, timeout: seconds == 0 ? nil : seconds) |> then(data.get(EngineData.Item.Peer.CachedData(id: id)) |> castError(SetChatMessageAutoremoveTimeoutError.self)
+            |> mapToSignal { id.namespace == Namespaces.Peer.SecretChat || (LoomAppDataRecords.timer($0) ?? 0) == seconds ? .complete() : .fail(.generic) })
+    }
     func loomReadHistoryView(_ location: ChatLocationInput, anchor: MessageHistoryAnchorIndex, count: Int,
                              tag: HistoryViewInputTag? = nil) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),

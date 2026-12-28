@@ -2,20 +2,12 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PinentryTests: XCTestCase {
-    private var folder: URL!
+    private lazy var folder = temporaryFolder()
     private let question = SecurityKeyQuestion(command: "GETPIN", settings: ["SETDESC": "100 %\nBYE", "SETPROMPT": "PIN:"])
-
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: folder)
-    }
 
     private func install(_ name: String = "pinentry", answering answer: String, greeting: String = "echo OK") throws {
         let program = folder.appendingPathComponent(name), log = folder.appendingPathComponent("log").path

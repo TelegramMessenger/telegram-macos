@@ -97,7 +97,8 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
             backend.whenVisible(id, otherwise: { call.fail("hidden") }) { backend.complete(call, create, value: { .string(String($0)) }, error: { "\($0)" }) }
         case let .editForumTopic(key, thread, title, icon, hidden):
             guard let id = backend.peerId(key), let threadId = Int64(thread) else { return false }
-            let edit = title.map { peers.editForumChannelTopic(id: id, threadId: threadId, title: $0, iconFileId: icon.flatMap(Int64.init)) } ?? .complete()
+            let now = title == nil && icon == nil ? .complete() : backend.engine.data.get(TelegramEngine.EngineData.Item.Peer.ThreadData(id: id, threadId: threadId)) |> castError(EditForumChannelTopicError.self)
+            let edit = now |> mapToSignal { $0.map { peers.editForumChannelTopic(id: id, threadId: threadId, title: title ?? $0.info.title, iconFileId: icon.map { Int64($0) } ?? $0.info.icon) } ?? .fail(.generic) }
             let hide = hidden.map { peers.setForumChannelTopicHidden(id: id, threadId: threadId, isHidden: $0) } ?? .complete()
             backend.whenVisible(id, otherwise: { call.fail("hidden") }) { backend.complete(call, edit |> then(hide), error: { "\($0)" }) }
         default: return false

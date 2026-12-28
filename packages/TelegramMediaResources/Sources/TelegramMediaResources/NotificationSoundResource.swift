@@ -27,20 +27,12 @@ public func resolveBundledNotificationSound(_ sound: PeerMessageSound, savedSoun
     }
 }
 
-public func fileNameForNotificationSound(postbox: Postbox, sound: PeerMessageSound, defaultSound: PeerMessageSound?, list: [NotificationSoundList.NotificationSound]? = nil) -> Signal<TelegramMediaResource?, NoError> {
+public func fileNameForNotificationSound(postbox: Postbox, sound: PeerMessageSound, list: [NotificationSoundList.NotificationSound]? = nil) -> Signal<TelegramMediaResource?, NoError> {
     switch resolveBundledNotificationSound(sound, savedSounds: list) {
     case .none:
         return .single(nil)
     case .`default`:
-        if let defaultSound = defaultSound {
-            if case .default = defaultSound {
-                return .single(bundledSoundResource(name: "100", type: "m4a"))
-            } else {
-                return fileNameForNotificationSound(postbox: postbox, sound: defaultSound, defaultSound: nil, list: list)
-            }
-        } else {
-            return .single(LocalFileReferenceMediaResource(localFilePath: "default", randomId: Int64.random(in: Int64.min ... Int64.max)))
-        }
+        return .single(LocalFileReferenceMediaResource(localFilePath: "default", randomId: Int64.random(in: Int64.min ... Int64.max)))
     case let .bundledModern(id):
         return .single(bundledSoundResource(name: "\(id + 100)", type: "m4a"))
     case let .bundledClassic(id):

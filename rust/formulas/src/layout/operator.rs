@@ -31,7 +31,7 @@ impl Typesetter<'_> {
         if takes_limits { self.limits(index, nucleus, correction, line) } else { nucleus }
     }
 
-    fn larger(&self, glyph: u16, is_display: bool) -> u16 {
+    pub(super) fn larger(&self, glyph: u16, is_display: bool) -> u16 {
         let variants = self.font.taller(glyph);
         let count = variants.len();
         let larger = match count {

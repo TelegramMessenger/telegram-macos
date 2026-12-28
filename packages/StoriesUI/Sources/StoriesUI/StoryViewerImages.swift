@@ -17,6 +17,7 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import PlatformServices
+import StoryViewerPolicy
 
 extension StoryPreviewMedia {
     func item(account: Account) -> LoomMediaImages.Item {
@@ -43,8 +44,8 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
     private var opening: String?
     private var rows: [String: EngineStoryViewListContext.Item] = [:]
     private var previewKeys: Set<String> = []
-    private let peerId: PeerId, story: EngineStoryItem, isChannel: Bool, list: EngineStoryViewListContext, lookup = MetaDisposable()
-    private var active: EngineStoryViewListContext?, lastPage: EngineStoryViewListContext.State?
+    private let peerId: PeerId, story: EngineStoryItem, isChannel: Bool, lookup = MetaDisposable()
+    private var lists: StoryViewerLists<EngineStoryViewListContext>, active: EngineStoryViewListContext?, lastPage: EngineStoryViewListContext.State?
     private var peers = Set<PeerId>(), refreshed = Set<PeerId>()
 
     init(context: any AccountContextProtocol, list: EngineStoryViewListContext, peerId: PeerId, isChannel: Bool, story: EngineStoryItem, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
@@ -52,7 +53,7 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
         analytics = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         avatars = LoomPeerAvatars.make(account: context.account, fallback: thumbnails) { size in .avatar(size.width < 36 ? 10 : 12) }
-        (self.peerId, self.story, self.isChannel, self.list) = (peerId, story, isChannel, list)
+        (self.peerId, self.story, self.isChannel, lists) = (peerId, story, isChannel, .init(list))
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -115,10 +116,11 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
         }
         let engine = context.engine, usual: EngineStoryViewListContext.SortMode = isChannel ? .repostsFirst : .reactionsFirst
         let sort = ["recent": .recentFirst, "reposts": .repostsFirst, "reactions": .reactionsFirst][order] ?? usual, active: EngineStoryViewListContext
-        if filter != "contacts" && sort == usual && query.isEmpty { active = list } else {
+        if filter != "contacts" && sort == usual && query.isEmpty { active = lists.everyone } else {
             let views = story.views ?? .init(seenCount: 0, reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false)
-            active = engine.messages.storyViewList(peerId: peerId, id: story.id, views: views, listMode: filter == "contacts" ? .contacts : .everyone, sortMode: sort,
-                                                   searchQuery: query.isEmpty ? nil : query, parentSource: query.isEmpty ? list : (self.active ?? list))
+            active = lists.open(contacts: filter == "contacts", searching: !query.isEmpty) {
+                engine.messages.storyViewList(peerId: peerId, id: story.id, views: views, listMode: filter == "contacts" ? .contacts : .everyone, sortMode: sort, searchQuery: query.isEmpty ? nil : query, parentSource: $0)
+            }
         }
         self.active = active
         let previous = lastPage

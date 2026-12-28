@@ -25,7 +25,7 @@ func newsPostMenu(menu) {
     let modeTitle = menu.expanded ? l10n("News.PostRowItem.Collapse") : l10n("News.PostRowItem.Expand")
     let modeImage = newsModeIcon(menu.expanded)
     return key == nil ? menu : menu.linkTarget != nil ? filter([
-        newsMenuItem(key, l10n("Chat.Message.OpenLink"), "link:" + menu.linkTarget, ["icon": "menu_link"]),
+        newsMenuItem(key, l10n("Chat.Message.OpenLink"), "link:" + menu.linkTarget, ["icon": "menu_open_with"]),
         !menu.protected ? ["id": ["copyTarget", menu.linkValue], "title": menu.copyTitle, "icon": "menu_copy_link"] : nil
     ], item => item != nil) : filter([
         !menu.locked ? newsMenuItem(key, modeTitle, "displayMode", ["image": modeImage]) : nil,

@@ -33,6 +33,7 @@ state sending = nil from settings.get("input.send_with")
 state profileId = nil from settings.get("app.show_ids")
 state tabsHidden = false
 state groupedData = nil
+state focus = ""
 state ready = nil
 
 let settingKeys = ["spellWhileTyping": "input.spell_check", "spellGrammar": "input.grammar_check", "spellAuto": "input.auto_correct", "smartQuotes": "input.smart_quotes", "emojiReplacements": "emoji.replace", "predictEmoji": "emoji.suggest", "bigEmoji": "emoji.large", "contactsTab": "app.contacts_tab", "callsTab": "app.calls_tab", "statusBar": "app.menu_bar_icon", "autostart": "app.autostart", "previewChats": "app.preview_chats", "rtf": "app.copy_formatting", "largePhotos": "media.send_large_photos", "profileId": "app.show_ids"]
@@ -46,6 +47,10 @@ func loaded() = features != nil && liteMode != nil && forceTouch != nil && sendi
 
 on change(name) {
     if ready == nil && loaded() { ready = true }
+    if ready == true && focus != "" {
+        ui.reveal(focus)
+        focus = ""
+    }
 }
 
 on toggle(id) {

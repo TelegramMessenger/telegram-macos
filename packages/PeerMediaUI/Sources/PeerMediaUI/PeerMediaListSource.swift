@@ -427,7 +427,7 @@ final class PeerMediaListSource: LoomPageBackend {
         guard !interaction.presentation.isSelecting, let message = rows[key], let file = message.file else { return }
         if message.containsSecretMedia, !message.id.peerId.isSecretChat { return focus(message.id, gallery: false) }
         let controller: APController = file.isMusic
-            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingMusicRate, messages: [])
+            ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
             : APChatVoiceController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate)
         interaction.inlineAudioPlayer(controller)
         controller.start()

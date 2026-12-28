@@ -4,43 +4,12 @@ import Postbox
 import SwiftSignalKit
 
 extension ChatListFilter {
-    var title: String {
-        switch self {
-        case .allChats:
-            return L.chatList.filterAllChats
-        case let .filter(_, title, _, _):
-            return title.text
-        }
-    }
-
-    var entities: [MessageTextEntity] {
-        switch self {
-        case .allChats:
-            return []
-        case let .filter(_, title, _, _):
-            return title.entities
-        }
-    }
-
-    var folderSharingId: Int32 {
-        switch self {
-        case .allChats:
-            return -1
-        case let .filter(id, _, _, _):
-            return id
-        }
-    }
-
+    var title: String { if case let .filter(_, title, _, _) = self { title.text } else { L.chatList.filterAllChats } }
+    var entities: [MessageTextEntity] { if case let .filter(_, title, _, _) = self { title.entities } else { [] } }
+    var folderSharingId: Int32 { if case let .filter(id, _, _, _) = self { id } else { -1 } }
 }
 
 public func peerCanBeSharedInFolder(_ peer: Peer) -> Bool {
-    if peer.isChannel || peer.isSupergroup || peer.isGigagroup || peer.isGroup {
-        if let channel = peer as? TelegramChannel {
-            if channel.flags.contains(.requestToJoin) {
-                return false
-            }
-        }
-        return peer.addressName != nil || peer.groupAccess.canCreateInviteLink
-    }
-    return false
+    guard peer.isChannel || peer.isSupergroup || peer.isGigagroup || peer.isGroup, (peer as? TelegramChannel)?.flags.contains(.requestToJoin) != true else { return false }
+    return peer.addressName != nil || peer.groupAccess.canCreateInviteLink
 }

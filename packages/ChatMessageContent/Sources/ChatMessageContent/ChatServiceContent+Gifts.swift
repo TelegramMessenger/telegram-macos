@@ -104,6 +104,7 @@ extension ChatServiceContent {
                 var text: String = ""
                 if let messagePeer = message.peers[message.id.peerId] {
                     let peerName = senderId.flatMap { message.peers[$0]?.displayTitle } ?? messagePeer.compactDisplayTitle
+                    let byAccount = message.author?.id == context.account.peerId
                     if isCrafted {
                         text = L.chatService.craftedUniqueCollectible
                     } else if let resaleAmount {
@@ -111,35 +112,22 @@ extension ChatServiceContent {
 
                         if isSavedOnchainPurchase || isDirectOnchainGift {
                             let price = walletGramsUnitText(formatTonAmountText(resaleAmount.amount.value, maxDecimalPositions: nil))
-                            if isSavedOnchainPurchase {
-                                text = L.notification.starsGiftBoughtForYouself(price)
-                            } else if isIncoming {
-                                text = L.chat.serviceResale(sender?.displayTitle ?? peerName, giftString, price)
-                            } else {
-                                text = L.chat.serviceResaleYou(giftString, price, messagePeer.compactDisplayTitle)
-                            }
+                            text = isSavedOnchainPurchase ? L.notification.starsGiftBoughtForYouself(price) : isIncoming
+                                ? L.chat.serviceResale(sender?.displayTitle ?? peerName, giftString, price) : L.chat.serviceResaleYou(giftString, price, messagePeer.compactDisplayTitle)
                         } else if fromOffer {
-                            if message.author?.id == context.account.peerId {
-                                text = L.chat.serviceOfferSoldGift(giftString, peerName, resaleAmount.fullyFormatted)
-                            } else {
-                                text = L.chat.serviceOfferBoughtGift(giftString, peerName, resaleAmount.fullyFormatted)
-                            }
-                        } else if message.author?.id == context.account.peerId {
-                            if message.id.peerId == context.account.peerId {
-                                text = L.notification.starsGiftBoughtForYouself(resaleAmount.fullyFormatted)
-                            } else {
-                                text = L.chat.serviceResaleYou(giftString, resaleAmount.fullyFormatted, peerName)
-                            }
+                            text = (byAccount ? L.chat.serviceOfferSoldGift : L.chat.serviceOfferBoughtGift)(giftString, peerName, resaleAmount.fullyFormatted)
+                        } else if byAccount {
+                            text = message.id.peerId == context.account.peerId ? L.notification.starsGiftBoughtForYouself(resaleAmount.fullyFormatted) : L.chat.serviceResaleYou(giftString, resaleAmount.fullyFormatted, peerName)
                         } else {
                             text = L.chat.serviceResale(peerName, giftString, resaleAmount.fullyFormatted)
                         }
                     } else if isUpgrade {
-                        text = uniqueGiftUpgradeServiceText(peerName: peerName, authoredByAccount: message.author?.id == context.account.peerId, isPrepaid: isPrepaidUpgrade, hasSender: senderId != nil)
+                        text = uniqueGiftUpgradeServiceText(peerName: peerName, authoredByAccount: byAccount, isPrepaid: isPrepaidUpgrade, hasSender: senderId != nil)
                     } else if isSavedAssignment {
                         let number = gift.number > 9999 ? Int(gift.number).separatedNumber : "\(gift.number)"
-                        text = "You started displaying **\(gift.title) #\(number)** on your Telegram profile page."
+                        text = L.notification.starsGiftAssigned("**\(gift.title) #\(number)**")
                     } else if isTransferred {
-                        text = uniqueGiftTransferServiceText(peerName: peerName, authoredByAccount: message.author?.id == context.account.peerId)
+                        text = uniqueGiftTransferServiceText(peerName: peerName, authoredByAccount: byAccount)
                     }
                 }
                 

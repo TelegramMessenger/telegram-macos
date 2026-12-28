@@ -211,3 +211,16 @@ test "Return waits for the chats of the typed text" {
     handle("change", args: ["list"])
     expectCall("navigate.pushChat", args: ["2", "bob"], count: 1)
 }
+
+test "Clearing and retyping the same name cancels a pending Return" {
+    type("search", "al")
+    handle("key", args: ["return"])
+    set(query: "")
+    handle("queryChanged", args: [""])
+    type("search", "al")
+    set(list: [...list, "query": "al", "complete": false, "peers": [["id": "1", "peerId": "1", "title": "Alice"]]])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", count: 0)
+    handle("key", args: ["return"])
+    expectCall("navigate.pushChat", args: ["1", "al"], count: 1)
+}

@@ -40,12 +40,12 @@ let securityKeys: [Target.Dependency] = []
 let platformPackages: [Package.Dependency] = [.package(name: "WindowsServices", path: "../WindowsServices")]
 let platform: [Target.Dependency] = services + [.product(name: "WindowsServices", package: "WindowsServices")]
 let ownFilms: [String] = []
-let linuxTests = ["CodeColoursTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
+let linuxTests = ["CodeColoursTests.swift", "FormulaTextTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
 #elseif os(macOS)
 let platformPackages: [Package.Dependency] = androidLibrary == nil ? [.package(name: "PlatformMac", path: "../PlatformMac")] : []
 let platform: [Target.Dependency] = services
 let ownFilms = androidLibrary == nil ? ["StartFilms.swift"] : []
-let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SendWindowSizeTests.swift", "SpeechTests.swift", "StartArrivalsTests.swift", "StartChatWindowsTests.swift"]
+let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "FormulaTextTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SendWindowSizeTests.swift", "SpeechTests.swift", "StartArrivalsTests.swift", "StartChatWindowsTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
 let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LinuxPortal", package: "LoomDesktop")]
@@ -57,7 +57,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatInputPanel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatInputPanel", "GalleryUI", "InstantPageRendering", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
@@ -68,7 +68,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "LoomDesktopHost", package: "LoomDesktop"),
     .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
-] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "FeatureNavigation", "GalleryUI", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
+] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "FeatureNavigation", "GalleryUI", "InstantPageRendering", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
 #endif
 
 let dependencies: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]
@@ -102,8 +102,8 @@ let package = Package(
         .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
                           linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux, .macOS, .windows]))]),
         .testTarget(name: "DeviceNameTests", dependencies: [
-            "TelegramStart",
-        ] + ["ApiCredentials", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers"].map { .product(name: $0, package: $0) }),
+            "TelegramStart", .product(name: "LoomDesktopHost", package: "LoomDesktop"),
+        ] + ["ApiCredentials", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers"].map { .product(name: $0, package: $0) }, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux]))]),
         .testTarget(name: "TelegramTests", dependencies: [
             "TelegramStart", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "AppUpdates", package: "FoundationUtils"),

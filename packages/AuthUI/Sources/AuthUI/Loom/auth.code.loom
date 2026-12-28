@@ -72,7 +72,7 @@ VStack(spacing: 0) {
         ZStack(alignment: .top) {
             ErrorLabel(text: refusals.refusal(lastError), shown: data.error != nil).id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next"), enabled: !data.locked)
+        AuthButton(title: l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next"), enabled: !data.locked, loading: data.locked)
             .id("next")
             .onTap {
                 if !data.locked {

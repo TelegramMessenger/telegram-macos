@@ -55,6 +55,7 @@ state data = [
     "resell": nil
 ] from selectColor.state()
 state beforeGift = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func previewSample() = [
     "first": l10n("SelectColor.Message1"),
@@ -119,6 +120,7 @@ func patternMedia(cover, pattern) = "selectColorPattern:" + (cover != nil ? "cov
 func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
 func successText() = data.source == "account" ? l10n("SelectColor.Success.Appearance.User") : (data.source == "group" ? l10n("SelectColor.Success.Appearance.Group") : l10n("SelectColor.Success.Appearance.Channel"))
 func edited() = data.wallpaperEdited || data.emojiPackEdited || any(["nameColor", "nameIcon", "profileColor", "profileIcon", "status"], field => pickedField(field))
+func hasDraft() = !saving && buying == "" && edited()
 func doneBar() = ["title": "SelectColor.Apply", "enabled": !saving && buying == "" && edited(), "loading": saving || buying == "done"]
 
 func filteredCollections() {

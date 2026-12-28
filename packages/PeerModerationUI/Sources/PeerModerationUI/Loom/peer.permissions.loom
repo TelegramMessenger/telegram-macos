@@ -128,7 +128,14 @@ on toggleRight(bit) {
     let bits = filter(map(singleRights(true), "bit"), item => hasBit(next, item) != hasBit(flags, item))
     let rights = map(bits, item => ["bit": item, "banned": hasBit(next, item)])
     modifiedFlags = filter(modifiedFlags ?? [], right => !contains(bits, right.bit)) + (deferChanges ? unapplied(rights) : rights)
-    if !deferChanges { peers.setDefaultRights(peerId, completeRights(next)) }
+    if !deferChanges {
+        try {
+            await peers.setDefaultRights(peerId, completeRights(next))
+        } catch err {
+            modifiedFlags = filter(modifiedFlags ?? [], right => !contains(bits, right.bit))
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+    }
 }
 
 on requestPermission(bit, enabled) {
@@ -174,16 +181,18 @@ on primary() {
         let rights = count(unapplied(modifiedFlags)) > 0 ? completeRights(effectiveFlags()) : nil
         let seconds = slowSeconds()
         let boosts = sendRestricted(seconds) ? boosters : nil
+        var upgraded = nil
         try {
-            let upgraded = seconds != (data.slowMode ?? 0) ? await peers.setSlowMode(peerId, seconds) : nil
+            if seconds != (data.slowMode ?? 0) { upgraded = await peers.setSlowMode(peerId, seconds) }
             let target = upgraded ?? peerId
-            if rights != nil { peers.setDefaultRights(target, rights) }
+            if rights != nil { await peers.setDefaultRights(target, rights) }
             if boosts != data.boosters { peers.setBoostsToUnrestrict(target, boosts) }
             if paidAvailable() && price != data.price { peers.setPaidMessagePrice(target, price) }
             if upgraded != nil { emit("upgraded", upgraded) } else { navigate.back() }
         } catch err {
             slowBusy = false
             emit("upgradeFailed", err)
+            if upgraded != nil { emit("upgraded", upgraded) }
         }
     }
 }

@@ -246,6 +246,7 @@ The integer keys in `style.tokens` follow these ranges.
 | drawerWidth | 200–360 | Width of the `chatList.leading` drawer |
 | dockedBars | 0–1 | 1 docks the downloads bar and the update button to the bottom of the chat list column at full width, 46 high, instead of floating capsules, and keeps the connection sign 2 pt from its lower left corner |
 | selectionInHeader | 0–1 | Where the actions for selected messages go: 0, the default, replaces the composer with them; 1 draws them in the chat header bar (`ChatSelectionActions` over the title and buttons) and keeps the composer's input. The header and the composer read the same token, so the choice stays in one place |
+| searchInHeader | 0–1 | Where the search inside a chat goes: 0, the default, opens it as a row under the header; 1 needs a header bar (`chatHeaderHeight`), puts the field over the title and buttons and draws the calendar, the person, the counter and the arrows over the composer, whose draft stays |
 | callBarHeight | 32–48 | Height of the call bar above the chat during a call, 35 by default |
 | callBarInset | 0–16 | Margin around the call bar, 12 by default; 0 draws it flush as a full-width strip |
 

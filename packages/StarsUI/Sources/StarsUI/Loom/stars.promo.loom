@@ -8,6 +8,10 @@ requires account
 import ui
 import markdown from "telegram:markdown"
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() { ui.done() }
 
 component PromoOption(id, icon, title, info, hasLink = false) {

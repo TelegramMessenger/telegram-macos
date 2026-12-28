@@ -190,8 +190,8 @@ extension PeerInfoEntry.Content {
                                                        launch: (() -> Void)? = nil, launchTitle: @escaping (LoomRecord) -> String? = { _ in nil }) -> Self {
         Self([text, searchesHere, onlyInApp, launch != nil]) { [arguments] entry, size in
             TextAndLabelItem(size, stableId: entry.stableId.hashValue, label: entry.title, copyMenuText: entry.placement.role["copy"]?.asString ?? "", text: text, context: arguments.context,
-                             viewType: entry.viewType, profileStyle: true, detectLinks: true, onlyInApp: onlyInApp, openInfo: { [weak arguments] peerId, toChat, postId, _ in
-                arguments?.openPeer(peerId, toChat: toChat, postId: postId)
+                             viewType: entry.viewType, profileStyle: true, detectLinks: true, onlyInApp: onlyInApp, openInfo: { [weak arguments] peerId, toChat, postId, action in
+                arguments?.openPeer(peerId, toChat: toChat, postId: postId, action: action)
             }, hashtag: { [weak arguments] hashtag in
                 arguments?.context.bindings.globalSearch(hashtag, searchesHere ? arguments?.peerId : nil, nil)
             }, launchApp: launch, launchAppTitle: launchTitle(entry.placement.role), canTranslate: true)

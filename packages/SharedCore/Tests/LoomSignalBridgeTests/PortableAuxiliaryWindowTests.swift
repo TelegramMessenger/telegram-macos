@@ -85,13 +85,17 @@ final class PortableAuxiliaryWindowTests: XCTestCase {
         }
     }
 
-    func testTheSystemCarriesTheWindowAndHoldsItsLimits() throws {
-        let window = try make(.media), sizes = [CGSize(width: 160, height: 90), CGSize(width: 640, height: 360), CGSize(width: 16, height: 9)]
+    func testTheSystemCarriesTheWindowAndHoldsItsLimitsAndAFilmThatShrinksAwayKeepsItsFrame() throws {
+        let window = try make(.media), next = CGRect(x: 1, y: 2, width: 200, height: 100), sizes = [CGSize(width: 160, height: 90), CGSize(width: 640, height: 360), CGSize(width: 16, height: 9)]
         window.drag(with: event(.mouseDown, in: window))
         XCTAssertTrue(presenter.carried.first === window)
         (window.minimumContentSize, window.maximumContentSize, window.aspectRatio) = (sizes[0], sizes[1], sizes[2])
         XCTAssertEqual([window.limits.minimum, window.limits.maximum, window.limits.aspectRatio], sizes)
         XCTAssertEqual([window.minimumContentSize, window.maximumContentSize, window.aspectRatio], sizes)
+        window.glide(to: CGRect(x: 190, y: 130, width: 0, height: 0))
+        XCTAssertEqual(window.frame, frame)
+        window.glide(to: next)
+        XCTAssertEqual(window.frame, next)
     }
 
     func testEveryWindowKnowsWhichOfTwoMonitorsItIsOn() {
@@ -102,14 +106,6 @@ final class PortableAuxiliaryWindowTests: XCTestCase {
             window.origin = corner
             XCTAssertEqual(window.visibleScreenFrame, area)
         }
-    }
-
-    func testAFilmThatShrinksAwayKeepsItsFrame() throws {
-        let window = try make(.media), next = CGRect(x: 1, y: 2, width: 200, height: 100)
-        window.glide(to: CGRect(x: 190, y: 130, width: 0, height: 0))
-        XCTAssertEqual(window.frame, frame)
-        window.glide(to: next)
-        XCTAssertEqual(window.frame, next)
     }
 }
 #endif

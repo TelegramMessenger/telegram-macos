@@ -7754,7 +7754,7 @@
       "family": "chat", "version": 1, "protected": false,
       "summary": "Header action and back glyphs.",
       "parameters": ["icon", "width", "height", "id = \"\"", "close = false", "variant = \"action\""],
-      "allowedValues": {"variant": ["action", "back"], "id": ["call", "forum", "panel", "search", "menu", "done", "infoActive", "groupCall", "infoPanel", "pinnedList", "pinnedClose"]},
+      "allowedValues": {"variant": ["action", "back"], "id": ["call", "forum", "panel", "search", "menu", "done", "infoActive", "groupCall", "infoPanel", "pinnedList", "pinnedClose", "searchOlder", "searchNewer", "searchFrom", "searchCalendar"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"menu\", icon: \"icon.chatHeaderMore\", width: 20, height: 20"
     },

@@ -25,3 +25,13 @@ test "a formula over the limit keeps the editor open" {
     handle("primary")
     expectCall("ui.done", args: ["x^2"], count: 1)
 }
+
+test "a changed formula counts as unsaved, the one it opened with does not" {
+    set(latex: "x^2")
+    handle("appear")
+    expect(!hasDraft())
+    set(latex: "x^2 + y^2")
+    expect(hasDraft())
+    set(latex: " x^2 ")
+    expect(!hasDraft())
+}

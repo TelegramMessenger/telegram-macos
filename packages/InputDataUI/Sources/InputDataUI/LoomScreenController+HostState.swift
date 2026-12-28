@@ -5,6 +5,8 @@ import PlatformServices; import Colors
 final class LoomHostState {
     static let longestOpening: CFTimeInterval = 1
     var focus: PlatformObservation?
+    var field: String?
+    weak var page: LoomView?
     weak var pressWindow: HandlerWindow?
     var stopOpening: (() -> Void)?
     var opening: (started: CFTimeInterval, ends: CFTimeInterval)?
@@ -68,14 +70,13 @@ extension LoomScreenController {
     }
 
     func followFocus() {
-        guard focusSlot != nil || pressFocusSlot != nil, let window = view.window as? HandlerWindow else { return }
+        guard let window = view.window as? HandlerWindow else { return }
         if focusSlot != nil {
             hostState.focus = window.observeFocus { [weak self] in
                 DispatchQueue.main.async { self?.syncFocusState() }
             }
             syncFocusState()
         }
-        guard pressFocusSlot != nil else { return }
         hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = window
         window.set(.mouseDown, with: hostState, priority: .supreme) { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }
@@ -83,8 +84,19 @@ extension LoomScreenController {
     }
 
     func pressFocus(in window: PlatformWindow?) {
-        guard let slot = pressFocusSlot, let loomView else { return }
-        writeHostState(slot, .string(window === loomView.window ? loomView.focusedFieldId ?? "" : ""))
+        guard let loomView else { return }
+        let focused = window === loomView.window ? loomView.focusedFieldId : nil
+        if window === loomView.window, let page = Self.typingPage(in: loomView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
+        if let slot = pressFocusSlot { writeHostState(slot, .string(focused ?? "")) }
+    }
+
+    private static func typingPage(in host: LoomPlatformView) -> LoomView? {
+        (host as? LoomView).flatMap { $0.focusedFieldId == nil ? nil : $0 } ?? host.subviews.lazy.compactMap { typingPage(in: $0) }.first
+    }
+
+    var keptField: LoomPlatformResponder? {
+        guard let id = hostState.field, let page = hostState.page, let loomView, page.isDescendant(of: loomView), !page.isHiddenOrHasHiddenAncestor, LoomInputLookup.element(id: id, in: page.runtime.root)?.style.disabled == false else { return nil }
+        return page.textInputResponder(id: id)
     }
 
     func releaseFocus() {
@@ -93,7 +105,6 @@ extension LoomScreenController {
     }
 
     func stopFollowingFocus() {
-        guard focusSlot != nil || pressFocusSlot != nil else { return }
         hostState.focus = nil
         hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = nil

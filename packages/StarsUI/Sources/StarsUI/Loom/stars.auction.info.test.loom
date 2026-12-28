@@ -9,3 +9,8 @@ test "Understood closes the sheet" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "Return presses Understood" {
+    key("return")
+    expectCall("ui.done", count: 1)
+}

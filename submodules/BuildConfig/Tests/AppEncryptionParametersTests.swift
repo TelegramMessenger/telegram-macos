@@ -121,6 +121,14 @@ class AppEncryptionParametersTests: XCTestCase {
         return parameters
     }
 
+    @discardableResult fileprivate func lockedOut(_ status: AppEncryptionStatus? = nil, file: StaticString = #filePath, line: UInt = #line) -> AppEncryptionParameters {
+        let parameters = makeParameters()
+        XCTAssertNil(parameters.decrypt(), file: file, line: line)
+        XCTAssertTrue(parameters.hasPasscode(), file: file, line: line)
+        if let status { XCTAssertEqual(parameters.status(), status, file: file, line: line) }
+        return parameters
+    }
+
     fileprivate func bytes(_ parameters: AppEncryptionParameters, file: StaticString = #filePath, line: UInt = #line) throws -> Data {
         let decrypted = try XCTUnwrap(parameters.decrypt(), file: file, line: line)
         XCTAssertEqual(decrypted.key.count, 32, file: file, line: line)
@@ -378,9 +386,7 @@ class AppEncryptionParametersTests: XCTestCase {
 
     func testMissingEnvelopeWithExistingAccountNeverCreatesReplacement() throws {
         try FileManager.default.createDirectory(at: root.appendingPathComponent("account-123"), withIntermediateDirectories: true)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
+        _ = lockedOut()
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
     }
 
@@ -397,6 +403,24 @@ class AppEncryptionParametersTests: XCTestCase {
         try Data("incomplete".utf8).write(to: root.appendingPathComponent(".tempkeyEncrypted.writing-interrupted"))
         XCTAssertNil(makeParameters().decrypt())
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
+    }
+
+    func testKeyCutOffBeforeItsFirstWriteLandedDoesNotBlockTheFolder() throws {
+        let leftover = root.appendingPathComponent(".tempkeyEncrypted.v2.writing-interrupted")
+        for written in [Data(), Data("TGKEY002".utf8)] {
+            try written.write(to: leftover)
+            XCTAssertEqual(try bytes(makeParameters()), try bytes(makeParameters()))
+            XCTAssertEqual(try Data(contentsOf: leftover), written)
+            for made in [encrypted, legacyEncrypted] { try? FileManager.default.removeItem(at: made) }
+        }
+        for name in ["account-1", "accounts-metadata", ".tempkey", ".tempkeyEncrypted", ".tempkeyEncrypted.v2", ".tempkeyEncrypted.writing-x", ".tempkeyEncrypted.guard-x"] {
+            let kept = root.appendingPathComponent(name)
+            try Data("kept".utf8).write(to: kept)
+            XCTAssertNil(makeParameters().decrypt(), name)
+            XCTAssertEqual(try Data(contentsOf: kept), Data("kept".utf8), name)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: encrypted.path), name == encrypted.lastPathComponent, name)
+            try FileManager.default.removeItem(at: kept)
+        }
     }
 
     func testEnvelopeTamperingCannotBypassPasscodeOrReplaceTheKey() throws {
@@ -697,10 +721,7 @@ class AppEncryptionParametersTests: XCTestCase {
         let lock = root.appendingPathComponent(".tempkeyEncrypted.lock")
         try? FileManager.default.removeItem(at: lock)
         try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: false)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
-        XCTAssertEqual(parameters.status(), .databaseUnavailable)
+        let parameters = lockedOut(.databaseUnavailable)
         XCTAssertEqual(parameters.passcodeState(), .notSet)
         try FileManager.default.removeItem(at: lock)
         XCTAssertTrue(makeParameters().change("1234"))
@@ -773,9 +794,7 @@ class AppEncryptionParametersTests: XCTestCase {
         _ = try bytes(makeParameters())
         try FileManager.default.removeItem(at: encrypted)
         try payload.write(to: legacy)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
+        _ = lockedOut()
         XCTAssertFalse(FileManager.default.fileExists(atPath: encrypted.path))
         XCTAssertEqual(try Data(contentsOf: legacy), payload)
     }
@@ -888,9 +907,7 @@ class AppEncryptionParametersTests: XCTestCase {
         var tampered = try Data(contentsOf: encrypted)
         tampered[50] ^= 1
         try tampered.write(to: encrypted)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
+        _ = lockedOut()
     }
 
     func testAdoptedCredentialsUnlockWithoutAnotherDerivation() throws {
@@ -1142,10 +1159,7 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
     func testUnavailableDeviceKeyDoesNotReportAPasscodeThatWasNeverSet() throws {
         _ = try bytes(makeParameters())
         keys.force(.unavailable)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
-        XCTAssertEqual(parameters.status(), .deviceKeyUnavailable)
+        let parameters = lockedOut(.deviceKeyUnavailable)
         XCTAssertEqual(parameters.passcodeState(), .notSet)
         keys.force(nil)
         XCTAssertTrue(makeParameters().change("1234"))
@@ -1160,10 +1174,7 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
         _ = try bytes(makeParameters())
         let sealed = try envelope()
         keys.key = nil
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
-        XCTAssertEqual(parameters.status(), .deviceKeyMissing)
+        _ = lockedOut(.deviceKeyMissing)
         XCTAssertNil(keys.key)
         XCTAssertEqual(try envelope(), sealed)
     }
@@ -1172,10 +1183,7 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
         let original = try bytes(makeParameters())
         let sealed = try envelope()
         keys.force(.unavailable)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
-        XCTAssertEqual(parameters.status(), .deviceKeyUnavailable)
+        let parameters = lockedOut(.deviceKeyUnavailable)
         XCTAssertEqual(try envelope(), sealed)
         keys.force(nil)
         XCTAssertEqual(try bytes(parameters), original)
@@ -1325,10 +1333,7 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
         let sealed = try envelope()
         let deviceKey = keys.key
         keys.key = Data(repeating: 1, count: 16)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
-        XCTAssertEqual(parameters.status(), .deviceKeyDamaged)
+        _ = lockedOut(.deviceKeyDamaged)
         XCTAssertEqual(keys.key, Data(repeating: 1, count: 16))
         keys.force(.damaged)
         XCTAssertEqual(makeParameters().status(), .deviceKeyDamaged)
@@ -1439,10 +1444,7 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
         _ = try bytes(makeParameters())
         let sealed = try envelope()
         keys.key = Data(repeating: 7, count: 32)
-        let parameters = makeParameters()
-        XCTAssertNil(parameters.decrypt())
-        XCTAssertTrue(parameters.hasPasscode())
-        XCTAssertEqual(parameters.status(), .deviceKeyMismatch)
+        let parameters = lockedOut(.deviceKeyMismatch)
         XCTAssertFalse(parameters.change("1234"))
         XCTAssertEqual(try envelope(), sealed)
     }
@@ -1451,10 +1453,7 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
         let original = try bytes(makeParameters())
         let sealed = try envelope()
         try withoutDeviceKeys {
-            let parameters = makeParameters()
-            XCTAssertNil(parameters.decrypt())
-            XCTAssertTrue(parameters.hasPasscode())
-            XCTAssertEqual(parameters.status(), .deviceKeyUnavailable)
+            let parameters = lockedOut(.deviceKeyUnavailable)
             XCTAssertFalse(parameters.change("1234"))
             XCTAssertEqual(try envelope(), sealed)
         }

@@ -248,8 +248,6 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     check_version("swift", r"Swift version (\d+)\.(\d+)", SWIFT, "from https://swift.org/install", problems, hints)
     if system == "Windows":
         problems += windows_sdk_problems()
-    if shutil.which("plutil") is None:
-        problems.append("plutil is not on PATH: add the binary property list converter from the Swift toolchain (on macOS, the system plutil)")
     check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
     if system == "Linux":
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])

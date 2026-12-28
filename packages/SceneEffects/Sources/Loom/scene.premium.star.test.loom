@@ -30,11 +30,14 @@ test "the spin starts at its angle and settles on the target" {
 }
 
 test "the scene replays while it is shown" {
-    set(width: 340, height: 180, shown: true, idle: 0, replay: 5, motion: still)
-    handle("tick", args: [4.9])
+    set(width: 340, height: 180, shown: true, replay: 5, motion: still)
+    handle("change", args: ["replays"])
     expect(motion.mode == "still")
-    handle("tick", args: [0.2])
-    expect(motion.mode == "spin" && idle == 0)
+    set(replays: 1)
+    handle("change", args: ["replays"])
+    expect(motion.mode == "spin" && since == 0 && waits)
+    handle("tick", args: [0.1])
+    expect(since == 0.1 && !waits)
 }
 
 test "the host shows the star and sets its backdrop" {

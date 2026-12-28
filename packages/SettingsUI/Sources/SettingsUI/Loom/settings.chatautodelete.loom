@@ -1,4 +1,5 @@
 title "AutoremoveMessages.Title"
+meta navigationTitleState = "barTitle"
 meta presentation = "modal"
 meta button = "Modal.Done"
 meta buttonState = "button"
@@ -17,6 +18,7 @@ import people from "telegram:people"
 
 state peerId = nil
 state onlyDelete = false
+state barTitle = ""
 state peer = nil from peers.peer(peerId)
 state chat = nil from peers.chat(peerId)
 state pickedTimeout = nil
@@ -40,6 +42,8 @@ func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") : t
 func confirmText() = peer.isSelf ? l10n("peerInfo.Confirm.ClearHistory.SavedMesssages") :
     canClearForEveryone() || peer.kind == "secret" ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :
     isUser() ? l10n("peerInfo.Confirm.ClearHistory.User") : l10n("peerInfo.Confirm.ClearHistory.Group")
+
+on appear() { barTitle = onlyDelete ? "AutoremoveMessages.Title.DeleteOnly" : "" }
 
 on key(name, modifiers) {
     if count(modifiers ?? []) == 0 && (name == "left" || name == "right") {
@@ -123,7 +127,7 @@ SettingsPage(ready: ready(), sections: [
                 StepSliderRow(value: findIndex(values, value => value == selected), steps: map(values, value => timeoutTitle(value)), id: "timeout")
                     .id("timeout").accessibility(l10n("AutoremoveMessages.Header"))
             }
-            Header(text: l10n("AutoremoveMessages.Desc"))
+            Footer(text: l10n("AutoremoveMessages.Desc"))
         }
     }
 }

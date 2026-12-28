@@ -97,7 +97,7 @@ final class ReactionPeerModerationMenuTests: XCTestCase {
         func readReceiptTime(_ time: Int32, relativeTo now: Int32) -> String? {
             LoomMenuHost.evaluate("chat.read.menu", bundle: LoomChatRows.bundle, handler: "receipt", arguments: [["timestamp": .int(Int(time)), "now": .int(Int(now))]], slot: "time")?.asString
         }
-        XCTAssertEqual(readReceiptTime(noon - 3600, relativeTo: noon), "today at " + stringForShortTimestamp(hours: 11, minutes: 0))
-        XCTAssertEqual(readReceiptTime(lastYear, relativeTo: noon), DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(lastYear))))
+        XCTAssertEqual(readReceiptTime(noon - 3600, relativeTo: noon), "today at " + DateFormatter.localizedString(from: Date(timeIntervalSince1970: TimeInterval(noon - 3600)), dateStyle: .none, timeStyle: .short))
+        XCTAssertEqual(readReceiptTime(lastYear, relativeTo: noon), DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(lastYear))).replacingOccurrences(of: "\u{A0}", with: "\u{202F}"))
     }
 }

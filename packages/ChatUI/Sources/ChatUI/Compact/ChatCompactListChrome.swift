@@ -86,7 +86,7 @@ extension ChatCompactChrome {
         var rightSize: CGSize { right.size }
 
         init?(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-              incoming: Bool, read: Bool, storyAvatar: Bool = false, delivery: (sending: Bool, failed: Bool) = (false, false),
+              entry: ChatHistoryEntry, incoming: Bool, read: Bool, delivery: (sending: Bool, failed: Bool) = (false, false),
               group: [Message] = [], pins: Bool = false) {
             let context = interaction.interactionContext
             guard let chat = ChatCompactChrome.chat(message, interaction: interaction),
@@ -94,7 +94,7 @@ extension ChatCompactChrome {
 
             self.chat = chat
             self.peer = peer
-            self.storyAvatar = storyAvatar
+            storyAvatar = entry.additionalData.authorStoryStats != nil
             self.incoming = incoming
             self.avatarColumn = ChatCompactChrome.listAvatarColumn(interaction)
             let time = Date(timeIntervalSince1970: TimeInterval(message.timestamp) - context.timeDifference)
@@ -124,7 +124,7 @@ extension ChatCompactChrome {
             let channel = chat == .channel ? ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: true) : nil
             if chat == .channel && channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
             self.channel = channel
-            marks = Stamp(group.isEmpty ? [message] : group, channel: channel, interaction: interaction, look: look, pins: pins)
+            marks = Stamp(group.isEmpty ? [message] : group, entry: entry, channel: channel, interaction: interaction, look: look, pins: pins)
             right = ChatCompactRowGeometry.rightFrames(.init(date: date.layoutSize, state: state?.backingSize, read: read?.backingSize, sending: delivery.sending,
                                                              failed: delivery.failed ? look.icon("failedIcon")?.backingSize : nil,
                                                              hidesDate: ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: incoming, isList: true)),
@@ -248,7 +248,7 @@ extension ChatCompactChrome {
                 ChatCompactChrome.addAvatar(peer, message: row.message, frame: frame,
                                             hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: storyAvatar), to: &chrome)
             }
-            marks.append(to: &chrome, at: stamp)
+            marks.append(to: &chrome, row: row, at: stamp)
             ChatCompactChrome.shareButton(bubble: .zero, stamp: stamp, presentation: row.presentation, scale: row.presentation.scaleFactor,
                                           listWidth: row.width, shares: row.isSharable).map { chrome.addShare($0) }
             if let media = row as? ChatCompactMediaChromeRow, let comments = media.comments {

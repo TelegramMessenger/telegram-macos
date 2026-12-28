@@ -433,28 +433,28 @@ private extension LinkResolver {
                 }
                 return
             }
-            let current = chatSession(context.bindings.rootNavigation().controller)
-            let voice: ChatInitialAction? = if case .joinVoiceChat = action { action } else { nil }
-            if messageId == nil, let voice, let current, current.chatLocation.peerId == peer.id, current.mode == .history || current.mode.isTopicMode {
-                LoomModals.closeAll(in: window)
-                context.window.makeKeyAndOrderFront(nil)
-                current.chatInteraction.invokeInitialAction(action: voice)
-                return
-            }
-            LoomModals.closeAll(in: window)
-            guard let messageId else {
-                let reusing = current?.chatLocation == ChatLocation.peer(peer.id)
-                ForumUI.open(peer.id, addition: true, context: context, initialAction: reusing ? nil : voice, analyticsContext: origin.context)
-                return
-            }
-            _ = origin.preserving(pending(context.engine.messages.loadChatMessage(messageId))).start(next: { message in
-                guard let thread = message?.threadId else { return }
-                let focus = thread == Int64(messageId.id) ? nil : messageId
-                let ready = ForumUI.openTopic(thread, peerId: peer.id, context: context, messageId: focus, animated: true, addition: true, initialAction: action, analyticsContext: origin.context)
-                _ = origin.preserving(ready |> take(1)).start(next: { opened in
-                    if !opened { ForumUI.open(peer.id, addition: true, context: context, analyticsContext: origin.context) }
+            LoomModals.closeAll(in: window) { origin.perform {
+                let current = chatSession(context.bindings.rootNavigation().controller)
+                let voice: ChatInitialAction? = if case .joinVoiceChat = action { action } else { nil }
+                if messageId == nil, let voice, let current, current.chatLocation.peerId == peer.id, current.mode == .history || current.mode.isTopicMode {
+                    context.window.makeKeyAndOrderFront(nil)
+                    current.chatInteraction.invokeInitialAction(action: voice)
+                    return
+                }
+                guard let messageId else {
+                    let reusing = current?.chatLocation == ChatLocation.peer(peer.id)
+                    ForumUI.open(peer.id, addition: true, context: context, initialAction: reusing ? nil : voice, analyticsContext: origin.context)
+                    return
+                }
+                _ = origin.preserving(pending(context.engine.messages.loadChatMessage(messageId))).start(next: { message in
+                    guard let thread = message?.threadId else { return }
+                    let focus = thread == Int64(messageId.id) ? nil : messageId
+                    let ready = ForumUI.openTopic(thread, peerId: peer.id, context: context, messageId: focus, animated: true, addition: true, initialAction: action, analyticsContext: origin.context)
+                    _ = origin.preserving(ready |> take(1)).start(next: { opened in
+                        if !opened { ForumUI.open(peer.id, addition: true, context: context, analyticsContext: origin.context) }
+                    })
                 })
-            })
+            } }
         }
     }
 

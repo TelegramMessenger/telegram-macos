@@ -30,6 +30,7 @@ telegram-models = { path = "../models" }
 telegram-svg = { path = "../svg" }
 telegram-webp-writer = { path = "../webp-writer" }
 telegram-folder-badges = { path = "../folder-badges" }
+telegram-formulas = { path = "../formulas" }
 telegram-chat-position = { path = "../chat-position" }
 telegram-chat-changes = { path = "../chat-changes" }
 telegram-photo-editing = { path = "../photo-editing" }
@@ -98,3 +99,5 @@ telegram-notification-store = { path = "../notification-store" }
 telegram-chart-columns = { path = "../chart-columns" }
 telegram-language-model = { path = "../language-model" }
 telegram-update-feed = { path = "../update-feed" }
+telegram-news-reader-plan = { path = "../news-reader-plan" }
+telegram-h264-units = { path = "../h264-units" }

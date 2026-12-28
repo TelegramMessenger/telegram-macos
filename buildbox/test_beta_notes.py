@@ -100,6 +100,25 @@ class BetaNotesTests(unittest.TestCase):
         ]
         self.assertEqual(notes.collect(messages), "• Earlier note\n• Current note")
 
+    def test_item_limit_drops_empty_sections(self):
+        message = "Changelog:\nNew:\n" + "".join(f"- {i}\n" for i in range(40)) + "Fixed:\n- Crash"
+        result = notes.collect([message])
+        self.assertNotIn("Fixed:", result)
+        self.assertTrue(result.endswith("• 39"))
+
+        message_with_room = "Changelog:\nNew:\n" + "".join(f"- {i}\n" for i in range(39)) + "Fixed:\n- Crash\n- Ignored"
+        result_with_room = notes.collect([message_with_room])
+        self.assertTrue(result_with_room.endswith("Fixed:\n• Crash"))
+
+    def test_section_separators_count_toward_total(self):
+        base = "Changelog:\nA:\n" + "".join("- " + chr(97 + i) * 300 + "\n" for i in range(12)) + "B:\n- " + "y" * 300 + "\nC:\n- "
+        over = notes.collect([base + "z" * 49])
+        self.assertLessEqual(len(over), notes.MAX_TOTAL)
+        self.assertNotIn("C:", over)
+        exact = notes.collect([base + "z" * 48])
+        self.assertEqual(len(exact), notes.MAX_TOTAL)
+        self.assertTrue(exact.endswith("• " + "z" * 48))
+
 
 if __name__ == "__main__":
     unittest.main()

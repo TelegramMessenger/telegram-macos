@@ -219,13 +219,13 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
                                                         isIncoming: incoming) else { return nil }
             chrome.forward = ChatCompactForward.source(attachment, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
             chrome.forwardHasTrailingInset = ChatCompactForward.hasTrailingInset(entry)
-            chrome.marks = .init([attachment], channel: chrome.channel, interaction: interaction, look: statusLook)
+            chrome.marks = .init([attachment], entry: entry, channel: chrome.channel, interaction: interaction, look: statusLook)
             chrome.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: false)
             self.mediaChrome = chrome
             self.listChrome = nil
         } else {
             guard var list = ChatCompactChrome.List(attachment, itemType: itemType, interaction: interaction, presentation: presentation,
-                                                    incoming: incoming, read: isRead, storyAvatar: entry.additionalData.authorStoryStats != nil,
+                                                    entry: entry, incoming: incoming, read: isRead,
                                                     delivery: delivery),
                   list.attach(attachment, entry: entry, interaction: interaction, presentation: presentation) else { return nil }
             self.listChrome = list

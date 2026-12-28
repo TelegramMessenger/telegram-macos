@@ -131,7 +131,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         let plain = try LoomCompiler.compile(source + "Text(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         let morphing = try LoomCompiler.compile("meta pageTransition = \"morph\"\n" + source + "on close() { ui.done() }\nText(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         func answer(_ button: String) { if replies.isEmpty { XCTFail("no question to answer") } else { replies.removeFirst()(.record(["button": .string(button)])) } }
-        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window"] {
+        var asked = 0, opened: [Int] = []
+        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window", "outside"] {
             func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
                 let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
                 let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
@@ -139,7 +140,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 let navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window, isPrimary: way == "chat" ? { $0 === next } : way == "section" ? { _ in false } : nil)
                 LoomScreenController.replacesPages = { $0 === next && way == "chat" }
                 if isPage || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if isPage { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
-                else { host = LoomScreenModal(["modal", "window"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
+                else { host = LoomScreenModal(["modal", "window", "outside"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
                 if !isPage { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
                 let card = host as? LoomScreenModal
                 if way != "modal" { card?.push(way == "window" ? next : page, animated: false) }
@@ -158,6 +159,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 case "back", "chat", "section": return (type, { way == "back" ? navigation.back(animated: false) : way == "chat" ? navigation.push(next, false) : navigation.replacing { navigation.push(next, false, clearStack: true) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
                 case "window": return (type, { navigation.replacing(under: [card!]) { card?.closeDirectly() } }, { modal!.isClosing }, { page.finish(.null) })
+                case "outside": return (type, { asked += 1; let link = asked; LoomModals.closeAll(in: window) { opened.append(link) } }, { modal!.isClosing }, { page.finish(.null) })
                 default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
                 }
             }
@@ -168,6 +170,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             answer("cancel"); XCTAssertFalse(edited.isGone(), way)
             edited.leave(); XCTAssertEqual(replies.count, 1, way); answer("ok"); XCTAssertTrue(edited.isGone(), way)
             let saved = try open(); saved.type("a"); saved.finish(); XCTAssertTrue(replies.isEmpty && saved.isGone(), way)
+            if way == "outside" { let twice = try open(); twice.type("a"); twice.leave(); twice.leave(); XCTAssertEqual(replies.count, 1); answer("ok"); XCTAssertEqual(opened, [1, 4, 6], "one question, and what was asked for last opens") }
         }
     }
     func testAPageOnTopAsksOnlyBeforeARecordingIsLost() throws {
@@ -181,37 +184,36 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertFalse(pages.asksWhenReplaced || pages.asksBeforeReplacing {}); pages.push(edited, false); edited.hasUnsavedInput = true
         pages.push(above, false); XCTAssertTrue(pages.controller === above && replies.isEmpty && pages.asksWhenReplaced)
         XCTAssertTrue(pages.asksBeforeReplacing {}, "the page below would be lost"); replies.removeFirst()(.record(["button": .string("ok")]))
-        XCTAssertTrue(pages.asksBeforeReplacing {}, "nothing opened, so the text is still unsaved"); replies.removeAll()
+        XCTAssertTrue(pages.asksBeforeReplacing {}, "nothing opened, so the text is still unsaved"); replies.removeFirst()(.record(["button": .string("cancel")]))
         above.leavingQuestion = { isReplaced in isReplaced ? nil : { answer in replies.append { answer($0 == .null) } } }
         pages.push(edited, false); XCTAssertTrue(pages.controller === above && replies.count == 1)
         replies.removeFirst()(.null); XCTAssertTrue(pages.controller === edited)
+        pages.replacing(keeping: 1, dropping: true) {}; replies.removeLast()(.record(["button": .string("cancel")])); XCTAssertTrue(pages.controller === edited, "Cancel keeps the page")
+        pages.replacing(keeping: 1, dropping: true) {}; replies.removeLast()(.record(["button": .string("ok")])); XCTAssertEqual(pages.stack.count, 1, "Discard drops what was asked about")
     }
-    func testACaptionChangedOnTheStoryShareWindowCountsAsUnsaved() throws {
+    private func fieldPage(_ path: String) throws -> (LoomScreenController, (Bool) -> Void) {
         let libraries = LoomTelegramLibraries.registry()
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
-        let file = try LoomTestFixtures.packages.appendingPathComponent("StoriesUI/Sources/StoriesUI/Loom/stories.privacy.loom")
-        let document = try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
+        let document = try LoomCompiler.compile(String(contentsOf: LoomTestFixtures.packages.appendingPathComponent(path), encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
         let page = try LoomScreenController(.binary(document.encoded()), environment: environment); page.libraries = libraries
+        return (page, { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, $0) })
+    }
+    func testACaptionChangedOnTheStoryShareWindowCountsAsUnsaved() throws {
+        let (page, shows) = try fieldPage("StoriesUI/Sources/StoriesUI/Loom/stories.privacy.loom")
         page.set("caption", "Sunset")
-        func shows(_ unsaved: Bool) { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, unsaved) }
         _ = page.view; shows(false)
         page.set("caption", "Sunset at the pier"); shows(true)
         page.set("caption", "Sunset"); shows(false)
     }
     func testATypedPriceOfPaidMediaCountsAsUnsaved() throws {
-        let libraries = LoomTelegramLibraries.registry()
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
-        let file = try LoomTestFixtures.packages.appendingPathComponent("PreviewSenderUI/Sources/PreviewSenderUI/Loom/media.paidprice.loom")
-        let document = try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
-        let page = try LoomScreenController(.binary(document.encoded()), environment: environment); page.libraries = libraries
-        func shows(_ unsaved: Bool) { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, unsaved) }
+        let (page, shows) = try fieldPage("PreviewSenderUI/Sources/PreviewSenderUI/Loom/media.paidprice.loom")
         _ = page.view; shows(false)
         page.set("amount", "25"); shows(true)
         page.set("amount", ""); shows(false)
     }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
-            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
+            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.groupemojipack channel.groupstickerset channel.participant chat.rich_editor.code_language chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",

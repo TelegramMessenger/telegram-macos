@@ -100,6 +100,23 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.write(SCREENS, 'LoomScreenRegistry /* split */ .registerScreen("toy")\n')
         self.assertEqual(self.run_lint("--ci")[0], 1)
 
+    def test_bound_class_scope_is_independent_of_indentation(self):
+        self.write(SESSION, "enum Outer {\nfinal class ToySession: LoomBoundLibrary {}\n}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 1)
+        self.write(SESSION, "    final class ToySession: LoomBoundLibrary {}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.write(SESSION, '// {\nlet note = "{"\n    final class ToySession: LoomBoundLibrary {}\n')
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_extension_does_not_expose_private_bound_class(self):
+        for decl in ("private final class ToySession {}", "fileprivate final class ToySession {}"):
+            with self.subTest(decl=decl):
+                self.write(SESSION, f"{decl}\nextension ToySession: LoomBoundLibrary {{}}\n")
+                self.assertEqual(self.run_lint("--ci")[0], 1)
+        self.write(SESSION, "final class ToySession {}\n")
+        self.write("packages/ToyUI/Sources/ToyUI/ToySession+Loom.swift", "extension ToySession: LoomBoundLibrary {}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

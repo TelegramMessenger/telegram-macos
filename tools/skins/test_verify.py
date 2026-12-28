@@ -598,6 +598,28 @@ Text(title).onTap { emit("Separator()") }''')
             self.assertTrue(verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"}))
         self.assertEqual(path.read_text(), corrupt)
 
+    def test_desktop_runner_rejects_colliding_scenario_shots(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".mock.loom").write_text('scenario "default-dark" {}\n')
+        runner = self.fake_desktop_runner()
+        with patch.object(verify, "run") as run_mock:
+            errors = verify.run_desktop_shots(runner, screen, "builtin", {}, self.root / "shots", self.root)
+        self.assertTrue(any("conflicting scenario shot names" in e for e in errors), errors)
+        run_mock.assert_not_called()
+
+    def test_duplicate_skin_arguments_are_verified_once(self):
+        with patch.object(sys, "argv", ["verify", "tdesktop", "builtin", "tdesktop", "--jobs", "1"]), \
+                patch.object(verify, "matrix", return_value=({}, {})), \
+                patch.object(verify, "is_skin", return_value=True), \
+                patch.object(verify, "use_desktop_runner", return_value=True), \
+                patch.object(verify, "desktop_runner_path", return_value=Path("/usr/bin/true")), \
+                patch.dict(os.environ, {"LOOM_BIN": "/usr/bin/true"}), \
+                patch.object(verify, "verify_all", return_value={"tdesktop": [], "builtin": []}) as verify_mock:
+            with self.assertRaises(SystemExit) as exited:
+                verify.main()
+        self.assertEqual(exited.exception.code, 0)
+        self.assertEqual(verify_mock.call_args.args[0], ["tdesktop", "builtin"])
+
 
 if __name__ == "__main__":
     unittest.main()

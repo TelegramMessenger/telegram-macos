@@ -302,3 +302,12 @@ test "Telegram's own and support accounts are offered no gift, secret chat or sh
     handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "cached": true]])
     expect(count(result.actions) == 5 && result.actions[2].id == "secretChat" && result.actions[3].id == "giftUser" && result.actions[4].id == "disableSharing")
 }
+
+test "Posting a story and managing a group or channel have pictures in the menu" {
+    handle("commands", args: [["directory": true, "profile": true, "channel": true, "supergroup": true, "groupArguments": true, "member": true, "creator": true, "manageable": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["addStory", "manage"]]])
+    expect(last(result.buttons).subItems[0].animation == "menu_stories" && last(result.buttons).subItems[1].animation == "menu_gear")
+    handle("commands", args: [["directory": true, "profile": true, "channel": true, "broadcast": true, "channelArguments": true, "member": true, "creator": true, "manageable": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["addStory", "manage"]]])
+    expect(last(result.buttons).subItems[0].animation == "menu_stories" && last(result.buttons).subItems[1].animation == "menu_gear")
+}

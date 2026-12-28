@@ -117,6 +117,7 @@
     "headerMenuOverlap": 5,
     "peerSidebarWidth": 320,
     "selectionInHeader": 1,
+    "searchInHeader": 1,
     "selectionCheckBottom": 5,
     "selectionCheckOffset": 30,
     "pinnedContentInset": 12,

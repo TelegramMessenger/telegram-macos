@@ -1083,9 +1083,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         let context = self.context
         let peerId = self.peerId
         let threadInfo = self.threadInfo
-        let openChat: (PeerId, ChatFocusTarget?, AnalyticsContext) -> Void = { [weak self] id, focusTarget, analyticsContext in
-            let location: ChatLocation
-            let mode: ChatMode
+        let openChat: (PeerId, ChatFocusTarget?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] id, focusTarget, action, analyticsContext in
+            let location: ChatLocation, mode: ChatMode
             if let threadInfo = threadInfo, peerId == id {
                 location = .thread(threadInfo.message)
                 if threadInfo.isMonoforumPost {
@@ -1098,11 +1097,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                 mode = .history
             }
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
-            PeerInfoAppActions.navigateToChatObserved(navigation, context, location, mode, focusTarget, threadInfo?.contextHolder, analyticsContext: analyticsContext)
+            PeerInfoAppActions.navigateToChatObserved(navigation, context, location, mode, focusTarget, threadInfo?.contextHolder, action: action, analyticsContext: analyticsContext)
         }
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, _, analyticsContext in
+        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
             if toChat {
-                openChat(peerId, .init(messageId: postId), analyticsContext)
+                openChat(peerId, .init(messageId: postId), action, analyticsContext)
             } else {
                 let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
                 PeerInfoSession<Context>.push(navigation: navigation, context: context, peerId: peerId, threadInfo: threadInfo, analyticsContext: analyticsContext)
@@ -1112,7 +1111,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             LoomScreens.present("share.modal", context: context, native: ["forward": messages])
         }
         interactions.focusMessageId = { _, target, _ in
-            openChat(peerId, target, Analytics.shared.unresolvedContext())
+            openChat(peerId, target, nil, Analytics.shared.unresolvedContext())
         }
         interactions.inlineAudioPlayer = { [weak self] controller in
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()

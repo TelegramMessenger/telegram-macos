@@ -358,6 +358,9 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     strings = desktop_strings(root)
     failures = []
     scenarios = mock_scenarios(file)
+    stems = [f"{screen}-{scenario}{suffix}" for scenario in scenarios for suffix in ("", "-dark")]
+    if len(stems) != len(set(stems)):
+        return [f"{skin}/{screen}: conflicting scenario shot names"]
     for scenario in scenarios:
         scenario_args = [] if scenario == "default" else ["--scenario", scenario]
         code, validate_out = run([runner, file, "--validate", "--prelude", prelude, *scenario_args], env)
@@ -679,7 +682,7 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    skins = args.skins or ["builtin"] + sorted(path.name for path in (ROOT / "skins").iterdir() if is_skin(path))
+    skins = list(dict.fromkeys(args.skins or ["builtin"] + sorted(path.name for path in (ROOT / "skins").iterdir() if is_skin(path))))
     try:
         screens, modules = matrix()
     except (ValueError, OSError) as error:

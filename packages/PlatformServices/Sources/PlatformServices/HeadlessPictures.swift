@@ -369,16 +369,11 @@ private final class Picture: PlatformPicture {
         let sourceRect = extent.normalized
         let sx = sourceRect.size.width / size.width, sy = sourceRect.size.height / size.height
         let transform = AffineTransform(m11: 1 / sx, m12: 0, m21: 0, m22: 1 / sy, tX: -sourceRect.origin.x / sx, tY: -sourceRect.origin.y / sy)
-        let fastDirect: ((PictureSpace) -> [UInt8]?)?
+        var fastDirect: ((PictureSpace) -> [UInt8]?)?
         if let direct = rawDirect, let sw = Int(exactly: sourceRect.size.width), let sh = Int(exactly: sourceRect.size.height),
            let tw = Int(exactly: size.width), let th = Int(exactly: size.height),
            Double(tw) / Double(sw) < 0.9, Double(th) / Double(sh) < 0.9 {
-            fastDirect = { space in
-                guard let input = direct(space) else { return nil }
-                return PictureReduction.reduceRGBA(input, from: (sw, sh), to: (tw, th))
-            }
-        } else {
-            fastDirect = nil
+            fastDirect = { space in direct(space).flatMap { PictureReduction.reduceRGBA($0, from: (sw, sh), to: (tw, th)) } }
         }
         return Picture(bounds, cost: cost + 1, direct: fastDirect) { [cost, image, prepare] space in
             guard let source = prepare(space).map({ Self.reduced($0, sourceRect, by: transform, cost: cost, image: image, space: space) })?.sample else { return nil }
@@ -391,7 +386,7 @@ private final class Picture: PlatformPicture {
 
     func cropped(to rect: CGRect) -> PlatformPicture {
         let bounds = extent.clipped(to: rect)
-        return Picture(bounds, cost: cost + 1, encoded: encoded?.cropped(to: rect) as? Picture) { [prepare] space in
+        return Picture(bounds, cost: cost + 1, encoded: encoded?.cropped(to: rect) as? Picture, direct: NSEqualRects(bounds, extent) ? direct : nil) { [prepare] space in
             guard let source = prepare(space) else { return nil }
             return Source(row: { first, y, line in
                 let covered = { (i: Int) in bounds.covers(CGPoint(x: first + CGFloat(i) + 0.5, y: y)) }
@@ -457,15 +452,13 @@ private final class Picture: PlatformPicture {
         guard let width = Int(exactly: ceil(bounds.size.width)), let height = Int(exactly: ceil(bounds.size.height)),
               (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
               width * height <= Self.maximumPixels else { return Self.unavailable(extent) }
-        let fastDirect: ((PictureSpace) -> [UInt8]?)?
+        var fastDirect: ((PictureSpace) -> [UInt8]?)?
         if let direct = rawDirect, bounds.size.width == CGFloat(width), bounds.size.height == CGFloat(height) {
             fastDirect = { [cost] space in
                 guard let input = direct(space),
                       let kernel = PictureGaussian(width: width, height: height, sigma: sigma, cost: cost, reserve: space.reserveFilter) else { return nil }
                 return kernel.applyRGBA(input)
             }
-        } else {
-            fastDirect = nil
         }
         return Picture(extent, cost: cost + 1, direct: fastDirect) { [prepare, cost] space in
             guard let kernel = PictureGaussian(width: width, height: height, sigma: sigma, cost: cost, reserve: space.reserveFilter),
@@ -489,29 +482,9 @@ private final class Picture: PlatformPicture {
         }
     }
 
-    private func placed(_ make: @escaping () -> PicturePlacedFilter?) -> Picture {
-        let fastDirect: ((PictureSpace) -> [UInt8]?)? = rawDirect.map { direct in
-            { space in
-                guard let input = direct(space), let filter = make() else { return nil }
-                return filter.applyRGBA(input)
-            }
-        }
-        return Picture(extent, cost: cost + 1, direct: fastDirect) { [prepare] space in
-            guard let filter = make() else { return nil }
-            return prepare(space)?.filtered(filter)
-        }
-    }
-
-    func rowFiltered(_ make: @escaping (PictureSpace) -> PictureRowFilter?) -> Picture {
-        let fastDirect: ((PictureSpace) -> [UInt8]?)? = rawDirect.map { direct in
-            { space in
-                guard let input = direct(space), let filter = make(space) else { return nil }
-                return filter.applyRGBA(input)
-            }
-        }
-        return Picture(extent, cost: cost + 1, direct: fastDirect) { [prepare] space in
-            guard let filter = make(space) else { return nil }
-            return prepare(space)?.filtered(filter)
+    func filtered<Filter: PictureFilter>(_ make: @escaping (PictureSpace) -> Filter?) -> Picture {
+        Picture(extent, cost: cost + 1, direct: rawDirect.map { direct in { space in direct(space).flatMap { make(space)?.applyRGBA($0) } } }) { [prepare] space in
+            make(space).flatMap { prepare(space)?.filtered($0) }
         }
     }
 
@@ -523,16 +496,16 @@ private final class Picture: PlatformPicture {
         case let .vignetteAndGrain(vignette, grain):
             guard vignette.isFinite, grain.isFinite else { return Self.unavailable(extent) }
             if vignette == 0, grain <= 0 { return self }
-            return placed { [extent] in PicturePlacedFilter(extent: extent, vignette: vignette, grain: grain) }
+            return filtered { [extent] _ in PicturePlacedFilter(extent: extent, vignette: vignette, grain: grain) }
         case let .temperature(neutral, target):
             guard PictureRowFilter(neutral: neutral, target: target) != nil else { return Self.unavailable(extent) }
             if neutral == target { return self }
-            return rowFiltered { PictureRowFilter(neutral: neutral, target: target, linear: $0.linear, convertP3: $0.isLinearP3) }
+            return filtered { PictureRowFilter(neutral: neutral, target: target, linear: $0.linear, convertP3: $0.isLinearP3) }
         case let .highlightShadow(highlights, shadows):
             guard highlights.isFinite, shadows.isFinite else { return Self.unavailable(extent) }
             let light = min(1, max(0, highlights)), shade = min(1, max(-1, shadows))
             if light == 1, shade == 0 { return self }
-            return rowFiltered { PictureRowFilter(highlights: light, shadows: shade, linear: $0.linear, convertP3: $0.isLinearP3) }
+            return filtered { PictureRowFilter(highlights: light, shadows: shade, linear: $0.linear, convertP3: $0.isLinearP3) }
         case let .toneCurve(values):
             var points: [Float] = [0, 0.25, 0.5, 0.75, 1]
             for (index, value) in values.prefix(5).enumerated() {
@@ -550,7 +523,7 @@ private final class Picture: PlatformPicture {
             }
         case .adjustments(let values):
             if values.isNeutral { return self }
-            return placed { [extent] in PicturePlacedFilter(extent: extent, adjustments: values) }
+            return filtered { [extent] _ in PicturePlacedFilter(extent: extent, adjustments: values) }
         case let .polynomial(a, b, c, d):
             let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
             guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }
@@ -570,7 +543,7 @@ private final class Picture: PlatformPicture {
                 return Ink(adjust(color.x), adjust(color.y), adjust(color.z), 1)
             }
         case let .colorCube(data, dimension):
-            return rowFiltered { space in
+            return filtered { space -> PictureRowFilter? in
                 guard space.reserveFilter(bytes: data.count, samples: data.count / 16) else { return nil }
                 return PictureColorCube(data, dimension: dimension)?.filter
             }
@@ -602,7 +575,7 @@ private final class Picture: PlatformPicture {
         init(_ correction: PictureRowFilter) { self.correction = correction }
 
         func enhance(_ picture: PlatformPicture) -> PlatformPicture {
-            (picture as? Picture)?.rowFiltered { [correction] _ in correction } ?? picture
+            (picture as? Picture)?.filtered { [correction] _ in correction } ?? picture
         }
     }
 

@@ -18,14 +18,14 @@ import Postbox
 import TelegramEngineBackend
 import TelegramUtils
 
-private func notificationCategoryFocus(_ section: InAppSettingsSection.NotificationsSubSection.ChatNotificationSubSection) -> String {
-    switch section {
-    case .edit: return ""
-    case .show: return "enabled"
-    case .preview: return "previews"
-    case .sound: return "sound"
-    case .add_exception: return "addException"
-    case .delete_exceptions: return "deleteAll"
+private func notificationCategoryFocus(_ row: String?) -> String {
+    switch row {
+    case "show", "new": return "enabled"
+    case "preview", "show-sender": return "previews"
+    case "sound", "important": return row ?? ""
+    case "add-exception": return "addException"
+    case "delete-exceptions": return "deleteAll"
+    default: return ""
     }
 }
 
@@ -42,27 +42,6 @@ private func notificationGeneralFocus(_ section: InAppSettingsSection.Notificati
     case .new_contacts: return "joinedNotifications"
     case .reset: return "reset"
     default: return ""
-    }
-}
-
-private func storiesNotificationFocus(_ section: InAppSettingsSection.NotificationsSubSection.StoriesNotificationSubSection?) -> String {
-    switch section {
-    case .new: return "enabled"
-    case .important: return "important"
-    case .show_sender: return "previews"
-    case .sound: return "sound"
-    case .add_exception: return "addException"
-    case .delete_exceptions: return "deleteAll"
-    case .none: return ""
-    }
-}
-
-private func reactionsNotificationFocus(_ section: InAppSettingsSection.NotificationsSubSection.ReactionsNotificationSubSection?) -> String {
-    switch section {
-    case .messages: return "messages"
-    case .show_sender: return "showSender"
-    case .sound: return "sound"
-    case .stories, .none: return ""
     }
 }
 
@@ -97,6 +76,11 @@ extension LinkResolver {
         func category(_ category: String, _ focus: String, stories: Bool = false) {
             afterComplete(LoomScreens.open("settings.notificationcategory", context: context, state: ["category": .string(category), "stories": .bool(stories), "focus": .string(focus)], presentation: .push, navigation: navigation) != nil)
         }
+        func refused(_ text: String = L.unscoped.unknownError) { LoomAppUI.info(text, for: window) }
+        func loaded<T, E>(_ signal: Signal<T, E>, _ show: @escaping (T) -> Void) {
+            let answer = signal |> map(Optional.init) |> `catch` { _ -> Signal<T?, NoError> in .single(nil) } |> then(.single(nil)) |> take(1)
+            _ = pending(answer).start(next: { $0.map(show) ?? refused() })
+        }
         switch section {
         case .themes, .appearance(nil): return page("settings.appearance")
         case .appearance(.text_size): return page("settings.appearance", focus: "theme_text_size")
@@ -108,7 +92,7 @@ extension LinkResolver {
         case .devices(.auto_terminate): return page("settings.sessions", focus: "ttl")
         case .devices(.terminate_sessions):
             LoomAppUI.ask(L.recentSessions.confirmTerminateOthers, for: window) { answer in
-                if answer.ok { _ = pending(context.activeSessionsContext.removeOther()).start() }
+                if answer.ok { _ = pending(context.activeSessionsContext.removeOther()).start(error: { refused($0 == .freshReset ? L.recentSessions.errorFreshReset : L.unscoped.unknownError) }) }
             }
         case .folders(nil), .folders(.edit): return push(LoomScreens.controller("settings.folders", context: context, native: ["environment": context]) as? LoomScreenHost)
         case .folders(.new): return page("settings.folders.folder", native: ["environment": context, "filter": ChatListFilter.new(excludeIds: []), "isNew": true])
@@ -120,22 +104,15 @@ extension LinkResolver {
             let reset: () -> Void = { [context] in context.bindings.rootNavigation().removeUntil { ($0 as? LoomScreenController)?.screenId == "settings.privacy" } }
             return page("settings.twostep", native: ["resetRoot": reset])
         case .privacy(.email):
-            let data: Signal<TwoStepAuthData?, NoError> = context.engine.auth.twoStepAuthData() |> map(Optional.init) |> `catch` { _ in .single(nil) }
-            _ = pending(data).start(next: { data in
-                LoomScreens.open("passkeys.setup_email", context: context, state: ["hasPattern": .bool(data?.loginEmailPattern != nil)], presentation: .modal)
-            })
+            loaded(context.engine.auth.twoStepAuthData()) {
+                LoomScreens.open("passkeys.setup_email", context: context, state: ["hasPattern": .bool($0.loginEmailPattern != nil)], presentation: .modal)
+            }
         case .privacy(.auto_delete):
-            _ = pending(context.engine.privacy.requestAccountPrivacySettings()).start(next: { privacy in
-                let updated: (Int32, Bool) -> Void = { timeout, _ in
-                    _ = context.engine.privacy.updateGlobalMessageRemovalTimeout(timeout: timeout).start()
-                }
-                LoomScreens.open("settings.autoremove", context: context, native: ["privacy": privacy, "updated": updated], presentation: .push, navigation: navigation)
-            })
+            loaded(context.engine.privacy.requestAccountPrivacySettings()) { _ in LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation) }
         case let .privacy(section?):
-            if let kind = selectivePrivacyKind(for: section) {
-                _ = pending(context.engine.privacy.requestAccountPrivacySettings()).start(next: { info in
-                    LoomScreens.open("settings.privacy.selective", context: context, native: ["kind": kind, "settings": info], presentation: .push, navigation: navigation)
-                })
+            guard let kind = selectivePrivacyKind(for: section) else { break }
+            loaded(context.engine.privacy.requestAccountPrivacySettings()) {
+                LoomScreens.open("settings.privacy.selective", context: context, native: ["kind": kind, "settings": $0], presentation: .push, navigation: navigation)
             }
         case .enable_log:
             if !Logger.shared.logToFile {
@@ -149,10 +126,7 @@ extension LinkResolver {
         case .send_gift(nil): multigift(context: context)
         case .send_gift(.self_): present(LoomScreens.modal("stars.gifting", context: context, native: ["peerId": context.peerId]))
         case .ask_question:
-            _ = pending(context.engine.peers.supportPeerId()).start(next: { peerId in
-                guard let peerId else { return }
-                context.pushChat(peerId, in: navigation)
-            })
+            loaded(context.engine.peers.supportPeerId() |> mapToSignal { $0.map(Signal.single) ?? .complete() }) { context.pushChat($0, in: navigation) }
         case .faq: _ = pending(resolveFaq(context: context)).start()
         case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
         case .search:
@@ -186,11 +160,11 @@ extension LinkResolver {
                     LoomScreens.open("proxy.edit", context: context, presentation: .push, navigation: navigation)
                 })
             }
-        case let .notifications(.private_chats(chat)): return category("privateChats", chat.map(notificationCategoryFocus) ?? "")
-        case let .notifications(.groups(chat)): return category("groupChats", chat.map(notificationCategoryFocus) ?? "")
-        case let .notifications(.channels(chat)): return category("channels", chat.map(notificationCategoryFocus) ?? "")
-        case let .notifications(.stories(stories)): return category("stories", storiesNotificationFocus(stories), stories: true)
-        case let .notifications(.reactions(reactions)): return page("settings.reactionnotifications", focus: reactionsNotificationFocus(reactions))
+        case let .notifications(.private_chats(chat)): return category("privateChats", notificationCategoryFocus(chat?.rawValue))
+        case let .notifications(.groups(chat)): return category("groupChats", notificationCategoryFocus(chat?.rawValue))
+        case let .notifications(.channels(chat)): return category("channels", notificationCategoryFocus(chat?.rawValue))
+        case let .notifications(.stories(stories)): return category("stories", notificationCategoryFocus(stories?.rawValue), stories: true)
+        case let .notifications(.reactions(reactions)): return page("settings.reactionnotifications", focus: reactions == .stories ? "" : reactions == .show_sender ? "showSender" : reactions?.rawValue ?? "")
         case let .notifications(section): return page("settings.notifications", focus: notificationGeneralFocus(section))
         case .calls(nil): context.mainShell?.showCalls()
         case .calls(.start_call): showNewCallModal(context: context)

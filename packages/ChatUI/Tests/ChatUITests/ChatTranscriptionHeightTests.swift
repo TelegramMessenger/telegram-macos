@@ -35,6 +35,9 @@ extension ChatHistoryMediaModeTests {
             let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), resource: LocalFileReferenceMediaResource(localFilePath: "/unused/voice", randomId: 1), mimeType: round ? "video/mp4" : "audio/ogg", size: 4096, attributes: round ? [.Video(duration: 50, size: .init(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)] : [.Audio(isVoice: true, duration: 50, title: nil, performer: nil, waveform: Data(repeating: 37, count: 48))])
             let forward = forwarded ? MessageForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []) : nil
             let message = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [file], forwardInfo: forward)
+            controller.mutateState { $0.transribe[message.id] = .collapsed(false) }
+            interaction.transcribeAudio(message, .button)
+            XCTAssertEqual(controller.uiState.transribe[message.id], .loading, "A press after a failure asks again")
             controller.mutateState { $0.transribe[message.id] = .collapsed(true) }
             let links = (2...38).map { id -> ChatHistoryEntry in
                 let url = "https://example.org/\(id)"

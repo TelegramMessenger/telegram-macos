@@ -55,3 +55,8 @@ test "opens directly with loaded topics and follows subsequent updates" {
     handle("primary")
     expectCall("ui.done", args: [true])
 }
+
+test "Return presses Done" {
+    key("return")
+    expectCall("ui.done", args: [true], count: 1)
+}

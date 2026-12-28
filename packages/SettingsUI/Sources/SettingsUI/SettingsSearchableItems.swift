@@ -139,7 +139,7 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
 }
 
 func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsSearchableItem<Context>], NoError> {
-    let canAddAccount = otherActiveAccountCount(context: context) |> take(1) |> map { $0 + 1 < maximumNumberOfAccounts }
+    let accountCount = context.sharedContext.activeAccountsWithInfo |> map { $0.accounts.count } |> distinctUntilChanged
     let proxyServers = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
         |> map { ($0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings).servers }
     let localizationList = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.LocalizationList())
@@ -148,13 +148,13 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context) 
             let active = sharedData.entries[SharedDataKeys.localizationSettings]?.get(LocalizationSettings.self)?.primaryComponent.languageCode
             return settingsSearchLocalizations(saved: list.availableSavedLocalizations, official: list.availableOfficialLocalizations, activeLanguageCode: active)
         }
-    return combineLatest(canAddAccount, localizations, proxyServers)
-        |> map { canAddAccount, localizations, proxyServers in
-            let facts = Value.record([
-                "canAddAccount": .bool(canAddAccount),
+    return combineLatest(accountCount, localizations, proxyServers)
+        |> map { count, localizations, proxyServers in
+            settingsSearchItems("catalog", [
+                "canAddAccount": .bool(count < maximumNumberOfAccounts),
+                "accountCount": .int(count),
                 "proxyKinds": .list(proxyServers.map { .string($0.loomKind) }),
                 "languages": .list(localizations.map { .record(["code": .string($0.languageCode), "title": .string($0.title), "localized": .string($0.localizedTitle)]) }),
-            ])
-            return settingsSearchItems("catalog", facts) { settingsSearchOpen($0) }
+            ]) { settingsSearchOpen($0) }
         }
 }

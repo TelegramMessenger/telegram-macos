@@ -1,8 +1,10 @@
 import AppWiring
+import ChatListUI
 @testable import ChatExportUI
 import Foundation
 import HiddenChats
 import InputDataUI
+import Localization
 import LoomNavigation
 import LoomUI
 import Postbox
@@ -93,6 +95,19 @@ final class ContextWiringTests: WiringTestCase {
     func testATestAccountUsesTheRepliesOfTheTestServer() throws {
         _ = try account()
         XCTAssertEqual(repliesPeerId, test_repliesPeerId)
+    }
+
+    func testARefusedChangeOfATopicIsSaid() throws {
+        let context = try account(), provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        let said = expectation(description: "the person is told")
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
+            XCTAssertTrue("\(spec)".contains(translate(key: "UnknownError", [])))
+            said.fulfill()
+        }
+        let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404))
+        ChatListRowItem.toggleTopic(context: context, peerId: unknown, threadId: 5, isClosed: false)
+        wait(for: [said], timeout: 5)
     }
 }
 

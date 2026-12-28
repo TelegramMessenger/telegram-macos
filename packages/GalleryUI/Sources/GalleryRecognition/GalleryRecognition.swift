@@ -192,35 +192,14 @@ public final class GalleryRecognition {
             return
         }
         liftSubject(at: windowPoint, completion: { subject in
-            let signal: Signal<String?, NoError> = Signal { subscriber in
-                subscriber.putNext(GalleryRecognition.writeSticker(subject))
-                subscriber.putCompletion()
-                return EmptyDisposable
+            Queue.concurrentDefaultQueue().async {
+                let path = NSTemporaryDirectory() + "subject_sticker_\(arc4random64()).webp"
+                guard let data = subject.stickerData(), FileManager.default.createFile(atPath: path, contents: data) else { return }
+                Queue.mainQueue().async { send(path) }
             }
-            |> runOn(.concurrentDefaultQueue())
-            |> deliverOnMainQueue
-            
-            _ = signal.start(next: { path in
-                if let path {
-                    send(path)
-                }
-            })
         })
     }
-    
-    @available(macOS 14.0, *)
-    private static func writeSticker(_ subject: TextRecognizing.Subject) -> String? {
-        guard let data = subject.stickerData() else {
-            return nil
-        }
-        let path = NSTemporaryDirectory() + "subject_sticker_\(arc4random64()).webp"
-        do {
-            try data.write(to: URL(fileURLWithPath: path))
-        } catch {
-            return nil
-        }
-        return path
-    }
+
     @available(macOS 10.15, *)
     public func canTranslate() -> Bool {
         guard let result = result as? TextRecognizing.Result, case let .finish(_, text, _) = result else { return false }

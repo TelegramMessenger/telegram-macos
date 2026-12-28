@@ -323,7 +323,7 @@ final class CallVideoLayerTests: XCTestCase {
     }
 
     func testACallWindowKeepsTheRulesOfFullScreenZoomAndChildren() throws {
-        let window = peerCallWindow(CGSize(width: 720, height: 560))
+        let window = try XCTUnwrap(peerCallWindow(CGSize(width: 720, height: 560)) as? PortableCallWindow)
         window.comeForward()
         var full: [Bool] = []
         let watching = window.fullScreen.start(next: { full.append($0) })
@@ -338,8 +338,11 @@ final class CallVideoLayerTests: XCTestCase {
         window.toggleFullScreen(nil)
         XCTAssertEqual(left, 2)
         window.isPinned = true
+        XCTAssertTrue(window.isPinned)
+        XCTAssertTrue(window.staysOnTop)
         window.styleForCall()
         XCTAssertFalse(window.isPinned)
+        XCTAssertFalse(window.staysOnTop)
         let overlay = window.makeOverlay(LoomHostView(frame: .zero), size: CGSize(width: 100, height: 50))
         XCTAssertFalse(overlay.isVisible)
         window.attach(overlay)

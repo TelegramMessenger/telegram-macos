@@ -11,6 +11,7 @@ crate = Path(__file__).resolve().parent
 repository = crate.parents[1]
 module = "packages/SwiftMath/Sources/SwiftMath/"
 platform = "packages/PlatformServices/Sources/"
+module_revision = "629cc37101c6dd342be682e5b8ad9daac8d1b34f"
 platform_revision = "bda6b90a81e911f1d18eba131422d1d6920c4763"
 sources = [
     module + "MathRender/MTFont.swift",
@@ -205,6 +206,11 @@ final class MeasuringFont: PlatformFormulaFont {
     }
 }
 
+func words(_ text: String, _ font: PlatformFormulaFont) -> [String] {
+    guard let font = font as? OpenTypeFormulaFont ?? (font as? MeasuringFont)?.font else { return [text] }
+    return text.unicodeScalars.contains { font.glyphIndex(for: $0) == 0 } ? [text] : text.map { String($0) }
+}
+
 extension Dump {
     mutating func exact(_ values: CGFloat...) {
         for value in values {
@@ -391,10 +397,8 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
 
 
 def original(path, revision):
-    if revision is None and path.startswith(platform):
-        revision = platform_revision
     if revision is None:
-        return (repository / path).read_bytes()
+        revision = platform_revision if path.startswith(platform) else module_revision
     return subprocess.run(["git", "show", f"{revision}:{path}"], cwd=repository, check=True, stdout=subprocess.PIPE).stdout
 
 
@@ -414,6 +418,9 @@ def build_swift(out, revision):
         if path.endswith("/MTFont.swift"):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
+        if path.endswith("/MTTypesetter+Line.swift"):
+            text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
+            text = replaced(text, "text: String(character),", "text: word,")
         names.append(path.rpartition("/")[2])
         (folder / names[-1]).write_text(text, encoding="utf-8")
     for name in resources:
@@ -515,7 +522,7 @@ def print_times(swift, rust, out):
 def main():
     parser = argparse.ArgumentParser(description="Compare the Swift reader and layout of formulas with the Rust ones")
     parser.add_argument("out", type=Path, help="folder for the programs and the cases")
-    parser.add_argument("--revision", help="commit that still has the Swift module")
+    parser.add_argument("--revision", help="another commit that still has the Swift module")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--count", type=int, default=100_000, help="number of random formulas")
     parser.add_argument("--time", action="store_true", help="measure both")

@@ -24,7 +24,7 @@ private struct MessagePartsReader {
     mutating func string() -> String? {
         guard let n = number(), n >= 0, n <= bytes.count - cursor else { return nil }
         defer { cursor += n }
-        return String(validating: bytes[cursor ..< cursor + n], as: UTF8.self)
+        return String(decoding: bytes[cursor ..< cursor + n], as: UTF8.self)
     }
 
     mutating func marks(_ source: [ChatTextInputAttribute], length: Int) -> [ChatTextInputAttribute]? {

@@ -42,6 +42,22 @@ final class RecorderWiringTests: WiringTestCase {
         waitUntil("The recording is scheduled") { chat.presentation.recordingState == nil && times == [.distantFuture] }
     }
 
+    func testAScheduledPollAndPlaceStayUntilTheirTimeIsChosen() throws {
+        watch("app.date_picker", asModal: true)
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .scheduled)
+        var times: [Date?] = [], isClosed = false, isConfirmed = false
+        chat.sendMedias = { _, _, _, _, _, schedule, _, _, _ in times.append(schedule?.date) }
+        func choose() throws { try XCTUnwrap(OpenedScreen.opened.last?.native("selected", as: ((Date, Int32?) -> Void).self))(.distantFuture, nil) }
+        chat.sendPoll(TelegramMediaDice(emoji: "🎲", value: nil), caption: ChatTextInputState()) { isClosed = true }
+        XCTAssertTrue(!isClosed && times.isEmpty)
+        try choose()
+        XCTAssertTrue(isClosed && times == [.distantFuture])
+        chat.confirmLocationSend(analyticsContext: Analytics.shared.unresolvedContext()) { isConfirmed = true }
+        XCTAssertFalse(isConfirmed)
+        try choose()
+        XCTAssertTrue(isConfirmed && chat.locationSchedule?.date == .distantFuture)
+    }
+
     func testARecordingIsKeptUntilItIsUploadedAndQueued() throws {
         let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), box = context.account.postbox.mediaBox
         let sound = Data("sound".utf8), file = try folder().appendingPathComponent("recording"), isKept = { FileManager.default.fileExists(atPath: file.path) }

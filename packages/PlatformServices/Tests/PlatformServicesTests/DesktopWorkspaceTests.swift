@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopWorkspaceTests: XCTestCase {
@@ -73,6 +74,28 @@ final class DesktopWorkspaceTests: XCTestCase {
         workspace.open([file, link, bad], withApplicationAt: otherApp)
         XCTAssertEqual(workspace.localFiles, [file, file])
         XCTAssertEqual(workspace.uris, [link.absoluteString, link.absoluteString])
+    }
+
+    func testOnlyADocumentOpensItsProgramAndEverythingElseShowsTheFolder() throws {
+        let base = RecordingBaseWorkspace(), workspace = RecordingDesktopWorkspace(base: base)
+        let documents = ["a.pdf", "a.TXT", "a.docx", "a.xlsx", "a.pptx", "a.odt", "a.ods", "a.odp", "a.epub", "a.exe.pdf", "a.pdf. . "]
+        let others = ["a.pdf.exe", "a.doc", "a.html", "a.svg", "a.slk", "pdf", ".pdf", "a.", "a.\u{202E}pdf", "a\u{202E}fdp.pdf"]
+        let folder = temporaryFolder()
+        for name in documents + others + ["plain.pdf", "protected.pdf", "failed.pdf"] { try Data().write(to: folder.appendingPathComponent(name)) }
+        XCTAssertNoThrow(try FileManager.default.createDirectory(at: folder.appendingPathComponent("directory.pdf"), withIntermediateDirectories: false))
+        try? FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.pdf"), withDestinationURL: folder.appendingPathComponent("a.pdf.exe"))
+        var refusals = 0
+        func show(_ name: String, opens: Bool = true, refused: (() -> Void)? = nil) {
+            PlatformFilePreview(file: URL(fileURLWithPath: "/shown"), original: folder.appendingPathComponent(name, isDirectory: false), title: name, refused: refused, opens: opens).showInFolder(workspace)
+        }
+        (documents + others + ["directory.pdf", "link.pdf", "gone.pdf"]).forEach { show($0) }
+        show("plain.pdf", opens: false)
+        show("protected.pdf", refused: { refusals += 1 })
+        workspace.succeeds = false
+        show("failed.pdf")
+        XCTAssertEqual(workspace.localFiles.map(\.lastPathComponent), documents + ["failed.pdf"])
+        XCTAssertEqual(base.calls, Array(repeating: "reveal:1", count: others.count + 5))
+        XCTAssertEqual(refusals, 1)
     }
 
     func testGroupFileViewerItemsPreservesOrderAndRespectsKeyFunction() throws {
@@ -153,12 +176,13 @@ final class DesktopWorkspaceTests: XCTestCase {
 
 private final class RecordingDesktopWorkspace: DesktopWorkspace {
     var localFiles: [URL] = []
+    var succeeds = true
     var uris: [String] = []
     var browserCalls: [(urls: [URL], application: URL)] = []
 
     override func openLocalFile(_ url: URL) -> Bool {
         localFiles.append(url)
-        return true
+        return succeeds
     }
 
     override func openURI(_ uri: String) -> Bool {

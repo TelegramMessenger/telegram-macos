@@ -14,7 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CATALOG = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 CALL = re.compile(r"\bLoomScreenRegistry\s*\.\s*register(?:Screen)?\b")
 HOST = re.compile(r'^meta host = "([^"]+)"', re.M)
-CLASS = re.compile(r"^(?:(?:public|package|internal|open|final|@\w+)\s+)*(?:class|extension)\s+(\w+)\s*:(?:(?!\bwhere\b)[^{}\x22/])*?\bLoomBoundLibrary\b", re.M)
+CLASS = re.compile(r"^[ \t]*(?:(?P<mods>(?:(?:public|package|internal|open|final|private|fileprivate|@\w+)\s+)*))(?P<kind>class|extension)\s+(?P<name>\w+)\s*:(?:(?!\bwhere\b)[^{}\x22/])*?\bLoomBoundLibrary\b", re.M)
+PRIVATE_CLASS = re.compile(r"^[ \t]*(?:(?:public|package|internal|open|final|@\w+)\s+)*(?:private|fileprivate)\s+(?:final\s+)?class\s+(\w+)\b", re.M)
 NESTED = re.compile(r"<[^<>{}]*>|\([^(){}]*\)")
 POLICY = ("A Loom screen is known from its document (issue #939): `requires account, slot` in the header, its `state` slots as "
           "parameters, and libraries named by `binding` in TelegramLibraries.json. Nothing registers a screen in Swift.")
@@ -30,7 +31,26 @@ def bound_classes(source):
     source, count = re.sub(r"//[^\n]*|->", " ", source), 1
     while count:
         source, count = NESTED.subn("", source)
-    return CLASS.findall(source)
+    depth = 0
+    top_level_lines = []
+    for line in source.splitlines(keepends=True):
+        if depth == 0:
+            top_level_lines.append(line)
+        else:
+            top_level_lines.append("\n" if line.endswith("\n") else "")
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            depth = 0
+    top_level = "".join(top_level_lines)
+    private_names = set(PRIVATE_CLASS.findall(top_level))
+    found = []
+    for match in CLASS.finditer(top_level):
+        mods = (match.group("mods") or "").split()
+        name = match.group("name")
+        if "private" in mods or "fileprivate" in mods or name in private_names:
+            continue
+        found.append(name)
+    return found
 
 
 def scan(root):

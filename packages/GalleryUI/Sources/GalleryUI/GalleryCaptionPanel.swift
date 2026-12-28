@@ -1,4 +1,5 @@
 import InlineStickerLayer
+import InAppSettings
 import InputDataUI
 import Foundation; import InputTextView
 import LoomCore
@@ -347,7 +348,7 @@ final class GalleryCaptionPanel {
                 LoomView.copyPlainText(resolved)
             } else if let selected, interactions.copy?() != true {
                 let text = section.content.original.attributedSubstring(from: selected)
-                if !interactions.copyAttributedString(text) { LoomView.copyPlainText(text.string) }
+                if !FastSettings.enableRTF || !interactions.copyAttributedString(text) { LoomView.copyPlainText(text.string) }
             }
         }
     }

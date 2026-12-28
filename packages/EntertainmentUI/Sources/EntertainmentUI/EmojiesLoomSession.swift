@@ -211,6 +211,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     public func attach(_ screen: LoomScreenController) {
         guard let arguments else { return }
         self.arguments = nil
+        if presentation !== theme { screen.presentationOverride = presentation }
         if let analyticsScreen { screen.analyticsScreen = analyticsScreen }
         if let chat: any ChatInteractionProtocol = arguments.native("chatInteraction") {
             if let interactions = EntertainmentPanel.binding(context.bindings.entertainment())?.interactions {

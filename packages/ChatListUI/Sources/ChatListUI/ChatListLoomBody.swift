@@ -321,15 +321,10 @@ final class ChatListLoomBody {
         let miniAppMenu = ChatListMiniAppMenu()
         screen.onEvent = { [weak self] event, args in
             guard let self, let key = args.first?.asString else { return }
-            if event == "applyToChats", let keys = args.last?.asList, !context.isFrozen {
-                let peers = keys.compactMap { value -> PeerId? in
-                    guard let id = value.asString, let item = row(id), case .chat = item.mode,
-                          !item.isAd, key != "archive" || item.canArchive else { return nil }
-                    return item.peerId
-                }
-                guard !peers.isEmpty else { return }
+            if event == "applyToChats", let ids = args.last?.asList, !context.isFrozen {
+                let peers = ids.compactMap(PeerId.init(loomArgument:))
                 if key == "read" { ChatListRowItem.markAsRead(context: context, peerIds: peers) }
-                if key == "archive" { ChatListRowItem.move(context: context, peerIds: peers, to: .archive) }
+                else { ChatListRowItem.move(context: context, peerIds: peers, to: key == "archive" ? .archive : .root) }
                 return
             }
             if event == "copyMiniAppText", let view = self.screen.loomView, let caption = args.last?.asString {
@@ -978,7 +973,7 @@ final class ChatListLoomBody {
         refreshPluginBadges()
         screenResources.scrollObserver = loomView.addScrollObserver { [weak self] element in
             guard let self else { return }
-            self.screenResources.pluginBadges?.update(in: self, context: self.context)
+            self.screenResources.pluginBadges?.scheduleUpdate(in: self, context: self.context)
             let y = element.scrollOffset.y
             let previous = self.lastScrollY
             self.lastScrollY = y

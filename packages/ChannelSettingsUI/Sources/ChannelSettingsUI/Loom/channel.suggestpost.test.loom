@@ -104,3 +104,33 @@ test "direct link follows the channel address and becomes unavailable when disab
     expectCall("ui.copy", count: 1)
     expectCall("ui.modal", count: 1)
 }
+
+test "a changed switch or price counts as unsaved until it is saved" {
+    scenario("refused")
+    expect(!hasDraft())
+    tap("toggle")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    tap("toggle")
+    expect(!hasDraft())
+    handle("update", args: ["price", 0.25])
+    expect(hasDraft())
+    handle("update", args: ["price", 0.05])
+    expect(stars() == 500 && !hasDraft())
+    handle("priceSelected", args: [700])
+    expect(hasDraft())
+    set(bar: ["loading": true])
+    expect(!hasDraft())
+    set(bar: ["loading": false])
+    handle("done")
+    expect(hasDraft())
+}
+
+test "a price set while direct messages stay off isn't unsaved" {
+    scenario("off")
+    tap("toggle")
+    handle("update", args: ["price", 0.25])
+    expect(hasDraft())
+    tap("toggle")
+    expect(!hasDraft())
+}

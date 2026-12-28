@@ -91,6 +91,17 @@ test "Absent actions reserve no footer space" {
     expect(state("output").action == [70.25, 225, 85, 18])
 }
 
+test "A poll says when it ends, and when the results come if they are hidden until then" {
+    handle("read", args: [2065, 2000, false])
+    expect(state("output").title == "ends in 01:05")
+    handle("read", args: [2065, 2000, true])
+    expect(state("output").title == "results in 01:05")
+    handle("read", args: [88400, 2000, false])
+    expect(state("output").title == "ends in 1d")
+    handle("read", args: [88400, 2000, true])
+    expect(state("output").title == "results in 1d")
+}
+
 test "Countdowns keep the exact hour, day and expiry thresholds" {
     handle("read", args: [2005, 2000])
     expect(state("output").duration == "00:05")
@@ -107,7 +118,6 @@ test "Countdowns keep the exact hour, day and expiry thresholds" {
     expect(state("output").duration == "23:59:59")
     handle("read", args: [88400, 2000])
     expect(state("output").duration == "1d")
-    expect(state("output").title == "results in 1d")
     handle("read", args: [261199, 2000])
     expect(state("output").duration == "2d")
     handle("read", args: [2000, 2000])

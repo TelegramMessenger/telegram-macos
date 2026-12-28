@@ -12,12 +12,17 @@ public struct PlatformGlyphMetrics {
 
 public protocol PlatformFormulaFont: AnyObject {
     var unitsPerEm: Int { get }
+    var measuresControlPoints: Bool { get }
     func glyph(named name: String) -> UInt16
     func name(of glyph: UInt16) -> String
     func glyph(for character: Character) -> UInt16
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics
     func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage?
+}
+
+public extension PlatformFormulaFont {
+    var measuresControlPoints: Bool { false }
 }
 
 public protocol PlatformFormulaFonts: AnyObject {

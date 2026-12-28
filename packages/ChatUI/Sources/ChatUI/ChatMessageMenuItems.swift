@@ -220,7 +220,7 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
 }
 
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
-    layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
+    FastSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
 private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRange? = nil) {
@@ -454,7 +454,7 @@ func buildChatMenuItems(
             copyAttributedText(textLayout)
         }
     }
-    actions["delete"] = { data.chatInteraction.deleteMessages([data.message.id], nil) }
+    actions["delete"] = { data.chatInteraction.deleteMessages(ChatMenuItemsData.selectTargets(message: data.message, group: entry?.messages, useGroupIfNeeded: useGroupIfNeeded), nil) }
 
     let selectionIds = chatInteraction.presentation.selectionState?.selectedIds
     if let selectedIds = selectionIds {
@@ -628,21 +628,7 @@ private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?
     }
 }
 
-private func buildChatMenuGeneralFacts(
-    _ facts: inout [String: Value],
-    actions: inout [String: () -> Void],
-    customRows: inout [String: (LoomRecord) -> [ContextMenuItem]],
-    data: ChatMenuItemsData,
-    message: Message,
-    entry: ChatHistoryEntry?,
-    chatInteraction: ChatInteraction,
-    useGroupIfNeeded: Bool,
-    source: ChatMenuItemSource,
-    fromAdPromo: Bool,
-    translationOrigin: AnalyticsContext,
-    isService: Bool,
-    protected: Bool
-) {
+private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, entry: ChatHistoryEntry?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource, fromAdPromo: Bool, translationOrigin: AnalyticsContext, isService: Bool, protected: Bool) {
     let peer = data.message.peers[data.message.id.peerId]
     let peerId = data.peerId
     let messageId = data.message.id
@@ -738,11 +724,8 @@ private func buildChatMenuGeneralFacts(
         actions["blockAuthor"] = {
             let spec = messageMenuPresentation(["kind": .string("blockAuthor"), "user": .bool(author.isUser), "name": .string(author.displayTitle)])
             ChatSendPresentation.present(spec, in: context) { answer in
-                if answer.selected[0] == true {
-                    _ = data.chatInteraction.messageWait(combineLatest(context.engine.peers.reportPeerMessages(messageIds: [messageId], reason: .spam, message: ""), context.setBlocked(author.id)), on: messageId)?.start()
-                } else {
-                    _ = data.chatInteraction.messageWait(context.setBlocked(author.id), on: messageId)?.start()
-                }
+                let report: Signal<Bool, NoError> = answer.selected[0] == true ? context.engine.peers.reportRepliesMessage(messageId: messageId, deleteMessage: false, deleteHistory: false, reportSpam: true) |> map { _ -> Bool in } : .complete()
+                _ = data.chatInteraction.messageWait(report |> then(context.setBlocked(author.id)), on: messageId)?.start()
             }
         }
     }
@@ -1060,11 +1043,9 @@ private func buildChatMenuTranslationFacts(
                     actions["copySelected"] = { [weak textLayout] in
                         if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
                         if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
-                           let selectedText = textLayout.value.substring(range) {
-                            if !copyLayoutText(textLayout, range: range) {
-                                let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
-                                Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
-                            }
+                           let selectedText = textLayout.value.substring(range), !copyLayoutText(textLayout, range: range) {
+                            let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
+                            Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
                         }
                     }
                 }
@@ -1208,16 +1189,7 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
     }
 }
 
-private func buildChatMenuForwardFacts(
-    _ facts: inout [String: Value],
-    actions: inout [String: () -> Void],
-    customRows: inout [String: (LoomRecord) -> [ContextMenuItem]],
-    data: ChatMenuItemsData,
-    message: Message,
-    chatInteraction: ChatInteraction,
-    useGroupIfNeeded: Bool,
-    source: ChatMenuItemSource
-) {
+private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
     let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: [data.message] + msgs)

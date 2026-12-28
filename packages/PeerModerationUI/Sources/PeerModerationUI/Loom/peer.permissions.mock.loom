@@ -22,6 +22,15 @@ scenario "default" {
     ])
 }
 
+scenario "refused" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.setDefaultRights", ["error": "failed"])
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", ["value": ["kind": "channel", "isForum": false, "isPublic": true, "defaultFlags": 0, "maxStars": 10000, "commissionPermille": 850]])
+}
+
 scenario "changed elsewhere" {
     width(480)
     height(1600)

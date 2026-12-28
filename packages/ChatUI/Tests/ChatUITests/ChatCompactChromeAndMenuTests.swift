@@ -12,11 +12,11 @@ final class ChatCompactChromeAndMenuTests: ChatUITestCase {
         XCTAssertEqual(ChatCompactCallCard.arrowY(containerHeight: 36, arrowHeight: 10), 22)
 
         let failedStamp = ChatCompactStickerStamp(date: CGSize(width: 44, height: 12), state: nil, read: nil, stateIsEnd: true, overlay: true,
-                                                  hasEffect: false, rightLead: 0, failed: CGSize(width: 14, height: 14))
+                                                  rightLead: 0, failed: CGSize(width: 14, height: 14))
         XCTAssertLessThan(try XCTUnwrap(failedStamp.failed).maxX, try XCTUnwrap(failedStamp.date).minX)
 
         let sendingStamp = ChatCompactStickerStamp(date: CGSize(width: 44, height: 12), state: nil, read: nil, stateIsEnd: true, overlay: true,
-                                                   hasEffect: false, rightLead: 0, sending: true)
+                                                   rightLead: 0, sending: true)
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(sendingStamp.sending).minX, try XCTUnwrap(sendingStamp.date).maxX)
     }
 

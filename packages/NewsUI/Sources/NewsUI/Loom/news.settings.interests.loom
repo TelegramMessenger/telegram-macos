@@ -15,6 +15,10 @@ state picked = nil
 
 func topics() = interests ?? initialInterests
 
+on key(name) {
+    if name == "return" { emit("primary") } else { ui.pass() }
+}
+
 on primary() { ui.done(true) }
 
 on appear() {

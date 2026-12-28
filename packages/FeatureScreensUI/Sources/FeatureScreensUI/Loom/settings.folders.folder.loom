@@ -14,6 +14,7 @@ meta ready = "data"
 import "./feature.shared.loom"
 import actions from "./sidebar.folder.actions.loom"
 import ui
+import scroll
 import folderEditor
 import navigate
 
@@ -157,6 +158,7 @@ on done() {
     if !saving {
         if !validTitle() {
             ui.shake("name")
+            scroll.to("name")
         } else if matchesAllChats(data.categoryPeers) {
             ui.toast(l10n("ChatList.Filter.Error.LikeChats"))
         } else if isEmptyFolder() {
@@ -231,6 +233,7 @@ on shareInvite() {
         let excluded = excludedIds(data.categoryPeers)
         if !validTitle() {
             ui.shake("name")
+            scroll.to("name")
         } else if count(included) > 0 {
             emit("shakeRows", "inc.", included)
             ui.toast(l10n("ChatList.Filter.InviteLink.IncludeExcludeError"))

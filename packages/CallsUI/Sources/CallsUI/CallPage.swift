@@ -101,9 +101,10 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
     private static func key(_ id: MessageId) -> String { "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)" }
 
     private func redial(_ key: String, _ call: LoomCall, _ context: any AccountContextProtocol) {
-        guard let (message, peerId) = calls[key] else { return call.fail("failed") }
-        guard case let .conferenceCall(conference)? = (message.media.first as? TelegramMediaAction)?.action else {
-            return call.complete(phoneCall(context: context, peerId: peerId) |> deliverOnMainQueue |> map { applyUIPCallResult(context, $0) })
+        guard let (message, peerId) = calls[key], let action = (message.media.first as? TelegramMediaAction)?.action else { return call.fail("failed") }
+        guard case let .conferenceCall(conference) = action else {
+            let isVideo = if case .phoneCall(_, _, _, true) = action { true } else { false }
+            return call.complete(phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue |> map { applyUIPCallResult(context, $0) })
         }
         guard conference.duration == nil else { return call.reply(.null) }
         let lookup = context.engine.peers.joinCallInvitationInformation(messageId: message.id) |> mapError { error -> String in

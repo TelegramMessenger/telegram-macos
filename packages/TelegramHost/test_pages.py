@@ -207,6 +207,11 @@ OtherHooks.run = run"""}
             with patch.object(program, "start", lambda part: started.append(len(part)) or len(part)):
                 program.run()
         self.assertEqual(started, [pages.PRESSES, 1, pages.PRESSES + 1])
+        seen = []
+        program = pages.Program("Telegram", "day", [{"id": f"p{i}", "click": []} for i in range(pages.PRESSES * 3 + 1)], 1)
+        with patch.object(program, "start", lambda part: seen.append(len(part)) or len(part)):
+            program.run()
+        self.assertEqual(seen, [pages.PRESSES, pages.PRESSES, pages.PRESSES, 1])
 
     def test_a_focused_field_and_page_effects(self):
         for effect in ("already focused", "asks its caller: open"):
@@ -836,7 +841,7 @@ class PageSelectionTests(unittest.TestCase):
 
     def test_only_keeps_all_valid_requests(self):
         for click in (False, True):
-            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"]):
+            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"], ["chat.screen", "chat.screen"]):
                 with self.subTest(click=click, ids=ids):
                     status, visited, errors = self.survey(ids, click)
                     self.assertEqual(status, 0)
@@ -977,6 +982,19 @@ class ProgramLookupTests(unittest.TestCase):
         for system in ("Linux", "Darwin"):
             with self.subTest(system=system):
                 self.survey(program, system=system)
+
+    def test_refused_page_looks_up_host_arguments_once_across_themes(self):
+        calls = []
+
+        class RecordingCode(Code):
+            def natives(self, header, source):
+                calls.append((header, source))
+                return ["peer"]
+
+        refused = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        report = pages.table({"a": {"id": "a"}}, {"a": "meta host = \"Demo.Host\""}, {"day": {"a": refused}, "night": {"a": refused}}, {}, RecordingCode())
+        self.assertEqual(len(calls), 1)
+        self.assertIn("| `a` | no: needs `peer` from its caller |", report)
 
 
 if __name__ == "__main__":

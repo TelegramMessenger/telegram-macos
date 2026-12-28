@@ -4,11 +4,13 @@ import Foundation
 @testable import InputDataUI
 import InputTextView
 @testable import InstantPageUI
+import LoomCore
 import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramLinks
 import XCTest
 
 final class LinkWiringTests: WiringTestCase {
@@ -49,12 +51,13 @@ final class LinkWiringTests: WiringTestCase {
             waitUntil("The settings are saved") { kept.count > count }
         }
         change { _ in ProxySettings(enabled: true, servers: [server], activeServer: server, useForCalls: false) }
-        for link in ["tg://socks", "tg://socks?server=proxy.example&port=none"] {
+        let links = ["tg://socks", "tg://socks?server=proxy.example&port=none", "tg://proxy?server=proxy.example&port=443", "tg://socks?server=proxy.example&port=99999"]
+        for link in links {
             XCTAssertTrue(AppLinks.openSignedOut(link, accountManager: manager))
             change { $0 }
             XCTAssertEqual(kept.last?.activeServer, server, link)
         }
-        XCTAssertEqual(notices, 0)
+        XCTAssertEqual(notices, links.count)
     }
 
     func testAPageAsksBeforeALinkOpensAnotherSiteThanItNames() throws {
@@ -70,6 +73,27 @@ final class LinkWiringTests: WiringTestCase {
             return notices
         }
         XCTAssertEqual(asked, [0, 0, 1])
+    }
+
+    func testALinkToASettingSaysWhatTheServerRefuses() throws {
+        let server = PendingPageServer("resetAuthorizations", "getPassword", "getPrivacy", "getSupport"), context = try account(server: server)
+        let question = "RecentSessions.Confirm.TerminateOthers", unknown = "UnknownError"
+        var said: [Value?] = []
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, reply in
+            if case let .record(spec) = spec { said.append(spec["text"]) }
+            reply(LoomAsk.answer(button: "ok", checked: false))
+        }
+        watch("passkeys.setup_email", asModal: true)
+        let refusals: [(InAppSettingsSection, Int32, [String])] = [(.devices(.terminate_sessions), 406, [question, "RecentSessions.Error.FreshReset"]), (.devices(.terminate_sessions), 400, [question, unknown]),
+                                                                   (.privacy(.email), 400, [unknown]), (.privacy(.last_seen), 400, [unknown]), (.privacy(.auto_delete(nil)), 400, [unknown]), (.ask_question, 400, [unknown])]
+        for (section, code, words) in refusals {
+            said = []
+            execute(inapp: .route(.settings(link: "", section: section), context))
+            waitUntil("The server is asked") { server.requestCount > 0 }
+            server.refuse("REFUSED", code: code)
+            waitUntil("The person hears it: \(section)") { said == words.map { .string(localizedString($0)) } }
+        }
+        XCTAssertTrue(OpenedScreen.opened.isEmpty)
     }
 
     func testTextOfAPageKeepsItsFormatWhenCopied() throws {

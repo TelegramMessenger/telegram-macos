@@ -95,6 +95,7 @@ final class StoryCreationActionsTests: XCTestCase {
             let note = try XCTUnwrap(parts.last)
             XCTAssertEqual(note.convert(note.bounds, to: screen), StoryNotePlacement().frame(in: size), rows)
             XCTAssertEqual(hosted["storyCreation:stage"]?.layer.convert(CGPoint.zero, to: screen), .zero, rows)
+            XCTAssertEqual(hosted["storyCreation:stage"]?.playsMedia, true, rows)
         }
     }
 

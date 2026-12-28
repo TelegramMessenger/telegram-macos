@@ -97,10 +97,11 @@ func editActionLayout(r) {
         linked ? r.tableWidth - 40 - r.leftInset - r.rightInset - icon.width - min(10, r.leftInset) - trust :
         profileActionWidth([...r, "iconWidth": icon.width ?? r.iconWidth], r.layoutWidth - r.leftInset - r.rightInset)
     let title = editLabel(r.name, r.nameSize, r.nameInk, width, linked ? "medium" : "regular", reset ? nil : 1)
-    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, r.detailInk, r.layoutWidth - title.w - r.rightInset - r.outerInset - 10, "regular", 1)
+    let arrow = r.arrowInk == nil ? r.next : editArtwork("theme:Icon_GeneralNext:" + r.arrowInk + ":0.5", [7, 12])
+    let taken = r.leftInset + r.rightInset + title.w + (icon == nil ? 0 : icon.width + 10) + (arrow == nil ? 0 : arrow.width + 6) + 10
+    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, r.detailInk, max(1, r.layoutWidth - taken), "regular", 1)
     let value = detail == nil || detail.w == 0 ? nil : [...detail, "background": r.detailFill]
     let alpha = r.enabled == false ? 0.7 : 1
-    let arrow = r.arrowInk == nil ? r.next : editArtwork("theme:Icon_GeneralNext:" + r.arrowInk + ":0.5", [7, 12])
     let next = arrow == nil ? nil : [...arrow, "alpha": arrow.alpha ?? alpha]
     return [...r, "label": r.label ?? editActionLabel(r), "pressColor": r.pressColor ?? editActionPress(r),
             "next": next, "swatchAlpha": r.swatchAlpha ?? alpha,

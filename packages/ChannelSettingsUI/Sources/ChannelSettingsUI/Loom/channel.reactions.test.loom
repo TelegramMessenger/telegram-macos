@@ -149,3 +149,33 @@ test "saving tells what the page had when it was opened" {
     expectCall("ui.request", args: [["opened", [["builtin": "👍"], ["builtin": "👎"]], nil, true]], count: 1)
     expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 2, "starsAllowed": true]], count: 1)
 }
+
+test "changed reactions count as unsaved until they are saved" {
+    scenario("saveFails")
+    expect(!hasDraft())
+    set(allowed: [["builtin": "👍"]], maximum: 7, paid: false, paidId: "90", available: [
+        ["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true],
+        ["reaction": ["builtin": "👎"], "fileId": "20", "isEnabled": true]
+    ])
+    handle("change", args: ["available"])
+    expect(!hasDraft())
+    handle("toggleFallback", args: ["emojies", "20", "👎", false])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    handle("toggleFallback", args: ["emojies", "20", "👎", false])
+    expect(!hasDraft())
+    handle("select", args: ["max_limit", 1])
+    expect(hasDraft())
+    handle("select", args: ["max_limit", 6])
+    expect(!hasDraft())
+    handle("toggleFallback", args: ["emojies", "90", "⭐", true])
+    expect(hasDraft())
+    handle("toggleFallback", args: ["emojies", "90", "⭐", true])
+    tap("enabled")
+    expect(hasDraft())
+    set(canSave: false)
+    expect(!hasDraft())
+    set(canSave: true)
+    handle("primary")
+    expect(hasDraft())
+}

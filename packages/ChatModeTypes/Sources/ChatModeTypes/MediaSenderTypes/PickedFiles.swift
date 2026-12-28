@@ -1,13 +1,14 @@
 import Foundation
 import Localization
+import PlatformServices
 
 public func readableFiles(_ urls: [URL], refused: @escaping (String) -> Void) -> [URL] {
+    var empty: [URL] = [], unreadable: [URL] = []
     let readable = urls.filter { url in
-        let path = url.resolvingSymlinksInPath().path, type = (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType
-        return (type == .typeRegular || type == .typeDirectory) && FileManager.default.isReadableFile(atPath: path)
+        let path = url.followingLinks.path, found = try? FileManager.default.attributesOfItem(atPath: path), type = found?[.type] as? FileAttributeType
+        if type != .typeRegular && type != .typeDirectory || !FileManager.default.isReadableFile(atPath: path) { unreadable.append(url) } else if type == .typeRegular && found?[.size] as? Int == 0 { empty.append(url) } else { return true }; return false
     }
-    let names = urls.filter { !readable.contains($0) }.map(\.lastPathComponent)
-    if !names.isEmpty { let text = translate(key: "AIAssistant.ChatContents.CouldNotReadFile", [names.prefix(3).joined(separator: ", ") + (names.count > 3 ? ", …" : "")]); DispatchQueue.main.async { refused(text) } }
+    for (key, files) in [("AIAssistant.ChatContents.CouldNotReadFile", unreadable), ("Chat.Send.EmptyFile", empty)] where !files.isEmpty { let text = translate(key: key, [files.prefix(3).map(\.lastPathComponent).joined(separator: ", ") + (files.count > 3 ? ", …" : "")]); DispatchQueue.main.async { refused(text) } }
     return readable
 }
 

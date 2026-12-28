@@ -37,3 +37,14 @@ test "a picture chosen before the wallpapers arrive can be applied" {
     handle("primary")
     expectCall("ui.done", args: ["imported"], count: 1)
 }
+
+test "a chosen wallpaper or picture counts as unsaved until it is put back" {
+    set(data: ["ready": true, "loaded": true, "tiles": [["id": "a"], ["id": "b"]], "custom": nil, "installedTheme": "a"])
+    expect(!hasDraft())
+    set(picked: "b")
+    expect(hasDraft())
+    set(picked: "a")
+    expect(!hasDraft())
+    handle("imported", args: ["applied", ["id": "imported"]])
+    expect(hasDraft())
+}

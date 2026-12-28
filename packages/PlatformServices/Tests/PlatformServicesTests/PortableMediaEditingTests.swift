@@ -226,6 +226,22 @@ final class PortableMediaEditingTests: XCTestCase {
         XCTAssertNil(editing.frame(of: .url(FixtureMovies.url("missing")), at: 0, maximumSize: CGSize(width: 0, height: 0), tolerance: 0))
     }
 
+    func testAPictureIsShownOverBlack() throws {
+        let url = film("pale") { ($0.frames, $0.size, $0.light, $0.tint) = (1, (180, 90), { UInt8(40 + ($0 * 5 + $1 * $1 * 2) % 180) }, { UInt8(60 + ($1 * 4 + $2 * 7 + $0 * 37) % 130) }) }
+        let editing = PortableMediaEditing.fixture(movies), output = HeadlessPictures(), black = output.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1))
+        let clear = output.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)), pale = { (picture: PlatformPicture) in picture.applying(.dissolve(clear, amount: 0.5)).cropped(to: picture.extent) }
+        for (renderer, change) in [(nil, { $0 }), (output.renderer(managesColor: false), pale)] as [(PlatformPictureRenderer?, (PlatformPicture) -> PlatformPicture)] {
+            let pixels = try [black, nil].map { layer in
+                let composition = editing.makePictureComposition(of: .url(url), renderSize: CGSize(width: 160, height: 80), frameDuration: nil, renderer: renderer) { picture, _ in
+                    let shown = change(picture.transformed(by: AffineTransform(scale: 160 / 180)))
+                    return layer.map(shown.composited) ?? shown
+                }
+                return try XCTUnwrap(editing.frame(of: .composition(composition), at: 0, maximumSize: .zero, tolerance: 0)?.pixels)
+            }
+            XCTAssertEqual(pixels[0], pixels[1])
+        }
+    }
+
     func testThumbnailsAnswerInOrder() throws {
         let editing = PortableMediaEditing.fixture(movies), url = film("thumbs")
         let done = expectation(description: "thumbnails")

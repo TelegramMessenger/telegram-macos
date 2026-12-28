@@ -83,3 +83,31 @@ test "dismissing an admin goes after a yes" {
     handle("open", args: ["dismiss"])
     expectCall("channelAdmin.update", args: ["", "", "dismissed", nil, "", false], count: 1)
 }
+
+test "changed admin rights count as unsaved until they are saved" {
+    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "deleteMessages"], "mask": ["changeInfo", "deleteMessages"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo", "deleteMessages"], "editable": true], rank: "boss", initialRank: "boss", updating: false, busy: "")
+    expect(!hasDraft())
+    handle("right", args: ["changeInfo"])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    handle("right", args: ["changeInfo"])
+    expect(count(rights()) == 2 && !hasDraft())
+    handle("input", args: ["rank", "chief"])
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+    handle("saved", args: ["generic"])
+    expect(hasDraft())
+    handle("input", args: ["rank", "boss"])
+    expect(!hasDraft())
+}
+
+test "a new admin with the suggested rights isn't unsaved" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false], rank: nil, initialRank: nil)
+    expect(!hasDraft())
+    handle("input", args: ["rank", "Editor"])
+    expect(hasDraft())
+    handle("input", args: ["rank", ""])
+    handle("right", args: ["changeInfo"])
+    expect(hasDraft())
+}

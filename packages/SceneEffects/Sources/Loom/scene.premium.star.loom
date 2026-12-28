@@ -4,6 +4,8 @@ meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
 
+import time
+
 let pi = 3.141592653589793
 let fullTurn = 6.283185307179586
 let euler = 2.718281828459045
@@ -42,7 +44,8 @@ state replay = 0
 state canvas = 1
 state opened = 1.0
 state since = 0.0
-state idle = 0.0
+state waits = false
+state replays = 0 from time.tick(replay * 1000, 0, 0, replay > 0 && !waits && !env.reduceMotion)
 state motion = ["mode": "spin", "from": [0, 1, 0], "to": 6.283185307179586, "speed": 1.7, "span": 1.940977]
 
 on show(visible, color, effect) {
@@ -51,6 +54,7 @@ on show(visible, color, effect) {
 }
 
 on tick(dt) {
+    waits = false
     if motion.span > 0 {
         since += dt
         if since >= motion.span {
@@ -58,10 +62,10 @@ on tick(dt) {
             since = 0
         }
     }
-    if replay > 0 {
-        idle += dt
-        if idle >= replay { play() }
-    }
+}
+
+on change(name) {
+    if name == "replays" && replays > 0 { play() }
 }
 
 on tapAt(offset) { poke(offset) }
@@ -69,7 +73,7 @@ on tapAt(offset) { poke(offset) }
 func play() {
     motion = spin(turnAt(motion, since), 1.7, false, false)
     since = 0
-    idle = 0
+    waits = true
 }
 
 func poke(offset) {
@@ -174,7 +178,7 @@ component Sparkles(golden, coin) {
 func isCoin(look) = look == "businessCoin" || look == "affiliateCoin"
 
 ZStack {
-    Scene3D(camera: .perspective(fov: 60, position: [0, 0, 11.5], target: [0, 0, 0]), background: backdrop, paused: env.reduceMotion, linear: true, ticks: motion.span > 0 || replay > 0) {
+    Scene3D(camera: .perspective(fov: 60, position: [0, 0, 11.5], target: [0, 0, 0]), background: backdrop, paused: env.reduceMotion, linear: true, ticks: motion.span > 0) {
         Light(.ambient, color: "#ffffff", intensity: 0.610261)
         Light(.directional, color: "#ffffff", intensity: 0.75, direction: [0.8652, 0.5005, -0.0288])
         Light(.point, color: "#ffffff", intensity: 238.73, range: 20).position([5.6315, 12.4045, 0.7879])

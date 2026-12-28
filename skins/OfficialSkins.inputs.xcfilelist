@@ -558,6 +558,9 @@ $(SRCROOT)/skins/tdesktop/icons/td_audio_playlist_pause.svg
 $(SRCROOT)/skins/tdesktop/icons/td_audio_playlist_play.svg
 $(SRCROOT)/skins/tdesktop/icons/td_channel_add.svg
 $(SRCROOT)/skins/tdesktop/icons/td_channel_dropdown.svg
+$(SRCROOT)/skins/tdesktop/icons/td_chat_search_calendar.svg
+$(SRCROOT)/skins/tdesktop/icons/td_chat_search_down.svg
+$(SRCROOT)/skins/tdesktop/icons/td_chat_search_from.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_box_button_close.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_attach.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_bot_keyboard.svg

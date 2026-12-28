@@ -170,3 +170,18 @@ test "Return after a failed upload cannot save a sound deleted during the upload
     handle("primary")
     expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "default"])
 }
+
+test "a chosen alert or preview counts as unsaved until it is put back or saved" {
+    set(settings: ["ready": true, "mute": "unmuted", "displayPreviews": "show", "tone": "default", "cloud": []])
+    handle("change", args: ["settings"])
+    expect(!hasDraft())
+    tap("alwaysOff")
+    expect(hasDraft())
+    tap("alwaysOn")
+    expect(!hasDraft())
+    tap("previewOff")
+    expect(hasDraft())
+    tap("previewOn")
+    handle("pick", args: ["modern.1"])
+    expect(hasDraft())
+}

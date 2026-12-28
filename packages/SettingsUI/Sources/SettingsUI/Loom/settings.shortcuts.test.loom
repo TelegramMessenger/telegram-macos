@@ -101,3 +101,33 @@ test "reset leaves another scope using the same key alone" {
     expectCall("ui.choose", count: 0)
     expectCall("app.setShortcuts", args: [[["id": "global_search", "key": "cmd+E"]], []], count: 1)
 }
+
+test "return in the search for an action starts recording its shortcut" {
+    set(stored: ["overrides": [], "custom": [], "commands": [
+        ["id": "plugin.media", "section": "plugins", "title": "Media", "scope": "media"],
+        ["id": "plugin.wave", "section": "plugins", "title": "Wave", "scope": "app"]
+    ]])
+    tap("add_shortcut")
+    focus("command_search")
+    handle("key", args: ["return"])
+    type("command_search", "nothing")
+    handle("key", args: ["return"])
+    expect(picking && recordingCustom == "")
+    set(query: "")
+    type("command_search", "wav")
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 3)
+    expect(picking && query == "wav")
+    handle("key", args: ["return"])
+    expect(!picking && query == "" && recordingCustom == "plugin.wave")
+    expect(element("custom:plugin.wave").exists)
+    handle("key", args: ["return"])
+    expectCall("ui.pass", count: 4)
+}
+
+test "return outside the search for an action chooses nothing" {
+    set(stored: ["overrides": [], "custom": [], "commands": [["id": "plugin.wave", "section": "plugins", "title": "Wave", "scope": "app"]]], picking: true, query: "wav")
+    handle("key", args: ["return"])
+    expect(picking && recordingCustom == "")
+    expectCall("ui.pass", count: 1)
+}

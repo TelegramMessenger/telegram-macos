@@ -1271,6 +1271,57 @@ class TgdocsShowPathTests(unittest.TestCase):
         self.assertIn(f"Unknown id {target!r}.", result.stderr)
 
 
+class TgdocsLintTests(unittest.TestCase):
+    def test_lint_respects_nested_markdown_fence_markers(self):
+        sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+        import tgdocs_lint
+        doc = "~~~~\n```\n[in](missing1.md)\n~~~~\n[out](missing2.md)\n"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.md"
+            path.write_text(doc, encoding="utf-8")
+            problems = tgdocs_lint.lint(folder, ["sample.md"])
+        self.assertEqual([(p["line"], p["message"]) for p in problems], [(5, "broken link: missing2.md")])
+
+    def test_ignored_uses_nul_delimited_git_check_ignore_for_unicode(self):
+        sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+        import tgdocs_lint
+        from unittest.mock import patch
+        unicode_path = "docs/тест/.DS_Store"
+        fake = subprocess.CompletedProcess(["git"], 0, stdout=unicode_path.encode("utf-8") + b"\0")
+        with patch("subprocess.run", return_value=fake) as run:
+            found = tgdocs_lint.ignored(str(ROOT), [unicode_path])
+        self.assertIn("-z", run.call_args.args[0])
+        self.assertEqual(run.call_args.kwargs["input"], unicode_path.encode("utf-8") + b"\0")
+        self.assertEqual(found, {unicode_path})
+
+
+class TgdocsShowTests(unittest.TestCase):
+    def test_show_honors_explicit_first_page_and_rejects_huge_line_number(self):
+        sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+        import io
+        import tgdocs_core
+        from unittest.mock import patch
+        sections = tgdocs_core.markdown_sections("a" * 8001, "notes", "docs/notes.md", "guide", 1)
+        rows = [(s["id"], s["title"], s["path"], s["line"], s.get("kind", "guide"), "", s["text"]) for s in sections]
+        index = tgdocs_core.Index({
+            "sections": rows,
+            "postings": {"terms": "", "offsets": b"\0" * 8, "ids": b"", "weights": b""},
+            "lengths": b"\0" * (4 * len(rows)),
+        })
+        out = io.StringIO()
+        with patch.object(tgdocs_core, "load_index", return_value=index), patch.object(sys, "stdout", out):
+            code = tgdocs_core.command_show(["notes~2", "1"], True)
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual((payload["id"], payload["next"]), ("notes", "notes~2"))
+
+        err = io.StringIO()
+        with patch.object(sys, "stderr", err):
+            code = tgdocs_core.command_show(["docs/notes.md:" + "9" * 5000], True)
+        self.assertEqual(code, 2)
+        self.assertIn("line requires", err.getvalue())
+
+
 if __name__ == "__main__":
     if "--report" in sys.argv:
         rows = evaluate()

@@ -140,11 +140,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     static func settings(_ category: String) -> WritableKeyPath<Global, MessageNotificationSettings> {
-        switch category {
-        case "groupChats": return \.groupChats
-        case "channels": return \.channels
-        default: return \.privateChats
-        }
+        category == "groupChats" ? \.groupChats : category == "channels" ? \.channels : \.privateChats
     }
     static func sound(_ category: String) -> WritableKeyPath<Global, PeerMessageSound> {
         category == "stories" ? \.privateChats.storySettings.sound : settings(category).appending(path: \.sound)
@@ -229,7 +225,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     private func play(_ sound: PeerMessageSound) {
         guard sound != .default, sound != .none else { return }
         let postbox = context.account.postbox
-        _ = (context.engine.peers.notificationSoundList() |> take(1) |> mapToSignal { fileNameForNotificationSound(postbox: postbox, sound: sound, defaultSound: nil, list: $0?.sounds) }
+        _ = (context.engine.peers.notificationSoundList() |> take(1) |> mapToSignal { fileNameForNotificationSound(postbox: postbox, sound: sound, list: $0?.sounds) }
             |> deliverOnMainQueue).start(next: { if let resource = $0 { SoundEffectPlay.play(postbox: postbox, resource: resource) } })
     }
 
@@ -242,6 +238,9 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case .toggleReactionSender: change { $0.reactionSettings.hideSender = $0.reactionSettings.hideSender == .hide ? .show : .hide }
         case .resetNotifications:
             exceptions.removeAll()
+            change { $0 = .defaultSettings }
+            let unset = TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
+            _ = context.account.postbox.transaction { $0.updateCurrentPeerNotificationSettings(($0.getAllPeerNotificationSettings() ?? [:]).mapValues { _ in unset }); $0.resetAllPeerNotificationSettings(unset) }.start()
             _ = resetPeerNotificationSettings(network: context.account.network).start()
         case .toggleNotificationCategory("stories"): change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .unmuted ? .default : .unmuted }
         case let .toggleNotificationCategory(category): change { $0[keyPath: Self.settings(category)].enabled.toggle() }
@@ -250,7 +249,6 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case let .toggleCategoryPreviews(category): change { $0[keyPath: Self.settings(category)].displayPreviews.toggle() }
         case let .removeExceptions(category, ids):
             let ids = ids.compactMap { Int64($0.text).map(PeerId.init) }
-            if ids.isEmpty { return }
             _ = (category == "stories" ? peers.removeCustomStoryNotificationSettings(peerIds: ids) : peers.removeCustomNotificationSettings(peerIds: ids)).start()
         case let .setNotificationTone(target, id):
             guard let tone = tone(target), let sound = NotificationTones.sound(id) else { return }

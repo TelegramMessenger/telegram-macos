@@ -122,6 +122,7 @@ extension ChatController {
 
     func openPresentation(_ data: ChatHistoryCombinedInitialData) {
         restoreInterface(data)
+        chatInteraction.didRestore()
         if let view = uiState.header.peer, (view.cachedData as? CachedChannelData)?.isNotAccessible == true {
             context.account.viewTracker.forceUpdateCachedPeerData(peerId: view.peerId)
         }

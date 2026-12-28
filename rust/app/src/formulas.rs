@@ -1,0 +1,245 @@
+use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
+use telegram_formulas::{
+    Bounds, Font, Layout, Mode, Shape, TextPlace, TextSize, lay_out, read, read_for_authoring,
+};
+
+const IS_TEXT: u8 = 1;
+const IS_AUTHORING: u8 = 2;
+const DRAWING: u8 = 0;
+const UNKNOWN_SIZES: u8 = 1;
+const TEXT: u8 = 0;
+const SIGN: u8 = 1;
+const LINE: u8 = 2;
+const ROUND_LINE: u8 = 3;
+
+pub fn font(measures_control_points: u64, file: &[u8]) -> LoomBridgeAnswer {
+    keep(
+        |_| 0,
+        || match measures_control_points {
+            0 => Font::read(file).ok(),
+            1 => Font::read_with_control_boxes(file).ok(),
+            _ => None,
+        },
+    )
+}
+
+pub fn draw(font: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let ([options, count @ ..], rest) = input.split_first_chunk::<5>()?;
+        let (size, rest) = rest.split_first_chunk()?;
+        let count = usize::try_from(u32::from_le_bytes(*count)).ok()?;
+        let (sizes, latex) = rest.split_at_checked(count.checked_mul(size_of::<TextSize>())?)?;
+        let sizes: Vec<_> = sizes
+            .as_chunks::<8>()
+            .0
+            .as_chunks::<5>()
+            .0
+            .iter()
+            .map(text_size)
+            .collect();
+        let latex = str::from_utf8(latex).ok()?;
+        let formula = if options & IS_AUTHORING == 0 {
+            read(latex).ok()
+        } else {
+            read_for_authoring(latex)
+        };
+        let mode = if options & IS_TEXT == 0 {
+            Mode::Display
+        } else {
+            Mode::Text
+        };
+        let layout = lay_out(
+            formula?,
+            &*find::<Font>(font)?,
+            f64::from_le_bytes(*size),
+            mode,
+            &sizes,
+        );
+        if layout.foreign.len() > sizes.len() {
+            unknown_sizes(&layout)
+        } else {
+            drawing(&layout)
+        }
+    })
+}
+
+fn text_size(values: &[[u8; 8]; 5]) -> TextSize {
+    let [advance, x, y, width, height] = values.map(f64::from_le_bytes);
+    TextSize {
+        advance,
+        bounds: Bounds {
+            x,
+            y,
+            width,
+            height,
+        },
+    }
+}
+
+fn put(answer: &mut Vec<u8>, kind: u8, values: &[f64]) {
+    answer.push(kind);
+    answer.extend(values.iter().flat_map(|value| value.to_le_bytes()));
+}
+
+fn put_text(answer: &mut Vec<u8>, text: &str) {
+    answer.extend((text.len() as u32).to_le_bytes());
+    answer.extend_from_slice(text.as_bytes());
+}
+
+fn unknown_sizes(layout: &Layout) -> Option<Vec<u8>> {
+    let mut answer = vec![UNKNOWN_SIZES];
+    for foreign in &layout.foreign {
+        put(&mut answer, TEXT, &[foreign.size]);
+        put_text(
+            &mut answer,
+            &layout.text[foreign.text.start as usize..foreign.text.end as usize],
+        );
+    }
+    Some(answer)
+}
+
+fn drawing(layout: &Layout) -> Option<Vec<u8>> {
+    let drawing = layout.drawing.as_ref()?;
+    let [width, height] = drawing.canvas;
+    let mut answer = Vec::with_capacity(41 + drawing.shapes.len() * 64 + layout.pieces.len() * 6);
+    put(
+        &mut answer,
+        DRAWING,
+        &[
+            drawing.width,
+            drawing.ascent,
+            drawing.descent,
+            width,
+            height,
+        ],
+    );
+    let mut places = drawing.text_places.iter();
+    for shape in &drawing.shapes {
+        match shape {
+            Shape::Text { text, size, .. } => {
+                let TextPlace { list, in_list } = places.next()?;
+                put(
+                    &mut answer,
+                    TEXT,
+                    &[*size, list.x, list.y, in_list.x, in_list.y],
+                );
+                put_text(
+                    &mut answer,
+                    &layout.text[text.start as usize..text.end as usize],
+                );
+            }
+            Shape::Sign {
+                pieces,
+                size,
+                stretch,
+                at,
+            } => {
+                put(&mut answer, SIGN, &[*size, *stretch, at.x, at.y]);
+                answer.extend((pieces.len() as u32).to_le_bytes());
+                for piece in &layout.pieces[pieces.start as usize..pieces.end as usize] {
+                    answer.extend(piece.glyph.to_le_bytes());
+                    answer.extend(piece.up.to_le_bytes());
+                }
+            }
+            Shape::Line {
+                from,
+                to,
+                thickness,
+                has_round_ends,
+            } => {
+                let kind = if *has_round_ends { ROUND_LINE } else { LINE };
+                put(&mut answer, kind, &[from.x, from.y, to.x, to.y, *thickness]);
+            }
+        }
+    }
+    Some(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(answer: LoomBridgeAnswer) -> Option<u64> {
+        let text = format!("{answer:?}");
+        text.split(['{', ':', ','])
+            .nth(2)?
+            .trim()
+            .parse()
+            .ok()
+            .filter(|id| *id != 0)
+    }
+
+    fn file() -> Vec<u8> {
+        let package = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/SwiftMath");
+        std::fs::read(format!(
+            "{package}/Sources/SwiftMath/Resources/latinmodern-math.otf"
+        ))
+        .unwrap()
+    }
+
+    fn drawn(font: u64, options: u8, sizes: &[[f64; 5]], latex: &str) -> Option<Vec<u8>> {
+        let mut input = vec![options];
+        input.extend((sizes.len() as u32).to_le_bytes());
+        input.extend(20f64.to_le_bytes());
+        input.extend(
+            sizes
+                .as_flattened()
+                .iter()
+                .flat_map(|value| value.to_le_bytes()),
+        );
+        input.extend(latex.bytes());
+        find::<Vec<u8>>(id(draw(font, &input))?).map(|answer| answer.to_vec())
+    }
+
+    fn number(answer: &[u8], at: usize) -> f64 {
+        f64::from_le_bytes(answer[at..at + 8].try_into().unwrap())
+    }
+
+    #[test]
+    fn a_drawing_has_its_size_and_shapes() {
+        let font = id(font(0, &file())).unwrap();
+        let answer = drawn(font, 0, &[], r"\underline{1}").unwrap();
+        assert_eq!(answer.len(), 41 + 46 + 41);
+        assert_eq!(
+            [number(&answer, 1), number(&answer, 25), number(&answer, 33)],
+            [10.0, 10.0, 18.0]
+        );
+        assert_eq!(
+            (answer[0], answer[41], &answer[82..87]),
+            (DRAWING, TEXT, &[1, 0, 0, 0, b'1'][..])
+        );
+        assert_eq!((answer[87], number(&answer, 120)), (LINE, 0.8));
+        assert!(drawn(font, 0, &[], r"\frac{1").is_none());
+        assert!(drawn(font, 0, &[], r"1\\[4pt]2").is_some());
+        assert!(drawn(font, IS_AUTHORING, &[], r"1\\[4pt]2").is_none());
+    }
+
+    #[test]
+    fn foreign_letters_are_measured_by_the_host() {
+        let font = id(font(1, &file())).unwrap();
+        let answer = drawn(font, 0, &[], "\\text{\u{436}}").unwrap();
+        assert_eq!(
+            (answer[0], answer.len(), number(&answer, 2)),
+            (UNKNOWN_SIZES, 16, 20.0)
+        );
+        assert_eq!(&answer[14..], "\u{436}".as_bytes());
+        let answer = drawn(font, 0, &[[30.0, 0.0, -5.0, 30.0, 15.0]], "\\text{\u{436}}").unwrap();
+        assert_eq!([1, 9, 17].map(|at| number(&answer, at)), [30.0, 10.0, 5.0]);
+    }
+
+    #[test]
+    fn broken_input_is_refused() {
+        assert!(id(font(0, &[0; 100])).is_none());
+        assert!(id(font(2, &file())).is_none());
+        let font = id(font(0, &file())).unwrap();
+        assert!(id(draw(font, &[0; 12])).is_none());
+        assert!(id(draw(font, &[0, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0])).is_none());
+        assert!(id(draw(0, &[0; 14])).is_none());
+        let mut input = [0; 14];
+        input[5..13].copy_from_slice(&20f64.to_le_bytes());
+        input[13] = b'1';
+        assert!(id(draw(font, &input)).is_some());
+        input[13] = 0xff;
+        assert!(id(draw(font, &input)).is_none());
+    }
+}

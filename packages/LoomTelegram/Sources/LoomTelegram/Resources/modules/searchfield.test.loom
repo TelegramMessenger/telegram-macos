@@ -7,3 +7,40 @@ test "A point is in a rectangle widened by the inset on every side, and the far 
     expect(searchContains([33, 20], [10, 10, 20, 20], 4))
     expect(!searchContains([34, 20], [10, 10, 20, 20], 4))
 }
+
+test "the arrows walk through the found rows and stop at the ends" {
+    expect(pressResult("down", [], false, ["a", "b", "c"], nil, "x") == ["mark": ["id": "a", "query": "x"], "edge": "top"])
+    expect(pressResult("down", [], false, ["a", "b", "c"], ["id": "a", "query": "x"], "x").mark.id == "b")
+    expect(pressResult("up", [], false, ["a", "b", "c"], ["id": "a", "query": "x"], "x").mark.id == "a")
+    expect(pressResult("up", [], false, ["a", "b", "c"], nil, "x") == ["mark": ["id": "c", "query": "x"], "edge": "bottom"])
+    expect(pressResult("pageDown", [], false, ["a", "b", "c"], ["id": "a", "query": "x"], "x").mark.id == "c")
+}
+
+test "return opens the marked row or the first one that was found" {
+    expect(pressResult("return", [], false, ["a", "b"], ["id": "b", "query": "x"], "x") == ["open": "b"])
+    expect(pressResult("return", [], false, ["a", "b"], nil, "x") == ["open": "a"])
+    expect(pressResult("return", [], false, ["a", "b"], nil, "") == nil)
+    expect(pressResult("return", [], false, ["a", "b"], ["id": "b", "query": ""], "") == ["open": "b"])
+    expect(pressResult("return", [], false, [], nil, "x") == nil)
+}
+
+test "a held return opens nothing again" {
+    expect(pressResult("return", [], true, ["a"], nil, "x") == [:])
+}
+
+test "the mark goes when the word changes or its row is no longer found" {
+    expect(marksResult(["id": "b", "query": "x"], "x", "b") && !marksResult(["id": "b", "query": "x"], "xy", "b"))
+    expect(!marksResult(["id": "b", "query": "x"], "x", "a") && !marksResult(nil, "x", "b"))
+    expect(pressResult("return", [], false, ["a", "b"], ["id": "b", "query": "x"], "xy") == ["open": "a"])
+    expect(pressResult("return", [], false, ["a", "c"], ["id": "b", "query": "x"], "x") == ["open": "a"])
+}
+
+test "home and end belong to the text while something is typed" {
+    expect(pressResult("home", [], false, ["a", "b"], nil, "x") == nil && pressResult("end", [], false, ["a", "b"], nil, "x") == nil)
+    expect(pressResult("end", [], false, ["a", "b"], ["id": "a", "query": ""], "").mark.id == "b")
+    expect(pressResult("home", [], false, ["a", "b"], ["id": "b", "query": ""], "").mark.id == "a")
+}
+
+test "keys with modifiers and other keys stay with the page" {
+    expect(pressResult("down", ["cmd"], false, ["a"], nil, "x") == nil && pressResult("escape", [], false, ["a"], nil, "x") == nil)
+}

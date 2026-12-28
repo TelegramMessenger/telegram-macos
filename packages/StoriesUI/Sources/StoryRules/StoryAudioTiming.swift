@@ -33,14 +33,11 @@ package struct StoryAudioTiming: Codable {
 }
 
 package struct StoryWaveform {
-    private let duration: Double
-    private let sampleRate: Double
+    private let duration: Double, sampleRate: Double
     private var peaks: [Int]
 
     package init(duration: Double, sampleRate: Double = 8000, count: Int = 80) {
-        self.duration = duration
-        self.sampleRate = sampleRate
-        self.peaks = [Int](repeating: 0, count: count)
+        (self.duration, self.sampleRate, peaks) = (duration, sampleRate, [Int](repeating: 0, count: count))
     }
 
     package var levels: [Double] {
@@ -62,12 +59,7 @@ package struct StoryWaveform {
 package struct StoryPhotoVideoSize: Equatable {
     package static let framesPerSecond = 30
 
-    package let width: Int
-    package let height: Int
-
-    package static func frameCount(duration: Double) -> Int {
-        max(1, Int((duration * Double(framesPerSecond)).rounded(.up)))
-    }
+    package let width: Int, height: Int
 }
 
 extension StoryPhotoVideoSize {

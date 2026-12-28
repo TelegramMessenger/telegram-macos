@@ -234,14 +234,16 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
-    func testClosingTheFullScreenWindowOfAVideoGivesTheVideoBackToTheViewer() throws {
+    func testLeavingFullScreenGivesTheVideoBackToTheViewer() throws {
         try withScreens(screens(PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1))) { screens, context in
-            let window = try open(Self.video, context, on: screens)
-            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: 3, location: .zero))
-            let film = try XCTUnwrap(screens.shown.last)
-            XCTAssertFalse(film === window)
-            XCTAssertTrue(closes(film))
-            XCTAssertTrue(film.root.subviews.isEmpty)
+            let window = try open(Self.video, context, on: screens), shown = screens.shown.count, films = { window.root.subviews.compactMap { $0 as? SVideoView } }
+            let press = { (key: KeyboardKey) in window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: key.rawValue, location: .zero)) }
+            press(.F)
+            XCTAssertEqual([screens.shown.count, window.isFullScreen ? 1 : 0], [shown, 1])
+            XCTAssertEqual(films().map(\.frame), [window.root.bounds])
+            press(.Escape)
+            XCTAssertTrue(films().isEmpty)
+            XCTAssertTrue(window.isVisible)
             XCTAssertTrue(closes(window))
         }
     }
@@ -262,7 +264,7 @@ final class GalleryWiringTests: XCTestCase {
             video.interactions?.togglePictureInPicture()
             let film = try XCTUnwrap(screens.shown.last as? PortableWindow)
             XCTAssertTrue(film !== window && hasPictureInPicture && film.isVisible && video.window === film)
-            XCTAssertEqual(screens.opened, film.frame, "the window doesn't jump after it has opened")
+            XCTAssertEqual(screens.frame, film.frame, "the window doesn't jump after it has opened")
             try check(film, video)
         }
     }
@@ -341,6 +343,21 @@ final class GalleryWiringTests: XCTestCase {
             guard case let .record(data)? = page(video)?.runtime.value(of: "data") else { return XCTFail("the film has no page") }
             XCTAssertEqual([data["isPipMode"], data["isCarriedBySystem"]], [.bool(true), .bool(true)])
             XCTAssertTrue(film.isBorderless)
+        }
+    }
+
+    func testAFilmIsQuietDuringACallAndStaysOverAQuestionInTheViewer() throws {
+        try withFilm { film, _ in
+            let place = film.frame, playing = { self.item?.isPlaying == true }
+            XCTAssertTrue(Self.wait(10, playing))
+            let resume = pauseGalleryVideo()
+            XCTAssertFalse(playing())
+            resume()
+            XCTAssertTrue(playing())
+            let viewer = try open(Self.photo(1), XCTUnwrap(item?.context as? StartContext), on: XCTUnwrap(LoomPresentedWindow.presenter as? ShownWindows))
+            LoomAppUI.info("Question", for: viewer)
+            XCTAssertEqual([viewer, film].map(LoomModals.has), [true, false])
+            XCTAssertTrue(film.isVisible && film.staysOnTop && film.frame == place)
         }
     }
 

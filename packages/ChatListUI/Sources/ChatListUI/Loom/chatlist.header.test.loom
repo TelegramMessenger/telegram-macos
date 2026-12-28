@@ -368,7 +368,7 @@ test "archive actions keep search and help separate from the default menu" {
     expect(composeItems(["kind": "archiveMenu"])[0].id == ["archiveSearch"])
     expect(composeItems(["kind": "archiveMenu"])[1].separator)
     expect(composeItems(["kind": "archiveMenu"])[2].id == ["archiveSettings"])
-    expect(composeItems(["kind": "archiveMenu"])[3].id == ["archiveGuide"])
+    expect(composeItems(["kind": "archiveMenu"])[3].id == ["archiveGuide"] && composeItems(["kind": "archiveMenu"])[3].icon == "menu_show_info")
     expect(count(composeItems(["kind": "archive"])) == 1)
 }
 
@@ -390,13 +390,14 @@ test "forum list owns its heading and back, profile and options actions" {
 
 test "a retained rail exposes search and restores the original header on return" {
     set(metrics: ["width": 346, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    handle("configure", args: [["mode": "plain", "short": true, "forumPeer": true, "skin": true, "otherStories": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
+    set(facts: ["folders": true])
+    handle("configure", args: [["mode": "plain", "short": true, "forumPeer": true, "folders": true, "skin": true, "otherStories": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
     expect(!state("panels").hasStories && !state("panels").search && !element("header-back").exists)
-    expect(element("forum-rail-search").frame.x == 23)
+    expect(element("forum-rail-search").frame.x == 23 && !element("header-folders").exists)
     tap("forum-rail-search")
     expectEvent("activate", args: ["railSearch"], count: 1)
-    handle("configure", args: [["mode": "plain", "skin": true, "swipe": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
-    expect(!element("forum-rail-search").exists && state("panels").navigation == 54 && state("panels").search)
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "swipe": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
+    expect(!element("forum-rail-search").exists && element("header-folders").exists && state("panels").navigation == 54 && state("panels").search)
 }
 
 test "the topic menu offers scoped search for multiple topics" {

@@ -874,8 +874,8 @@ static void describe_color(const AVFrame *frame, MDSessionFrame *output) {
     output->hardwareAccelerated = hardware_frame(frame);
 }
 
-static bool lacks_h264_color(const MDSession *session, const AVCodecParameters *parameters, const AVFrame *frame) {
-    return !session->thumbnailInput && parameters->codec_id == AV_CODEC_ID_H264 &&
+static bool lacks_h264_color(const AVCodecParameters *parameters, const AVFrame *frame) {
+    return parameters->codec_id == AV_CODEC_ID_H264 &&
         frame->colorspace == AVCOL_SPC_UNSPECIFIED && parameters->color_space == AVCOL_SPC_UNSPECIFIED &&
         frame->color_primaries == AVCOL_PRI_UNSPECIFIED && parameters->color_primaries == AVCOL_PRI_UNSPECIFIED &&
         frame->color_trc == AVCOL_TRC_UNSPECIFIED && parameters->color_trc == AVCOL_TRC_UNSPECIFIED;
@@ -887,13 +887,13 @@ static MDSessionOutput output_video(MDSession *session, const AVCodecParameters 
     output->height = frame->height;
     describe_color(frame, output);
     if (!session->platform && hardware_frame(frame) && !MDHardwareCopyBack(frame)) return MDSessionOutputFailed;
-    bool infersColor = lacks_h264_color(session, parameters, frame);
+    bool infersColor = lacks_h264_color(parameters, frame);
     bool professional = !session->platform && parameters->codec_id == AV_CODEC_ID_PRORES;
     bool infersMatrix = infersColor || (professional && frame->colorspace == AVCOL_SPC_UNSPECIFIED);
     bool infersPrimaries = infersColor || (professional && frame->color_primaries == AVCOL_PRI_UNSPECIFIED);
     MDSessionOutput result = session->platform ? session->platform->output(session->platformContext, parameters, frame, output) : retain_output(session, output);
     if (result == MDSessionOutputReady && (professional || output->videoRange420)) {
-        bool hd = output->width >= (session->thumbnailInput ? 1280 : 705) || output->height > 576;
+        bool hd = output->width >= (session->thumbnailInput && professional ? 1280 : 705) || output->height > 576;
         if (infersMatrix) output->colorMatrix = hd ? 2 : 1;
         if (infersPrimaries) output->colorPrimaries = hd ? 1 : 2;
     }

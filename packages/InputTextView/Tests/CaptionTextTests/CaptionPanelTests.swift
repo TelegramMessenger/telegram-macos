@@ -30,16 +30,16 @@ final class CaptionPanelTests: XCTestCase {
     }
 
     func testStoryCaptionFoldsToTwoLinesAndReservesTheMoreLabel() throws {
-        for word in ["caption", "\u{05E9}\u{05DC}\u{05D5}\u{05DD}", "\u{1F921}"] {
-            let text = content(words(word, 80))
+        for (start, word, rtl) in [("", "caption", false), ("", "שלום", true), ("", "\u{1F921}", false), ("Shabbat\n", "שלום", true), ("שבת שלום\n", "caption", false),
+                                   ("שבת שלום לכולם מהחוף הכי יפה בארץ\n", "caption", true)] {
+            let text = content(start + words(word, 80))
             let fold = LoomStoryCaptionFold(text, width: 220, revealed: false) { content("Show more") }
             let more = try XCTUnwrap(fold.more)
             XCTAssertTrue(fold.overflows)
             XCTAssertEqual(fold.shape.lines.count, 2)
             XCTAssertEqual(fold.shape.size, text.measure(width: 200, lineLimit: 2, reserve: more.shape.size.width).size)
-            let record = try XCTUnwrap(fold.moreRecord(.string("spans")).asRecord)
-            XCTAssertEqual(record["w"]?.asDouble, Double(more.shape.size.width))
-            XCTAssertEqual(record["text"], .string("spans"))
+            XCTAssertEqual(fold.moreRecord(.string("spans")), .record(["text": .string("spans"), "w": .double(Double(more.shape.size.width)),
+                                                                       "h": .double(Double(more.shape.size.height)), "rtl": .bool(rtl)]), start + word)
         }
     }
 

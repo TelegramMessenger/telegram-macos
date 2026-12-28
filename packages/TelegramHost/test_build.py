@@ -134,6 +134,8 @@ class BuildTests(unittest.TestCase):
             build.place_helpers(self.output, self.ready)
             programs = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).suffix == ".exe"]
             self.assertEqual(programs, [film])
+            grammars = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).name == build.GRAMMARS.name]
+            self.assertEqual(grammars, [])
 
     @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
     def test_restore_execute_permission_on_an_unchanged_helper(self):
@@ -372,14 +374,13 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(self.helpers(), [])
 
     def test_standalone_service_builds_keep_the_engine_but_choose_the_bridge(self):
-        for package in ("DocumentXPC", "TelegramXPC", "LoomApps"):
+        for package in ("CallsMediaIsolation", "DocumentXPC", "LoomApps", "TelegramXPC"):
             with self.subTest(package=package):
                 (self.root / "packages" / package).mkdir()
                 with patch.dict(os.environ, TELEGRAM_ENGINE="engine"), patch.object(build, "run", wraps=self.run_command) as runner:
                     build.build_helper(package, "Probe", self.ready / package, 2)
                     settings = [call.kwargs.get("TELEGRAM_RUST_STANDALONE") for call in runner.call_args_list]
-                    expected = "1" if package != "LoomApps" else None
-                    self.assertEqual(settings, [expected, expected])
+                    self.assertEqual(settings, ["1", "1"])
                     self.assertEqual(os.environ["TELEGRAM_ENGINE"], "engine")
 
     def test_bridge_fingerprint_uses_the_service_build_mode_not_the_inherited_value(self):
@@ -1056,6 +1057,10 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
 
 
+def write_strings(root, text):
+    (root / "Telegram-Mac/en.lproj/Localizable.strings").write_text(f'"a" = "{text}";', encoding="utf-16")
+
+
 class ResourceStagingTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="Telegram resources ")
@@ -1074,6 +1079,7 @@ class ResourceStagingTests(unittest.TestCase):
             file = root / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text)
+        write_strings(root, text)
         (root / "packages/TelegramHost").mkdir(parents=True)
         return root
 
@@ -1093,7 +1099,7 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual(link.resolve(), root / "Resources/data/PhoneCountries.txt")
         self.assertEqual(link.read_text(), text)
         self.assertFalse(texts.is_symlink())
-        self.assertEqual(plistlib.loads((texts / "Localizable.strings").read_bytes()), text)
+        self.assertEqual(plistlib.loads((texts / "Localizable.strings").read_bytes()), {"a": text})
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
     def test_reused_scratch_links_the_resources_of_the_current_checkout(self):
@@ -1103,7 +1109,7 @@ class ResourceStagingTests(unittest.TestCase):
         current = self.checkout("second checkout", "updated")
         self.start(current)
         self.check_resources(current, "updated")
-        self.assertEqual((old / "Telegram-Mac/en.lproj/Localizable.strings").read_text(), "original")
+        self.assertEqual((old / "Telegram-Mac/en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "original";')
         self.assertEqual((old / "Resources/data/PhoneCountries.txt").read_text(), "original")
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
@@ -1114,7 +1120,7 @@ class ResourceStagingTests(unittest.TestCase):
         link, texts = self.output / "PhoneCountries.txt", self.output / "en.lproj"
         self.assertTrue(link.is_symlink())
         self.assertFalse(link.exists())
-        (current / "Telegram-Mac/en.lproj/Localizable.strings").write_text("updated")
+        write_strings(current, "updated")
         (current / "Resources/data/PhoneCountries.txt").write_text("updated")
         shutil.rmtree(texts)
         texts.symlink_to(old / "Telegram-Mac/en.lproj", target_is_directory=True)
@@ -1175,7 +1181,7 @@ class ResourceStagingTests(unittest.TestCase):
             build.place(current / "Resources/data/PhoneCountries.txt", self.output)
             build.place(current / "Telegram-Mac/en.lproj", self.output)
             self.assertEqual((self.output / "PhoneCountries.txt").read_text(), "source")
-            self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(), "source")
+            self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "source";')
             self.assertEqual(extra.read_text(), "keep")
 
     def test_windows_official_skins_discard_only_missing_sidecars_of_copied_archives(self):
@@ -1380,9 +1386,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.output.mkdir(parents=True)
         (self.root / "grammars.dat").write_text("words")
         self.jobs, self.began, self.films, self.commands = 4, [], [], []
-        self.machine, self.present = "AMD64", {"git", "swift", "cargo", "plutil"}
+        self.machine, self.present = "AMD64", {"git", "swift", "cargo"}
         self.engine = self.root / "engine"
-        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml"):
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat"):
             self.write(path)
         changed = {"ROOT": self.root, "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
@@ -1392,7 +1398,7 @@ class FfmpegPreflightTests(unittest.TestCase):
             patcher = patch.object(build, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        for owner, name, value in ((build, "call_engine", self.call_engine),):
+        for owner, name, value in ((build, "call_engine", self.call_engine), (requirements, "windows_sdk_problems", lambda: [])):
             patcher = patch.object(owner, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -1441,8 +1447,13 @@ class FfmpegPreflightTests(unittest.TestCase):
         for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
             self.write(path)
 
+    def pkg_config(self, command, *, capture_output):
+        self.assertEqual(command[:2], ["pkg-config", "--exists"])
+        return subprocess.CompletedProcess(command, 0)
+
     def start(self, *arguments, system="Windows"):
-        with patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
+        probes = patch.object(subprocess, "run", self.pkg_config) if system == "Linux" else contextlib.nullcontext()
+        with probes, patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
              patch.object(build, "SYSTEM", system), patch.object(platform, "machine", lambda: self.machine), \
              patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer), \
              contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
@@ -1542,7 +1553,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
         self.telegram_ios()
         message = self.start(system="Linux")
-        self.assertIn("missing programs: clang-18, ld.lld-18", message)
+        self.assertIn("missing programs: clang-18, clang++-18, ld.lld-18", message)
         self.assertEqual(self.began, [])
         self.assertEqual(self.commands, [])
         self.assertEqual(self.films, [])
@@ -1555,7 +1566,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
         self.telegram_ios()
         message = self.start(system="Linux")
-        self.assertIn("missing programs: clang-18, ld.lld-18", message)
+        self.assertIn("missing programs: clang-18, clang++-18, ld.lld-18", message)
         self.assertIn("is left from a build that stopped before its end", message)
         self.assertEqual(self.began, [])
         self.assertEqual(self.commands, [])
@@ -1726,18 +1737,30 @@ class RecordTests(unittest.TestCase):
 
 
 class FootprintTests(unittest.TestCase):
-    def test_child_directories_use_the_scan_instead_of_reopening_each_path(self):
+    def test_child_directories_are_reopened_only_where_the_scan_lists_old_times(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch).resolve()
             child = root / "Sources"
             child.mkdir()
             (child / "Page.swift").write_text("one")
-            with patch.object(os, "stat", wraps=os.stat) as lookup:
+            with patch.object(os, "stat", wraps=os.stat) as lookup, patch.object(os, "lstat", wraps=os.lstat) as reopened:
                 before = build.unchanged.footprint([root])
             self.assertNotIn(str(child), [call.args[0] for call in lookup.call_args_list])
+            self.assertEqual(os.name == "nt", str(child) in [call.args[0] for call in reopened.call_args_list])
             info = child.stat()
             os.utime(child, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
             self.assertNotEqual(before, build.unchanged.footprint([root]))
+
+    def test_the_run_after_a_build_finds_the_footprint_that_the_build_left(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            products = root / "Products"
+            products.mkdir()
+            info = products.stat()
+            os.utime(products, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
+            (products / "Telegram").write_text("made")
+            left = build.unchanged.footprint([root])
+            self.assertEqual(left, build.unchanged.footprint([root]))
 
     def test_removed_child_during_scan_disables_reuse(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -1893,6 +1916,88 @@ class UnchangedTests(unittest.TestCase):
         with patch.object(build.unchanged, "footprint", unreadable):
             self.assertTrue(self.is_built())
             self.assertTrue(self.is_built())
+
+
+class LinkedSourcesTests(unittest.TestCase):
+    def test_of_resolves_the_root_package_once_for_linked_targets(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        described = {
+            "name": "Demo",
+            "products": [{"name": "App", "targets": ["App"]}],
+            "targets": [
+                {"name": "App", "path": "Sources/App", "sources": ["main.swift"], "target_dependencies": ["Core"], "product_dependencies": []},
+                {"name": "Core", "path": "Sources/Core", "sources": ["core.swift"], "target_dependencies": [], "product_dependencies": []},
+            ],
+            "dependencies": [],
+        }
+        resolve = Path.resolve
+        calls = []
+
+        def record(path, *args, **kwargs):
+            calls.append(path)
+            return resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", record):
+            manifests, folders, resources = LinkedSources(describe=lambda _: described).of(root, "App")
+        self.assertEqual(calls, [root])
+        self.assertEqual(manifests, [root.resolve() / "Package.swift"])
+        self.assertEqual(folders, {root.resolve() / "Sources/App": frozenset({"main.swift"}), root.resolve() / "Sources/Core": frozenset({"core.swift"})})
+        self.assertEqual(resources, set())
+
+    def test_of_indexes_targets_once_and_caches_product_providers(self):
+        root = Path(tempfile.mkdtemp())
+        dep = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(shutil.rmtree, dep)
+        iterated = 0
+
+        class CountingList(list):
+            def __iter__(self):
+                nonlocal iterated
+                for item in super().__iter__():
+                    iterated += 1
+                    yield item
+
+        chain = [
+            {
+                "name": f"T{i}",
+                "path": f"Sources/T{i}",
+                "sources": [f"t{i}.swift"],
+                "target_dependencies": [f"T{i + 1}"] if i < 99 else [],
+                "product_dependencies": ["Lib"],
+            }
+            for i in range(100)
+        ]
+        packages = {
+            root.resolve(): {
+                "name": "Demo",
+                "products": [{"name": "App", "targets": ["T0"]}],
+                "targets": CountingList(chain),
+                "dependencies": [{"identity": "lib", "type": "fileSystem", "path": str(dep)}],
+            },
+            dep.resolve(): {
+                "name": "LibPkg",
+                "products": [{"name": "Lib", "targets": ["Lib"]}],
+                "targets": [{"name": "Lib", "path": "Sources/Lib", "sources": ["lib.swift"], "target_dependencies": [], "product_dependencies": []}],
+                "dependencies": [],
+            },
+        }
+        resolve = Path.resolve
+        dep_resolves = 0
+
+        def record(path, *args, **kwargs):
+            nonlocal dep_resolves
+            if path == dep:
+                dep_resolves += 1
+            return resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", record):
+            manifests, folders, _ = LinkedSources(describe=packages.__getitem__).of(root, "App")
+        self.assertEqual(iterated, 100)
+        self.assertEqual(dep_resolves, 1)
+        self.assertEqual(len(folders), 101)
+        self.assertEqual(manifests, sorted([root.resolve() / "Package.swift", dep.resolve() / "Package.swift"]))
 
 
 if __name__ == "__main__":

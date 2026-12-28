@@ -18,8 +18,12 @@ import TelegramUtils
 
 extension TelegramEngine {
     func keepingUnsentFiles<T>(_ work: Signal<T, NoError>) -> Signal<T, NoError> {
-        messages.unsentAndFailedMessageResources() |> mapToSignal { [index = account.postbox.mediaBox.storageBox] resources in
-            index.remove(ids: resources.filter { !($0._asResource() is TelegramMultipartFetchableResource) }.map { Data($0.id.stringRepresentation.utf8) })
+        let stories = account.postbox.transaction { ($0.getLocalStoryState()?.get(Stories.LocalState.self)?.items ?? []).flatMap { story -> [MediaResource] in
+            let files = [story.media as? TelegramMediaFile, story.music].compactMap { $0 }, photo = story.media as? TelegramMediaImage
+            return files.map(\.resource) + (files.flatMap(\.previewRepresentations) + (photo?.representations ?? [])).map(\.resource)
+        } }
+        return combineLatest(messages.unsentAndFailedMessageResources(), stories) |> mapToSignal { [index = account.postbox.mediaBox.storageBox] messages, stories in
+            index.remove(ids: (messages.map { $0._asResource() } + stories).filter { !($0 is TelegramMultipartFetchableResource) }.map { Data($0.id.stringRepresentation.utf8) })
             return work
         }
     }
@@ -311,26 +315,19 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
         let account = context.account, message = item.message
         guard tag == "media" else { return .messageThumbnail(account: account, message: message, isCovered: context.coversMedia(of: message), fileName: item.name ?? "", autoFetchFullSize: false) }
         let layout = MediaGridItem(message: message, context: context)
+        let still = (layout.fileMedia?.media).map { layout.makeImageReference(TelegramMediaImage(imageId: $0.fileId, representations: $0.previewRepresentations, immediateThumbnailData: $0.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])) }
         if layout.isSpoiler {
-            let reference: ImageMediaReference
-            if let image = layout.imageMedia { reference = image }
-            else if let file = layout.fileMedia?.media { reference = layout.makeImageReference(TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])) }
-            else { return nil }
+            guard let reference = layout.imageMedia ?? still else { return nil }
             return .init(media: reference.media, dimensions: nil, usesSharedCache: false, signal: { chatSecretPhoto(account: account, imageReference: reference, scale: $0, synchronousLoad: false) })
         }
         if let reference = layout.imageMedia, let dims = largestImageRepresentation(reference.media.representations)?.dimensions.size {
             return .init(media: reference.media, dimensions: dims, signal: { layout.isSecret ? chatSecretPhoto(account: account, imageReference: reference, scale: $0) : mediaGridMessagePhoto(account: account, imageReference: reference, scale: $0) })
         }
-        if let reference = layout.fileMedia {
-            let file = reference.media, dims = file.previewRepresentations.last?.dimensions.size ?? file.imageSize
-            if layout.isSecret { return .init(media: file, dimensions: dims, signal: { chatSecretMessageVideo(account: account, fileReference: reference, scale: $0) }) }
-            if file.previewRepresentations.isEmpty {
-                let blur = TelegramMediaImage(imageId: file.fileId, representations: [], immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
-                return .init(media: blur, dimensions: dims, signal: { mediaGridMessagePhoto(account: account, imageReference: layout.makeImageReference(blur), scale: $0) })
-            }
-            return .init(media: file, dimensions: dims, signal: { chatMessageVideo(account: account, fileReference: reference, scale: $0) })
-        }
-        return nil
+        guard let reference = layout.fileMedia, let still else { return nil }
+        let file = reference.media, dims = file.previewRepresentations.last?.dimensions.size ?? file.imageSize
+        if layout.isSecret { return .init(media: file, dimensions: dims, signal: { chatSecretMessageVideo(account: account, fileReference: reference, scale: $0) }) }
+        if file.previewRepresentations.isEmpty { return .init(media: still.media, dimensions: dims, signal: { mediaGridMessagePhoto(account: account, imageReference: still, scale: $0) }) }
+        return .init(media: file, dimensions: dims, signal: { chatMessageVideo(account: account, fileReference: reference, scale: $0) })
     }
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {

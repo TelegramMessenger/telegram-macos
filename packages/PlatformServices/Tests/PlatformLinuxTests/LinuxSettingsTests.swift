@@ -1,11 +1,12 @@
 #if !os(Windows)
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 @testable import PlatformLinux
 
 final class LinuxSettingsTests: XCTestCase {
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("settings-\(UUID())")
+    private lazy var folder = temporaryFolder("settings-")
     private var programs: URL { folder.appendingPathComponent("bin") }
     private var record: URL { folder.appendingPathComponent("started") }
 
@@ -13,8 +14,6 @@ final class LinuxSettingsTests: XCTestCase {
         try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("share/applications"), withIntermediateDirectories: true)
     }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     private func install(_ names: String..., panels: [String] = []) throws {
         for name in names {

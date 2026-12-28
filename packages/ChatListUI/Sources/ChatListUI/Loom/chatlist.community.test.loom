@@ -469,3 +469,13 @@ test "leaving an empty community search puts its filter back" {
     handle("searchFocus", args: [false])
     expect(!searching && filter == "chats")
 }
+
+test "the arrows walk from the found chats to the messages and return opens the marked one" {
+    set(searching: true, query: "community")
+    set(matches: ["loading": false, "completed": true, "peers": [["avatar": "peer:101", "id": "101", "title": "Community"]],
+        "messages": [["id": "107", "avatar": "peer:107", "title": "Forum", "message": 11, "namespace": 0, "text": "Preview", "date": "2.01.30", "pinned": false, "muted": false]]])
+    key("down")
+    key("down")
+    key("return")
+    expectCall("navigate.communityChat", args: ["107", 11, 0, nil], count: 1)
+}

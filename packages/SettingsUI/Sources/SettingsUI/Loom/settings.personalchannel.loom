@@ -12,7 +12,7 @@ import peers
 import ui
 import counts from "telegram:counts"
 
-state data = ["ready": false, "channels": [], "selected": ""] from account.personalChannels()
+state data = ["ready": true, "channels": [], "selected": ""] from account.personalChannels()
 state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
 state firstChannels = nil
 
@@ -79,5 +79,7 @@ Screen {
                 Label(text: l10n("PersonalChannel.Empty"), role: .primary, tone: .muted).markdown().onLink { emit("create") }.textAlign(.center).padding(top: 20)
             }.padding(h: 40, top: 30, bottom: 50).fillWidth()
         }
+    } else {
+        LoadingState().frame(height: 240).id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
     }
 }

@@ -55,15 +55,16 @@ public func notificationIsRead(_ userInfo: [AnyHashable: Any], in peerId: PeerId
     return id.peerId == peerId && id <= maxId
 }
 
-public func readNotificationIdentifiers(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, transaction: Transaction) -> [String] {
+public func readNotifications(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, transaction: Transaction) -> [PlatformDeliveredNotification] {
     notifications.filter { notification in
         guard notification.userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: notification.userInfo, for: "reply") else { return false }
-        return isReadOrDeleted(id, transaction: transaction)
-    }.map(\.identifier)
+        return isReadOrDeleted(id, isUnseenReaction: notification.userInfo["reaction"] != nil, transaction: transaction)
+    }
 }
 
-public func isReadOrDeleted(_ id: MessageId, transaction: Transaction) -> Bool {
+public func isReadOrDeleted(_ id: MessageId, isUnseenReaction: Bool, transaction: Transaction) -> Bool {
     guard let message = transaction.getMessage(id) else { return true }
+    if isUnseenReaction { return message.reactionsAttribute?.hasUnseen != true }
     guard message.flags.contains(.Incoming) else { return false }
     if let threadId = message.threadId, let thread = transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
         return id.namespace == Namespaces.Message.Cloud && id.id <= thread.maxIncomingReadId

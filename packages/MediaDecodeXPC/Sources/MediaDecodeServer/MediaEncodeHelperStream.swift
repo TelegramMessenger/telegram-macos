@@ -106,7 +106,10 @@ final class MediaEncodeHelperStream: MediaDecodeManagedStream {
             guard count >= 0 else { return .init(.rejected) }
             guard count > 0 else { return .init(MediaDecodeReply(packets: packets)) }
             let data = bytes(count) { MDEncoderCopyPacket(encoder, &$0, $0.count) }
-            if case .pictures = format { packets.append(MediaEncodePacket(data: H264Units(data).sample, time: time, isKeyFrame: isKeyFrame)) } else { packets.append(MediaEncodePacket(data: data, time: time)) }
+            if case .pictures = format {
+                guard let sample = H264Units(data).sample else { return .init(.rejected) }
+                packets.append(MediaEncodePacket(data: sample, time: time, isKeyFrame: isKeyFrame))
+            } else { packets.append(MediaEncodePacket(data: data, time: time)) }
         }
     }
 }

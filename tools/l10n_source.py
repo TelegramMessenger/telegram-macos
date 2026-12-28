@@ -51,7 +51,7 @@ class Token:
 
 
 TOKEN = re.compile(
-    r'(?:(?:\s+|//[^\n]*)+)|(/\*)|(\#+/)|(\#*"""|\#*")|(`[^\n`]+`|[^\W\d]\w*)|(==|!=|\?\?|.)',
+    r'(?:(?:\s+|//[^\r\n]*)+)|(/\*)|(\#+/)|(\#*"""|\#*")|(`[^\n`]+`|[^\W\d]\w*)|(==|!=|\?\?|.)',
     re.DOTALL,
 )
 COMMENT_END = re.compile(r'/\*|\*/')
@@ -128,8 +128,28 @@ def _string(source: str, start: int, opening: str, loom: bool) -> Token:
         content.append(source[cursor:marker.start()])
         cursor = marker.end()
         if marker[0] == closing:
+            value = "".join(content)
+            if not loom and quotes == '"""':
+                if value.startswith("\r\n"):
+                    value = value[2:]
+                elif value.startswith("\n"):
+                    value = value[1:]
+                last_nl = max(value.rfind("\n"), value.rfind("\r"))
+                if last_nl != -1:
+                    indent = value[last_nl + 1:]
+                    if indent == "" or indent.strip(" \t") == "":
+                        body = value[:last_nl]
+                        if body.endswith("\r"):
+                            body = body[:-1]
+                        if indent:
+                            lines = body.split("\n")
+                            body = "\n".join(
+                                line[len(indent):] if line.startswith(indent) else line
+                                for line in lines
+                            )
+                        value = body
             kind = "interpolated" if interpolations else "string"
-            return Token("".join(content), start, cursor, kind, tuple(interpolations))
+            return Token(value, start, cursor, kind, tuple(interpolations))
         if cursor == source_len:
             break
         escaped = source[cursor]
@@ -499,22 +519,42 @@ def _static_keys(
         return aliases.get(tokens[start].text, [])
     question = _split(tokens, start, end, balanced, "?")
     if len(question) > 1:
-        cursor = question[1][0]
-        debt = 1
+        def is_ternary_question(index: int) -> bool:
+            if not _words(tokens, index, "?"):
+                return False
+            return not (
+                index + 1 < end
+                and _words(tokens, index + 1, ".")
+                and tokens[index].end == tokens[index + 1].start
+            )
+
+        first_question = None
+        cursor = start
         while cursor < end:
             if cursor in balanced:
                 cursor = balanced[cursor] + 1
                 continue
-            if _words(tokens, cursor, "?"):
-                debt += 1
-            elif _words(tokens, cursor, ":"):
-                debt -= 1
-                if debt == 0:
-                    return (
-                        _static_keys(tokens, question[1][0], cursor, balanced, aliases)
-                        + _static_keys(tokens, cursor + 1, end, balanced, aliases)
-                    )
+            if is_ternary_question(cursor):
+                first_question = cursor
+                break
             cursor += 1
+        if first_question is not None:
+            cursor = first_question + 1
+            debt = 1
+            while cursor < end:
+                if cursor in balanced:
+                    cursor = balanced[cursor] + 1
+                    continue
+                if is_ternary_question(cursor):
+                    debt += 1
+                elif _words(tokens, cursor, ":"):
+                    debt -= 1
+                    if debt == 0:
+                        return (
+                            _static_keys(tokens, first_question + 1, cursor, balanced, aliases)
+                            + _static_keys(tokens, cursor + 1, end, balanced, aliases)
+                        )
+                cursor += 1
     coalescing = _split(tokens, start, end, balanced, "??")
     if len(coalescing) > 1:
         return [part for first, last in coalescing for part in _static_keys(tokens, first, last, balanced, aliases)]
@@ -558,7 +598,7 @@ def _declaration_line(
 
 
 def _line_starts(source: str) -> list[int]:
-    return [0, *(match.end() for match in re.finditer("\n", source))]
+    return [0, *(match.end() for match in re.finditer(r"\r\n|\r|\n", source))]
 
 
 def _conditional_binding(tokens: list[Token], index: int) -> str | None:

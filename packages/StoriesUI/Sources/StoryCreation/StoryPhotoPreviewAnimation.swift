@@ -1,88 +1,36 @@
+import LoomCore
+import LoomUI
 import PlatformServices
-import Foundation
-import SwiftSignalKit
 
 package final class StoryPhotoPreviewAnimation {
-    private final class FrameSource {
-        let image: PlatformImage
-        let canvas: any StoryCanvasEdits
-        var frames: ((Double) -> PlatformImage?)?
+    package let layer = SimpleLayer()
+    private var make: (() -> LoomHostedArtwork?)?
+    private var photo: LoomHostedArtwork?
+    package var isShown = false { didSet { refresh() } }
+    package var isPlayable = false { didSet { refresh() } }
 
-        init(image: PlatformImage, canvas: any StoryCanvasEdits) {
-            self.image = image
-            self.canvas = canvas
-        }
+    package init() {}
 
-        func prepare() -> Bool {
-            if frames != nil { return true }
-            var base = image
-            let width = 720
-            if image.width > width {
-                let height = max(1, Int((CGFloat(image.height) * (CGFloat(width) / CGFloat(image.width))).rounded()))
-                base = image.resized(width: width, height: height) ?? image
-            }
-            frames = base.cgImage.flatMap(canvas.animatedPhotoFrames).map { frame in { frame($0).map { PlatformImage($0) } } }
-            return frames != nil
+    package func show(_ image: PlatformImage?, canvas: (any StoryCanvasEdits)?) {
+        photo?.layer.removeFromSuperlayer()
+        photo = nil
+        make = { image?.cgImage.flatMap { canvas?.animatedPhoto($0) } }
+    }
+
+    package func place(_ frame: CGRect, scale: CGFloat) {
+        for layer in [layer, photo?.layer].compactMap({ $0 }) {
+            (layer.contentsScale, layer.frame) = (scale, frame)
+            layer.layoutSublayers()
         }
     }
 
-    private static let queue = Queue(name: "StoryPhotoPreviewAnimation")
-    private let source: FrameSource
-    private let onFrame: (PlatformImage) -> Void
-    private var timer: SwiftSignalKit.Timer?
-    private var kickoff: DispatchWorkItem?
-    private var rendering = false
-    private var startTime: CFTimeInterval?
-
-    package init(image: PlatformImage, canvas: any StoryCanvasEdits, onFrame: @escaping (PlatformImage) -> Void) {
-        self.source = FrameSource(image: image, canvas: canvas)
-        self.onFrame = onFrame
-        let kickoff = DispatchWorkItem { [weak self] in
-            self?.start()
+    private func refresh() {
+        if isShown, photo == nil, let next = make?() {
+            photo = next
+            layer.addSublayer(next.layer)
+            place(layer.frame, scale: layer.contentsScale)
         }
-        self.kickoff = kickoff
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: kickoff)
-    }
-
-    private func start() {
-        kickoff = nil
-        let timer = SwiftSignalKit.Timer(timeout: 1.0 / 30, repeat: true, completion: { [weak self] in
-            self?.tick()
-        }, queue: .mainQueue())
-        self.timer = timer
-        timer.start()
-        tick()
-    }
-
-    private func tick() {
-        guard !rendering else { return }
-        rendering = true
-        let time = startTime.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
-        let source = self.source
-        Self.queue.async { [weak self] in
-            guard self != nil else { return }
-            let prepared = source.prepare()
-            let frame = source.frames?(time)
-            Queue.mainQueue().async { [weak self] in
-                guard let self else { return }
-                self.rendering = false
-                if !prepared {
-                    self.timer?.invalidate()
-                    self.timer = nil
-                    return
-                }
-                if self.startTime == nil {
-                    self.startTime = ProcessInfo.processInfo.systemUptime
-                }
-                if let frame {
-                    self.onFrame(frame)
-                }
-            }
-        }
-    }
-
-    deinit {
-        kickoff?.cancel()
-        timer?.invalidate()
+        layer.isHidden = !isShown
+        photo?.setPlayable(isShown && isPlayable)
     }
 }
