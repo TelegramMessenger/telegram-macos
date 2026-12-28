@@ -5,7 +5,9 @@ import ChatUI
 import Foundation
 import InputDataUI
 import LoomCompiler
+import LoomCore
 import LoomDesktop
+import LoomTelegram
 import LoomUI
 import PlatformServices
 import Postbox
@@ -65,6 +67,11 @@ final class StartChatWindowsTests: XCTestCase {
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
         start.window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: start.window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
         XCTAssertTrue(start.window.isVisible)
+
+        let libraries = LoomTelegramLibraries.registry(), asking = try LoomScreenController(.binary(LoomCompiler.compile("Rect()").encoded()), environment: main.loomUI)
+        StartLibraries.connectInterface(libraries, window: start.window); window.contentView?.addSubview(asking.view)
+        libraries.callAction("ui.confirm", [.string("yes"), .string("Title"), .string("Text")], LoomCall(origin: try XCTUnwrap(asking.loomView), trust: .app) { _, _ in })
+        XCTAssertEqual(LoomModals.controllers(in: window).count, 1, "a question opens in the window that asks it"); LoomModals.closeAll(in: window)
 
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 
