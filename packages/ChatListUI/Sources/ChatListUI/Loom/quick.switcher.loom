@@ -92,6 +92,7 @@ on change(name) {
 }
 
 on queryChanged(text) {
+    returned = nil
     query = text
     if inForum() {
         topicItems = visibleTopics()
