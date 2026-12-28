@@ -647,7 +647,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         let status = mediaStatus(read: isRead, consumable: ChatMessageAccessibility.isConsumable(kind))
         let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }
         return .init(kind: kind, isIncoming: isIncoming, authorName: parent.author?.displayTitle,
-                     announceAuthor: listChrome?.showsAvatar == true, caption: captionMessage?.text, timestamp: parent.timestamp,
+                     announceAuthor: listChrome?.showsAvatar == true, caption: captionMessage.flatMap { ChatMessageAccessibility.caption(for: $0, kind: kind, revealed: hiddenSpoiler == nil) }, timestamp: parent.timestamp,
                      untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp, status: status, forward: ChatCompactForward.accessibility(parent, accountPeerId: context.peerId), isSelected: selected)
     }
 

@@ -322,8 +322,9 @@ final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHo
 
     private var accessibility: ChatMessageAccessibility {
         let status = mediaStatus(read: isRead, consumable: kind == .round)
-        return .init(kind: ChatMessageAccessibility.kind(for: parent), isIncoming: isIncoming, authorName: parent.author?.displayTitle,
-                     announceAuthor: false, caption: captionState?.text.string, timestamp: parent.timestamp, status: status,
+        let kind = ChatMessageAccessibility.kind(for: parent)
+        return .init(kind: kind, isIncoming: isIncoming, authorName: parent.author?.displayTitle,
+                     announceAuthor: false, caption: ChatMessageAccessibility.caption(for: parent, kind: kind, revealed: hiddenSpoiler == nil), timestamp: parent.timestamp, status: status,
                      forward: bubbleForwardSource == nil ? nil : ChatCompactForward.accessibility(parent, accountPeerId: context.peerId),
                      isSelected: chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }, fullDate: fullDateFacts)
     }
@@ -331,10 +332,10 @@ final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHo
     override var accessibilityValue: String? { accessibility.spoken.value }
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
-        return markup?.rows.enumerated().flatMap { row, buttons in
+        return markup == nil && hiddenSpoiler == nil ? nil : spoilerActions + (markup?.rows.enumerated().flatMap { row, buttons in
             buttons.enumerated().map { column, button in
                 PlatformAccessibilityAction(button.source.button.title.fixed) { [weak self] in self?.activate("markup:\(row):\(column)") ?? false }
             }
-        }
+        } ?? [])
     }
 }

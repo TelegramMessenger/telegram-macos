@@ -166,7 +166,7 @@ public struct ChatMessageAccessibility {
 }
 
 public extension ChatMessageAccessibility {
-    static func kind(for message: Message) -> Kind {
+    static func kind(for message: Message, revealed: Bool = false) -> Kind {
         for media in message.media {
             if media is TelegramMediaImage {
                 return .photo
@@ -178,13 +178,8 @@ public extension ChatMessageAccessibility {
                 if file.isSticker {
                     return .sticker(emoji: file.stickerDisplayText)
                 }
-                for attribute in file.attributes {
-                    if case let .Audio(isVoice, duration, title, performer, _) = attribute {
-                        if isVoice {
-                            return .voice(duration: duration)
-                        }
-                        return .music(title: title, performer: performer, duration: duration)
-                    }
+                for case let .Audio(isVoice, duration, title, performer, _) in file.attributes {
+                    return isVoice ? .voice(duration: duration) : .music(title: title, performer: performer, duration: duration)
                 }
                 if file.isInstantVideo {
                     return .roundVideo(duration: file.accessibilityDuration)
@@ -212,19 +207,29 @@ public extension ChatMessageAccessibility {
                 return .poll(question: poll.text, anonymous: poll.publicity == .anonymous, options: options, votes: total, closed: poll.isClosed)
             }
             if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-                return .linkPreview(text: message.shownText.text, title: content.title ?? content.websiteName, description: content.text)
+                return .linkPreview(text: spokenText(message, revealed: revealed), title: content.title ?? content.websiteName, description: content.text)
             }
         }
-        return .text(message.shownText.text)
+        return .text(spokenText(message, revealed: revealed))
     }
 
-    static func caption(for message: Message, kind: Kind) -> String? {
+    static func caption(for message: Message, kind: Kind, revealed: Bool = false) -> String? {
         switch kind {
         case .text, .linkPreview, .poll, .contact:
             return nil
         default:
-            return message.text.isEmpty ? nil : message.shownText.text
+            return message.text.isEmpty ? nil : spokenText(message, revealed: revealed)
         }
+    }
+
+    private static func spokenText(_ message: Message, revealed: Bool) -> String {
+        let shown = message.shownText
+        let text = NSMutableString(string: shown.text)
+        let covered = revealed ? [] : shown.entities.filter { $0.type == .Spoiler }.flatMap { $0.range.clamped(to: 0 ..< text.length) }
+        for range in IndexSet(covered).rangeView.reversed() {
+            text.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: "\u{FFFC}")
+        }
+        return text as String
     }
 
     static func isConsumable(_ kind: Kind) -> Bool {
@@ -239,19 +244,15 @@ public extension ChatMessageAccessibility {
 
 private extension TelegramMediaFile {
     var accessibilityDuration: Int? {
-        for attribute in attributes {
-            if case let .Video(duration, _, _, _, _, _, _) = attribute {
-                return duration.wholeSeconds
-            }
+        for case let .Video(duration, _, _, _, _, _, _) in attributes {
+            return duration.wholeSeconds
         }
         return nil
     }
 
     var stickerDisplayText: String? {
-        for attribute in attributes {
-            if case let .Sticker(displayText, _, _) = attribute {
-                return displayText
-            }
+        for case let .Sticker(displayText, _, _) in attributes {
+            return displayText
         }
         return nil
     }

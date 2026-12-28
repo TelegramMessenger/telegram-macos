@@ -3,8 +3,6 @@ import XCTest
 @testable import QrStudioUI
 
 final class QrStudioCardTests: XCTestCase {
-    private let cardSize = CGSize(width: QrStudioCardMetrics.width, height: QrStudioCardMetrics.height(showsUsername: true))
-
     func testFillGradientDimsEveryColourAndDoublesASingleOne() {
         let single = qrStudioCardGradientColors([QrStudioColor(1.0, 0.5, 0.0)])
         XCTAssertEqual(single.count, 2)

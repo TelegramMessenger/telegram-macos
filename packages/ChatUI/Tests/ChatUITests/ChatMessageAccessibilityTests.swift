@@ -43,6 +43,7 @@ final class ChatMessageAccessibilityTests: XCTestCase {
         XCTAssertEqual(message.label, "Bob")
         XCTAssertEqual(message.value, "Hello\n\(date)")
         XCTAssertNil(message.help)
+        XCTAssertEqual(make(.text("Winner: \u{FFFC}")).value, "Winner: Spoiler\n\(date)")
     }
 
     func testOutgoingStatusAndScheduledDate() {
