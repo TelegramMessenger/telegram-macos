@@ -59,10 +59,10 @@ final class ChatLoomDrawnMediaDrag {
         }
         approvedFile = nil
         dragging = true
-        let signal = context.account.postbox.mediaBox.resourceData(resource)
+        let signal = context.engine.resources.data(resource: EngineMediaResource(resource))
             |> take(1)
             |> map { data -> String? in
-                guard data.complete else { return nil }
+                guard data.isComplete else { return nil }
                 if let file = media as? TelegramMediaFile {
                     return lockdownFileTemporaryCopy(file, path: data.storagePath, fileName: savedName(file))
                 }
