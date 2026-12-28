@@ -92,20 +92,26 @@ def assemble(folder):
     return package, True
 
 
+def require_mapping(value, name):
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} must be an object")
+    return value
+
+
 def pack(folder):
     package, split = assemble(folder)
     files = sources(folder)
     for kind, paths in files.items():
-        package[kind] = {**package.get(kind, {}), **{name: path.read_text(encoding="utf-8") for name, path in paths.items()}}
+        package[kind] = {**require_mapping(package.get(kind, {}), kind), **{name: path.read_text(encoding="utf-8") for name, path in paths.items()}}
     if split and "components" in files:
         versions = contract_versions()
         manifest = package["manifest"]
         derived = {name: versions[name] for name in files["components"] if name in versions}
         if derived or "contracts" in manifest:
-            manifest["contracts"] = {**derived, **manifest.get("contracts", {})}
+            manifest["contracts"] = {**derived, **require_mapping(manifest.get("contracts", {}), "manifest.contracts")}
     icons = {path.stem: path.read_text(encoding="utf-8") for path in sorted((folder / "icons").glob("*.svg"))}
     if icons:
-        package["icons"] = {**package.get("icons", {}), **icons}
+        package["icons"] = {**require_mapping(package.get("icons", {}), "icons"), **icons}
     if list(folder.rglob("*.loomb")):
         raise ValueError("Skins contain source only")
     return (json.dumps(package, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
@@ -484,7 +490,7 @@ if __name__ == "__main__":
         elif str(output) == "-":
             sys.stdout.buffer.write(pack(args.folder))
         else:
-            publish(output, pack(args.folder))
+            refresh(output, pack(args.folder))
     except ValueError as error:
         print(error, file=sys.stderr)
         raise SystemExit(1)
