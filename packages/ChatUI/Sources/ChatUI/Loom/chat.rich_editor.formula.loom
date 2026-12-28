@@ -13,7 +13,10 @@ import ui
 
 state latex = ""
 state modalWidth = 360
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
+func hasDraft() = opened != nil && trim(latex) != opened
 func ghost(latex) = trim(latex) == ""
 func formulaLatex(latex) = ghost(latex) ? "E=mc^2" : trim(latex)
 func fittedSize(size, maxWidth) = size[0] > maxWidth && size[0] > 0 ? [maxWidth, floor(size[1] * (maxWidth / size[0]))] : size
@@ -24,6 +27,8 @@ func formulaPreview(latex, maxWidth) {
         ? ["image": "", "width": 0, "height": 0, "status": ghost(latex) ? "empty" : "invalid"]
         : ["image": "richTextFormula:" + (ghost(latex) ? "secondary@0.35" : "text") + ":" + formulaLatex(latex), "width": fitted[0], "height": fitted[1], "status": "ok"]
 }
+
+on appear() { if opened == nil { opened = trim(latex) } }
 
 on submit(id) {
     if id == "latex" { emit("primary") }

@@ -63,3 +63,18 @@ test "a label over the limit keeps the editor open" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "a changed label, link or style counts as unsaved, the button it opened with does not" {
+    set(label: "Open", actionText: "https://example.org", color: "danger")
+    handle("appear")
+    expect(style == "danger" && !hasDraft())
+    set(label: "Open the album")
+    expect(hasDraft())
+    set(label: "Open", actionText: "https://example.org/trip")
+    expect(hasDraft())
+    set(actionText: "https://example.org")
+    handle("open", args: ["style.success"])
+    expect(hasDraft())
+    handle("open", args: ["style.danger"])
+    expect(!hasDraft())
+}

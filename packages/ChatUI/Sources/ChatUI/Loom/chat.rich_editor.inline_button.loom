@@ -25,7 +25,11 @@ state color = nil
 state isBlockPill = false
 state showsDelete = true
 state pickVersion = 0
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
+func fields() = [label, actionKind, trim(actionText), profileId, style]
+func hasDraft() = opened != nil && fields() != opened
 func actionTitleKey() = actionKind == "url" ? "RichTextEditor.WindowController.ActionURL" : (actionKind == "copyText" ? "RichTextEditor.WindowController.ActionCopyText" : (actionKind == "userProfile" ? "RichTextEditor.WindowController.ActionUserProfile" : "RichTextEditor.ButtonActionNotEditable"))
 func displayProfileName() {
     if pickedProfileName != "" { return pickedProfileName }
@@ -34,7 +38,10 @@ func displayProfileName() {
 }
 
 on appear() {
-    if isLink { style = "link" } else if color != nil { style = color }
+    if opened == nil {
+        if isLink { style = "link" } else if color != nil { style = color }
+        opened = fields()
+    }
 }
 
 on submit(id) {
