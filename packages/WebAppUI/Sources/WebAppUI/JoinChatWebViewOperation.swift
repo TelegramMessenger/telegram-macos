@@ -1,7 +1,6 @@
 import InputDataUI
 import AppAnalytics
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -11,9 +10,9 @@ import TelegramUtils
 final class JoinChatWebViewOperation {
     let uniqueId: BrowserTabData.Unique
     private let context: any AccountContextProtocol
-    private let botId: PeerId
+    private let botId: EnginePeer.Id
     private let queryId: Int64
-    private var peerId: PeerId?
+    private var peerId: EnginePeer.Id?
     private var origin: AnalyticsContext
     private weak var owner: BrowserStateContext?
     private let finished: (JoinChatWebViewOperation) -> Void
@@ -28,7 +27,7 @@ final class JoinChatWebViewOperation {
     private var waitingForOpen = false
     private var ended = false
 
-    init(context: any AccountContextProtocol, owner: BrowserStateContext, botId: PeerId, url: String?, queryId: Int64, peerId: PeerId?, analyticsContext: AnalyticsContext?, finished: @escaping (JoinChatWebViewOperation) -> Void) {
+    init(context: any AccountContextProtocol, owner: BrowserStateContext, botId: EnginePeer.Id, url: String?, queryId: Int64, peerId: EnginePeer.Id?, analyticsContext: AnalyticsContext?, finished: @escaping (JoinChatWebViewOperation) -> Void) {
         self.context = context
         self.owner = owner
         self.botId = botId

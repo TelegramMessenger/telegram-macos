@@ -1,7 +1,6 @@
 import FoundationUtils
 import IdentifiedEquatable
 import MessageTypes
-import Postbox
 import TelegramCore
 
 public struct BrowserTabData: ValueComparable {
@@ -12,8 +11,8 @@ public struct BrowserTabData: ValueComparable {
     public enum Unique: Hashable {
         case webapp(Int64)
         case url(String)
-        case instantView(MediaId)
-        case game(MessageId)
+        case instantView(EngineMedia.Id)
+        case game(EngineMessage.Id)
     }
 
     public typealias Data = ChatBrowserTab

@@ -4,7 +4,6 @@ import InputDataUI
 @testable import LockdownMode
 import LoomCore
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest

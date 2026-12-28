@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import XCTest
 @testable import WebAppState
@@ -12,9 +11,9 @@ final class BrowserTabDataTests: XCTestCase {
 
     private func different() -> [Tab] {
         let one = bot(1), two = bot(2), chat = personId(9)
-        let page = { (id: Int64) in TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: id), content: .Pending(0, nil)) }
-        let message = { (id: Int32) in MessageId(peerId: chat, namespace: 0, id: id) }
-        func webapp(_ bot: EnginePeer = one, _ peerId: PeerId = chat, _ text: String = "a", _ url: String? = "u", _ payload: String? = "p", _ thread: Int64? = 1, _ reply: MessageId? = nil, _ menu: Bool = false) -> Tab {
+        let page = { (id: Int64) in TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: id), content: .Pending(0, nil)) }
+        let message = { (id: Int32) in EngineMessage.Id(peerId: chat, namespace: 0, id: id) }
+        func webapp(_ bot: EnginePeer = one, _ peerId: EnginePeer.Id = chat, _ text: String = "a", _ url: String? = "u", _ payload: String? = "p", _ thread: Int64? = 1, _ reply: EngineMessage.Id? = nil, _ menu: Bool = false) -> Tab {
             .webapp(bot: bot, peerId: peerId, buttonText: text, url: url, payload: payload, threadId: thread, replyTo: reply, fromMenu: menu)
         }
         return [

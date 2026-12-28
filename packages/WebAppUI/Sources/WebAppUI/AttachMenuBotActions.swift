@@ -1,7 +1,6 @@
 import AppAnalytics
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import Strings
 import TelegramTheme
@@ -48,6 +47,6 @@ func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analy
     }
 }
 
-public func openJoinChatBotWebView(context: any AccountContextProtocol, botId: PeerId, url: String?, queryId: Int64, joinedPeerId: PeerId?, analyticsContext: AnalyticsContext?) {
+public func openJoinChatBotWebView(context: any AccountContextProtocol, botId: EnginePeer.Id, url: String?, queryId: Int64, joinedPeerId: EnginePeer.Id?, analyticsContext: AnalyticsContext?) {
     BrowserStateContext.get(context).openJoinChatWebView(botId: botId, url: url, queryId: queryId, peerId: joinedPeerId, analyticsContext: analyticsContext)
 }

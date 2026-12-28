@@ -7,7 +7,6 @@ import LockdownMode
 import LoomCore
 import LoomUI
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import InAppSettings
 import TelegramContext
@@ -204,7 +203,7 @@ public final class BrowserStateContext {
         recentApps.getExternal(unique)
     }
 
-    func openJoinChatWebView(botId: PeerId, url: String?, queryId: Int64, peerId: PeerId?, analyticsContext: AnalyticsContext?) {
+    func openJoinChatWebView(botId: EnginePeer.Id, url: String?, queryId: Int64, peerId: EnginePeer.Id?, analyticsContext: AnalyticsContext?) {
         let uniqueId: BrowserTabData.Unique = .webapp(queryId)
         joinChatOperations.removeValue(forKey: uniqueId)?.cancel(closeTab: true)
         let operation = JoinChatWebViewOperation(context: context, owner: self, botId: botId, url: url, queryId: queryId, peerId: peerId, analyticsContext: analyticsContext, finished: { [weak self] operation in
