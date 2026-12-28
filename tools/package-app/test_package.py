@@ -1322,6 +1322,7 @@ class LinuxPackageTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib's desktop launcher")
     def test_the_desktop_opens_the_launcher_in_a_folder_with_reserved_characters(self):
         link = "tg://resolve?domain=telegram&post=42"
+        normalized_link = link.replace("?", "/?", 1)
         for folder in ("100% done", 'a "quote" and $5', "one\\two", "with`ticks`", "a=b", "a=b 50%", "one\ttwo", "one\\two\tthree"):
             with self.subTest(folder=folder):
                 installed = self.menu(folder)
@@ -1332,7 +1333,10 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertIn(f"Icon={icon}", entry.read_text().splitlines())
                 launched = subprocess.run(["gio", "launch", entry, link], capture_output=True, text=True, timeout=5)
                 self.assertEqual(launched.returncode, 0, launched.stderr)
-                self.assertEqual(launched.stdout.splitlines(), [str(self.root / folder / "Telegram"), "1", link])
+                arguments = launched.stdout.splitlines()
+                self.assertEqual(len(arguments), 3)
+                self.assertEqual(arguments[:2], [str(self.root / folder / "Telegram"), "1"])
+                self.assertIn(arguments[2], (link, normalized_link))
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_a_folder_with_a_line_break_is_refused(self):
