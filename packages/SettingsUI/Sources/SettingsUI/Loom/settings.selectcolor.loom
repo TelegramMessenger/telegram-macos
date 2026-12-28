@@ -71,10 +71,10 @@ func previewSample() = [
     "backdropPadding": 24
 ]
 
-func cardWidth() = max(0, min(600, screenWidth - 40))
+func cardWidth() = max(0, min(600, screenWidth - 2 * pageInset))
 func buyWidth() = max(0, cardWidth() - 40)
 func stackedAppearance() = profileFieldLayout == 1 && (data.source == "group" || data.source == "channel")
-func swatchColumns(scope) = stackedAppearance() ? (scope == "name" ? 7 : 8) : max(1, floor((cardWidth() - 10) / 45))
+func swatchColumns(scope) = stackedAppearance() ? (scope == "name" ? 7 : 8) : max(1, floor((cardWidth() - 2 * (rowInset - 9)) / 45))
 func visibleGifts() = data.source != "account" ? []
     : data.destination == "name" && (data.selectedCollectionId ?? -1) == -1 ? filter(data.gifts ?? [], g => g.nameColor != nil) : data.gifts ?? []
 func selectedGift() {
@@ -312,7 +312,7 @@ component BoostBadge(level, id) {
 component ColorSwatches(colors, selected, scope, id) {
     let columns = swatchColumns(scope)
     let gap = stackedAppearance() ? 13 : 0
-    let inset = stackedAppearance() ? 17 : 5
+    let inset = stackedAppearance() ? 17 : rowInset - 9
     let side = stackedAppearance() ? max(1, (min(screenWidth, 640) - 2 * inset - gap * (columns - 1)) / columns) : 45
     let zoom = stackedAppearance() ? side / 35 : 1
     VStack(spacing: gap, alignment: .leading) {
