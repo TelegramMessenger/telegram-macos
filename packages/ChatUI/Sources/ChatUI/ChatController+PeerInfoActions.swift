@@ -94,7 +94,7 @@ extension ChatController {
             guard let `self` = self else {
                 return
             }
-            FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId)
+            FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId, account: self.context.peerId)
             self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPending = nil }.withUpdatedInviteRequestsPendingPeers(nil) }
         }
 

@@ -520,7 +520,7 @@ public final class ChatInputView {
             "thread": .bool(chatInteraction.chatLocation.threadId != nil), "edit": .bool(state.interfaceState.editState != nil),
             "keyboard": state.keyboardButtonsMessage?.replyMarkup?.placeholder.map(Value.string) ?? .null,
             "anonymous": .bool((peer as? TelegramChannel)?.hasPermission(.canBeAnonymous) == true),
-            "channel": .bool(peer?.isChannel == true), "muted": .bool(peer.map { $0.isChannel && FastSettings.isChannelMessagesMuted($0.id) } == true),
+            "channel": .bool(peer?.isChannel == true), "muted": .bool(peer.map { $0.isChannel && FastSettings.isChannelMessagesMuted($0.id, account: chatInteraction.context.peerId) } == true),
             "account": .bool(chatInteraction.peerIsAccountPeer)
         ]
         return ChatInputRootPlanner.shared.resolve("placeholder", [info], document: document, cache: false)["text"]?.asString ?? ""
