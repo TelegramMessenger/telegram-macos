@@ -64,6 +64,17 @@ class CallsTests(unittest.TestCase):
         self.assertIn("choose an output folder without spaces", result.stderr)
         self.assertFalse(output.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "the Linux codec builder")
+    def test_ffmpeg_output_with_hash_is_refused_before_building(self):
+        output = self.folder / "codec#cache"
+        for flags in ([], ["--ffmpeg"]):
+            with self.subTest(flags=flags):
+                result = subprocess.run([sys.executable, "-B", str(Path(calls.__file__)), str(output), *flags],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("without '#'", result.stderr)
+                self.assertFalse(output.exists())
+
     def test_both_call_builders_refuse_invalid_jobs_before_creating_output(self):
         for script, flags in (("calls.py", []), ("calls.py", ["--ffmpeg"]), ("calls_windows.py", [])):
             for jobs in ("0", "-1", "1.5"):
