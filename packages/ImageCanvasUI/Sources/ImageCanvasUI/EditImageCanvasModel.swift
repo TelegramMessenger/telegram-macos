@@ -1,6 +1,6 @@
 import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
 import Foundation; import PlatformServices
-import TelegramCore
+import TelegramCore; import LoomUI
 import TelegramTheme
 
 public typealias EditImageCanvasColor = CanvasColor
@@ -86,11 +86,13 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
         public var title: String { Self.names[rawValue].title }
 
         public func font(size: CGFloat) -> LoomFont {
-            if let name = Self.names[rawValue].postScript, let font = LoomFont.named(name, size: size) {
-                return font
-            }
-            return LoomFont.systemFont(ofSize: size, weight: .semibold)
+            if let font = Self.names[rawValue].postScript.flatMap({ LoomFont.named($0, size: size) }) { return font }
+            return self == .typewriter ? .normalMonospaced(size) : self == .georgia ? .serif(size, weight: .bold) : .systemFont(ofSize: size, weight: .semibold)
         }
+
+        var drawn: TextFont { Self.offered.contains(self) ? self : .sanFrancisco }
+
+        static let offered = allCases.filter { $0 == .sanFrancisco || $0.font(size: 15).drawnName != sanFrancisco.font(size: 15).drawnName }
     }
 
     public enum DrawType: Int, Codable {
