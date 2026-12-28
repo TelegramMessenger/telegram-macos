@@ -25,7 +25,7 @@ def extended(path):
 
 
 def unix_newlines(data):
-    return data if b"\0" in data else data.replace(b"\r\n", b"\n")
+    return data if b"\r" not in data or b"\0" in data else data.replace(b"\r\n", b"\n")
 
 
 def read(path, encoding="utf-8"):
