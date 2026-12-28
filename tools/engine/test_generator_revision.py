@@ -114,6 +114,20 @@ class GeneratorRevisionTests(unittest.TestCase):
         self.assert_revision(control, "old", "b = B;\n")
         self.assertEqual(control[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
 
+    def test_missing_generator_manifest_is_restored_when_the_api_needs_regenerating(self):
+        self.assert_revision(self.generate(self.fixture.old), "old")
+        package = self.cache / "generator/build-system/SwiftTL/Package.swift"
+        package.unlink()
+        self.assertEqual(self.generate(self.fixture.old)[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+        self.assertFalse(package.exists())
+
+        self.fixture.put(self.fixture.scheme, "b = B;\n")
+        repaired = self.generate(self.fixture.old)
+        self.assert_revision(repaired, "old", "b = B;\n")
+        self.assertTrue(package.is_file())
+        self.assertEqual(repaired[2], {"archive": 1, "show": 1, "build": 1, "generate": 1})
+        self.assertEqual(self.generate(self.fixture.old)[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+
     def test_legacy_unstamped_cache_is_not_trusted(self):
         self.assert_revision(self.generate(self.fixture.old), "old")
         (self.cache / "generator/revision.stamp").unlink(missing_ok=True)

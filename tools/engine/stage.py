@@ -150,6 +150,7 @@ def reduced_lean_io(source):
 
 def generated_api(cache, *, jobs=None):
     tree = cache / "generator"
+    package = tree / "build-system/SwiftTL"
     revision = extended(tree / "revision.stamp")
     companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
     changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode() or not extended(companion).is_file()
@@ -161,6 +162,7 @@ def generated_api(cache, *, jobs=None):
     current = source_stamp(inputs, output) if not changed and saved is not None else None
     if not changed and saved is not None and saved == current:
         return output, companion
+    changed = changed or not extended(package / "Package.swift").is_file()
     if changed:
         if os.path.lexists(extended(tree)):
             files.remove(extended(tree))
@@ -168,7 +170,6 @@ def generated_api(cache, *, jobs=None):
             files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift")
         except subprocess.CalledProcessError:
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
-    package = tree / "build-system/SwiftTL"
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
     if changed or not program.is_file():
