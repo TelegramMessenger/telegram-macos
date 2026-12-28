@@ -53,6 +53,35 @@ class ThemeCompareTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.dump(**options)
 
+    def _dump_rows(self, *rows):
+        head = {"kind": "theme dump", "version": 1, "icons": True}
+        data = b"".join(
+            row if isinstance(row, bytes) else json.dumps(row).encode() + b"\n"
+            for row in (head, *rows)
+        )
+        with tempfile.NamedTemporaryFile(delete=False) as file:
+            file.write(data)
+        self.addCleanup(Path(file.name).unlink)
+        return tool.Dump(file.name)
+
+    def test_dump_rejects_records_after_end(self):
+        end = {"kind": "end", "colors": 0, "icons": 0, "spare": []}
+        color = {"kind": "color", "palette": "day", "name": "x", "value": "0 0 0 1"}
+        with self.assertRaises(SystemExit):
+            self._dump_rows(end, color)
+
+    def test_dump_rejects_missing_pixel_reference(self):
+        icon = {"kind": "icon", "palette": "day", "name": "x", "scale": 1, "bubbled": False, "width": 1, "height": 1, "pixels": 0}
+        end = {"kind": "end", "colors": 0, "icons": 1, "spare": []}
+        with self.assertRaises(SystemExit):
+            self._dump_rows(icon, end)
+
+    def test_dump_rejects_reused_pixels_with_wrong_byte_count(self):
+        icon = {"kind": "icon", "palette": "day", "name": "x", "scale": 1, "bubbled": False, "width": 1, "height": 1, "pixels": 0}
+        end = {"kind": "end", "colors": 0, "icons": 2, "spare": []}
+        with self.assertRaises(SystemExit):
+            self._dump_rows({**icon, "bytes": 4}, bytes(4), {**icon, "bubbled": True, "width": 2}, end)
+
 
 if __name__ == "__main__":
     unittest.main()

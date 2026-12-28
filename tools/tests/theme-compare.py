@@ -25,14 +25,17 @@ class Dump:
                 if record["kind"] == "color":
                     self.colors[record["palette"], record["name"]] = tuple(float(value) for value in record["value"].split())
                 elif record["kind"] == "icon":
+                    expected = record["width"] * record["height"] * 4
                     if "bytes" in record:
                         self.pixels.append(file.read(record["bytes"]))
-                        if len(self.pixels[-1]) != record["width"] * record["height"] * 4:
-                            break
+                    index = record["pixels"]
+                    if not 0 <= index < len(self.pixels) or len(self.pixels[index]) != expected:
+                        break
                     key = record["palette"], record["name"], record["scale"], record["bubbled"]
-                    self.icons[key] = record["width"], record["height"], record["pixels"]
+                    self.icons[key] = record["width"], record["height"], index
                 elif record["kind"] == "end":
-                    ended, self.spare = (record["colors"], record["icons"]) == (len(self.colors), len(self.icons)), record["spare"]
+                    ended, self.spare = (record["colors"], record["icons"]) == (len(self.colors), len(self.icons)) and not file.read(), record["spare"]
+                    break
         if not ended:
             raise SystemExit(f"error: {path} is incomplete")
 
