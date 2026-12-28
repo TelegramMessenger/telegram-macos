@@ -598,6 +598,31 @@ Text(title).onTap { emit("Separator()") }''')
             self.assertTrue(verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"}))
         self.assertEqual(path.read_text(), corrupt)
 
+    def test_desktop_does_not_replace_a_good_tree_with_an_unreadable_one(self):
+        screen = self.screen("plain", "Page()")
+        runner = self.fake_desktop_runner()
+        path = verify.tree_cache(verify.hashlib.sha256(b"night").hexdigest())
+        path.parent.mkdir(parents=True)
+        path.write_text('[{"id":"previous"}]')
+
+        def run(command, env):
+            if "--validate" in command:
+                return 0, "[]"
+            shot = command[command.index("--shot") + 1]
+            dark = shot.stem.endswith("-dark")
+            shot.write_bytes(b"night" if dark else b"day")
+            command[command.index("--tree") + 1].write_bytes(data if dark else b"[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
+            for data in (b'[{"id":', b'{}', b'[null]', b'\xff', b''):
+                with self.subTest(data=data):
+                    problems, _ = verify.check_shots(screen, "builtin", None, {})
+                    self.assertEqual(len(problems), 1)
+                    self.assertIn("plain-default-dark.png.json", problems[0])
+                    self.assertEqual(path.read_text(), '[{"id":"previous"}]')
+        self.assertEqual(verify.tree_cache(verify.hashlib.sha256(b"day").hexdigest()).read_text(), "[]")
+
     def test_desktop_runner_rejects_colliding_scenario_shots(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".mock.loom").write_text('scenario "default-dark" {}\n')
