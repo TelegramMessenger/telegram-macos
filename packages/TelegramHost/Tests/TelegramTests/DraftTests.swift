@@ -58,17 +58,19 @@ final class DraftTests: XCTestCase {
         let interaction = try XCTUnwrap(ChatController<StartContext>.binding(start.app?.main?.pages.controller)).chatInteraction
         func change(_ change: (ChatInterfaceState) -> ChatInterfaceState) { interaction.update { $0.updatedInterfaceState(change) } }
         func type(_ text: String) { change { $0.withUpdatedInputState(.init(inputText: text)) } }
-        func send(_ text: String) {
-            type(text)
-            interaction.sendMessage(false, nil, nil)
-        }
+        func send(_ text: String) { type(text); interaction.sendMessage(false, nil, nil) }
 
-        type("typed before the end")
-        end()
+        type("typed before the end"); end()
         XCTAssertEqual(stored(context).draft?.text, "typed before the end")
 
-        send("sent before the end")
-        end()
+        for (restored, text) in [(false, "caption"), (true, "another draft")] {
+            var editor: ChatInteraction? = ChatInteraction(chatLocation: .peer(friend), context: context)
+            if restored { editor?.didRestore() }
+            editor?.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init(inputText: text)) } }
+            editor = nil
+            XCTAssertEqual(stored(context).draft?.text, restored ? text : "typed before the end")
+        }
+        send("sent before the end"); end()
         XCTAssertNil(stored(context).draft)
         XCTAssertEqual(interaction.presentation.interfaceState.inputState.inputText, "")
         XCTAssertEqual(messages(context, "sent before the end"), 1)
@@ -93,8 +95,7 @@ final class DraftTests: XCTestCase {
             return edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText
         }
         type("typed before the edit")
-        edit("an open edit")
-        end()
+        edit("an open edit"); end()
         XCTAssertEqual(stored(context).draft?.text, "typed before the edit")
         XCTAssertEqual(offered(over: "typed before the edit"), "an open edit")
 
@@ -106,8 +107,7 @@ final class DraftTests: XCTestCase {
             edit("a dropped edit")
             interaction.saveState()
             meanwhile()
-            interaction.cancelEditing(true)
-            end()
+            interaction.cancelEditing(true); end()
             XCTAssertNil(offered(over: ""))
         }
 
