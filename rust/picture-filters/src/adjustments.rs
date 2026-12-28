@@ -419,6 +419,34 @@ impl AdjustmentFilter {
         color
     }
 
+    fn grade_block(&self, block: &mut [u8; LANES * 4]) -> bool {
+        let pixels = block.as_chunks_mut::<4>().0;
+        if pixels.iter().fold(255, |alpha, px| alpha & px[3]) != 255 {
+            return false;
+        }
+        let mut colors = [[0.0_f32; LANES]; 3];
+        for (lane, px) in pixels.iter().enumerate() {
+            for channel in 0..3 {
+                colors[channel][lane] = BYTE_TO_F32[px[channel] as usize];
+            }
+        }
+        let mut bytes = [[0_i32; LANES]; 3];
+        for lane in 0..LANES {
+            let color = self.graded([colors[0][lane], colors[1][lane], colors[2][lane]]);
+            for channel in 0..3 {
+                let held = swift_min_f32(255.0, swift_max_f32(0.0, color[channel] * 255.0));
+                let whole = held as i32;
+                bytes[channel][lane] = whole + i32::from(held - whole as f32 >= 0.5);
+            }
+        }
+        for (lane, px) in pixels.iter_mut().enumerate() {
+            for channel in 0..3 {
+                px[channel] = bytes[channel][lane] as u8;
+            }
+        }
+        true
+    }
+
     #[inline(always)]
     fn apply_vignette_sq(&self, color: [f32; 3], u_sq: f32, v_sq: f32) -> [f32; 3] {
         let distance = ((u_sq + v_sq) * 2.0).sqrt() * 0.7;
@@ -602,7 +630,19 @@ impl AdjustmentFilter {
                 };
                 let active = &mut row_slice[..width * 4];
                 if !has_vig && colors.places.is_empty() {
-                    for px in active.chunks_exact_mut(4) {
+                    let mut rest = active;
+                    if !self.has_tone && self.exposure == 0.0 && self.warmth == 0.0 {
+                        let (blocks, after) = rest.as_chunks_mut::<{ LANES * 4 }>();
+                        for block in blocks {
+                            if !self.grade_block(block) {
+                                for px in block.chunks_exact_mut(4) {
+                                    self.apply_byte(&mut colors, px, None);
+                                }
+                            }
+                        }
+                        rest = after;
+                    }
+                    for px in rest.chunks_exact_mut(4) {
                         if px[3] == 255 {
                             let color = self.apply_color(Colors::source(px));
                             px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)));
