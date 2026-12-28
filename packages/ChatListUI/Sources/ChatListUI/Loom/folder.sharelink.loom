@@ -23,10 +23,11 @@ state draftTitle = ""
 state modalTitle = ""
 state button = ["enabled": false]
 state pending = false
+state deleting = false
 state seenEligible = []
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !pending && link != nil && (draftTitle != (link.title ?? "") || count(selectionOverrides) > 0)
+func hasDraft() = !deleting && link != nil && (draftTitle != (link.title ?? "") || count(selectionOverrides) > 0)
 func eligiblePeers() = filterEq(data.peers, "eligible", true)
 func eligibleIds() = map(eligiblePeers(), "id")
 func initiallySelected(id) = link == nil || contains(link.peers, id)
@@ -166,6 +167,7 @@ on confirmDelete() {
 
 on deleteConfirmed() {
     if link != nil && !pending {
+        deleting = true
         pending = true
         emit("refreshButton")
         try {
@@ -180,6 +182,7 @@ on deleteConfirmed() {
 on requestFailed(error) {
     if error != "cancelled" {
         pending = false
+        deleting = false
         emit("refreshButton")
         ui.info(l10n(error == "unresolved" ? "ShareFolder.UnresolvedPeers" : "UnknownError"))
     }
