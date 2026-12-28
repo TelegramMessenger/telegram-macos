@@ -1,4 +1,5 @@
 meta removeAfterDisappear = true
+meta host = "SettingsUI.PrivacyFollowUpPage"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
 meta done = "Navigation.Done"
