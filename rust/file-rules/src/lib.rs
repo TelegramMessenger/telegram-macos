@@ -26,12 +26,13 @@ pub fn label(text: &str) -> Option<&str> {
 pub fn media_kinds(types: &[&str]) -> Option<Vec<usize>> {
     let mut mask = 0u8;
     for &kind in types {
-        let bit = match canonical(kind).as_ref() {
-            "public.image" => 1,
-            "public.movie" => 2,
-            "public.audio" => 4,
-            _ => return None,
+        let known = |value: &str| match value {
+            "public.image" => Some(1),
+            "public.movie" => Some(2),
+            "public.audio" => Some(4),
+            _ => None,
         };
+        let bit = known(kind).or_else(|| known(&canonical(kind)))?;
         mask |= bit;
     }
     if mask == 0 {
