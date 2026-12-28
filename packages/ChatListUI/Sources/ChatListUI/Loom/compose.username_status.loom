@@ -19,7 +19,7 @@ component PublicUsernameStatus(validation) {
 }
 
 component CreatePhotoNameRow(photo, name, placeholder, limit = 0) {
-    let left = limit - utf16(name)
+    let left = limit - count(trim(name))
     CreatePhotoNameFrame() {
         slot nameField() {
             TextFieldFrame(focused: focusedField == "name", error: limit > 0 && left < 0, placeholder: placeholder, filled: name != "") {
@@ -28,7 +28,7 @@ component CreatePhotoNameRow(photo, name, placeholder, limit = 0) {
         }
         slot counter() {
             if limit > 0 && left <= 44 && left != 0 {
-                ZStack(alignment: .bottomTrailing) { Label(text: str(left), role: .small, tone: left < 0 ? "destructive" : "secondary") }.padding(bottom: 12).fillWidth().fillHeight()
+                ZStack(alignment: .bottomTrailing) { Label(text: str(left), role: .small, tone: left < 0 ? "destructive" : "secondary").id("nameCounter") }.padding(bottom: 12).fillWidth().fillHeight()
             }
         }
         slot photoPicker(size) {
