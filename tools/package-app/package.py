@@ -1,4 +1,5 @@
 import argparse
+import errno
 import filecmp
 import glob
 import importlib.util
@@ -1188,6 +1189,23 @@ def archive_package(folder, kind):
         sys.exit(f"could not archive {folder.name}: {error}")
 
 
+def rename_package_output(source, target):
+    if sys.platform != "linux":
+        source.rename(target)
+        return
+    import ctypes
+
+    # Оба пути уже находятся на файловой системе каталога публикации.
+    current_directory, no_replace = -100, 1  # AT_FDCWD, RENAME_NOREPLACE
+    rename = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if rename is None:
+        raise OSError(errno.ENOSYS, "renameat2 is unavailable", str(target))
+    sys.audit("os.rename", os.fspath(source), os.fspath(target), -1, -1)
+    if rename(current_directory, os.fsencode(source), current_directory, os.fsencode(target), no_replace):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(target))
+
+
 def publish(unfinished):
     moved = []
     try:
@@ -1196,13 +1214,16 @@ def publish(unfinished):
             if os.path.lexists(target):
                 sys.exit(f"{target.name} appeared during the build: move it away or name a new folder")
             original = source.lstat()
-            source.rename(target)
+            try:
+                rename_package_output(source, target)
+            except FileExistsError:
+                sys.exit(f"{target.name} appeared during the build: move it away or name a new folder")
             moved.append((source, target, original))
     except BaseException:
         for source, target, original in reversed(moved):
             try:
                 if os.path.samestat(original, target.lstat()):
-                    target.rename(source)
+                    rename_package_output(target, source)
             except OSError as error:
                 print(f"could not put {target} back: {error}", file=sys.stderr)
         print(f"check the unfinished package in {unfinished}", file=sys.stderr)
@@ -1281,8 +1302,16 @@ def main():
         if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
     check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
-    app.check_source_data()
     output.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "linux":
+        try:
+            with tempfile.TemporaryDirectory(prefix="package-publish-", dir=output.parent) as scratch:
+                source = Path(scratch) / "source"
+                source.mkdir()
+                rename_package_output(source, source.with_name("target"))
+        except OSError as error:
+            sys.exit(f"cannot publish safely in {output.parent}: atomic rename without replacement failed: {error}")
+    app.check_source_data()
     unfinished = Path(tempfile.mkdtemp(prefix="unfinished-", dir=output.parent))
     try:
         folder = unfinished / output.name
