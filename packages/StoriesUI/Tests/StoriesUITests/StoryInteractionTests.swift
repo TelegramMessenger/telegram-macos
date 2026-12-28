@@ -1,4 +1,7 @@
 import Foundation
+import InAppSettings
+import LoomCore
+import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -37,6 +40,42 @@ final class StoryInteractionTests: XCTestCase {
         interaction.resumeAudio()
         interaction.resumeAudio()
         XCTAssertEqual([pauses, resumes], [1, 1])
+    }
+
+    func testSwitchingTheSoundOnBringsBackTheLevelFromBefore() {
+        let keys = ["kStoryVolumeRate", "kStoryMuted"]
+        let saved = keys.map { UserDefaults.settings.object(forKey: $0) }
+        defer { zip(keys, saved).forEach { UserDefaults.settings.set($1, forKey: $0) } }
+        let first = StoryInteraction()
+        first.setVolume(0.3)
+        first.keepVolume(0.3)
+        first.toggleMuted()
+        let next = StoryInteraction()
+        XCTAssertTrue(next.presentation.isMuted)
+        next.toggleMuted()
+        XCTAssertEqual(next.presentation.volume, 0.3)
+        next.setVolume(0.1)
+        next.setVolume(0)
+        next.keepVolume(0)
+        XCTAssertTrue(StoryInteraction().presentation.isMuted)
+        next.toggleMuted()
+        XCTAssertEqual(next.presentation.volume, 0.3)
+        UserDefaults.settings.set(Float(0), forKey: keys[0])
+        UserDefaults.settings.set(true, forKey: keys[1])
+        let old = StoryInteraction()
+        old.toggleMuted()
+        XCTAssertEqual(old.presentation.volume, 0.8)
+    }
+
+    func testTheShownVolumeSliderReachesTheStory() throws {
+        var amounts: [Float] = [], kept: [Float] = []
+        let presenter = LoomMenuPresenter(entries: [], style: .init(backdrop: .veil, dark: false, fill: .init(gray: 1, alpha: 1))) { _ in preconditionFailure() }
+        StoryVolumeLoomMenu.listen(presenter, keep: { kept.append($0) }) { amounts.append($0) }
+        let forwarded = try XCTUnwrap(presenter.onEvent)
+        XCTAssertFalse(forwarded("change", [LoomCore.Value.double(0.3)]))
+        XCTAssertFalse(forwarded("keep", [LoomCore.Value.double(0.3)]))
+        XCTAssertEqual(amounts, [0.3])
+        XCTAssertEqual(kept, [0.3])
     }
 
     private func author(_ id: Int64) -> EnginePeer {
