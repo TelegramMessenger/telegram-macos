@@ -958,7 +958,7 @@ class App:
         for crate in self.rust_crates:
             if isinstance(crate, dict):
                 override = os.environ.get(crate["cwdEnv"]) if "cwdEnv" in crate else None
-                directory = Path(override) if override else self.tree / crate["cwd"]
+                directory = self.tree / (override or crate["cwd"])
                 directory = (directory / crate.get("subdir", "")).resolve()
                 folders.append((directory, (self.tree / crate["manifest"]).resolve()) if "manifest" in crate else directory)
             elif crate.startswith("engine:"):
