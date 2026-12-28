@@ -37,9 +37,7 @@ final class ChannelAdminFlowTests: XCTestCase {
     }
 
     private func screen(_ calls: Calls, info: Value?, participant: Value, rank: String? = nil) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let url = root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
+        let url = featureLoomFile("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("channelAdmin.info") { _, _, update in calls.publish = update; if let info { update(info) }; return {} }
         libraries.implementSource("peers.get") { args, _, update in

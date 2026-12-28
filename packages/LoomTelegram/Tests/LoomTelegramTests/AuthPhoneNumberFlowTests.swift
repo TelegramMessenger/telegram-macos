@@ -33,9 +33,7 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
     private func country(_ runtime: LoomRuntime) -> String? { runtime.value(of: "country")?.field("id")?.text }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.phone.loom"), encoding: .utf8)
+        let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.phone.loom")
         let libraries = LoomTelegramLibraries.registry()
         #if LOOM_PORTABLE
         libraries.implement("text.measure") { args in .list([.double(8 * Double(args[0].text.count)), 17]) }
@@ -51,7 +49,7 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
             self.menu = args[1]
             self.pick = { call.send(args[0].text, [$0]) }
         }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.phone"))
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()

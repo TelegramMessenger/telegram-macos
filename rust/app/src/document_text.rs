@@ -134,9 +134,7 @@ pub fn html(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
             return Some(out);
         }
         let parsed = parsed?;
-        let mut out = Vec::with_capacity(
-            parsed.text.len() + parsed.links.len() + parsed.runs.len() * 18 + 16,
-        );
+        let mut out = Vec::with_capacity(parsed.text.len() + parsed.links.len() + parsed.runs.len() * 18 + 16);
         out.push(0);
         put_slice(&mut out, &parsed.text)?;
         put_slice(&mut out, &parsed.links)?;
@@ -180,10 +178,7 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
         let (parsed, steps) = markdown::read(rest, |address| {
             if let Some(found) = known.get(address) {
-                return found.map(|(text, is_safe)| Address {
-                    text: text.to_vec(),
-                    is_safe,
-                });
+                return found.map(|(text, is_safe)| Address { text: text.to_vec(), is_safe });
             }
             if !has_known && seen.insert(address.to_vec()) {
                 missing.push(address.to_vec());
@@ -300,9 +295,6 @@ mod tests {
         assert!(!p.is_empty());
         let b = answer_bytes(html_blocks(0, b"<p>One</p><pre>Two</pre>")).unwrap();
         assert_eq!(&b[..4], &2u32.to_le_bytes());
-        assert_eq!(
-            answer_bytes(encode_link(0, b"https://example.org/a b")).unwrap(),
-            b"https://example.org/a%20b"
-        );
+        assert_eq!(answer_bytes(encode_link(0, b"https://example.org/a b")).unwrap(), b"https://example.org/a%20b");
     }
 }

@@ -15,7 +15,7 @@ final class GalleryPublicPhotoBadge: GalleryBadge {
     func update(image: TelegramMediaImage, peer: TelegramUser) {
         let user: Peer = peer.withUpdatedPhoto(image.representations)
         avatars.update([user])
-        screen.view.runtime.set("avatar", .string(LoomPeerAvatars.name(user.id)))
+        screen.view.set("avatar", .string(LoomPeerAvatars.name(user.id)))
         fitContent()
     }
 }

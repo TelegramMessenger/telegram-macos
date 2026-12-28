@@ -12,7 +12,7 @@ final class ChatHistoryPinSources: LoomRoutedImages {
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
 
-    static func claims(_ element: Element) -> Bool { ChatLoomDrawnService.topicEmojiKey(element.style.image) != nil || ChatEmptyPeerItem.claims(element) }
+    static func claims(_ element: any LoomMediaSlot) -> Bool { element.image.hasPrefix(ChatLoomAvatarVideo.prefix) || ChatLoomDrawnService.topicEmojiKey(element.image) != nil || ChatEmptyPeerItem.claims(element) }
 
     override func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 
@@ -27,7 +27,7 @@ final class ChatHistoryPinSources: LoomRoutedImages {
 final class ChatHistoryPins {
     private(set) weak var list: ChatLoomHistoryList?
     private(set) weak var view: LoomView?
-    private(set) var isHeld = false
+    private var holds = 0
     private(set) var animatesChange = false
     private(set) lazy var headers = ChatHistoryHeaders(self)
     private(set) lazy var photos = ChatHistoryPhotos(self)
@@ -55,19 +55,20 @@ final class ChatHistoryPins {
     }
 
     func hold(animated: Bool = true) {
-        isHeld = true
+        holds += 1
+        guard holds == 1 else { return }
         animatesChange = animated
         view?.holdRowPins()
     }
 
     func release(_ policy: LoomRowMotionPolicy?) {
-        isHeld = false
+        holds -= 1
+        guard holds == 0 else { return }
         animatesChange = false
         view?.releaseRowPins(policy)
     }
 
     func move(animated: Bool, _ change: () -> Void) {
-        guard !isHeld else { return change() }
         hold(animated: animated)
         change()
         release(animated ? .chatHistory : nil)
@@ -76,7 +77,7 @@ final class ChatHistoryPins {
     func send(_ name: String, _ facts: [Value], _ extra: Value...) {
         guard let view, published[name] != facts else { return }
         published[name] = facts
-        view.runtime.handle(name, facts + extra)
+        view.dispatch(name, facts + extra)
         if !view.isUpdating { view.updateNow() }
     }
 
@@ -85,7 +86,6 @@ final class ChatHistoryPins {
     }
 
     func owns(_ host: PlatformHost) -> Bool {
-        if photos.shows(host) { return true }
         guard let view, host === view, let event = Platform.current.input.currentEvent,
               let element = view.interactiveElement(at: view.convert(event.locationInWindow, from: nil)) else { return false }
         return sequence(first: element, next: \.parent).contains { $0.style.id == "screen.pins" }
@@ -93,6 +93,5 @@ final class ChatHistoryPins {
 
     func protect(_ enabled: Bool) {
         if let view { for id in ["screen.pins", "screen.empty"] { Hosts.current.protectFromCapture(view, element: id, enabled) } }
-        photos.protect(enabled)
     }
 }

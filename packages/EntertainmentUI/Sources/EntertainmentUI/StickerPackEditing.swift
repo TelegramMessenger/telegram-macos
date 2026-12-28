@@ -432,10 +432,10 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
         Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin)
     }
 
-    func layer(_ element: Element) -> LoomHostedLayer? {
-        guard let file = media[element.style.image] else { return nil }
+    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        guard let file = media[element.image] else { return nil }
         let options: LoomRecord
-        if case let .record(fields) = element.style.playback { options = fields } else { options = [:] }
+        if case let .record(fields) = element.playback { options = fields } else { options = [:] }
         let lite = options["liteMode"]?.asString.flatMap(LiteModeKey.init(rawValue:)).map { context.isLite($0) } == true
         return StickerPackPreviewMedia(account: context.account, file: file, playPolicy: lite ? .framesCount(1) : .loop,
                                        fetchMode: options["fetchWhileVisible"]?.isTruthy == true ? .whileVisible : .always)

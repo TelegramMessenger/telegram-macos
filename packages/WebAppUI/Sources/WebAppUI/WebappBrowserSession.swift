@@ -452,12 +452,12 @@ final class WebappBrowserSession {
 
     func pageEntry(for id: String) -> WebappBrowserPageEntry? { uniqueById[id].flatMap { pages[$0] } }
 
-    func makeMedia(_ element: Element) -> LoomNativeControl? {
+    func makeMedia(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         let prefix = "webBrowser:content:"
-        return element.style.image.hasPrefix(prefix) ? WebappBrowserPageControl(entry: pageEntry(for: String(element.style.image.dropFirst(prefix.count)))) : nil
+        return element.image.hasPrefix(prefix) ? WebappBrowserPageControl(entry: pageEntry(for: String(element.image.dropFirst(prefix.count)))) : nil
     }
 
-    func hostedLayer(_ element: Element) -> LoomHostedLayer? { toolbarLottie.hostedLayer(element) }
+    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { toolbarLottie.hostedLayer(element) }
 
     private func makeRecord(_ snapshot: Snapshot) -> Value {
         let peers = snapshot.tabs.compactMap { $0.peer?._asPeer() }
@@ -672,7 +672,7 @@ private func analyticsMiniAppEntry(_ data: BrowserTabData.Data) -> AnalyticsEven
     }
 }
 
-private final class WebappBrowserPageControl: LoomHostProvider {
+private final class WebappBrowserPageControl: LoomSlotControl {
     private let controller: LoomScreenHost
     private let instantView: InstantViewPage?
     private var appeared = false
@@ -686,7 +686,7 @@ private final class WebappBrowserPageControl: LoomHostProvider {
         instantView = entry?.page as? InstantViewPage
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard !appeared else { return }
         appeared = true
         controller.viewWillAppear(animated)

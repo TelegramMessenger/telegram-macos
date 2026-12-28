@@ -19,7 +19,8 @@ let studioCore: Target = .target(name: "StudioCore", dependencies: [
     .product(name: "LoomModelPayload", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-    .product(name: "PlatformServices", package: "PlatformServices")
+    .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "TelegramRust", package: "TelegramRust")
 ], resources: [.copy("StudioResources")])
 
 let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies: [
@@ -46,7 +47,8 @@ let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
     "StudioCore",
     .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "LoomDeveloperBridge", package: "LoomStore"),
-    .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC")
+    .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC"),
+    .product(name: "TelegramRust", package: "TelegramRust")
 ] + studioStack)
 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
@@ -78,7 +80,8 @@ let package = Package(
         .package(path: "../LoomCompilerXPC"),
         .package(path: "../LoomWidgets"),
         .package(path: "../LoomTelegramAPI"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram")
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "TelegramRust", path: "../TelegramRust")
     ] + macDeps,
     targets: [
         studioCore,

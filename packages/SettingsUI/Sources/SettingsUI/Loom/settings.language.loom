@@ -107,7 +107,7 @@ on key(name, modifiers, repeated) {
         query = ""
         ui.unfocus()
     } else {
-        let hit = searchField.pressResult(name, modifiers, repeated, searchResponding ? unique(map(foundPacks(), "code")) : [], mark, query)
+        let hit = searchField.pressResult(name, modifiers, repeated, focusedField == "search" ? unique(map(foundPacks(), "code")) : [], mark, query)
         if hit == nil {
             ui.pass()
         } else if hit.open != nil {

@@ -259,7 +259,7 @@ extension ChatLoomDrawnWebpage {
     }
 }
 
-final class ChatLoomDrawnWebpageEmojiLayer: LoomHostedArtwork {
+final class ChatLoomDrawnWebpageEmojiLayer: LoomSlotArtwork {
     private let fileId: Int64
     private weak var context: (any AccountContextProtocol)?
     private var sticker: InlineStickerItemLayer?
@@ -270,7 +270,7 @@ final class ChatLoomDrawnWebpageEmojiLayer: LoomHostedArtwork {
         super.init()
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, sticker?.size != size, let context else { return }
         sticker?.removeFromSuperlayer()
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,

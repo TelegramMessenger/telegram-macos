@@ -8,14 +8,18 @@ const MOST_COLUMNS: usize = SIDE * SIDE * 4;
 type Words = [u16; SIDE];
 
 pub struct Sums {
-    pub rows: [[u16; MOST_COLUMNS]; SIDE],
-    columns: [Words; MOST_COLUMNS],
+    pub rows: Vec<[u16; MOST_COLUMNS]>,
+    columns: Vec<Words>,
     quads: [[[u16; 4]; PART]; 4],
 }
 
 impl Sums {
-    pub fn new() -> Self {
-        Self { rows: [[0; MOST_COLUMNS]; SIDE], columns: [Words::default(); MOST_COLUMNS], quads: [[[0; 4]; PART]; 4] }
+    pub fn new() -> Box<Self> {
+        Box::new(Self {
+            rows: vec![[0; MOST_COLUMNS]; SIDE],
+            columns: vec![Words::default(); MOST_COLUMNS],
+            quads: [[[0; 4]; PART]; 4],
+        })
     }
 
     pub fn turn(&mut self, count: usize) {

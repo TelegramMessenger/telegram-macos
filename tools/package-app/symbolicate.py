@@ -56,8 +56,6 @@ def windows_identity(data, name):
                 if kind == CODEVIEW and data[place:place + 4] == b"RSDS":
                     age, = struct.unpack_from("<I", data, place + 20)
                     return f"{uuid.UUID(bytes_le=bytes(data[place + 4:place + 20]))} {age}"
-    # The PE image identity (name, timestamp, image size) is also used by SymStore.
-    # Only index a non-RSDS executable carrying DWARF, not its stripped package copy.
     timestamp, symbols, symbols_count = struct.unpack_from("<III", data, header + 8)
     image_size, = struct.unpack_from("<I", data, optional + 56)
     alignment, = struct.unpack_from("<I", data, optional + 32)
@@ -87,9 +85,6 @@ def windows_identity(data, name):
     if not has_dwarf:
         return None
     sizes = {image_size}
-    # llvm-strip --strip-debug removes trailing DWARF sections in the package.
-    # The retained sections stay at their original RVAs; only accept that size
-    # when it agrees exactly with the start of the removed sections.
     retained = (last_image + alignment - 1) // alignment * alignment
     if 0 < retained == first_debug < image_size:
         sizes.add(retained)

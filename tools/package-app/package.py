@@ -1214,8 +1214,6 @@ def main():
     except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
         raise
-    # After a move, another process may have added files to the published tree.
-    # Keep it for inspection if publication fails and we move it back.
     publish(unfinished)
     shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)

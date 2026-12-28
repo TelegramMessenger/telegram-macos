@@ -104,12 +104,7 @@ pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
         if may_need_resources(format, data) {
             return Some(vec![TAG_NEED_SESSION]);
         }
-        Some(encode_result(telegram_models::read(
-            data,
-            format,
-            limits,
-            &NoResources,
-        )))
+        Some(encode_result(telegram_models::read(data, format, limits, &NoResources)))
     })
 }
 
@@ -172,10 +167,7 @@ impl Channel {
             if guard.cancelled {
                 return Reply::Cancel;
             }
-            guard = self
-                .signal
-                .wait(guard)
-                .unwrap_or_else(PoisonError::into_inner);
+            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -192,10 +184,7 @@ impl Channel {
         guard.reply = Some(Reply::Cancel);
         self.signal.notify_all();
         while !guard.worker_done {
-            guard = self
-                .signal
-                .wait(guard)
-                .unwrap_or_else(PoisonError::into_inner);
+            guard = self.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
         }
     }
 }
@@ -214,42 +203,31 @@ struct WorkerSlot {
 
 impl WorkerSlot {
     fn spawn() -> Option<Arc<Self>> {
-        let slot = Arc::new(Self {
-            job: Mutex::new(None),
-            signal: Condvar::new(),
-        });
+        let slot = Arc::new(Self { job: Mutex::new(None), signal: Condvar::new() });
         let worker_slot = Arc::clone(&slot);
-        let started = thread::Builder::new()
-            .name("models-decode".to_string())
-            .spawn(move || {
-                loop {
-                    let next = {
-                        let mut guard = worker_slot
-                            .job
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner);
-                        loop {
-                            if let Some(item) = guard.take() {
-                                break item;
-                            }
-                            guard = worker_slot
-                                .signal
-                                .wait(guard)
-                                .unwrap_or_else(PoisonError::into_inner);
+        let started = thread::Builder::new().name("models-decode".to_string()).spawn(move || {
+            loop {
+                let next = {
+                    let mut guard = worker_slot.job.lock().unwrap_or_else(PoisonError::into_inner);
+                    loop {
+                        if let Some(item) = guard.take() {
+                            break item;
                         }
-                    };
-                    let Some(job) = next else {
-                        break;
-                    };
-                    run_job(job);
-                    let mut pool = IDLE_WORKERS.lock().unwrap_or_else(PoisonError::into_inner);
-                    if pool.len() < IDLE_POOL_LIMIT {
-                        pool.push(Arc::clone(&worker_slot));
-                    } else {
-                        break;
+                        guard = worker_slot.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
                     }
+                };
+                let Some(job) = next else {
+                    break;
+                };
+                run_job(job);
+                let mut pool = IDLE_WORKERS.lock().unwrap_or_else(PoisonError::into_inner);
+                if pool.len() < IDLE_POOL_LIMIT {
+                    pool.push(Arc::clone(&worker_slot));
+                } else {
+                    break;
                 }
-            });
+            }
+        });
         started.is_ok().then_some(slot)
     }
 
@@ -260,8 +238,7 @@ impl WorkerSlot {
     }
 }
 
-static IDLE_WORKERS: LazyLock<Mutex<Vec<Arc<WorkerSlot>>>> =
-    LazyLock::new(|| Mutex::new(Vec::new()));
+static IDLE_WORKERS: LazyLock<Mutex<Vec<Arc<WorkerSlot>>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 fn dispatch_job(job: Job) -> bool {
     let idle = {
@@ -300,11 +277,7 @@ impl Resources for BridgeResources {
                     && texture.height >= 1
                     && texture.width <= maximum_dimension
                     && texture.height <= maximum_dimension
-                    && texture.pixels.len()
-                        == texture
-                            .width
-                            .saturating_mul(texture.height)
-                            .saturating_mul(4) =>
+                    && texture.pixels.len() == texture.width.saturating_mul(texture.height).saturating_mul(4) =>
             {
                 Some(texture)
             }
@@ -314,9 +287,7 @@ impl Resources for BridgeResources {
 }
 
 fn run_job(job: Job) {
-    let resources = BridgeResources {
-        channel: Arc::clone(&job.channel),
-    };
+    let resources = BridgeResources { channel: Arc::clone(&job.channel) };
     let result = catch_unwind(AssertUnwindSafe(|| {
         telegram_models::read(&job.data, job.format, job.limits, &resources)
     }));
@@ -350,12 +321,7 @@ pub fn start(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
                 data: data.to_vec(),
                 channel: Arc::clone(&channel),
             });
-            is_started.then(|| {
-                Mutex::new(Session {
-                    channel,
-                    pending: Pending::Initial,
-                })
-            })
+            is_started.then(|| Mutex::new(Session { channel, pending: Pending::Initial }))
         },
     )
 }
@@ -398,11 +364,7 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                         let height = u32::from_le_bytes(input[5..9].try_into().ok()?) as usize;
                         let pixels = &input[9..];
                         let expected = width.checked_mul(height)?.checked_mul(4)?;
-                        if width >= 1
-                            && height >= 1
-                            && width <= max_dim
-                            && height <= max_dim
-                            && pixels.len() == expected
+                        if width >= 1 && height >= 1 && width <= max_dim && height <= max_dim && pixels.len() == expected
                         {
                             Some(Reply::Texture(Some(Texture {
                                 width,
@@ -419,11 +381,7 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             Pending::Finished => return None,
         };
         let next = {
-            let mut guard = session
-                .channel
-                .state
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut guard = session.channel.state.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(reply) = reply {
                 guard.reply = Some(reply);
                 session.channel.signal.notify_all();
@@ -432,11 +390,7 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 if let Some(request) = guard.request.take() {
                     break request;
                 }
-                guard = session
-                    .channel
-                    .signal
-                    .wait(guard)
-                    .unwrap_or_else(PoisonError::into_inner);
+                guard = session.channel.signal.wait(guard).unwrap_or_else(PoisonError::into_inner);
             }
         };
         match next {

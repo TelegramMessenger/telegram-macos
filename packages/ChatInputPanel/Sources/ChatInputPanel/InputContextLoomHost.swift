@@ -41,7 +41,7 @@ final class InputContextLoomHost {
         screen.view.passesThroughUnpainted = true
         if #available(macOS 14.0, *) { screen.view.clipsToBounds = false }
         screen.view.layer?.masksToBounds = false
-        screen.view.runtime.rowHeightHint = { _, value in
+        screen.view.rowHeightHint = { _, value in
             guard case let .record(row) = value else { return nil }
             return row["height"]?.asDouble.map { CGFloat($0) }
         }
@@ -53,12 +53,12 @@ final class InputContextLoomHost {
     }
 
     var view: LoomView { screen.view }
-    var resultKind: String? { view.runtime.value(of: "kind")?.asString }
+    var resultKind: String? { view.value(of: "kind")?.asString }
 
     func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: Value) {
-        view.runtime.handle("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
+        view.dispatch("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
                                       inset.map(loomD) ?? .null, .bool(above), motion])
-        if let stage = ChatInputRootPlanner.rect(view.runtime.value(of: "stage")), view.frame != stage { view.frame = stage }
+        if let stage = ChatInputRootPlanner.rect(view.value(of: "stage")), view.frame != stage { view.frame = stage }
     }
 
     func leave() { screen.handle("leave") }
@@ -77,7 +77,7 @@ final class InputContextLoomHost {
     }
 
     func placed() {
-        if view.runtime.value(of: "pendingTop")?.isTruthy == true || view.runtime.value(of: "pendingCenter")?.asString?.isEmpty == false {
+        if view.value(of: "pendingTop")?.isTruthy == true || view.value(of: "pendingCenter")?.asString?.isEmpty == false {
             screen.handle("placed")
         }
         session.finishPlacement()

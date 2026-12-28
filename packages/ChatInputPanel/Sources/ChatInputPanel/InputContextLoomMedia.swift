@@ -53,7 +53,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return viewport?.prepare(offset: offset, overlap: overlap, continuation: inlinePage, more: more) == true
     }
 
-    func finishPlacement() { viewport?.finish(offset: offset, heights: view?.runtime.value(of: "paginationHeights") ?? .null) }
+    func finishPlacement() { viewport?.finish(offset: offset, heights: view?.value(of: "paginationHeights") ?? .null) }
 
     func clear() {
         viewport?.clear()
@@ -84,12 +84,12 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return view.visibleRect.intersection(view.rect(of: scroll))
     }
 
-    func mediaArtwork(_ key: String) -> (view: LoomView, rect: CGRect, element: Element)? {
+    func mediaArtwork(_ key: String, forFlight: Bool = false) -> (view: LoomView, rect: CGRect, layer: LoomHostLayer?)? {
         guard let view, let artwork = view.element(id: key + ".artwork") ?? view.element(id: key),
               artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, LoomElementBacking(artwork, in: view).isAttached else { return nil }
         let rect = view.rect(of: artwork)
         guard !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
-        return (view, rect, artwork)
+        return (view, rect, forFlight ? view.attachmentLayer(for: artwork) : nil)
     }
 
     func widget(for id: String, result: ChatContextResult) -> TelegramMediaWidget? {
@@ -110,7 +110,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 
     func widgetContentSize(_ id: String) -> CGSize? {
-        guard case let .record(row)? = view?.runtime.value(of: "rows")?.asList?.first(where: {
+        guard case let .record(row)? = view?.value(of: "rows")?.asList?.first(where: {
             guard case let .record(candidate) = $0 else { return false }
             return candidate["id"]?.asString == id
         }), let width = row["widgetContentWidth"]?.asDouble, let height = row["widgetContentHeight"]?.asDouble,
@@ -233,7 +233,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         switch entry {
         case let .sticker(row) where row.results.indices.contains(cell):
             let file = row.results[cell].file
-            if !silent && !schedule, let artwork = mediaArtwork(key) { helper?.launchSendFlight?(artwork.view, artwork.element, file.fileId) }
+            if !silent && !schedule, let artwork = mediaArtwork(key, forFlight: true) { helper?.launchSendFlight?(artwork.view, artwork.rect, artwork.layer, file.fileId) }
             chatInteraction.sendAppFile(file, silent, nil, schedule, nil, nil, nil)
             chatInteraction.clearInput()
         case let .contextMediaResult(_, collection?, row) where !silent && !schedule && row.results.indices.contains(cell):
@@ -322,12 +322,12 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 }
 
-final class InputContextLoomStickerLayer: LoomHostedArtwork {
+final class InputContextLoomStickerLayer: LoomSlotArtwork {
     private let context: any AccountContextProtocol
     private let file: TelegramMediaFile
     private let animatesInLiteMode: Bool
     private let shimmer: InlineStickerItemLayer.Shimmer
-    private weak var element: Element?
+    private weak var slot: (any LoomMediaSlot)?
     private var sticker: InlineStickerItemLayer?
     private var size: CGSize = .zero
 
@@ -342,8 +342,8 @@ final class InputContextLoomStickerLayer: LoomHostedArtwork {
 
     override func hostChanged() { sticker?.superview = host }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        self.element = element
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        self.slot = slot
         layer.contentsScale = scale
         guard size != self.size, size.width > 0, size.height > 0 else { return }
         self.size = size
@@ -359,16 +359,16 @@ final class InputContextLoomStickerLayer: LoomHostedArtwork {
     override func playbackChanged() {
         guard isPlayable, let view = host as? LoomView, let window = view.window else { sticker?.isPlayable = false; return }
         guard context.isLite(.stickers) else { sticker?.isPlayable = true; return }
-        guard animatesInLiteMode, window.isKeyWindow || view.handlerWindow == nil, let element else {
+        guard animatesInLiteMode, window.isKeyWindow || view.handlerWindow == nil, let slot else {
             sticker?.isPlayable = false
             return
         }
         let viewport = view.firstScroll().map { view.visibleRect.intersection(view.rect(of: $0)) } ?? view.visibleRect
-        sticker?.isPlayable = viewport.intersects(view.rect(of: element))
+        sticker?.isPlayable = viewport.intersects(slot.rect(in: view))
     }
 }
 
-final class InputContextThumbnailLayer: LoomHostedArtwork {
+final class InputContextThumbnailLayer: LoomSlotArtwork {
     private let image = LoomImageLoad()
     private let account: Account
     private let photo: TelegramMediaImage
@@ -396,7 +396,7 @@ final class InputContextThumbnailLayer: LoomHostedArtwork {
         image.didDisplay = { [weak host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale else { return }
         let reference = ImageMediaReference.standalone(media: photo)
         if let thumbnail {
@@ -429,11 +429,7 @@ private struct InputContextLoomPressPreview: QuickPreviewSource {
         let location = view.convert(point, from: nil)
         guard let viewport = session.mediaViewport, viewport.contains(location) else { return nil }
 
-        func mediaKey(in element: Element) -> String? {
-            if element.kind == .media, let key = InputContextLoomMedia.key(element.style.image), view.rect(of: element).contains(location) { return key }
-            return element.children.reduce(nil) { $0 ?? mediaKey(in: $1) }
-        }
-
-        return mediaKey(in: view.runtime.root).flatMap(session.preview)
+        return view.elements(where: { $0.kind == .media && InputContextLoomMedia.key($0.style.image) != nil && view.rect(of: $0).contains(location) }, limit: 1)
+            .first.flatMap { InputContextLoomMedia.key($0.style.image) }.flatMap(session.preview)
     }
 }

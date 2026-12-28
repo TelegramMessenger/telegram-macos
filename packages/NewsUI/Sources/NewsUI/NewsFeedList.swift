@@ -687,12 +687,12 @@ final class NewsFeedList {
 
     private func readingLineAnchor(_ view: LoomView, scroll: Element) -> LoomView.LoomScrollPosition? {
         guard let visible = view.scrollPosition(of: scroll) else { return nil }
-        guard let list = newsLazyList(in: view, scroll: scroll), let first = view.runtime.lazyIndex(of: visible.key, in: list, hint: nil) else { return visible }
+        guard let list = newsLazyList(in: view, scroll: scroll), let first = view.rowIndex(of: visible.key, in: list, hint: nil) else { return visible }
         let frame = NewsListFrame(height: scroll.frame.height, topInset: insets.top, bottomInset: insets.bottom)
         guard let (index, offset) = NewsListHold.readingRow(from: first, shownAt: visible.offset, offsets: list.rowOffsets, heights: list.rowHeightList, in: frame) else { return visible }
         let key: Value?
         if let slots = list.lazyRows, index < slots.count, let row = slots[index] {
-            key = view.runtime.rowKey(of: row)
+            key = view.rowKey(of: row)
         } else if case let .record(record)? = publishedRecords.indices.contains(index) ? publishedRecords[index] : nil {
             key = record["key"]
         } else {
@@ -1074,7 +1074,7 @@ final class NewsFeedList {
 
     func laidOutTop(index: Int) -> CGFloat? {
         guard allItems.indices.contains(index), let view, let scroll = feedScroll, let key = rows.key(of: allItems[index]),
-              let list = newsLazyList(in: view, scroll: scroll), let row = view.runtime.lazyIndex(of: .int(key), in: list, hint: index),
+              let list = newsLazyList(in: view, scroll: scroll), let row = view.rowIndex(of: .int(key), in: list, hint: index),
               row < list.rowOffsets.count else { return nil }
         return list.rowOffsets[row] + (list.layoutParent?.frame.minY ?? 0)
     }
@@ -1089,16 +1089,12 @@ final class NewsFeedList {
     func renderUnrenderedVisibleRows() -> Int {
         var repaired = 0
         let view = forEachVisibleLazyRow { row, _ in
-            guard let row, !Self.hasRender(row) else { return }
+            guard let row, self.view?.hasDrawing(in: row) == false else { return }
             row.invalidateLayout()
             repaired += 1
         }
         if repaired > 0 { view?.updateNow() }
         return repaired
-    }
-
-    private static func hasRender(_ element: Element) -> Bool {
-        element.renderObject != nil || element.children.contains(where: hasRender)
     }
 
     private func realizeVisibleStubs() {
@@ -1213,5 +1209,5 @@ func newsIsInsideLayout(_ element: Element, _ ancestor: Element) -> Bool {
 }
 
 func newsLazyList(in view: LoomView, scroll: Element) -> Element? {
-    view.runtime.lazyForEaches.first { newsIsInsideLayout($0, scroll) }
+    view.pageLists.first { newsIsInsideLayout($0, scroll) }
 }

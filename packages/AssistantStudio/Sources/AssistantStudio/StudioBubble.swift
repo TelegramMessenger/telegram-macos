@@ -68,7 +68,7 @@ enum StudioBubbleRenderer {
             diagnostics.onEntry = { if $0.kind == "error" { errors.append($0.name) } }
             let view = diagnostics.withRecording { render(document, dark: dark, width: 360).view }
             view.setPlaybackActive(false)
-            if let exceeded = view.runtime.exceeded {
+            if let exceeded = view.limitExceeded {
                 result["ok"] = false
                 result["kind"] = "budget"
                 result["error"] = "the bubble exceeds the game profile: \(exceeded)"
@@ -79,7 +79,7 @@ enum StudioBubbleRenderer {
                 result["error"] = "the bubble failed while rendering\(dark ? " in the night theme" : ""): \(error)"
                 return result
             }
-            result["elements"] = view.runtime.liveElements
+            result["elements"] = view.elementCount
             result["height"] = Int(view.bounds.height)
         }
         result["ok"] = true

@@ -197,15 +197,15 @@ final class HLSPlaybackControllerFailureTests: XCTestCase {
         h.assertInvariants()
     }
     
-    func testFailedAppendRetries() {
+    func testAnAppendWithoutUsableTimesRetries() {
         let h = ControllerHarness()
-        h.environment.failingAppends = 1
+        h.environment.probedEndShortfall = .nan
         h.start(cache: (level: 2, seconds: 5.0))
         XCTAssertEqual(h.environment.appends.count, 1)
         h.environment.advance(by: 0.5)
         XCTAssertEqual(h.environment.appends.count, 1)
+        h.environment.probedEndShortfall = 0.0
         h.environment.advance(by: 1.0)
-        
         XCTAssertEqual(h.environment.appends.count, 2)
         XCTAssertEqual(h.buffered.first?.key, HLSSegmentKey(level: 2, index: 0))
         h.assertInvariants()

@@ -125,10 +125,10 @@ func generateEditedAvatarVideo(_ session: PlatformVideoEditSession, composition:
     }
 }
 
-private final class EditedAvatarVideoLayer: LoomLayerProvider {
+private final class EditedAvatarVideoLayer: LoomSlotLayer {
     let nativeContent: LoomHostLayer
     init(_ layer: LoomHostLayer) { nativeContent = layer }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         if size.width.isFinite, size.height.isFinite, nativeContent.bounds.size != size { nativeContent.bounds = CGRect(origin: .zero, size: size) }
     }
 }

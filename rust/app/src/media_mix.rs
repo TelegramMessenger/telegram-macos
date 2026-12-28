@@ -41,24 +41,18 @@ fn u64s<const N: usize>(input: &[u8]) -> Option<[u64; N]> {
 }
 
 fn resample_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            if id != 0 {
-                if !input.is_empty() {
-                    return None;
-                }
-                let kept = find::<KeptResampler>(id)?;
-                let guard = kept.lock().ok()?;
-                return Some(Mutex::new((guard.0.clone(), Vec::<[f32; 2]>::new())));
+    keep(|_| 0, || {
+        if id != 0 {
+            if !input.is_empty() {
+                return None;
             }
-            let [input_rate, output_rate] = u32s::<2>(input)?;
-            Some(Mutex::new((
-                Some(Resampler::new(input_rate, output_rate)?),
-                Vec::<[f32; 2]>::new(),
-            )))
-        },
-    )
+            let kept = find::<KeptResampler>(id)?;
+            let guard = kept.lock().ok()?;
+            return Some(Mutex::new((guard.0.clone(), Vec::<[f32; 2]>::new())));
+        }
+        let [input_rate, output_rate] = u32s::<2>(input)?;
+        Some(Mutex::new((Some(Resampler::new(input_rate, output_rate)?), Vec::<[f32; 2]>::new())))
+    })
 }
 
 fn resample_write(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -151,25 +145,22 @@ fn track_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
 }
 
 fn buffer_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            if id != 0 || !input.is_empty() {
-                return None;
-            }
-            Some(Mutex::new(MixState {
-                mixed: Vec::new(),
-                scratch: Vec::new(),
-                track: 0,
-                target_offset: 0,
-                target_len: 0,
-                first: 0,
-                start: 0,
-                offset: 0.0,
-                volume: 0.0,
-            }))
-        },
-    )
+    keep(|_| 0, || {
+        if id != 0 || !input.is_empty() {
+            return None;
+        }
+        Some(Mutex::new(MixState {
+            mixed: Vec::new(),
+            scratch: Vec::new(),
+            track: 0,
+            target_offset: 0,
+            target_len: 0,
+            first: 0,
+            start: 0,
+            offset: 0.0,
+            volume: 0.0,
+        }))
+    })
 }
 
 fn mix_reset(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -204,25 +195,12 @@ fn mix_prepare(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     if output.len() != 1 {
         return false;
     }
-    let Some(
-        [
-            track,
-            target_offset,
-            target_len,
-            first,
-            start,
-            offset_bits,
-            volume_bits,
-        ],
-    ) = u64s::<7>(input)
-    else {
+    let Some([track, target_offset, target_len, first, start, offset_bits, volume_bits]) = u64s::<7>(input) else {
         return false;
     };
-    let (Ok(target_offset), Ok(target_len), Ok(start)) = (
-        usize::try_from(target_offset),
-        usize::try_from(target_len),
-        usize::try_from(start),
-    ) else {
+    let (Ok(target_offset), Ok(target_len), Ok(start)) =
+        (usize::try_from(target_offset), usize::try_from(target_len), usize::try_from(start))
+    else {
         return false;
     };
     let Some(kept) = find::<KeptMix>(id) else {
@@ -264,17 +242,7 @@ fn mix_add(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(track) = find::<Track>(state.track) else {
         return false;
     };
-    let MixState {
-        mixed,
-        scratch,
-        target_offset,
-        target_len,
-        first,
-        start,
-        offset,
-        volume,
-        ..
-    } = &mut *state;
+    let MixState { mixed, scratch, target_offset, target_len, first, start, offset, volume, .. } = &mut *state;
     let Some(target) = mixed.get_mut(*target_offset..(*target_offset + *target_len)) else {
         return false;
     };
@@ -311,37 +279,19 @@ fn mix_take(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn place_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            if id != 0 {
-                return None;
-            }
-            let [sw, sh, dw, dh, m11, m12, m21, m22, tx, ty] = u64s::<10>(input)?;
-            let src = Size {
-                width: usize::try_from(sw).ok()?,
-                height: usize::try_from(sh).ok()?,
-            };
-            let dst = Size {
-                width: usize::try_from(dw).ok()?,
-                height: usize::try_from(dh).ok()?,
-            };
-            let transform = Transform {
-                matrix: [
-                    f64::from_bits(m11),
-                    f64::from_bits(m12),
-                    f64::from_bits(m21),
-                    f64::from_bits(m22),
-                ],
-                translation: [f64::from_bits(tx), f64::from_bits(ty)],
-            };
-            Some(PlaceRequest {
-                src,
-                dst,
-                transform,
-            })
-        },
-    )
+    keep(|_| 0, || {
+        if id != 0 {
+            return None;
+        }
+        let [sw, sh, dw, dh, m11, m12, m21, m22, tx, ty] = u64s::<10>(input)?;
+        let src = Size { width: usize::try_from(sw).ok()?, height: usize::try_from(sh).ok()? };
+        let dst = Size { width: usize::try_from(dw).ok()?, height: usize::try_from(dh).ok()? };
+        let transform = Transform {
+            matrix: [f64::from_bits(m11), f64::from_bits(m12), f64::from_bits(m21), f64::from_bits(m22)],
+            translation: [f64::from_bits(tx), f64::from_bits(ty)],
+        };
+        Some(PlaceRequest { src, dst, transform })
+    })
 }
 
 fn place_run(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -383,42 +333,26 @@ mod tests {
     fn media_mix_border_validates_inputs_and_runs() {
         let bad_rate: [u8; 8] = [0; 8];
         assert!(id(resample_open(0, &bad_rate)).is_none());
-        let rates: Vec<u8> = [44100u32, 48000]
-            .into_iter()
-            .flat_map(u32::to_le_bytes)
-            .collect();
+        let rates: Vec<u8> = [44100u32, 48000].into_iter().flat_map(u32::to_le_bytes).collect();
         let resampler = id(resample_open(0, &rates)).unwrap();
         let mut count_out = [0u8; 8];
         assert!(!resample_write(resampler, &[0u8; 7], &mut count_out));
-        let input: Vec<u8> = (0..100)
-            .flat_map(|_| [0.5f32.to_le_bytes(), (-0.5f32).to_le_bytes()].concat())
-            .collect();
+        let input: Vec<u8> = (0..100).flat_map(|_| [0.5f32.to_le_bytes(), (-0.5f32).to_le_bytes()].concat()).collect();
         assert!(resample_write(resampler, &input, &mut count_out));
         let count = u64::from_le_bytes(count_out) as usize;
         let mut pcm = vec![0u8; count * 8];
         assert!(resample_read(resampler, &[], &mut pcm));
         assert!(resample_finish(resampler, &[], &mut count_out));
 
-        let track_args: Vec<u8> = [44100u32, 48000, 2, 2]
-            .into_iter()
-            .flat_map(u32::to_le_bytes)
-            .collect();
+        let track_args: Vec<u8> = [44100u32, 48000, 2, 2].into_iter().flat_map(u32::to_le_bytes).collect();
         let track = id(track_open(0, &track_args)).unwrap();
         let buf = id(buffer_open(0, &[])).unwrap();
         let mut ok = [0u8; 1];
         assert!(mix_reset(buf, &16u64.to_le_bytes(), &mut ok));
-        let prep: Vec<u8> = [
-            track,
-            0,
-            16,
-            0,
-            0,
-            0.0f64.to_bits(),
-            u64::from(0.5f32.to_bits()),
-        ]
-        .into_iter()
-        .flat_map(u64::to_le_bytes)
-        .collect();
+        let prep: Vec<u8> = [track, 0, 16, 0, 0, 0.0f64.to_bits(), u64::from(0.5f32.to_bits())]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
         assert!(mix_prepare(buf, &prep, &mut ok));
         assert!(mix_add(buf, &[0u8; 64], &mut ok));
         let mut mixed = [0u8; 64];

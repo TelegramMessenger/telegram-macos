@@ -64,3 +64,11 @@ public struct DesktopNotificationCall: Equatable {
         }
     }
 }
+
+extension TelegramRustAnswer {
+    var lines: [[String]] {
+        (bytes ?? []).split(separator: 0xFE).map { line in
+            line.split(separator: 0xFF, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        }
+    }
+}

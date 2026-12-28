@@ -29,10 +29,9 @@ public final class ChatListFolderDropTarget: PlatformDropHandler {
     }
 
     static func stripTargets(_ tabs: [ChatListFilter], in view: LoomView) -> [(ChatListFilter, String, [String])] {
-        let present = Set(view.elements(where: { $0.style.id.hasPrefix("folder.title.") || $0.style.id.hasPrefix("folder.badge.") }).map(\.style.id))
         return tabs.map { filter in
             let id = String(filter.folderSharingId)
-            return (filter, "folder." + id, ["folder.title." + id, "folder.badge." + id].filter { present.contains($0) })
+            return (filter, "folder." + id, ["folder.title." + id, "folder.badge." + id].filter { view.pageRect(id: $0) != nil })
         }
     }
 

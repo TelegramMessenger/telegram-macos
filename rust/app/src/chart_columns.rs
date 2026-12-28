@@ -1,57 +1,72 @@
-use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_chart_columns::{Chart, read};
+use loom_bridge::{LoomBridgeAnswer, border, bytes};
+use std::str;
+use telegram_chart_columns::read;
 
-loom_bridge::border! {
-    answer telegram_chart_columns = columns;
+border! {
+    answer telegram_chart_columns_read = read_chart;
 }
 
-fn size(out: &mut Vec<u8>, size: usize) -> Option<()> {
-    out.extend_from_slice(&u32::try_from(size).ok()?.to_le_bytes());
+fn push_bytes(out: &mut Vec<u8>, data: &[u8]) -> Option<()> {
+    let len = u32::try_from(data.len()).ok()?;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(data);
     Some(())
 }
 
-fn numbers(out: &mut Vec<u8>, values: &[f64]) -> Option<()> {
-    size(out, values.len())?;
-    out.extend(
-        values
-            .iter()
-            .flat_map(|value| value.to_bits().to_le_bytes()),
-    );
-    Some(())
-}
-
-fn packed(chart: Chart) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    numbers(&mut out, &chart.x)?;
-    size(&mut out, chart.series.len())?;
-    for series in chart.series {
-        for text in [series.name, series.color] {
-            size(&mut out, text.len())?;
-            out.extend_from_slice(text.as_bytes());
+pub fn read_chart(_: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let text = str::from_utf8(input).ok()?;
+        let chart = read(text)?;
+        let point_count = u32::try_from(chart.x.len()).ok()?;
+        let series_count = u32::try_from(chart.series.len()).ok()?;
+        let mut out = Vec::with_capacity(
+            8usize
+                .checked_add(chart.x.len().checked_mul(8)?)?
+                .checked_add(chart.series.len().checked_mul(chart.x.len().checked_mul(8)?.checked_add(32)?)?)?,
+        );
+        out.extend_from_slice(&point_count.to_le_bytes());
+        out.extend_from_slice(&series_count.to_le_bytes());
+        for value in &chart.x {
+            out.extend_from_slice(&value.to_le_bytes());
         }
-        numbers(&mut out, &series.values)?;
-    }
-    Some(out)
-}
-
-pub fn columns(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| packed(read(std::str::from_utf8(input).ok()?)?))
+        for series in &chart.series {
+            if series.values.len() != chart.x.len() {
+                return None;
+            }
+            push_bytes(&mut out, series.name.as_bytes())?;
+            push_bytes(&mut out, series.color.as_bytes())?;
+            for value in &series.values {
+                out.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        Some(out)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loom_bridge::find;
+
+    fn answer_id(answer: LoomBridgeAnswer) -> Option<u64> {
+        let text = format!("{answer:?}");
+        if !text.ends_with("state: 0 }") {
+            return None;
+        }
+        text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()
+    }
 
     #[test]
-    fn a_graph_is_packed_and_a_broken_one_refused() {
-        let text = r#"{"columns":[["x",0,23],["a",10,20]],"types":{"x":"x","a":"line"},
-            "names":{"a":"Views"},"colors":{"a":"red"}}"#;
-        let packed = packed(read(text).unwrap()).unwrap();
-        assert_eq!(packed.len(), 4 + 16 + 4 + 4 + 5 + 4 + 7 + 4 + 16);
-        let is_done = |input: &[u8]| format!("{:?}", columns(0, input)).ends_with("state: 0 }");
-        assert!(is_done(text.as_bytes()));
-        assert!(!is_done(b"{}"));
-        assert!(!is_done(&[0xff, 0xfe, 0x80]));
-        assert!(!is_done(b""));
+    fn chart_columns_border_reads_and_refuses_invalid() {
+        let json = r#"{"columns":[["x",0,23],["a",10,20]],"types":{"x":"x","a":"line"},"names":{"a":"Views"},"colors":{"a":"red#000000"}}"#;
+        let id = answer_id(read_chart(0, json.as_bytes())).unwrap();
+        let data = find::<Vec<u8>>(id).unwrap();
+        assert_eq!(u32::from_le_bytes(data[0..4].try_into().unwrap()), 2);
+        assert_eq!(u32::from_le_bytes(data[4..8].try_into().unwrap()), 1);
+        assert_eq!(f64::from_le_bytes(data[8..16].try_into().unwrap()), 0.0);
+        assert_eq!(f64::from_le_bytes(data[16..24].try_into().unwrap()), 23.0);
+        assert!(answer_id(read_chart(0, b"")).is_none());
+        assert!(answer_id(read_chart(0, &[0xff])).is_none());
+        assert!(answer_id(read_chart(0, b"{}")).is_none());
     }
 }

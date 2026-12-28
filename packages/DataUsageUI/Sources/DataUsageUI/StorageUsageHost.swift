@@ -13,7 +13,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomHostProvider {
+final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomFixedControl {
     private static let topInset: CGFloat = 64
     private let page: LoomScreenController, shown: (Bool) -> Void
     private var playable = false
@@ -21,7 +21,6 @@ final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomHostProv
     var playsInBackgroundWindow: Bool { true }
     init(page: LoomScreenController, shown: @escaping (Bool) -> Void) { (self.page, self.shown) = (page, shown) }
     deinit { if playable { shown(false) } }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
     func setPlayable(_ playable: Bool) { guard playable != self.playable else { return }; self.playable = playable; shown(playable) }
     static func handOff(_ event: PlatformInputEvent, page: LoomScreenController, outer: LoomScreenController) -> Bool {
         guard let view = outer.loomView, let pane = view.element(id: "segments") else { return false }
@@ -36,7 +35,7 @@ final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomHostProv
         }
     }
 }
-final class StorageUsageInstantVideo: LoomLayerProvider {
+final class StorageUsageInstantVideo: LoomSlotLayer {
     let nativeContent: LoomHostLayer = SimpleLayer(), playsMedia = true, playbackVisibleAncestorID: String?
     private let player = GIFPlayer(), disposable = MetaDisposable()
     private let thumbnail: Signal<ImageDataTransformation, NoError>
@@ -50,7 +49,7 @@ final class StorageUsageInstantVideo: LoomLayerProvider {
             self?.data = data; self?.player.set(data: self?.playable == true ? data : nil)
         }))
     }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size; player.resize(size)
         player.thumbnailLayer.display(thumbnail, arguments: TransformImageArguments(corners: LoomImageOptions(radius: 20), imageSize: size, boundingSize: size))

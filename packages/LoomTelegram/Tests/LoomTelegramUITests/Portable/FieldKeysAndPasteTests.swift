@@ -96,8 +96,7 @@ final class FieldKeysAndPasteTests: XCTestCase {
         XCTAssertFalse(view.fieldKey("return", send: true))
         XCTAssertEqual(log(view), ["delete:task.1", "return:task.1", "pass:return:task.1:true"])
 
-        view.runtime.set("task", .string("x"))
-        view.updateNow()
+        view.setAndUpdate("task", .string("x"))
         XCTAssertFalse(view.fieldKey("delete", send: false))
         XCTAssertTrue(view.focusField(id: "title"))
         XCTAssertFalse(view.fieldKey("delete", send: false))

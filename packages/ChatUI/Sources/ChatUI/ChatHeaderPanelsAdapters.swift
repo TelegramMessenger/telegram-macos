@@ -17,11 +17,11 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
         let scene = document.scene, view = scene.view
         guard view.element(id: anchor) != nil else { return }
         helper.context(with: result, for: view, relativeView: view, position: .below, selectIndex: selectIndex, animated: animated, viewport: scene.viewport,
-                       anchor: { [weak view] in view.flatMap { view in view.element(id: anchor).map(view.rect(of:)) } ?? .zero }, mount: { scene.popup(LoomSplitSlot($0)) })
+                       anchor: { [weak view] in view.flatMap { view in view.pageRect(id: anchor) } ?? .zero }, mount: { scene.popup(LoomSplitSlot($0)) })
     }
 
     func updateLayout(in document: ChatHeaderDocumentView) {
-        if case let .record(placing)? = document.scene.view.runtime.value(of: "placing"), let d = placing["d"], let c = placing["c"] { helper.updateLayout(motion: d.isTruthy ? ["duration": d, "curve": c] : .null) }
+        if case let .record(placing)? = document.scene.view.value(of: "placing"), let d = placing["d"], let c = placing["c"] { helper.updateLayout(motion: d.isTruthy ? ["duration": d, "curve": c] : .null) }
     }
 
     func dismiss() {

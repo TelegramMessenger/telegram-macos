@@ -61,8 +61,7 @@ final class PreciseSliderTests: WindowTestCase {
 
     func testPooledLinearLayerComesBackAsADefaultSlider() throws {
         let view = try makeView("state linear = true\nstate v = 0.5\nVStack { if linear { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth() } else { Slider(value: $v).fillWidth() } }")
-        view.runtime.set("linear", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("linear", .bool(false))
         let layer = try XCTUnwrap(element(view) { $0.kind == .slider }?.renderObject as? BarLayer)
         XCTAssertNil(layer.knob.contents)
         XCTAssertEqual(layer.knob.shadowOpacity, 0.25)
@@ -71,9 +70,9 @@ final class PreciseSliderTests: WindowTestCase {
     }
 
     func testClickChangesNothingUntilTheMouseMovesAndReleaseCommits() throws {
-        let view = try makeView("state got = []\nVStack { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth().onChange { got.append(newValue) } }.padding(h: 20)")
-        let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
-        func got() -> [Double] { (view.runtime.value(of: "got")?.asList ?? []).compactMap { $0.asDouble } }
+        let view = try makeView("state got = []\nVStack { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth().id(\"target\").onChange { got.append(newValue) } }.padding(h: 20)")
+        let slider = try XCTUnwrap(view.element(id: "target"))
+        func got() -> [Double] { (view.value(of: "got")?.asList ?? []).compactMap { $0.asDouble } }
         view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.1))
         view.updateNow()
         XCTAssertEqual(got(), [], "mouse-down alone changes nothing, like LinearProgressControl with liveScrobbling")
@@ -83,9 +82,9 @@ final class PreciseSliderTests: WindowTestCase {
         view.updateNow()
         let values = got()
         XCTAssertEqual(values.count, 3)
-        XCTAssertEqual(values[0], 0.3, accuracy: 0.003)
-        XCTAssertEqual(values[1], 1)
-        XCTAssertEqual(values[2], 0.6, accuracy: 0.003)
+        XCTAssertEqual(try XCTUnwrap(values.first), 0.3, accuracy: 0.003)
+        XCTAssertEqual(try XCTUnwrap(values.dropFirst(1).first), 1)
+        XCTAssertEqual(try XCTUnwrap(values.dropFirst(2).first), 0.6, accuracy: 0.003)
     }
 
     func testBoundSliderStillMovesOnMouseDown() throws {
@@ -93,7 +92,7 @@ final class PreciseSliderTests: WindowTestCase {
         let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
         view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.25))
         view.mouseUp(with: mouse(.leftMouseUp, view, slider, at: 0.25))
-        XCTAssertEqual(view.runtime.value(of: "v")?.asDouble ?? 0, 0.25, accuracy: 0.01)
+        XCTAssertEqual(view.value(of: "v")?.asDouble ?? 0, 0.25, accuracy: 0.01)
     }
 
     private func row(_ args: String) throws -> (LoomView, [(String, [Value])]) {

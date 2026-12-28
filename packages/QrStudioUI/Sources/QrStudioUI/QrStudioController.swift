@@ -1000,7 +1000,7 @@ public enum QrCard {
         }
     }
 
-    private final class QrStudioHostedLayer: LoomLayerProvider {
+    private final class QrStudioHostedLayer: LoomSlotLayer {
         let nativeContent: LoomHostLayer
         private let onUpdate: (CGSize, CGFloat, Value) -> Void
 
@@ -1009,6 +1009,6 @@ public enum QrCard {
             self.onUpdate = onUpdate
         }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { self.onUpdate(size, scale, element.style.embedState) }
+        func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { self.onUpdate(size, scale, slot.embedState) }
     }
 }

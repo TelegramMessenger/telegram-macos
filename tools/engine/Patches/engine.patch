@@ -1339,7 +1339,7 @@
                                  continue loop
                              }
                              
-@@ -2587,7 +2629,7 @@
+@@ -2587,7 +2611,7 @@
      init(path: String) {
          self.path = path
          self.dirHandle = posix_opendir(path)
@@ -1348,7 +1348,7 @@
      }
      
      deinit {
-@@ -2652,7 +2694,7 @@
+@@ -2652,7 +2676,7 @@
      var result = ScanFilesResult()
      
      if let dp = posix_opendir(path) {

@@ -6,7 +6,7 @@ import LoomTelegram
 
 final class SelectionControlsTests: WindowTestCase {
     func makeView(_ source: String) throws -> LoomView {
-        try makeButtonTestView(source, windows: &windows, size: CGSize(width: 300, height: 200))
+        try makeButtonTestView(source, size: CGSize(width: 300, height: 200))
     }
 
     func testSwitchWithoutTintsKeepsTheThemeTracks() throws {

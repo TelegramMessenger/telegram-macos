@@ -5,9 +5,6 @@ import SwiftSignalKit
 import ColorPalette
 
 
-private let alphanumericCharacters = CharacterSet.alphanumerics
-
-
 extension Updated_ChatTextInputState {
     public init(storage: NSAttributedString, selectionRange: Range<Int>? = nil) {
         self.init(string: storage.string, attributes: chatTextAttributes(from: storage), selectionRange: selectionRange)
@@ -114,219 +111,38 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
     return result
 }
 
-private func textMentionRangesEqual(_ lhs: [(NSRange, ChatTextInputTextMentionAttribute)], _ rhs: [(NSRange, ChatTextInputTextMentionAttribute)]) -> Bool {
-    if lhs.count != rhs.count {
-        return false
-    }
-    for i in 0 ..< lhs.count {
-        if lhs[i].0 != rhs[i].0 || lhs[i].1.peerId != rhs[i].1.peerId {
-            return false
-        }
-    }
-    return true
-}
-
-private func refreshTextMentions(text: NSString, attributedText: NSMutableAttributedString, fullRange: NSRange) {
-    var textMentionRanges: [(NSRange, ChatTextInputTextMentionAttribute)] = []
-    var initialTextMentionRanges = textMentionRanges
-    attributedText.enumerateAttribute(TextInputAttributes.textMention, in: fullRange, options: [], using: { value, range, _ in
-        guard let value = originalValue(value) as? ChatTextInputTextMentionAttribute else { return }
-        initialTextMentionRanges.append((range, value))
-        if let last = textMentionRanges.last, last.1.peerId == value.peerId, last.0.upperBound == range.lowerBound {
-            textMentionRanges[textMentionRanges.count - 1].0.length += range.length
-        } else {
-            textMentionRanges.append((range, value))
-        }
-    })
-    guard !textMentionRanges.isEmpty else { return }
-    
-    for i in 0 ..< textMentionRanges.count {
-        let range = textMentionRanges[i].0
-        
-        var validLower = range.lowerBound
-        inner1: for i in range.lowerBound ..< range.upperBound {
-            if let c = UnicodeScalar(text.character(at: i)) {
-                if alphanumericCharacters.contains(c) || c == " " as UnicodeScalar {
-                    validLower = i
-                    break inner1
-                }
-            } else {
-                break inner1
-            }
-        }
-        var validUpper = range.upperBound
-        inner2: for i in (validLower ..< range.upperBound).reversed() {
-            if let c = UnicodeScalar(text.character(at: i)) {
-                if alphanumericCharacters.contains(c) || c == " " as UnicodeScalar {
-                    validUpper = i + 1
-                    break inner2
-                }
-            } else {
-                break inner2
-            }
-        }
-        
-        let minLower = (i == 0) ? fullRange.lowerBound : textMentionRanges[i - 1].0.upperBound
-        inner3: for i in (minLower ..< validLower).reversed() {
-            if let c = UnicodeScalar(text.character(at: i)) {
-                if alphanumericCharacters.contains(c) {
-                    validLower = i
-                } else {
-                    break inner3
-                }
-            } else {
-                break inner3
-            }
-        }
-        
-        let maxUpper = (i == textMentionRanges.count - 1) ? fullRange.upperBound : textMentionRanges[i + 1].0.lowerBound
-        inner3: for i in validUpper ..< maxUpper {
-            if let c = UnicodeScalar(text.character(at: i)) {
-                if alphanumericCharacters.contains(c) {
-                    validUpper = i + 1
-                } else {
-                    break inner3
-                }
-            } else {
-                break inner3
-            }
-        }
-        
-        textMentionRanges[i] = (NSRange(location: validLower, length: validUpper - validLower), textMentionRanges[i].1)
-    }
-    
-    textMentionRanges = textMentionRanges.filter({ $0.0.length > 0 })
-    
-    while textMentionRanges.count > 1 {
-        var hadReductions = false
-        outer: for i in 0 ..< textMentionRanges.count - 1 {
-            if textMentionRanges[i].1 === textMentionRanges[i + 1].1 {
-                var combine = true
-                inner: for j in textMentionRanges[i].0.upperBound ..< textMentionRanges[i + 1].0.lowerBound {
-                    if let c = UnicodeScalar(text.character(at: j)) {
-                        if alphanumericCharacters.contains(c) || c == " " as UnicodeScalar {
-                        } else {
-                            combine = false
-                            break inner
-                        }
-                    } else {
-                        combine = false
-                        break inner
-                    }
-                }
-                if combine {
-                    hadReductions = true
-                    textMentionRanges[i] = (NSRange(location: textMentionRanges[i].0.lowerBound, length: textMentionRanges[i + 1].0.upperBound - textMentionRanges[i].0.lowerBound), textMentionRanges[i].1)
-                    textMentionRanges.remove(at: i + 1)
-                    break outer
-                }
-            }
-        }
-        if !hadReductions {
-            break
-        }
-    }
-    
-    if textMentionRanges.count > 1 {
-        outer: for i in (1 ..< textMentionRanges.count).reversed() {
-            for j in 0 ..< i {
-                if textMentionRanges[j].1 === textMentionRanges[i].1 {
-                    textMentionRanges.remove(at: i)
-                    continue outer
-                }
-            }
-        }
-    }
-    
-    if !textMentionRangesEqual(textMentionRanges, initialTextMentionRanges) {
-        attributedText.removeAttribute(TextInputAttributes.textMention, range: fullRange)
-        for (range, attribute) in textMentionRanges {
-            attributedText.addAttribute(TextInputAttributes.textMention, value: comparableValue(ChatTextInputTextMentionAttribute(peerId: attribute.peerId)), range: range)
-        }
-    }
-}
-
-func mergeQuoteRanges(_ quoteRanges: [(NSRange, TextInputTextQuoteAttribute)]) -> [(NSRange, TextInputTextQuoteAttribute)] {
-    guard !quoteRanges.isEmpty else { return [] }
-    
-    let sortedRanges = quoteRanges.sorted { $0.0.location < $1.0.location }
-    var mergedRanges: [(NSRange, TextInputTextQuoteAttribute)] = []
-    
-    var currentRange = sortedRanges[0]
-    
-    for i in 1..<sortedRanges.count {
-        let nextRange = sortedRanges[i]
-        
-        if currentRange.0.intersection(nextRange.0) != nil || currentRange.0.upperBound == nextRange.0.location {
-            // Merge ranges
-            let newLocation = min(currentRange.0.location, nextRange.0.location)
-            let newLength = max(currentRange.0.upperBound, nextRange.0.upperBound) - newLocation
-            currentRange.0 = NSRange(location: newLocation, length: newLength)
-        } else {
-            mergedRanges.append(currentRange)
-            currentRange = nextRange
-        }
-    }
-    mergedRanges.append(currentRange)
-    
-    return mergedRanges
-}
-
-private func refreshBlockQuotes(text: NSString, attributedText: NSMutableAttributedString, fullRange: NSRange) {
-    var quoteRanges: [(NSRange, TextInputTextQuoteAttribute)] = []
-    attributedText.enumerateAttribute(TextInputAttributes.quote, in: fullRange, options: [], using: { value, range, _ in
+private func refreshQuotesAndMentions(text: NSString, attributedText: NSMutableAttributedString, fullRange: NSRange) {
+    var quoteObjects: [TextInputTextQuoteAttribute] = [], quoteIds: [ObjectIdentifier: Int] = [:], initialQuotes: [(NSRange, Int)] = []
+    attributedText.enumerateAttribute(TextInputAttributes.quote, in: fullRange, options: []) { value, range, _ in
         if let value = originalValue(value) as? TextInputTextQuoteAttribute {
-            quoteRanges.append((range, value))
+            let key = ObjectIdentifier(value)
+            let id = quoteIds[key] ?? { let i = quoteObjects.count; quoteObjects.append(value); quoteIds[key] = i; return i }()
+            initialQuotes.append((range, id))
         } else if value != nil {
             attributedText.removeAttribute(TextInputAttributes.quote, range: range)
         }
-    })
-    guard !quoteRanges.isEmpty else { return }
-    let original = quoteRanges
-    
-    var i = 0
-    while i < quoteRanges.count - 1 {
-        if quoteRanges[i].1 === quoteRanges[i + 1].1 {
-            quoteRanges[i].0.length = quoteRanges[i + 1].0.max - quoteRanges[i].0.min
-            quoteRanges.remove(at: i + 1)
-        } else {
-            i += 1
+    }
+    var mentionObjects: [ChatTextInputTextMentionAttribute] = [], mentionIds: [ObjectIdentifier: Int] = [:], peers: [Int64] = [], initialMentions: [(NSRange, Int)] = []
+    attributedText.enumerateAttribute(TextInputAttributes.textMention, in: fullRange, options: []) { value, range, _ in
+        guard let value = originalValue(value) as? ChatTextInputTextMentionAttribute else { return }
+        let key = ObjectIdentifier(value)
+        let id = mentionIds[key] ?? { let i = mentionObjects.count; mentionObjects.append(value); peers.append(value.peerId.toInt64()); mentionIds[key] = i; return i }()
+        initialMentions.append((range, id))
+    }
+    guard !initialQuotes.isEmpty || !initialMentions.isEmpty,
+          let refreshed = draftRefreshQuotesAndMentions(text: text, quotes: initialQuotes, mentions: initialMentions, peers: peers) else { return }
+    if !refreshed.mentions.elementsEqual(initialMentions, by: { $0.0 == $1.0 && peers[$0.1] == peers[$1.1] }) {
+        attributedText.removeAttribute(TextInputAttributes.textMention, range: fullRange)
+        for (range, id) in refreshed.mentions {
+            attributedText.addAttribute(TextInputAttributes.textMention, value: comparableValue(ChatTextInputTextMentionAttribute(peerId: mentionObjects[id].peerId)), range: range)
         }
     }
-    
-    for i in 0 ..< quoteRanges.count {
-        var range = quoteRanges[i].0
-        while range.length > 0 && text.character(at: range.lowerBound) == 0x0a {
-            range.location += 1
-            range.length -= 1
+    if !refreshed.quotes.elementsEqual(initialQuotes, by: { $0.0 == $1.0 && $0.1 == $1.1 }) {
+        attributedText.removeAttribute(TextInputAttributes.quote, range: fullRange)
+        for (range, id) in refreshed.quotes {
+            attributedText.addAttribute(TextInputAttributes.quote, value: comparableValue(quoteObjects[id]), range: range)
         }
-        while range.length > 0 && text.character(at: range.upperBound - 1) == 0x0a {
-            range.length -= 1
-        }
-        if range.length == 0 {
-            quoteRanges[i].0 = range
-            continue
-        }
-        
-        var lineLower = range.lowerBound
-        while lineLower > fullRange.lowerBound && text.character(at: lineLower - 1) != 0x0a {
-            lineLower -= 1
-        }
-        var lineUpper = range.upperBound
-        while lineUpper < fullRange.upperBound && text.character(at: lineUpper) != 0x0a {
-            lineUpper += 1
-        }
-        
-        quoteRanges[i] = (NSRange(location: lineLower, length: lineUpper - lineLower), quoteRanges[i].1)
     }
-    
-    let merged = mergeQuoteRanges(quoteRanges.filter { $0.0.length > 0 })
-    guard !merged.elementsEqual(original, by: { $0.0 == $1.0 && $0.1 === $1.1 }) else { return }
-    attributedText.removeAttribute(TextInputAttributes.quote, range: fullRange)
-    for (range, attribute) in merged {
-        attributedText.addAttribute(TextInputAttributes.quote, value: comparableValue(attribute), range: range)
-    }
-    
 }
 
 struct ComposerAttributeStyle: Equatable {
@@ -382,8 +198,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     let singleLine = PlatformText.singleLine
     let underlineLinks = accentTextColor == primaryTextColor
     textStorage.beginEditing()
-    refreshTextMentions(text: text, attributedText: textStorage, fullRange: fullRange)
-    refreshBlockQuotes(text: text, attributedText: textStorage, fullRange: fullRange)
+    refreshQuotesAndMentions(text: text, attributedText: textStorage, fullRange: fullRange)
 
     let styleRange: NSRange
     if let input = ChatInputTextView.owner(of: textView) {
@@ -476,37 +291,19 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
 
 private let numberedListRegex = try? NSRegularExpression(pattern: "^(\\d+)\\. ", options: [])
 
-private func isInsideTypedCode(_ prefix: String) -> Bool {
-    guard prefix.utf8.contains(0x60) else {
-        return false
-    }
-    let text = prefix.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{fffc}", with: "\n", options: .literal)
-    let index = (text as NSString).length - 1
-    for closing in ["`", "\n```"] {
-        let scanner = ComposerMarkdownScanner((text + closing) as NSString)
-        var cursor = 0
-        while let match = scanner.firstMatch(anchorStart: cursor, from: cursor) {
-            if NSLocationInRange(index, match.range(at: 3)) {
-                return true
-            }
-            if match.range(at: 7).length == 1, NSLocationInRange(index, match.range(at: 8)) {
-                return true
-            }
-            cursor = NSMaxRange(match.range)
-        }
-    }
-    return false
-}
-
-func isInsideCode(_ text: NSAttributedString, range: NSRange) -> Bool {
-    var hasCodeAttribute = false
+private func hasCodeAttribute(_ text: NSAttributedString, in range: NSRange) -> Bool {
+    var found = false
     text.enumerateAttributes(in: range, options: []) { attributes, _, stop in
         if attributes[TextInputAttributes.code] != nil || attributes[TextInputAttributes.monospace] != nil {
-            hasCodeAttribute = true
+            found = true
             stop.pointee = true
         }
     }
-    return hasCodeAttribute || isInsideTypedCode((text.string as NSString).substring(to: NSMaxRange(range)))
+    return found
+}
+
+func isInsideCode(_ text: NSAttributedString, range: NSRange) -> Bool {
+    hasCodeAttribute(text, in: range) || draftTypingInCode(text.string as NSString, length: NSMaxRange(range))
 }
 
 private func listContinuationAttributes(_ text: NSAttributedString, at index: Int) -> [NSAttributedString.Key: Any] {
@@ -537,7 +334,8 @@ func continueBulletListIfNeeded(text: NSAttributedString, insertionPoint: Int, b
     let lineContent = string.substring(with: lineRange)
 
     let insideCode = {
-        isInsideCode(text, range: NSMakeRange(lineRange.location, 1)) || isInsideTypedCode(string.substring(to: insertionPoint) + "\n•")
+        hasCodeAttribute(text, in: NSMakeRange(lineRange.location, 1))
+            || draftTypingInCode(string, length: insertionPoint, listStart: lineRange.location)
     }
 
     func endList() -> (NSAttributedString, Int) {

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, HashSet};
+use std::ops::Range;
 
 const MOST_FILES: usize = 192;
 const MOST_TOTAL_BYTES: usize = 16 << 20;
@@ -88,7 +89,7 @@ pub fn allowed_path(path: &str) -> bool {
     }
 }
 
-pub fn decode(bytes: &[u8]) -> Option<BTreeMap<&str, &[u8]>> {
+pub fn decode_ranges(bytes: &[u8]) -> Option<Vec<(Range<usize>, Range<usize>)>> {
     if !(HEADER.len() + TRAILER_BYTES + 1..=MOST_BYTES).contains(&bytes.len()) || !bytes.starts_with(HEADER) {
         return None;
     }
@@ -128,8 +129,8 @@ pub fn decode(bytes: &[u8]) -> Option<BTreeMap<&str, &[u8]>> {
         return None;
     }
     let values = dictionary.start + dictionary.count * reference_width;
-    let mut files = BTreeMap::new();
-    let mut names = HashSet::new();
+    let mut files = Vec::with_capacity(dictionary.count);
+    let mut names = HashSet::with_capacity(dictionary.count);
     let mut remaining = MOST_TOTAL_BYTES;
     for index in 0..dictionary.count {
         let offset = index * reference_width;
@@ -148,8 +149,18 @@ pub fn decode(bytes: &[u8]) -> Option<BTreeMap<&str, &[u8]>> {
         if data.end - data.start != data.count {
             return None;
         }
-        files.insert(path, &bytes[data.start..data.end]);
+        files.push((name.start..name.end, data.start..data.end));
         remaining -= data.count;
+    }
+    Some(files)
+}
+
+pub fn decode(bytes: &[u8]) -> Option<BTreeMap<&str, &[u8]>> {
+    let ranges = decode_ranges(bytes)?;
+    let mut files = BTreeMap::new();
+    for (name, data) in ranges {
+        let path = std::str::from_utf8(&bytes[name]).ok()?;
+        files.insert(path, &bytes[data]);
     }
     Some(files)
 }

@@ -260,7 +260,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
             if let raw = args.first?.asString.flatMap(Int64.init), let participant = participants[PeerId(raw)] { openEditTag(participant) }
         case "search":
             let manager = context.peerChannelMemberCategoriesContextsManager
-            let data = screen.loomView?.runtime.value(of: "data")
+            let data = screen.loomView?.value(of: "data")
             let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
             let source: PeerPickerSource = .channelMembers(peerId: peerId, manager: manager, settings: [], participants: participants, contextMenu: { [self] peer, closeSearch in
                 guard let participant = participants.with({ $0[peer.id] }) else {

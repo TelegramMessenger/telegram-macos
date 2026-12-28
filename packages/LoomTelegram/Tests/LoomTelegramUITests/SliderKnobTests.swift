@@ -17,9 +17,7 @@ final class SliderKnobTests: WindowTestCase {
     }
 
     private func slider(_ view: LoomView) throws -> (Element, BarLayer) {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.kind == .slider { found = $0 } }
-        let e = try XCTUnwrap(found)
+        let e = try firstElement(view, .slider)
         return (e, try XCTUnwrap(e.renderObject as? BarLayer))
     }
 
@@ -40,8 +38,7 @@ final class SliderKnobTests: WindowTestCase {
         XCTAssertEqual(tick.frame, CGRect(x: 106.5, y: 7, width: 4, height: 12))
         XCTAssertEqual(tick.backgroundColor, LoomTheme.rgb(0x0000ff))
 
-        view.runtime.set("v", .double(-100))
-        view.updateNow()
+        view.setAndUpdate("v", .double(-100))
         XCTAssertEqual(layer.fill.frame, CGRect(x: 8.5, y: 12, width: 100, height: 2), "a negative value fills from the value to the origin")
         XCTAssertEqual(layer.knob.frame.minX, -BarLayer.knobPad)
     }
@@ -83,8 +80,7 @@ final class SliderKnobTests: WindowTestCase {
         let view = try makeView("state k = 17\nZStack(alignment: .topLeading) { Slider(0.5, knob: k, origin: 0.5).frame(width: 117, height: 22) }")
         let (_, layer) = try slider(view)
         XCTAssertEqual(layer.sublayers?.count, 4)
-        view.runtime.set("k", .null)
-        view.updateNow()
+        view.setAndUpdate("k", .null)
         XCTAssertEqual(layer.sublayers?.count, 3)
         XCTAssertEqual(layer.track.frame.height, 4)
         XCTAssertEqual(layer.knob.frame.width, 22)

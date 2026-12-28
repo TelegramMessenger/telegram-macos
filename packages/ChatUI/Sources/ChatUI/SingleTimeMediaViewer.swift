@@ -58,7 +58,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                   let media = view.element(withId: id) else { return }
             let rect = view.rect(of: media).intersection(view.bounds)
             guard !rect.isEmpty else { return }
-            let button = view.element(withId: excluded)?.renderObject as? LoomHostLayer
+            let button = view.attachmentLayer(id: excluded)
             let hidden = button?.isHidden ?? false, videoHidden = video?.surface.isHidden ?? false
             let image = Platform.current.compositor.batch(animated: false) {
                 button?.isHidden = true

@@ -19,15 +19,14 @@ public struct ChatHistoryViewPatch {
         }
     }
 
+    private static func sharesFrame(_ old: MessageHistoryView, _ new: MessageHistoryView, _ ranksEntryId: ItemCacheEntryId) -> Bool {
+        old.earlierId == new.earlierId && old.laterId == new.laterId && old.holeEarlier == new.holeEarlier && old.holeLater == new.holeLater
+            && old.isLoading == new.isLoading && old.isAnchorOnlyWhileLoading == new.isAnchorOnlyWhileLoading
+            && old.peerStoryStats == new.peerStoryStats && old.tag == new.tag && rankData(old, ranksEntryId) == rankData(new, ranksEntryId)
+    }
+
     public static func candidates(from old: MessageHistoryView, to new: MessageHistoryView, ranksEntryId: ItemCacheEntryId, patchesReads: Bool) -> (indices: [Int], reads: [MessageId: Bool])? {
-        guard old !== new,
-              old.entries.count == new.entries.count,
-              old.earlierId == new.earlierId, old.laterId == new.laterId,
-              old.holeEarlier == new.holeEarlier, old.holeLater == new.holeLater,
-              old.isLoading == new.isLoading, old.isAnchorOnlyWhileLoading == new.isAnchorOnlyWhileLoading,
-              old.peerStoryStats == new.peerStoryStats,
-              old.tag == new.tag,
-              rankData(old, ranksEntryId) == rankData(new, ranksEntryId) else {
+        guard old !== new, old.entries.count == new.entries.count, sharesFrame(old, new, ranksEntryId) else {
             return nil
         }
         var result: [Int] = []
@@ -74,13 +73,7 @@ public struct ChatHistoryViewPatch {
 
     public static func appended(from old: MessageHistoryView, to new: MessageHistoryView, ranksEntryId: ItemCacheEntryId) -> Int? {
         let appended = new.entries.count - old.entries.count
-        guard old !== new, appended > 0, appended <= candidateLimit, old.entries.count > neighborhood,
-              old.earlierId == new.earlierId, old.laterId == new.laterId,
-              old.holeEarlier == new.holeEarlier, old.holeLater == new.holeLater,
-              old.isLoading == new.isLoading, old.isAnchorOnlyWhileLoading == new.isAnchorOnlyWhileLoading,
-              old.peerStoryStats == new.peerStoryStats,
-              old.tag == new.tag,
-              rankData(old, ranksEntryId) == rankData(new, ranksEntryId) else {
+        guard old !== new, appended > 0, appended <= candidateLimit, old.entries.count > neighborhood, sharesFrame(old, new, ranksEntryId) else {
             return nil
         }
         for index in old.entries.indices {

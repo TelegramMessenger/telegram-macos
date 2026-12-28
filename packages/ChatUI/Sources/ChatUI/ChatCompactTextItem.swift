@@ -1439,7 +1439,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
         if ChatCompactChrome.fillsPhoto(chatInteraction), !isList, isIncoming, self.chrome.avatarInset > 0, let peer = self.chrome.peer {
             let rect = ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: geometry.height, isBubbled: true)
-            guard ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: message, frame: rect), to: &chrome) else { return nil }
+            guard ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: message, frame: rect), row: self, to: &chrome) else { return nil }
         }
         self.chrome.marks?.appendEffect(to: &chrome, row: self, at: stamp)
         if isList {
@@ -1620,13 +1620,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     private func addListAvatar(to chrome: inout ChatLoomDrawnRowChrome) {
         guard let peer = self.chrome.peer else { return }
         let rect = ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: 0, isBubbled: false)
-        if ChatCompactChrome.hostsListAvatar(peer, hasStories: entry.additionalData.authorStoryStats != nil) {
-            chrome.hostedAvatars.append(rect)
-        } else {
-            chrome.avatars.append((peer: peer, message: message, name: ChatLoomDrawnChromeAvatars.name(peer, message: message), frame: rect))
-        }
-        chrome.regions.append((.avatar, rect))
-        chrome.families.insert(.avatars)
+        ChatCompactChrome.addAvatar(peer, message: message, frame: rect,
+                                    hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: entry.additionalData.authorStoryStats != nil), row: self, to: &chrome)
     }
 
     private func addListHeader(_ header: ChatCompactChrome.Header, author: ChatHostSelectableText, content: CGRect, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {

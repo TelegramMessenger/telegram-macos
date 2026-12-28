@@ -11,9 +11,13 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
-        .target(name: "UniqueGiftRenderer", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "UniqueGiftRenderer", dependencies: [
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "TelegramRust", package: "TelegramRust"),
+        ]),
         .target(name: "GiftBackgroundTestSupport", dependencies: ["UniqueGiftRenderer"]),
         .testTarget(name: "UniqueGiftRendererTests", dependencies: ["GiftBackgroundTestSupport", "UniqueGiftRenderer"]),
     ]

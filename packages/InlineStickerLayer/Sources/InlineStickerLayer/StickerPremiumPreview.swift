@@ -43,12 +43,12 @@ public final class StickerPremiumPreview {
         StickerPackPreviewMedia(account: account, file: file)
     }
 
-    public func hostedLayer(for element: Element) -> LoomHostedLayer? {
-        files[element.style.image].map(stickerLayer)
+    public func hostedLayer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+        files[element.image].map(stickerLayer)
     }
 }
 
-public final class StickerPackPreviewMedia: LoomHostedArtwork {
+public final class StickerPackPreviewMedia: LoomSlotArtwork {
     private let account: Account
     private let file: TelegramMediaFile
     private let playPolicy: LottiePlayPolicy
@@ -68,13 +68,13 @@ public final class StickerPackPreviewMedia: LoomHostedArtwork {
 
     public override func hostChanged() { sticker?.superview = host }
 
-    public override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    public override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0 else { return }
-        let color = element.style.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? LoomColor.black }
+        let color = slot.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? LoomColor.black }
         if self.size != size || tint != color {
             updateSticker(size: size, color: color)
         }
-        sampleEditBadge(name: element.style.image, revision: Int(exactly: element.style.value) ?? 0)
+        sampleEditBadge(name: slot.image, revision: Int(exactly: slot.value) ?? 0)
     }
 
     private func updateSticker(size: CGSize, color: LoomColor?) {
@@ -102,7 +102,7 @@ public final class StickerPackPreviewMedia: LoomHostedArtwork {
             DispatchQueue.main.async { [weak self, weak sticker] in
                 guard let self, let sticker, self.sticker === sticker, self.badgeSampleRevision == revision,
                       let view = self.host as? LoomView else { return }
-                _ = view.runtime.handle("editBadgeSample", [.string(name), .int(revision), sample])
+                view.dispatch("editBadgeSample", [.string(name), .int(revision), sample])
             }
             return true
         }

@@ -361,8 +361,7 @@ enum StoryTooltipSource {
 public enum StoryViewerLoomLibrary {
     static func navigationTakesHit(at point: NSPoint, in view: LoomView) -> Bool {
         ["prevButton", "nextButton"].contains { id in
-            guard let target = view.element(id: id) else { return false }
-            return view.rect(of: target).contains(point)
+            return view.pageRect(id: id)?.contains(point) == true
         }
     }
 
@@ -1566,14 +1565,14 @@ public enum StoryViewerLoomLibrary {
                 guard let view, let event = Platform.current.input.currentEvent else { openForce(); return }
                 guard let playback = self?.playback else { return }
                 _ = (playback.peer(peerId) |> deliverOnMainQueue).start(next: { [weak self, weak view] peer, about in
-                    guard let view, let runtime = self?.hostScreen?.loomView?.runtime else { return }
-                    runtime.set("avatarMenuRows", .null)
-                    guard runtime.handle("planAvatarMenu", [.record([
+                    guard let view, let pageClient = self?.hostScreen?.loomView else { return }
+                    pageClient.set("avatarMenuRows", .null)
+                    guard pageClient.dispatch("planAvatarMenu", [.record([
                         "title": .string(peer._asPeer().displayTitle),
                         "username": peer.addressName.map(Value.string) ?? .null,
                         "about": .string(about),
                         "isChannel": .bool(peer._asPeer().isChannel),
-                    ])]), let rows = runtime.value(of: "avatarMenuRows") else { return }
+                    ])]), let rows = pageClient.value(of: "avatarMenuRows") else { return }
                     let items = LoomMenuHost.items(rows, custom: { fields in
                         guard fields["custom"]?.text == "avatar",
                               let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil else { return [] }
@@ -2026,7 +2025,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         func storyContextMenu(_ story: StoryContentItem) -> StoryMenuPlan? {
-            guard let peer = story.peer, let runtime = hostScreen?.loomView?.runtime else { return nil }
+            guard let peer = story.peer, let pageClient = hostScreen?.loomView else { return nil }
             let presentation = interactions.presentation
             let mine = peer.id == context.peerId
             let protected = story.storyItem.isForwardingDisabled
@@ -2043,8 +2042,8 @@ public enum StoryViewerLoomLibrary {
                 "archived": .bool(peer._asPeer().storyArchived), "delete": .bool(channel?.hasPermission(.deleteStories) == true),
                 "ownItem": .bool(story.storyItem.isMy),
             ]
-            runtime.set("storyMenuRows", .null)
-            guard runtime.handle("planStoryMenu", [.record(flags)]), let rows = runtime.value(of: "storyMenuRows"), !rows.isNull else { return nil }
+            pageClient.set("storyMenuRows", .null)
+            guard pageClient.dispatch("planStoryMenu", [.record(flags)]), let rows = pageClient.value(of: "storyMenuRows"), !rows.isNull else { return nil }
 
             let copyLinkAction = makeCopyLinkAction()
             let shareAction = makeShareAction()

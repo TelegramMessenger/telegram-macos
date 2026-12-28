@@ -18,13 +18,7 @@ extension ButtonContentStateTests {
     private func makeView(_ source: String, prelude: Bool = true) throws -> LoomView {
         var theme = LoomTheme.light
         theme.images = { ButtonContentStateTests.images[$0] }
-        return try makeButtonTestView(source, windows: &windows, theme: theme, prelude: prelude ? LoomPrelude.telegram : nil)
-    }
-
-    private func first(_ view: LoomView, _ kind: NodeKind) throws -> Element {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.kind == kind { found = $0 } }
-        return try XCTUnwrap(found)
+        return try makeButtonTestView(source, theme: theme, prelude: prelude ? LoomPrelude.telegram : nil)
     }
 
     private func contents(_ e: Element) -> CGImage? {
@@ -42,7 +36,7 @@ extension ButtonContentStateTests {
 
     func testHoverAndPressImagesFollowTGUIKitStates() throws {
         let view = try makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, hoverImage: \"b\", highlightImage: \"c\").onTap { emit(\"tap\") } }")
-        let b = try first(view, .button), i = try first(view, .image)
+        let b = try firstElement(view, .button), i = try firstElement(view, .image)
         XCTAssertTrue(contents(i) === Self.images["a"])
         view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
         XCTAssertTrue(contents(i) === Self.images["b"])
@@ -57,17 +51,16 @@ extension ButtonContentStateTests {
 
     func testAnUpdateWhileHoveredKeepsTheHoverContentAndBackground() throws {
         let view = try makeView("state bg = \"card\"\nVStack { ImageButton(image: \"a\", width: 40, height: 40, background: bg, hover: \"track\", hoverImage: \"b\") }")
-        let b = try first(view, .button), i = try first(view, .image)
+        let b = try firstElement(view, .button), i = try firstElement(view, .image)
         view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
-        view.runtime.set("bg", .string("surface"))
-        view.updateNow()
+        view.setAndUpdate("bg", .string("surface"))
         XCTAssertTrue(contents(i) === Self.images["b"])
         XCTAssertEqual((b.renderObject as? CALayer)?.backgroundColor, view.theme.colors["track"])
     }
 
     func testDisabledAndSelectedButtonsUseTheNormalContent() throws {
         let view = try makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, background: \"card\", highlight: \"surface\", enabled: false, selected: true, hoverImage: \"b\", highlightImage: \"c\") }")
-        let b = try first(view, .button), i = try first(view, .image)
+        let b = try firstElement(view, .button), i = try firstElement(view, .image)
         XCTAssertTrue(contents(i) === Self.images["a"])
         XCTAssertEqual((b.renderObject as? CALayer)?.backgroundColor, view.theme.colors["card"])
         view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
@@ -76,7 +69,7 @@ extension ButtonContentStateTests {
 
     func testSelectedShowsTheHighlightImageAndIgnoresHover() throws {
         let view = try makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, selected: true, hoverImage: \"b\", highlightImage: \"c\") }")
-        let b = try first(view, .button), i = try first(view, .image)
+        let b = try firstElement(view, .button), i = try firstElement(view, .image)
         XCTAssertTrue(contents(i) === Self.images["c"])
         view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
         XCTAssertTrue(contents(i) === Self.images["c"])
@@ -84,7 +77,7 @@ extension ButtonContentStateTests {
 
     func testPressTintFillsTheImageAlpha() throws {
         let view = try makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, tint: \"accent\") }")
-        let b = try first(view, .button), i = try first(view, .image)
+        let b = try firstElement(view, .button), i = try firstElement(view, .image)
         XCTAssertEqual(centre(contents(i)), [255, 0, 0])
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
         let accent = try XCTUnwrap(view.theme.colors["accent"]?.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components)
@@ -96,7 +89,7 @@ extension ButtonContentStateTests {
 
     func testPressTintRecoloursTheTitle() throws {
         let view = try makeView("VStack { TextButton(title: \"Send\", width: 200, height: 40, color: \"accent\", highlightColor: \"red\") }")
-        let b = try first(view, .button), t = try first(view, .text)
+        let b = try firstElement(view, .button), t = try firstElement(view, .text)
         let layer = try XCTUnwrap(t.renderObject as? TextLayer)
         XCTAssertEqual(layer.color, view.theme.colors["accent"])
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
@@ -107,8 +100,8 @@ extension ButtonContentStateTests {
 
     func testStateContentKeepsItsOwnLayer() throws {
         let view = try makeView("VStack { Button { Image(\"a\").hoverImage(\"b\") } }", prelude: false)
-        XCTAssertFalse(Flattener.isFlattenable(try first(view, .image)))
-        XCTAssertNotNil(try first(view, .image).renderObject as? ImageLayer)
+        XCTAssertFalse(Flattener.isFlattenable(try firstElement(view, .image)))
+        XCTAssertNotNil(try firstElement(view, .image).renderObject as? ImageLayer)
     }
 
     func testCursorResolvesOverTheView() throws {
@@ -125,7 +118,7 @@ extension ButtonContentStateTests {
 
     func testPressScaledLayersDropEdgeAntialiasingLikeNSViews() throws {
         let view = try makeView("VStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"accent\", radius: 10, scale: 1.03) }")
-        let b = try first(view, .button), t = try first(view, .text)
+        let b = try firstElement(view, .button), t = try firstElement(view, .text)
         XCTAssertEqual((b.renderObject as? CALayer)?.edgeAntialiasingMask, [])
         XCTAssertEqual((b.renderObject as? CALayer)?.masksToBounds, true)
         XCTAssertEqual((t.renderObject as? CALayer)?.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
@@ -137,28 +130,14 @@ extension ButtonContentStateTests {
         view.runtime.root.forEachDescendant { if $0.style.id == "r" { r = $0 } }
         let e = try XCTUnwrap(r)
         let y0 = view.rect(of: e).minY
-        view.runtime.set("top", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("top", .bool(true))
         XCTAssertEqual(view.rect(of: e).minY - y0, 15, accuracy: 0.01)
         XCTAssertEqual(view.rect(of: e), view.frameInRoot(e))
     }
 
     func testStatefulButtonViewIsReleased() throws {
-        weak var weakView: LoomView?
-        autoreleasepool {
-            let view = try? makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, hoverImage: \"b\", highlightImage: \"c\", cursor: \"pointingHand\") }")
-            if let view, let b = try? first(view, .button) {
-                view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
-                view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
-            }
-            weakView = view
-            windows.forEach { $0.contentView = nil; $0.close() }
-            windows = []
+        try assertPressedViewReleased {
+            try makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, hoverImage: \"b\", highlightImage: \"c\", cursor: \"pointingHand\") }")
         }
-        let deadline = Date().addingTimeInterval(5)
-        while weakView != nil && Date() < deadline {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertNil(weakView)
     }
 }

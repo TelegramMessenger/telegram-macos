@@ -144,7 +144,7 @@ public enum LoomScreens {
     private static func buttonFooter(_ screen: LoomScreenController, slot: String, width: CGFloat) -> LoomView? {
         screen.isModalScreen = true
         _ = screen.view
-        guard let text = screen.loomView?.runtime.value(of: slot)?.asString, !text.isEmpty else { return nil }
+        guard let text = screen.loomView?.value(of: slot)?.asString, !text.isEmpty else { return nil }
         return footerView(text: text, width: width, context: screen.environment.context) { [weak screen] url in
             screen?.handle("footerLink", [.string(url)])
         }
@@ -156,7 +156,7 @@ public enum LoomScreens {
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.updateNow()
-        guard let size = view.element(id: "text")?.frame.size, size.width > 0, size.height > 0 else { return nil }
+        guard let size = view.pageRect(id: "text")?.size, size.width > 0, size.height > 0 else { return nil }
         view.frame = NSRect(x: 0, y: 0, width: ceil(size.width), height: ceil(size.height))
         view.clipsContent(false)
         view.onEmit = { if $0 == "link", let url = $1.first?.asString { link(url) } }

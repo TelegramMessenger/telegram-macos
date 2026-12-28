@@ -34,7 +34,12 @@ MacPlatform.install()
 LoomDeveloperMCPLaunch.runIfRequested()
 #endif
 
-if CGSessionCopyCurrentDictionary() == nil {
+#if DEBUG
+let headlessStress = LoomHeadless.enabled && ApiEnvironment.isolatedTestProfile != nil && ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil
+#else
+let headlessStress = false
+#endif
+if !headlessStress, CGSessionCopyCurrentDictionary() == nil {
     fputs("Telegram can't open its windows here: this process has no access to the Mac's window session, for example inside an agent's sandbox. Open the app with `open -a Telegram`.\n", stderr)
     exit(1)
 }
@@ -61,6 +66,12 @@ if let value = getenv("MallocSpaceEfficient"), String(cString: value) == "1" {
 
 MediaDecodeClient.shared.prewarm()
 
+#if DEBUG || SAMPLE_ACCOUNT
+if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil,
+   let root = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_ROOT"] {
+    ApiEnvironment.ownFolder = URL(fileURLWithPath: root, isDirectory: true)
+}
+#endif
 SharedCore.initializeOpenSSL()
 #if DEBUG
 ApiEnvironment.removeFreshLoginFolders()

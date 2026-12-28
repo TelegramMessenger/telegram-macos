@@ -77,7 +77,7 @@ final class ChatListMiniAppMenu {
         }
     }
 
-    private let selections = NSMapTable<Element, Selection>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+    private let selections = NSMapTable<AnyObject, Selection>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
     private let copy: (String) -> Void
 
     init(copy: @escaping (String) -> Void = LoomView.copyPlainText) {
@@ -92,7 +92,7 @@ final class ChatListMiniAppMenu {
         LoomMenuHost.present(items, event: event, for: view)
     }
 
-    func makeCopyItems(for button: Element, caption: String, x: CGFloat) -> [ContextMenuItem] {
+    func makeCopyItems(for button: AnyObject, caption: String, x: CGFloat) -> [ContextMenuItem] {
         let word: String?
         if let existing = selections.object(forKey: button), existing.caption == caption {
             word = existing.word

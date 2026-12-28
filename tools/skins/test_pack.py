@@ -468,10 +468,8 @@ class LoomCommandTests(unittest.TestCase):
             signature = folder / "sample.tgskin.sig"
             subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), str(skin), "--output", str(output)], check=True)
             signature.write_bytes(b"sig")
-            # Unchanged pack keeps signature.
             subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), str(skin), "--output", str(output)], check=True)
             self.assertTrue(signature.exists())
-            # Changed pack drops stale signature.
             (skin / "skin.json").write_text('{"manifest": {"id": "sample", "version": 2}}', encoding="utf-8")
             subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), str(skin), "--output", str(output)], check=True)
             self.assertFalse(signature.exists())

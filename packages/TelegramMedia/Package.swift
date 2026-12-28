@@ -9,8 +9,8 @@ let loopTargets: [Target] = [
     .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
     .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
-    .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
-    .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
+    .target(name: "AudioFeatureExtraction", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "AudioFeatureExtraction"),
+    .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction", .product(name: "TelegramRust", package: "TelegramRust")], path: "ProfileMusicAnalysis"),
     .testTarget(name: "AudioFeatureExtractionTests", dependencies: ["AudioFeatureExtraction"]),
 ]
 

@@ -26,7 +26,7 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         surface.performPresentationUpdate {
             if surface.frame.size != size { surface.setFrameSize(size) }
             if surface.theme.colors["editorSpoiler"] != color { surface.theme.colors["editorSpoiler"] = color }
-            surface.runtime.handle("updateCover", [lineRects.map(DocumentFrame.init).loomValue, wordRects.map(DocumentFrame.init).loomValue])
+            surface.dispatch("updateCover", [lineRects.map(DocumentFrame.init).loomValue, wordRects.map(DocumentFrame.init).loomValue])
             surface.updateNow()
         }
     }

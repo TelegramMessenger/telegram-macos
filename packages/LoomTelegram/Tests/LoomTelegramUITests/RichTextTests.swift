@@ -44,10 +44,10 @@ final class RichTextTests: XCTestCase {
 
     func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
 
-    func linkPoint(_ view: LoomView, _ e: Element) -> CGPoint {
-        let box = e.textLayout as! TextBox
-        let link = box.links[0]
-        let line = box.lines[0]
+    func linkPoint(_ view: LoomView, _ e: Element) throws -> CGPoint {
+        let box = try XCTUnwrap(view.textBox(e))
+        let link = try XCTUnwrap(box.links.first)
+        let line = try XCTUnwrap(box.lines.first)
         let x = (CTLineGetOffsetForStringIndex(line, link.range.location, nil) + CTLineGetOffsetForStringIndex(line, link.range.location + link.range.length, nil)) / 2
         let frame = view.frameInRoot(e)
         return CGPoint(x: frame.minX + e.style.padding.leading + box.origins[0].x + x, y: frame.minY + e.style.padding.top + box.origins[0].y - 4)
@@ -65,8 +65,8 @@ final class RichTextTests: XCTestCase {
         let (view, window) = try makeView()
         var events: [(String, [Value])] = []
         view.onEmit = { events.append(($0, $1)) }
-        let footer = text(view, prefix: "Read")
-        let p = linkPoint(view, footer)
+        let footer = try text(view, prefix: "Read")
+        let p = try linkPoint(view, footer)
         XCTAssertEqual(view.link(at: p)?.1, "tg://x")
         click(view, p)
         XCTAssertEqual(events.map { $0.0 }, ["link"])
@@ -79,7 +79,7 @@ final class RichTextTests: XCTestCase {
 
     func testPlainTextIsUnchangedAndMarkersAreStripped() throws {
         let (view, window) = try makeView()
-        let plain = text(view, prefix: "Plain")
+        let plain = try text(view, prefix: "Plain")
         let ts = TextSystem(theme: .light)
         let doc = try LoomCompiler.compile("VStack { Text(\"Plain footer\").font(.caption).padding(leading: 34, top: 9, bottom: 3, trailing: 20) }")
         let rt = LoomRuntime(document: doc)
@@ -87,19 +87,19 @@ final class RichTextTests: XCTestCase {
         var bare: Element?
         rt.root.forEachDescendant { if $0.kind == .text { bare = $0 } }
         XCTAssertEqual(ts.measureText(bare!, maxWidth: 366), view.textSystem.measureText(plain, maxWidth: 366))
-        XCTAssertTrue((plain.textLayout as? TextBox)?.links.isEmpty ?? false)
+        XCTAssertTrue((view.textBox(plain))?.links.isEmpty ?? false)
 
-        let footer = text(view, prefix: "Read")
+        let footer = try text(view, prefix: "Read")
         XCTAssertEqual(view.label(for: footer), "Read the terms or open the link please")
-        let raw = text(view, prefix: "Same")
+        let raw = try text(view, prefix: "Same")
         XCTAssertEqual(view.label(for: raw), "Same **text**")
         _ = window
     }
 
     func testBoldIsWiderAndLinksAreColoured() throws {
         let (view, window) = try makeView()
-        let footer = text(view, prefix: "Read")
-        let box = try XCTUnwrap(footer.textLayout as? TextBox)
+        let footer = try text(view, prefix: "Read")
+        let box = try XCTUnwrap(view.textBox(footer))
         let runs = CTLineGetGlyphRuns(box.lines[0]) as! [CTRun]
         var weights: Set<String> = []
         var colours: Set<CGColor> = []
@@ -111,7 +111,7 @@ final class RichTextTests: XCTestCase {
         }
         XCTAssertEqual(weights.count, 2)
         XCTAssertEqual(colours.count, 2)
-        let header = try XCTUnwrap(text(view, prefix: "Same").textLayout as? TextBox)
+        let header = try XCTUnwrap(view.textBox(text(view, prefix: "Same")))
         XCTAssertTrue(header.links.isEmpty)
         _ = window
     }
@@ -125,11 +125,9 @@ final class RichTextTests: XCTestCase {
         """
         let doc = try Document(data: LoomCompiler.compile(source).encoded())
         let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
+        let (_, window) = makeWindowedView(view)
         func colours(_ prefix: String) throws -> [CGColor?] {
-            let box = try XCTUnwrap(text(view, prefix: prefix).textLayout as? TextBox)
+            let box = try XCTUnwrap(view.textBox(text(view, prefix: prefix)))
             return (CTLineGetGlyphRuns(box.lines[0]) as! [CTRun]).map { (CTRunGetAttributes($0) as NSDictionary)[kCTForegroundColorAttributeName].map { $0 as! CGColor } }
         }
         let coloured = try colours("**host")

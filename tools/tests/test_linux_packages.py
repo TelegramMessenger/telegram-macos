@@ -350,7 +350,6 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual([line.split()[0] for line in self.calls()], ["build"])
         (self.root / "calls").unlink()
-        # A prefixed Swift may see a different environment from this process.
         self.bridge_link(present=True)
         self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build"])

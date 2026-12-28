@@ -16,10 +16,7 @@ pub fn fields(input: &[u8]) -> Option<Vec<Option<&str>>> {
 
 #[test]
 fn fields_can_be_empty_or_missing_and_broken_text_is_refused() {
-    assert_eq!(
-        fields(b"a\xFF\xFE\xFF\xFF").unwrap(),
-        [Some("a"), None, Some("")]
-    );
+    assert_eq!(fields(b"a\xFF\xFE\xFF\xFF").unwrap(), [Some("a"), None, Some("")]);
     assert_eq!(fields(b"\xFF").unwrap(), [Some("")]);
     assert!(fields(b"").is_none());
     assert!(fields(b"a").is_none());

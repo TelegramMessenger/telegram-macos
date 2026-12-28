@@ -50,19 +50,12 @@ public final class LoomWindowSource {
         return LoomWindowSource(view, .element(element.style.id))
     }
 
-    private var element: (view: LoomView, element: Element)? {
-        guard case let .element(id) = anchor, let view = sourceView as? LoomView else {
-            return nil
-        }
-        return view.element(id: id).map { (view, $0) }
-    }
-
     public var rect: NSRect? {
         switch anchor {
         case .control:
             return sourceView?.bounds
-        case .element:
-            return element.map { $0.view.rect(of: $0.element) }
+        case let .element(id):
+            return (sourceView as? LoomView)?.pageRect(id: id)
         case let .point(point):
             return NSRect(origin: point, size: .zero)
         }
@@ -96,8 +89,8 @@ public final class LoomWindowSource {
         switch anchor {
         case .control:
             if let sourceView { overlay.mirror(id, onto: sourceView) }
-        case .element:
-            if let target = element?.element.renderObject as? LoomKeyframeTarget { overlay.mirror(id, onto: target) }
+        case let .element(source):
+            if let target = (sourceView as? LoomView)?.attachmentLayer(id: source) { overlay.mirror(id, onto: target) }
         case .point:
             break
         }

@@ -70,12 +70,9 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
         }
 
         func runtime() throws -> LoomRuntime {
-            var root = URL(fileURLWithPath: #filePath)
-            for _ in 0..<4 { root.deleteLastPathComponent() }
-            let file = root.appendingPathComponent("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.sidebar.loom")
-            let source = try String(contentsOf: file, encoding: .utf8)
+            let file = featureLoomFile("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.sidebar.loom")
             let libraries = libraries()
-            let compiled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+            let compiled = try compileFeatureLoom(file, libraries: libraries)
             let runtime = LoomRuntime(document: try Document(data: compiled.encoded()), libraries: libraries, trust: .app)
             runtime.delegate = self
             runtime.activateSources()
@@ -146,7 +143,7 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("paneMounted", [.bool(false)]))
 
         let size = CGSize(width: 350, height: 552)
-        LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: size)
+        FixedMeasurer().layout(runtime, in: size)
         let picker = try XCTUnwrap(mountedPicker(in: runtime))
         XCTAssertEqual(picker.kind, .media)
         XCTAssertEqual(picker.style.image, "entertainment:picker")

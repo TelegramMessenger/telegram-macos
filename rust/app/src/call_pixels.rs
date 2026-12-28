@@ -28,18 +28,9 @@ impl Job {
         if input.len() != total {
             return None;
         }
-        let y = Plane {
-            bytes: &input[..self.len_y],
-            stride: self.stride_y,
-        };
-        let u = Plane {
-            bytes: &input[self.len_y..end_u],
-            stride: self.stride_u,
-        };
-        let v = Plane {
-            bytes: &input[end_u..],
-            stride: self.stride_v,
-        };
+        let y = Plane { bytes: &input[..self.len_y], stride: self.stride_y };
+        let u = Plane { bytes: &input[self.len_y..end_u], stride: self.stride_u };
+        let v = Plane { bytes: &input[end_u..], stride: self.stride_v };
         Frame::new(self.whole, y, u, v)
     }
 }
@@ -52,14 +43,8 @@ pub(crate) fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             if v.len() != 12 {
                 return None;
             }
-            let whole = Size {
-                width: usize::try_from(v[0]).ok()?,
-                height: usize::try_from(v[1]).ok()?,
-            };
-            let target = Size {
-                width: usize::try_from(v[2]).ok()?,
-                height: usize::try_from(v[3]).ok()?,
-            };
+            let whole = Size { width: usize::try_from(v[0]).ok()?, height: usize::try_from(v[1]).ok()? };
+            let target = Size { width: usize::try_from(v[2]).ok()?, height: usize::try_from(v[3]).ok()? };
             let stride_y = usize::try_from(v[4]).ok()?;
             let stride_u = usize::try_from(v[5]).ok()?;
             let stride_v = usize::try_from(v[6]).ok()?;
@@ -72,30 +57,11 @@ pub(crate) fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
                 return None;
             }
             let turn = Turn::new(angle, flags & 1 != 0, flags & 2 != 0)?;
-            let order = if flags & 4 != 0 {
-                Order::Rgba
-            } else {
-                Order::Bgra
-            };
-            if whole.bytes() == 0
-                || target.bytes() == 0
-                || target.width > whole.width
-                || target.height > whole.height
-            {
+            let order = if flags & 4 != 0 { Order::Rgba } else { Order::Bgra };
+            if whole.bytes() == 0 || target.bytes() == 0 || target.width > whole.width || target.height > whole.height {
                 return None;
             }
-            Some(Job {
-                whole,
-                target,
-                stride_y,
-                stride_u,
-                stride_v,
-                len_y,
-                len_u,
-                len_v,
-                turn,
-                order,
-            })
+            Some(Job { whole, target, stride_y, stride_u, stride_v, len_y, len_u, len_v, turn, order })
         },
     )
 }
@@ -152,11 +118,7 @@ mod tests {
         let mut back_from_frame = vec![0u8; Backdrop::SIDE * Backdrop::SIDE * 4];
         let mut back_from_bitmap = vec![0u8; Backdrop::SIDE * Backdrop::SIDE * 4];
         assert!(backdrop_frame(job, &planes, &mut back_from_frame));
-        assert!(backdrop_bitmap(
-            (4u64 << 32) | 4,
-            &rgba,
-            &mut back_from_bitmap
-        ));
+        assert!(backdrop_bitmap((4u64 << 32) | 4, &rgba, &mut back_from_bitmap));
         assert_eq!(back_from_frame, back_from_bitmap);
         assert_eq!(&back_from_frame[..4], &[120, 120, 120, 255]);
     }
@@ -165,21 +127,11 @@ mod tests {
     fn invalid_configs_and_sizes_are_refused() {
         assert!(id(open(0, &[0; 16])).is_none());
         assert!(id(open(0, &words(&[4, 4, 5, 4, 4, 2, 2, 16, 4, 4, 0, 0]))).is_none());
-        assert!(
-            id(open(
-                0,
-                &words(&[4, 4, 4, 4, 4, 2, 2, 16, 4, 4, 1.0f32.to_bits() as i64, 0])
-            ))
-            .is_none()
-        );
+        assert!(id(open(0, &words(&[4, 4, 4, 4, 4, 2, 2, 16, 4, 4, 1.0f32.to_bits() as i64, 0]))).is_none());
         assert!(id(open(0, &words(&[4, 4, 4, 4, 4, 2, 2, 16, 4, 4, 0, 8]))).is_none());
         let job = id(open(0, &words(&[4, 4, 4, 4, 4, 2, 2, 16, 4, 4, 0, 0]))).unwrap();
         assert!(!paint(job, &[0; 23], &mut [0; 64]));
         assert!(!paint(job, &[0; 24], &mut [0; 60]));
-        assert!(!backdrop_bitmap(
-            0,
-            &[],
-            &mut [0; Backdrop::SIDE * Backdrop::SIDE * 4]
-        ));
+        assert!(!backdrop_bitmap(0, &[], &mut [0; Backdrop::SIDE * Backdrop::SIDE * 4]));
     }
 }

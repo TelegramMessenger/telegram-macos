@@ -44,7 +44,7 @@ extension ChatControllerView {
         let records = topics.records(chatInteraction) { item, id in
             item.threadData.map { ChatTopicImages.name($0.info, general: id == 1) } ?? item.renderedPeer.chatMainPeer.map { LoomPeerAvatars.name($0.id) }
         }
-        _ = view.runtime.handle("tabs", [.record(records), .bool(animated)])
+        view.dispatch("tabs", [.record(records), .bool(animated)])
     }
 
     func performTopics(_ name: String, _ args: [Value]) {

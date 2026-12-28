@@ -1371,12 +1371,12 @@ public final class LoomPluginInterface {
     #endif
 
     public static func morphSource(of view: LoomView?) -> (() -> AnyObject?)? {
-        guard let view, view.runtime.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
+        guard let view, view.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
         return { [weak view] in view?.interactionView(id: id) }
     }
 
     func isDirectInput(_ view: LoomView) -> Bool {
-        guard view.runtime.isHandlingDirectInput, let event = currentEvent(),
+        guard view.isHandlingDirectInput, let event = currentEvent(),
               event.kind == .mouseUp || event.kind == .keyDown else { return false }
         return event.isFromHardware
     }

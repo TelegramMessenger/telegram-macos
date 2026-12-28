@@ -28,7 +28,7 @@ public enum BusinessChatPicker {
     }
 }
 
-private final class BusinessChats: ShareObject {
+private final class BusinessChats: ShareChatPicker {
     private let callback: ([PeerId]) -> Void
     private let limitText: String
     private let contacts: Set<PeerId>
@@ -39,9 +39,6 @@ private final class BusinessChats: ShareObject {
     }
 
     override var selectTopics: Bool { false }
-    override var hasFolders: Bool { false }
-    override var hasCaptionView: Bool { false }
-    override var blockCaptionView: Bool { true }
     override var showsPresence: Bool { false }
     override var alwaysEnableDone: Bool { true }
     override var searchPlaceholderKey: String { "ChatList.Add.Placeholder" }

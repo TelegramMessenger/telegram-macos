@@ -487,3 +487,144 @@ fn media(input: &mut Input<'_>) -> Option<Vec<u8>> {
         _ => None,
     }
 }
+
+pub fn chat_header(
+    title: &str,
+    avatar: Option<&str>,
+    color: i64,
+    initials: &str,
+    subtitle: Option<&str>,
+) -> Vec<u8> {
+    Template::ChatHeader
+        .render(&[
+            ("title", &escape(title, Marks::Page)),
+            ("avatar", &userpic(color, initials, avatar, 44)),
+            ("subtitle", block("subtitle details", subtitle).as_bytes()),
+        ])
+        .unwrap_or_default()
+}
+
+pub fn chat_service(id: Option<i32>, html: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(html.len() + 64);
+    service(id, html, &mut out);
+    out
+}
+
+pub fn chat_footer(index: u64, next: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(256);
+    footer(index, next, &mut out);
+    out
+}
+
+pub fn chat_media(data: &[u8]) -> Option<Vec<u8>> {
+    let mut input = Input(data);
+    let out = media(&mut input)?;
+    input.0.is_empty().then_some(out)
+}
+
+pub fn chat_message(data: &[u8], page: u64, joined: bool) -> Option<Vec<u8>> {
+    if data.len() > MAX_PAGE {
+        return None;
+    }
+    let mut input = Input(data);
+    let id = input.int()?;
+    let name = input.field()?;
+    let color = input.long()?;
+    let initials = input.field()?;
+    let avatar = present(input.optional()?);
+    let date = input.field()?;
+    let clock = input.field()?;
+    let edited = input.optional()?;
+    let bot = input.optional()?;
+    let forwarded = input.optional()?;
+    let mut body = Vec::new();
+    let mut photo = Vec::new();
+    if !joined {
+        photo = if let Some(src) = avatar {
+            Template::MessagePhoto.render(&[("photo", &escape(src, Marks::Page))])?
+        } else {
+            Template::MessageInitials.render(&[
+                ("bucket", color.checked_add(1)?.to_string().as_bytes()),
+                ("initials", &escape(initials, Marks::Page)),
+            ])?
+        };
+        body.extend_from_slice(b"<div class=\"from_name\">\n");
+        Marks::Page.write(name, &mut body);
+        if let Some(via) = bot {
+            body.extend_from_slice(b" <span class=\"details\">via @");
+            Marks::Page.write(via, &mut body);
+            body.extend_from_slice(b"</span>");
+        }
+        body.extend_from_slice(b"\n</div>\n");
+    }
+    if let Some(from) = forwarded {
+        body.extend_from_slice(b"<div class=\"forwarded_from details\">Forwarded from ");
+        Marks::Page.write(from, &mut body);
+        body.extend_from_slice(b"</div>\n");
+    }
+    match input.tag()? {
+        0 => {}
+        1 => body.extend_from_slice(b"<div class=\"reply_to details\">In reply to a message in another chat</div>\n"),
+        2 => {
+            let reply = input.int()?;
+            let other = u64::from(u32::from_le_bytes(input.take()?));
+            let attrs = if other != page {
+                format!("href=\"{}#go_to_message{reply}\"", page_name(other))
+            } else {
+                format!("href=\"#go_to_message{reply}\" onclick=\"return GoToMessage({reply})\"")
+            };
+            body.extend_from_slice(
+                format!("<div class=\"reply_to details\">In reply to <a {attrs}>this message</a></div>\n").as_bytes(),
+            );
+        }
+        _ => return None,
+    }
+    for _ in 0..input.length()? {
+        body.extend(media(&mut input)?);
+        if body.len() > MAX_PAGE {
+            return None;
+        }
+    }
+    let html = input.text()?;
+    if !html.is_empty() {
+        body.extend_from_slice(b"<div class=\"text\">\n");
+        body.extend_from_slice(html.as_bytes());
+        body.extend_from_slice(b"\n</div>\n");
+    }
+    body.extend(block("signature details", input.optional()?).bytes());
+    let reactions = input.length()?;
+    if reactions > 0 {
+        body.extend_from_slice(b"<div class=\"reactions\">\n");
+        for _ in 0..reactions {
+            body.extend_from_slice(b"<span class=\"reaction\"><span class=\"emoji\">");
+            Marks::Page.write(input.field()?, &mut body);
+            body.extend_from_slice(b"</span><span class=\"count\">");
+            body.extend(input.int()?.to_string().bytes());
+            body.extend_from_slice(b"</span></span>\n");
+            if body.len() > MAX_PAGE {
+                return None;
+            }
+        }
+        body.extend_from_slice(b"</div>\n");
+    }
+    if !input.0.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(body.len() + photo.len() + 256);
+    Template::Message.write(&mut out, |field, out| match field {
+        "joined" if joined => out.extend_from_slice(b" joined"),
+        "id" => out.extend(id.to_string().bytes()),
+        "avatar" => out.extend_from_slice(&photo),
+        "dateTitle" => Marks::Page.write(date, out),
+        "date" => {
+            if let Some(edit) = edited {
+                Marks::Page.write(edit, out);
+                out.push(b' ');
+            }
+            Marks::Page.write(clock, out);
+        }
+        "body" => out.extend_from_slice(&body),
+        _ => {}
+    });
+    Some(out)
+}

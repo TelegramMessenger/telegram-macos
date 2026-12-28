@@ -64,7 +64,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             self?.openCollectible(collectible, action: action)
         })
         let loomUI = (context as? LoomUIContextProviding)?.loomUI
-        flights.scene = { [weak context] (element: Element) -> PremiumScene? in
+        flights.scene = { [weak context] (element: any LoomMediaSlot) -> PremiumScene? in
             guard let context, let loomUI else { return nil }
             return PremiumScene("diamond", document: "diamond", element: element, environment: loomUI, account: context)
         }
@@ -268,7 +268,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             let transaction = walletState.transactions.items.first { $0.presentationId == id }
             let record = transaction.map { ["history": .bool($0.isVisibleInWalletHistory), "status": LoomAppDataAccountBackend.walletStatus($0)] as Value } ?? .null
             guard let screen = self.screen, screen.handle("askTransferFlies", [record, .bool(source.map { $0.window == nil } ?? false)]),
-                  screen.loomView?.runtime.value(of: "transferFliesAnswer")?.isTruthy == true else { return false }
+                  screen.loomView?.value(of: "transferFliesAnswer")?.isTruthy == true else { return false }
             if self.state.walletState != walletState { self.receive(walletState) }
             let now = PlatformClock.now
             let launched = source.map { self.flights.launch(id, $0, at: now) } == true

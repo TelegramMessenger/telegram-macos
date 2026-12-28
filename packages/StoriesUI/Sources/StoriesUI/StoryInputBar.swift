@@ -185,14 +185,14 @@ final class StoryInputBar {
     }
 
     func controlAnchor(id: String) -> LoomPresentationHost {
-        let frame = inputFrame(id: id) ?? screen.view.element(id: id).map { screen.view.rect(of: $0) } ?? bounds
+        let frame = inputFrame(id: id) ?? screen.view.pageRect(id: id) ?? bounds
         return screen.view.popoverAnchor(frame: frame, slot: id)
     }
 
     func inputFrame(id: String) -> CGRect? {
         guard id == "reply.action" || id == "reply.attach" || id == "live.action" || id == "live.like" else { return nil }
         let path = id.split(separator: ".")
-        guard case let .record(bar)? = screen.view.runtime.value(of: "bar"), bar["ready"]?.isTruthy == true,
+        guard case let .record(bar)? = screen.view.value(of: "bar"), bar["ready"]?.isTruthy == true,
               case let .record(mode)? = bar[String(path[0])],
               case let .record(frame)? = mode[String(path[1])],
               let x = frame["x"]?.asDouble, let y = frame["y"]?.asDouble,
@@ -215,9 +215,8 @@ final class StoryInputBar {
     }
 
     func composerPlan(_ name: String, result: String, _ arguments: [Value]) -> Value? {
-        let runtime = screen.view.runtime
-        guard runtime.handle(name, arguments) else { return nil }
-        return runtime.value(of: result)
+        guard screen.view.dispatch(name, arguments) else { return nil }
+        return screen.view.value(of: result)
     }
 
     func publish(_ data: Value) {

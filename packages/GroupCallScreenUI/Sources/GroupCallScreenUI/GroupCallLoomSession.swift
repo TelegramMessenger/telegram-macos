@@ -66,14 +66,14 @@ private final class GroupCallImageSource: LoomLayeredImageSource {
     }
 }
 
-private final class GroupCallVideoControl: LoomHostProvider {
+private final class GroupCallVideoControl: LoomSlotControl {
     private let renderer: GroupCallVideoRenderer
     var nativeHost: LoomHost { renderer.videoView.view }
     var hitPolicy: LoomNativeHitPolicy { .none }
 
     init(renderer: GroupCallVideoRenderer) { self.renderer = renderer }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) { renderer.isCovered = element.style.value > 0 }
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { renderer.isCovered = slot.value > 0 }
 
     func frame(for rect: CGRect) -> CGRect {
         renderer.updateLayout(size: rect.size)
@@ -232,7 +232,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         reactionsDisposable.set(offerReactions(cell: cell) { [weak self, weak window] in
             guard let self, window != nil, self.isComposerOpen, let view = self.originView else { return }
             let enabled = self.enabledReactions
-            let available: [ContextReaction] = self.pickedReactions(view.runtime.value(of: "reactionStrip")).compactMap { item in
+            let available: [ContextReaction] = self.pickedReactions(view.value(of: "reactionStrip")).compactMap { item in
                 switch item {
                 case let .builtin(emoji):
                     return enabled.first { $0.value == .builtin(emoji) }.map { .builtin(value: $0.value, staticFile: $0.staticIcon._parse(), selectFile: $0.selectAnimation._parse(), appearFile: $0.appearAnimation._parse(), isSelected: false) }
@@ -433,7 +433,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         guard let window = resolvedWindow() else { return }
 
         let onPointer: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
-            if let view = self?.originView { view.runtime.handle("playerControlsPointerMoved") }
+            if let view = self?.originView { view.dispatch("playerControlsPointerMoved") }
             return .rejected
         }
         window.set(.mouseMoved, with: self, priority: .modal, onPointer)
@@ -442,7 +442,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         window.set(.mouseUp, with: self, priority: .modal) { [weak self] event in
             guard let self, event.clickCount == 2, let view = originView,
                   let location = resolvedWindow()?.contentPoint(of: event) else { return .rejected }
-            view.runtime.handle("titleBarDoubleClicked", [.double(location.x), .double(location.y)])
+            view.dispatch("titleBarDoubleClicked", [.double(location.x), .double(location.y)])
             return .rejected
         }
 
@@ -462,7 +462,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     func updateControlsAfterLayout() {
         guard let window = resolvedWindow(), let view = originView, view.window === window else { return }
-        view.runtime.handle("playerControlsLayout")
+        view.dispatch("playerControlsLayout")
     }
 
     fileprivate func pointerState(for elementID: String) -> Value {

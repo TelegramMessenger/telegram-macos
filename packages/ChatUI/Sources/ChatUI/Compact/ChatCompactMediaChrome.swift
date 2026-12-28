@@ -214,7 +214,7 @@ extension ChatCompactMediaChromeRow {
     func appendLogAvatar(to chrome: inout ChatLoomDrawnRowChrome) {
         guard ChatCompactChrome.fillsPhoto(chatInteraction), isBubbled, (mediaChrome?.avatarInset ?? 0) > 0, let peer else { return }
         let rect = ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: height - bubbleGapDelta, isBubbled: true)
-        _ = ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: firstMessage, frame: rect), to: &chrome)
+        _ = ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: firstMessage, frame: rect), row: self, to: &chrome)
     }
 
     var drawnMediaChrome: ChatLoomDrawnRowChrome {

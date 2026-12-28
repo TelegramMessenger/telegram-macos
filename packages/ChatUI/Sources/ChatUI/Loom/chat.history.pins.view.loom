@@ -1,4 +1,5 @@
 import text
+import "./chat.history.sender.loom"
 import "./chat.history.date-pill.layout.loom"
 
 let pointerSlop = [12, 6]
@@ -80,7 +81,6 @@ func nearIn(next, rows, near) {
 }
 
 func photoGap(row, page) = row.bubbled ? row.gap + page.lift : photoInset
-func livePhoto(row, page) = row.stories || row.video && row.premium && !page.lite
 
 func photoBottom(photo, tops, page, line) {
     let start = tops["\(photo.first)"]
@@ -93,20 +93,9 @@ func photoShift(photo, page, line, reveals) = reveals == nil ? 0 : (revealAt(rev
 func photoLeading(photo, page, line, reveals) = photo.row.inset + page.shift + photoShift(photo, page, line, reveals)
 func photoX(photo, page, line, reveals) = page.mirror ? page.w - photoLeading(photo, page, line, reveals) - page.size : photoLeading(photo, page, line, reveals)
 
-component FloatingPhoto(photo, page, x, settling) {
-    let row = photo.row
+component FloatingPhoto(photo, page, x, settling, loading) {
     ZStack(alignment: .topLeading) {
-        if livePhoto(row, page) {
-            Media("live:\(photo.id):\(row.key)").frame(width: page.size, height: page.size).id("live:" + photo.id)
-        } else {
-            Avatar(image: row.image, size: page.size)
-                .pressScale(1.03).pressOpacity(1).tooltip(row.tip).accessibility(row.label, role: "button")
-                .onTap { if page.selecting { emit("selectMessage", row.key) } else { emit("openAuthor", row.key) } }
-                .onPress { emit("photoPress", row.key, pressed) }
-                .onLongPress { if row.menu { emit("photoHold", row.key) } }
-                .onMenu { if row.menu { emit("photoMenu", row.key) } }
-                .id("photo:" + photo.id)
-        }
+        SenderPicture(row: photo.row, id: photo.id, size: page.size, lite: page.lite, selecting: page.selecting, loading: loading)
     }.frame(width: page.size, height: page.size).offset(x: x)
         .animation(duration: settling ? photoFade : 0, curve: "easeOut")
 }

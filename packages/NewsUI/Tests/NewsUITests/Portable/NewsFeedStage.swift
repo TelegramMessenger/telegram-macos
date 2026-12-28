@@ -33,9 +33,6 @@ final class NewsFeedStage {
         if view.hasPendingUpdate { view.updateNow() }
     }
 
-    func glides(_ scroll: Element) -> Bool { view.isGliding(scroll) }
-    func shown(_ scroll: Element) -> CGFloat { view.visualScrollOffset(of: scroll).y }
-
     func wheel(_ delta: Int32, phase: Int64, momentum: Int64, on scroll: Element, at point: CGPoint?) throws {
         let rect = view.rect(of: scroll)
         let place = view.convert(point ?? CGPoint(x: rect.midX, y: rect.midY), to: nil)

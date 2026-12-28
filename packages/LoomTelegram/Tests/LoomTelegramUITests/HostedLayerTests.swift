@@ -80,13 +80,11 @@ final class HostedLayerTests: XCTestCase {
         }
         defer { window.contentView = nil; window.close() }
         XCTAssertEqual(made.count, 1)
-        view.runtime.set("source", .string("host:b"))
-        view.updateNow()
+        view.setAndUpdate("source", .string("host:b"))
         XCTAssertEqual(made.count, 2)
         XCTAssertNil(made[0].layer.superlayer)
         XCTAssertNotNil(made[1].layer.superlayer)
-        view.runtime.set("source", .string("other:c"))
-        view.updateNow()
+        view.setAndUpdate("source", .string("other:c"))
         XCTAssertEqual(made.count, 2)
         XCTAssertNil(made[1].layer.superlayer)
     }
@@ -100,8 +98,7 @@ final class HostedLayerTests: XCTestCase {
             VStack(spacing: 0) { if on { Media("host:a").frame(width: 40, height: 40) }; Media("host:b").frame(width: 40, height: 40) }
             """) { _ in TestHost() }
             XCTAssertEqual(TestHost.live, 2)
-            view.runtime.set("on", .bool(false))
-            view.updateNow()
+            view.setAndUpdate("on", .bool(false))
             drain { TestHost.live == 1 }
             XCTAssertEqual(TestHost.live, 1)
             weakView = view

@@ -358,8 +358,8 @@ extension LoomScreenController {
 
     private func writeSection(_ index: Int) {
         sections?.requested = index
-        guard let slot = sectionsSlot, let view = loomView, case let .record(current)? = view.runtime.value(of: slot), current["selected"]?.asInt != index else { return }
-        view.runtime.set(slot, LoomSectionsSpec.selecting(index, in: .record(current)))
+        guard let slot = sectionsSlot, let view = loomView, case let .record(current)? = view.value(of: slot), current["selected"]?.asInt != index else { return }
+        view.set(slot, LoomSectionsSpec.selecting(index, in: .record(current)))
         handle("section", [.int(index)])
     }
 

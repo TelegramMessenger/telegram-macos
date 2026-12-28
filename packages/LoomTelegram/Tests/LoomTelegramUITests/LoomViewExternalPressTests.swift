@@ -74,13 +74,7 @@ final class LoomViewExternalPressTests: XCTestCase {
         let text = prefix.isEmpty ? source : "ZStack(alignment: .topLeading) {\n" + prefix + "\n" + source + "\n}"
         let document = try LoomCompiler.compile(text, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: document.encoded()), context: context, frame: frame, rendersInitially: false)
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        view.adoptBacking(of: window)
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        return mountTestView(view, windows: &windows, adoptingBacking: true)
     }
 
     private func slot(_ view: LoomView, _ id: String) throws -> LoomHostedGlassSlot {

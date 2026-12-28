@@ -331,8 +331,7 @@ enum DevInspector {
     }
 
     private static func wait(_ request: DevInspectorRequest, _ reply: @escaping (Data) -> Void) throws {
-        let id = request.string("id")
-        let text = request.string("text")
+        let id = request.string("id"), text = request.string("text")
         guard id != nil || text != nil else { throw DevInspectorError.badArgument("id or text") }
         let window = try target(request)
         let deadline = Date().addingTimeInterval(min(max(request.double("timeout") ?? 5, 0), 30))
@@ -341,7 +340,8 @@ enum DevInspector {
             if let id, elementRect(id, in: window) == nil { return false }
             guard let text else { return true }
             return DevInspectorTree.loomViews(in: content).contains { view in
-                view.elements(where: { !$0.style.secure && $0.style.text.contains(text) }, limit: 1).isEmpty == false
+                if view.showsRustRows { return view.renderedTextSnapshot().segments.contains { $0.text.contains(text) } }
+                return view.elements(where: { !$0.style.secure && $0.style.text.contains(text) }, limit: 1).isEmpty == false
             }
         }
         func poll() {
@@ -652,7 +652,7 @@ private final class DevInspectorFling {
 
 private final class DevInspectorScrollSampler {
     private weak var view: LoomView?
-    private weak var scroll: LoomCore.Element?
+    private weak var scroll: (any LoomScrollMetrics)?
     private weak var content: CALayer?
     private weak var root: CALayer?
     private let probe: String?

@@ -27,10 +27,7 @@ final class FireTimerTests: XCTestCase {
     }
 
     func show(_ view: NSView) {
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
+        windows.append(makeTestWindow(showing: view))
     }
 
     func spin(_ seconds: Double, until done: () -> Bool = { false }) {
@@ -117,8 +114,7 @@ final class FireTimerTests: XCTestCase {
         let l = try timerLayer(v)
         XCTAssertTrue(l.scheduled)
         spin(0.1)
-        v.runtime.set("on", .bool(false))
-        v.updateNow()
+        v.setAndUpdate("on", .bool(false))
         XCTAssertNil(l.key)
         XCTAssertFalse(l.scheduled)
         XCTAssertTrue(FireTimerPainter.idle)
@@ -183,8 +179,7 @@ final class FireTimerTests: XCTestCase {
         let l = try timerLayer(v)
         l.clock = { clock.wall }
         l.mediaClock = { clock.media }
-        v.runtime.set("deadline", .double(clock.wall + 599.9))
-        v.updateNow()
+        v.setAndUpdate("deadline", .double(clock.wall + 599.9))
         show(v)
         XCTAssertEqual(l.painter.drawnShare, 0.99)
         XCTAssertFalse(l.moving, "the ring holds still")
@@ -198,8 +193,7 @@ final class FireTimerTests: XCTestCase {
         let s = try timerLayer(short)
         s.clock = { clock.wall }
         s.mediaClock = { clock.media }
-        short.runtime.set("deadline", .double(clock.wall + 99.6))
-        short.updateNow()
+        short.setAndUpdate("deadline", .double(clock.wall + 99.6))
         show(short)
         XCTAssertEqual(s.painter.drawnShare, 0.99)
         XCTAssertFalse(s.moving)
@@ -274,8 +268,7 @@ final class FireTimerTests: XCTestCase {
         XCTAssertEqual(l.sublayers?.count, 1)
         XCTAssertFalse(l.disc.isHidden)
         XCTAssertEqual(l.disc.backgroundColor, LoomTheme.light.colors["green"])
-        v.runtime.set("deadline", .double(Date().timeIntervalSince1970 - 10))
-        v.updateNow()
+        v.setAndUpdate("deadline", .double(Date().timeIntervalSince1970 - 10))
         let red = try XCTUnwrap(LoomTheme.light.colors["red"]).components ?? []
         let disc = l.disc.backgroundColor?.components ?? []
         XCTAssertEqual(disc.count, red.count)
@@ -290,16 +283,14 @@ final class FireTimerTests: XCTestCase {
         show(v)
         XCTAssertTrue(l.painter.isRunning)
         let before = l.remaining(at: wall)
-        v.runtime.set("paused", .bool(true))
-        v.updateNow()
+        v.setAndUpdate("paused", .bool(true))
         XCTAssertFalse(l.painter.isRunning)
         XCTAssertEqual(l.emitter?.speed, 0)
         XCTAssertNil(l.emitter?.animation(forKey: "birthRate"))
         let frozen = l.currentShare
         wall += 0.3
         XCTAssertEqual(l.currentShare, frozen)
-        v.runtime.set("paused", .bool(false))
-        v.updateNow()
+        v.setAndUpdate("paused", .bool(false))
         XCTAssertTrue(l.painter.isRunning)
         XCTAssertEqual(l.emitter?.speed, 1)
         XCTAssertEqual(l.remaining(at: wall), before, accuracy: 0.0001, "the pause pushed the deadline back")
@@ -315,8 +306,7 @@ final class FireTimerTests: XCTestCase {
         XCTAssertNil(l.emitter)
         XCTAssertEqual(v.frameClock?.subscriberCount, 1)
 
-        v.runtime.set("paused", .bool(true))
-        v.updateNow()
+        v.setAndUpdate("paused", .bool(true))
         let heldShare = l.currentShare
         XCTAssertFalse(l.painter.isRunning)
         XCTAssertTrue(l.legacySparks?.layer === sparks.layer)
@@ -324,8 +314,7 @@ final class FireTimerTests: XCTestCase {
         spin(0.1)
         XCTAssertEqual(l.currentShare, heldShare)
 
-        v.runtime.set("paused", .bool(false))
-        v.updateNow()
+        v.setAndUpdate("paused", .bool(false))
         XCTAssertTrue(l.painter.isRunning)
         XCTAssertTrue(l.legacySparks?.layer === sparks.layer)
         XCTAssertEqual(v.frameClock?.subscriberCount, 1)
@@ -352,14 +341,12 @@ final class FireTimerTests: XCTestCase {
         let raster = try XCTUnwrap(original.layer.contents as! CGImage?)
 
         time += 0.2
-        v.runtime.set("paused", .bool(true))
-        v.updateNow()
+        v.setAndUpdate("paused", .bool(true))
         frameClock.deliver(1.2)
 
         time += 0.1
         v.runtime.set("deadline", .double(now + 1000.1))
-        v.runtime.set("paused", .bool(false))
-        v.updateNow()
+        v.setAndUpdate("paused", .bool(false))
         frameClock.deliver(1.3)
         XCTAssertTrue(l.holding)
         XCTAssertEqual(l.currentShare, 0.99)
@@ -367,13 +354,11 @@ final class FireTimerTests: XCTestCase {
         XCTAssertTrue(original.layer.contents as! CGImage? === raster)
         XCTAssertEqual(frameClock.subscriberCount, 1)
 
-        v.runtime.set("betaSparks", .bool(false))
-        v.updateNow()
+        v.setAndUpdate("betaSparks", .bool(false))
         XCTAssertTrue(l.holding)
         XCTAssertNil(l.legacySparks)
         XCTAssertEqual(frameClock.subscriberCount, 0)
-        v.runtime.set("betaSparks", .bool(true))
-        v.updateNow()
+        v.setAndUpdate("betaSparks", .bool(true))
         let replacement = try XCTUnwrap(l.legacySparks)
         XCTAssertFalse(replacement.layer === original.layer)
         XCTAssertEqual(frameClock.subscriberCount, 1)
@@ -413,11 +398,9 @@ final class FireTimerTests: XCTestCase {
         let l = try timerLayer(v)
         let first = l.emitter?.animation(forKey: "emitterPosition")
         XCTAssertNotNil(first)
-        v.runtime.set("timeout", .int(600))
-        v.updateNow()
+        v.setAndUpdate("timeout", .int(600))
         XCTAssertTrue(l.emitter?.animation(forKey: "emitterPosition") === first)
-        v.runtime.set("deadline", .double(now + 200))
-        v.updateNow()
+        v.setAndUpdate("deadline", .double(now + 200))
         XCTAssertFalse(l.emitter?.animation(forKey: "emitterPosition") === first)
     }
 

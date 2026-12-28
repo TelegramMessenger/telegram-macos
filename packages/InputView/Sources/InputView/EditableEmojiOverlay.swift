@@ -12,17 +12,9 @@ public protocol InputEmojiLayerAttachment: AnyObject {
     func setRenderFrame(_ frame: CGRect)
 }
 
-final class EditableEditorNativeMount: LoomHostFramedControl, LoomHostProvider {
-    let nativeHost: LoomHost
+final class EditableEditorNativeMount: LoomHostedControl, LoomHostFramedControl {}
 
-    init(_ host: LoomHost) {
-        nativeHost = host
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
-
-private final class EditableEmojiMediaMount: LoomLayerProvider {
+private final class EditableEmojiMediaMount: LoomFixedLayer {
     let nativeContent: LoomHostLayer = SimpleLayer()
     let viewport = SimpleLayer()
 
@@ -31,8 +23,6 @@ private final class EditableEmojiMediaMount: LoomLayerProvider {
         viewport.masksToBounds = true
         layer.addSublayer(viewport)
     }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 final class EditableEmojiOverlay {
@@ -59,7 +49,7 @@ final class EditableEmojiOverlay {
         documentView.contentLayer.zPosition = 1
         documentView.clipsEditor(true)
         viewport = mediaMount.viewport
-        presentation = EditableInputEmojiPresentation(runtime: documentView.runtime)
+        presentation = EditableInputEmojiPresentation(view: documentView)
         documentView.media = { element, _ in
             element.style.image == "editableTextKit" ? editorMount : nil
         }
@@ -68,7 +58,7 @@ final class EditableEmojiOverlay {
     func place(at frame: CGRect, curve: LoomCurve? = nil) {
         let oldFrame = viewport.frame
         if oldFrame != frame {
-            documentView.runtime.set("textViewport", .list([.double(frame.minX), .double(frame.minY),
+            documentView.set("textViewport", .list([.double(frame.minX), .double(frame.minY),
                                                           .double(frame.width), .double(frame.height)]))
             documentView.updateNow()
         }
@@ -106,7 +96,7 @@ final class EditableEmojiOverlay {
         attachmentOrder.removeAll { !active.contains($0) }
         let hasMedia = !attachments.isEmpty
         if hadMedia != hasMedia {
-            documentView.runtime.set("hasMedia", .bool(hasMedia))
+            documentView.set("hasMedia", .bool(hasMedia))
             documentView.updateNow()
         }
     }

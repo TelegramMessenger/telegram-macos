@@ -51,13 +51,11 @@ final class DropTests: WindowTestCase {
 
     func testCeilSharesGivesEveryFlexibleChildTheRoundedUpShare() throws {
         let view = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.ceilShares().frame(width: 100, height: 285)", size: CGSize(width: 100, height: 285))
-        var rects: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .rect { rects.append($0) } }
+        let rects = view.elements(where: { $0.kind == .rect })
         XCTAssertEqual(rects.map(\.frame.height), [90, 90, 90])
         XCTAssertEqual(rects.map(\.frame.minY), [0, 98, 196])
         let plain = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.frame(width: 100, height: 285)", size: CGSize(width: 100, height: 285))
-        var floors: [Element] = []
-        plain.runtime.root.forEachDescendant { if $0.kind == .rect { floors.append($0) } }
+        let floors = plain.elements(where: { $0.kind == .rect })
         XCTAssertEqual(floors.map(\.frame.height), [89, 90, 90])
     }
 }

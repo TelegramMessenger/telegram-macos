@@ -65,7 +65,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                     telegramUpdateTheme(original.withUpdatedColors(palette), animated: false)
                     XCTAssertEqual(chrome.theme.colors["modalContainer"], palette.background.cgColor)
                 }
-                let rect = chrome.layoutFrame(of: try XCTUnwrap(chrome.element(id: action)))
+                let rect = try XCTUnwrap(chrome.pageRect(id: action))
                 window.pointer = chrome.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
                 XCTAssertTrue(window.contentView?.hitTest(window.pointer) === chrome, action)
                 func event(_ type: NSEvent.EventType) throws -> NSEvent {
@@ -362,7 +362,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         profile.onEvent = { name, _ in if name == "openChannel" { box.push(channel, false) } }
         box.push(subpage, false); XCTAssertEqual(box.stack.count, 2); XCTAssertTrue(LoomModals.has(in: window))
         box.back(animated: false)
-        let view = try XCTUnwrap(profile.loomView), rect = view.layoutFrame(of: try XCTUnwrap(view.element(id: "channel"))), pt = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        let view = try XCTUnwrap(profile.loomView), rect = try XCTUnwrap(view.pageRect(id: "channel")), pt = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
         func click(_ kind: NSEvent.EventType) throws -> NSEvent { try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: pt, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)) }
         view.mouseDown(with: try click(.leftMouseDown)); view.mouseUp(with: try click(.leftMouseUp))
         XCTAssertFalse(LoomModals.has(in: window)); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)

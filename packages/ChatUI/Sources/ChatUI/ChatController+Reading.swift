@@ -96,9 +96,7 @@ extension ChatController {
             self.stopInteractiveReading()
             return
         }
-        if self.installedInteractiveReadingKey == key {
-            return
-        }
+        guard installedInteractiveReadingKey != key else { return }
         self.installedInteractiveReadingKey = key
         self.run(.reading, context.engine.messages.installInteractiveReadMessagesAction(peerId: key.peerId, threadId: key.threadId))
         guard key.threadId == nil else {
@@ -119,14 +117,18 @@ extension ChatController {
     func dissolveRemovedRows(_ indices: [Int], keeping view: ChatHistoryView) {
         let window = context.window, history = genericView.history, list = genericView.loomHistoryList.list
         guard !indices.isEmpty, window.isKeyWindow, DustLayer.isAvailable, !isLite(.animations), !LoomModals.has(in: window) else { return }
-        let kept = Set(view.filteredEntries.map(\.entry.stableId)), contents = mode.customChatContents, now = Int32(context.timestamp)
+        let kept = Set(view.filteredEntries.map(\.entry.stableId)), contents = mode.customChatContents, now = context.timestamp
+        let cleared = mode == .history && historyView?.locationInput.chatLocation == view.locationInput.chatLocation
+            && view.originalView.map(ChatReadingHelpers.isCleared) == true
         let removed = indices.compactMap { index -> (row: ChatHistoryMessageRow, message: Message)? in
-            guard index < history.count, let row = history.item(at: index) as? ChatHistoryMessageRow, row.height < 300, !kept.contains(row.entry.stableId),
+            guard let row = history.optionalItem(at: index) as? ChatHistoryMessageRow, row.height < 300, !kept.contains(row.entry.stableId),
                   let message = row.entry.firstMessage else { return nil }
             return (row, message)
         }
-        let deleted = Set(context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: removed.map(\.message.id)))
-        let rows = removed.filter { deleted.contains($0.message.id) || $0.message.isAutoremoved(at: now) || contents?.dissolvesOnRemoval($0.message.id) == true }.map(\.row)
+        let deleted = cleared ? [] : Set(context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: removed.map(\.message.id)))
+        let rows = removed.filter { _, message in
+            cleared || deleted.contains(message.id) || message.isAutoremoved(at: now, includingDeadline: true) || contents?.dissolvesOnRemoval(message.id) == true
+        }.map(\.row)
         for row in rows where row.view == nil && !(row is ChatLoomHistoryServiceItem) {
             list.drawnDust(for: row) { frame, image in
                 guard let dust = ApplyDustAnimation(in: window, frame: frame, image: image, superview: dustLayerView) else { return false }
@@ -162,20 +164,7 @@ extension ChatController {
     }
 
     func scrollToPendingUnread() {
-        guard pendingUnreadScroll else {
-            return
-        }
-        var unread: HostedRowItem?
-        genericView.history.enumerateItems(reversed: true) { item in
-            if item.stableId == AnyHashable(ChatHistoryEntryId.unread) {
-                unread = item
-                return false
-            }
-            return true
-        }
-        guard let item = unread else {
-            return
-        }
+        guard pendingUnreadScroll, let item = genericView.history.list.last(where: { $0.stableId == AnyHashable(ChatHistoryEntryId.unread) }) else { return }
         pendingUnreadScroll = false
         genericView.history.scroll(to: .top(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
     }
@@ -185,6 +174,14 @@ enum ChatReadingHelpers {
     struct InteractiveReadingKey: Equatable {
         let peerId: PeerId
         let threadId: Int64?
+    }
+
+    static func isCleared(_ view: MessageHistoryView) -> Bool {
+        guard view.tag == nil, !view.isLoading, !view.isLoadingEarlier, !view.isAnchorOnlyWhileLoading,
+              !view.holeEarlier, !view.holeLater, view.earlierId == nil, view.laterId == nil else { return false }
+        if view.entries.isEmpty { return true }
+        guard view.entries.count == 1, case .historyCleared? = (view.entries[0].message.media.first as? TelegramMediaAction)?.action else { return false }
+        return true
     }
 
     static func interactiveReadingKey(mode: ChatMode, location: ChatLocation) -> InteractiveReadingKey? {
@@ -201,8 +198,9 @@ enum ChatReadingHelpers {
 }
 
 extension Message {
-    func isAutoremoved(at now: Int32) -> Bool {
+    func isAutoremoved(at now: Int32, includingDeadline: Bool = false) -> Bool {
         guard let attribute = autoremoveAttribute, let begin = attribute.countdownBeginTime else { return false }
-        return Int64(begin) + Int64(attribute.timeout) < Int64(now)
+        let deadline = Int64(begin) + Int64(attribute.timeout)
+        return includingDeadline ? deadline <= Int64(now) : deadline < Int64(now)
     }
 }

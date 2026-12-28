@@ -26,17 +26,15 @@ final class TextLinkValueTests: XCTestCase {
         context.copyAttributedText = { [weak box] in box?.copied.append($0); return true }
         context.textMenu = { [weak box] _, menu in box?.menus.append(menu) }
         let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
+        let (_, window) = makeWindowedView(view)
         return (view, window, box)
     }
 
-    private func rightClick(_ view: LoomView, _ window: NSWindow, on needle: String) {
-        let e = firstText(view)
-        let box = e.textLayout as! TextBox
+    private func rightClick(_ view: LoomView, _ window: NSWindow, on needle: String) throws {
+        let e = try text(view, prefix: "")
+        let box = try XCTUnwrap(view.textBox(e))
         let index = box.string.range(of: needle).location + 1
-        let line = (0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) }!
+        let line = try XCTUnwrap((0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) })
         let x = box.origins[line].x + CTLineGetOffsetForStringIndex(box.lines[line], index, nil) + 1
         let zero = view.textPoint(e, box, root: .zero)
         let p = CGPoint(x: x - zero.x, y: box.origins[line].y - 3 - zero.y)
@@ -44,9 +42,9 @@ final class TextLinkValueTests: XCTestCase {
         view.rightMouseDown(with: event)
     }
 
-    private func copyAll(_ view: LoomView) {
-        let e = firstText(view)
-        view.setTextSelection(e, NSRange(location: 0, length: (e.textLayout as! TextBox).string.length))
+    private func copyAll(_ view: LoomView) throws {
+        let e = try text(view, prefix: "")
+        view.setTextSelection(e, NSRange(location: 0, length: try XCTUnwrap(view.textBox(e)).string.length))
         view.copy(nil)
     }
 
@@ -54,7 +52,7 @@ final class TextLinkValueTests: XCTestCase {
 
     func testAMarkdownLinkReachesTheMenuAsAMarkdownLinkWithItsText() throws {
         let (view, window, box) = try makeView("VStack { Text(\"Pay via [the site](https://telegram.org) today\").markdown().selectable().padding(16) }")
-        rightClick(view, window, on: "site")
+        try rightClick(view, window, on: "site")
         let menu = try XCTUnwrap(box.menus.first)
         XCTAssertEqual(menu.link, "https://telegram.org")
         XCTAssertEqual(menu.linkValue as? LoomUI.LoomMarkdownLink, LoomUI.LoomMarkdownLink(target: "https://telegram.org"))
@@ -66,7 +64,7 @@ final class TextLinkValueTests: XCTestCase {
     func testTheScreenResolverTurnsSpanTokensIntoNativeLinksInTheMenu() throws {
         let natives = ["link:0": Native(url: "desk@telegram.org"), "link:1": Native(url: "https://telegram.org")]
         let (view, window, box) = try makeView(spans, linkValue: { natives[$0] })
-        rightClick(view, window, on: "desk")
+        try rightClick(view, window, on: "desk")
         let menu = try XCTUnwrap(box.menus.first)
         XCTAssertEqual(menu.link, "link:0")
         XCTAssertEqual(menu.linkValue as? Native, Native(url: "desk@telegram.org"))
@@ -77,7 +75,7 @@ final class TextLinkValueTests: XCTestCase {
     func testCopyHandsTheResolvedNativeLinksToTheCopier() throws {
         let natives = ["link:0": Native(url: "desk@telegram.org"), "link:1": Native(url: "https://telegram.org")]
         let (view, _, box) = try makeView(spans, linkValue: { natives[$0] })
-        copyAll(view)
+        try copyAll(view)
         let copied = try XCTUnwrap(box.copied.first)
         XCTAssertEqual(copied.string, "Write to the desk or visit the site")
         let desk = (copied.string as NSString).range(of: "the desk")
@@ -91,12 +89,12 @@ final class TextLinkValueTests: XCTestCase {
 
     func testWithoutAResolverSpanLinksStayTheirTargetString() throws {
         let (view, window, box) = try makeView(spans)
-        rightClick(view, window, on: "site")
+        try rightClick(view, window, on: "site")
         let menu = try XCTUnwrap(box.menus.first)
         XCTAssertEqual(menu.linkValue as? String, "link:1")
         XCTAssertEqual(menu.linkText, "the site")
         view.clearTextSelection()
-        copyAll(view)
+        try copyAll(view)
         let copied = try XCTUnwrap(box.copied.first)
         let site = (copied.string as NSString).range(of: "the site")
         XCTAssertEqual(copied.attribute(.link, at: site.location, effectiveRange: nil) as? String, "link:1")
@@ -104,16 +102,16 @@ final class TextLinkValueTests: XCTestCase {
 
     func testATargetTheResolverDoesNotKnowStaysItsString() throws {
         let (view, window, box) = try makeView(spans, linkValue: { $0 == "link:0" ? Native(url: "desk@telegram.org") : nil })
-        rightClick(view, window, on: "site")
+        try rightClick(view, window, on: "site")
         let menu = try XCTUnwrap(box.menus.first)
         XCTAssertEqual(menu.linkValue as? String, "link:1")
     }
 
     func testOutsideALinkTheMenuHasNoLinkValue() throws {
         let (view, window, box) = try makeView(spans, linkValue: { _ in Native(url: "x") })
-        let e = firstText(view)
+        let e = try text(view, prefix: "")
         view.setTextSelection(e, NSRange(location: 0, length: 5))
-        rightClick(view, window, on: "Write")
+        try rightClick(view, window, on: "Write")
         let menu = try XCTUnwrap(box.menus.first)
         XCTAssertNil(menu.link)
         XCTAssertNil(menu.linkValue)

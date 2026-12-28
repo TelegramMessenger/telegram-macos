@@ -78,24 +78,19 @@ final class NewsFeedReader {
     }
 
     var view: LoomView { stage.view }
-    var glides: Bool { stage.glides(scroll) }
-    var shown: CGFloat { stage.shown(scroll) }
+    var glides: Bool { view.isGliding(scroll) }
+    var shown: CGFloat { view.visualScrollOffset(of: scroll).y }
 
     func readingRow() -> (id: AnyHashable, top: CGFloat)? {
-        guard let visible = view.scrollPosition(of: scroll), let lazy = newsLazyList(in: view, scroll: scroll),
-              let first = view.runtime.lazyIndex(of: visible.key, in: lazy, hint: nil) else { return nil }
-        let offsets = lazy.rowOffsets
-        let heights = lazy.rowHeightList
-        let line = scroll.frame.height / 3
-        var index = first
-        while index < offsets.count, index < heights.count {
-            let top = visible.offset + offsets[index] - offsets[first]
-            if top + heights[index] > line {
-                guard let slots = lazy.lazyRows, index < slots.count, let row = slots[index], let key = view.runtime.rowKey(of: row)?.asInt,
-                      let item = list.rows.row(forKey: key) else { return nil }
-                return (item.stableId, top)
-            }
-            index += 1
+        guard let visible = view.scrollPosition(of: scroll), let key = visible.key.asInt,
+              let first = view.frame(ofElement: NewsFeedRows.elementId(key)) else { return nil }
+        let line = first.minY - visible.offset + scroll.frame.height / 3
+        let rows = view.elements(where: { NewsFeedRows.rowKey(elementId: $0.style.id) != nil })
+        for row in rows {
+            let id = row.style.id
+            guard let frame = view.frame(ofElement: id), frame.maxY > line else { continue }
+            guard let key = NewsFeedRows.rowKey(elementId: id), let item = list.rows.row(forKey: key) else { return nil }
+            return (item.stableId, visible.offset + frame.minY - first.minY)
         }
         return nil
     }

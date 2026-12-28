@@ -19,14 +19,12 @@ use std::ops::Range;
 use crate::font::{Constant, Font};
 use crate::formula::{Formula, LineStyle};
 use crate::numbers::{Bounds, Point, most};
-use crate::reader::{Error, read};
+use crate::reader::{Error, ErrorCode, MAXIMUM_ATOMS, MAXIMUM_BYTES, read};
 use line::Line;
 use nodes::{Id, Nodes};
 
 pub const MAXIMUM_SIDE: f64 = 8192.0;
 pub const MAXIMUM_AREA: f64 = 4096.0 * 1024.0;
-pub const MAXIMUM_ATOMS: usize = 1 << 18;
-const MAXIMUM_TEXT: usize = 1 << 24;
 const MAXIMUM_NODES: usize = 1 << 21;
 const SMALLEST_SIZE: f64 = 6.0;
 
@@ -93,7 +91,11 @@ pub struct Layout {
 }
 
 pub fn render(latex: &str, font: &Font, size: f64, mode: Mode, sizes: &[TextSize]) -> Result<Layout, Error> {
-    read(latex).map(|formula| lay_out(formula, font, size, mode, sizes))
+    match read(latex) {
+        Ok(formula) => Ok(lay_out(formula, font, size, mode, sizes)),
+        Err(error) if error.code == ErrorCode::TooComplex => Ok(Layout::default()),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn lay_out(formula: Formula, font: &Font, size: f64, mode: Mode, sizes: &[TextSize]) -> Layout {
@@ -146,7 +148,7 @@ impl<'a> Typesetter<'a> {
     }
 
     fn is_full(&self) -> bool {
-        self.nodes.len() > MAXIMUM_NODES || self.pieces.len() > MAXIMUM_NODES || self.formula.text.len() > MAXIMUM_TEXT
+        self.nodes.len() > MAXIMUM_NODES || self.pieces.len() > MAXIMUM_NODES || self.formula.text.len() > MAXIMUM_BYTES
     }
 
     fn points(&self, units: f64, size: f64) -> f64 {

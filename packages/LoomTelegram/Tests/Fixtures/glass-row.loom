@@ -1,0 +1,11 @@
+state pills = false
+VStack {
+    HStack(spacing: 10) {
+        ZStack { Text("a") }.frame(width: 80, height: 60).glass(radius: 16).id("a")
+        ZStack { Text("b") }.frame(width: 80, height: 60).glass(radius: 16).id("b")
+        ZStack {
+            Rect().frame(width: 80, height: 60).glass(radius: 16).id("c")
+            if pills { ZStack {}.frame(width: 40, height: 20).glass(radius: 999).id("pill") }
+        }.frame(width: 80, height: 60)
+    }.padding(leading: 12).glassGroup().id("row")
+}

@@ -57,47 +57,27 @@ def is_remote(name, path):
     return name in REMOTE_STICKERS
 
 
+SWIFT_STRING_OR_COMMENT = re.compile(
+    r'(?P<string>(?P<raw>#+)".*?"(?P=raw)|"""(?:\\.|[^\\])*?"""|"(?:\\.|[^"\\\n])*")|(?<!:)//[^\n]*|/\*', re.S)
+SWIFT_COMMENT_EDGE = re.compile(r'/\*|\*/')
+
+
 def _strip_swift_comments(text):
     out = []
-    i = 0
-    n = len(text)
-    depth = 0
-    in_string = False
-    while i < n:
-        ch = text[i]
-        nxt = text[i + 1] if i + 1 < n else ''
-        if depth:
-            if ch == '/' and nxt == '*':
-                depth += 1
-                i += 2
-            elif ch == '*' and nxt == '/':
-                depth -= 1
-                i += 2
-            else:
-                if ch == '\n':
-                    out.append('\n')
-                i += 1
-        elif in_string:
-            out.append(ch)
-            if ch == '\\' and i + 1 < n:
-                out.append(nxt)
-                i += 2
-            else:
-                if ch == '"':
-                    in_string = False
-                i += 1
-        elif ch == '/' and nxt == '/':
-            i += 2
-            while i < n and text[i] != '\n':
-                i += 1
-        elif ch == '/' and nxt == '*':
+    start = 0
+    while token := SWIFT_STRING_OR_COMMENT.search(text, start):
+        out.append(text[start:token.start()])
+        start = token.end()
+        if token.group('string'):
+            out.append(token.group())
+        elif token.group() == '/*':
             depth = 1
-            i += 2
-        else:
-            if ch == '"':
-                in_string = True
-            out.append(ch)
-            i += 1
+            while depth and (edge := SWIFT_COMMENT_EDGE.search(text, start)):
+                depth += 1 if edge.group() == '/*' else -1
+                start = edge.end()
+            if depth:
+                start = len(text)
+    out.append(text[start:])
     return ''.join(out)
 
 

@@ -302,8 +302,8 @@ component SideShade(side, visible) {
         .id(side + "Shade")
 }
 
-component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil, size = 11) {
-    StoryHeaderRuns(spans: spans, size: size).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
+component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil, role = .small) {
+    RichLabel(spans: spans, role: role, tone: .onColor).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
         .padding(h: 2, v: 3)
         .margin(leading: x - 2, trailing: -2, top: y - 3)
         .accessibility(role: "none")
@@ -405,7 +405,7 @@ component AuthorButton() {
                 .id("ring")
                 .transition("none|fade").animation(duration: move(), curve: "easeOut")
         }
-        HeaderText(spans: head.title.spans, x: 42, y: head.title.bot ? centered(32, head.title.h) : 0, limit: head.title.limit, middle: true, lines: 1, size: 14)
+        HeaderText(spans: head.title.spans, x: 42, y: head.title.bot ? centered(32, head.title.h) : 0, limit: head.title.limit, middle: true, lines: 1, role: .list)
         DateRow()
     }.frame(width: anchor[2], height: anchor[3])
         .margin(leading: anchor[0], top: anchor[1])
@@ -582,9 +582,9 @@ component CaptionRepost() {
         if cap.repost.border {
             QuoteBar(bar: ["c": "#ffffff", "h": h, "w": 3, "x": 0, "y": 0])
         }
-        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2, limit: cap.repost.limit, lines: 1, size: 13)
+        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2, limit: cap.repost.limit, lines: 1, role: .text)
         if cap.repost.textOn {
-            HeaderText(spans: cap.repost.textSpans, x: 8, y: h - cap.repost.textHeight - 3, limit: cap.repost.limit, lines: 1, size: 13)
+            HeaderText(spans: cap.repost.textSpans, x: 8, y: h - cap.repost.textHeight - 3, limit: cap.repost.limit, lines: 1, role: .text)
         }
     }.frame(width: w, height: h)
         .margin(leading: 10, top: y)

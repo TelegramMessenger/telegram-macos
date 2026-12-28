@@ -128,10 +128,10 @@ extension MacApplication {
     var currentEvent: PlatformInputEvent? { NSApp?.currentEvent }
 
     func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
-        NSEvent.EventType(kind).flatMap {
-            NSEvent.mouseEvent(with: $0, location: point, modifierFlags: [], timestamp: PlatformClock.now, windowNumber: window.windowNumber,
-                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-        }
+        guard let type = NSEvent.EventType(kind) else { return nil }
+        if window.windowNumber <= 0 { return DesktopInputEvent(typeMask: DesktopInputEvent.mask(for: kind), kind: kind, hostWindow: window, clickCount: 1, location: point) }
+        return NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: PlatformClock.now, windowNumber: window.windowNumber,
+                                  context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
     }
 
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {

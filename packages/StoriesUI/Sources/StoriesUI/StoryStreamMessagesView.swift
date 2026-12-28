@@ -141,13 +141,10 @@ final class StoryStreamMessages {
 
     private func applyContentFilter() {
         let loom = screen.view
-        let filter = presentation.contentFilter
-        let contentFilter: LoomHostTextContentFilter? = filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA)
-        guard loom.theme.hostTextContentFilter?.id != contentFilter?.id else { return }
-        var theme = loom.theme
-        theme.hostTextContentFilter = contentFilter
+        let filter = presentation.hostTextContentFilter
+        guard loom.theme.hostTextContentFilter?.id != filter?.id else { return }
         loom.performPresentationUpdate {
-            loom.theme = theme
+            loom.theme.hostTextContentFilter = filter
             loom.updateNow()
         }
     }

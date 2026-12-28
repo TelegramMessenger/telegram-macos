@@ -16,7 +16,7 @@ TOOL = "tools/lint-loom-check"
 KINDS = (("loop", r"^This for loop builds every row at once"), ("search", r" goes through the whole list "), ("clock", r" keeps waking the app "),
          ("keyframes", r"^these keyframes end at "), ("picture", r"^a picture without "), ("row-height", r"^This list row changes height "),
          ("cost", r"^screen cost budget: "), ("other", r""))
-NEEDED = "packages/Loom/Sources/LoomCompiler/GrowingLists.swift"
+NEEDED = "packages/Loom/rust/compiler/src/codegen/growing_lists.rs"
 BASELINE = CountBaseline("tools/lint-loom-check.baseline.json", "kind", [name for name, _ in KINDS])
 HINT = "Repair them: tools/loom/loom check <file> --fix writes the certain repairs (--dry-run shows them); the message names the better way for the rest. loom docs troubleshooting explains every finding."
 

@@ -15,6 +15,7 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(
@@ -41,8 +42,8 @@ let package = Package(
             dependencies: [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "BoundedInflate", package: "BoundedInflate"),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/LoomUpdates"),
         .testTarget(

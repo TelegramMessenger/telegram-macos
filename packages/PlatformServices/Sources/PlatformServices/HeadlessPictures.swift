@@ -304,7 +304,7 @@ private final class Picture: PlatformPicture {
 
     convenience init(_ image: PlatformImage) {
         let extent = NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height))
-        self.init(extent, image: image, curves: (image, false, { $0 }), untouched: (image, extent, CGPoint(x: 0, y: 0)), rawDirect: { space in
+        self.init(extent, image: image, curves: (image, false, { $0 }), untouched: (image, extent, NSPoint()), rawDirect: { space in
             guard !space.linear, let bitmap = PictureBitmap(image, space: space), bitmap.conversion == .unchanged else { return nil }
             return bitmap.data
         }) { space in
@@ -601,7 +601,7 @@ private final class Picture: PlatformPicture {
         let bytes = pixels.premultipliedRGBA, stride = image.width * 4, length = Int(NSWidth(rect)) * 4, height = Int(NSHeight(rect))
         let start = bytes.startIndex + (image.height - Int(NSMaxY(rect) - origin.y)) * stride + Int(NSMinX(rect) - origin.x) * 4
         let rows = Swift.stride(from: start, to: start + height * stride, by: stride)
-        return height * length == bytes.count ? pixels : PlatformPixels(premultipliedRGBA: rows.reduce(into: Data(capacity: height * length)) { $0.append(bytes[$1 ..< $1 + length]) }, colorSpace: output)
+        return height * length == bytes.count ? pixels : PlatformPixels(premultipliedRGBA: rows.reduce(into: Data(capacity: height * length)) { $0 += bytes[$1 ..< $1 + length] }, colorSpace: output)
     }
 
     func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {

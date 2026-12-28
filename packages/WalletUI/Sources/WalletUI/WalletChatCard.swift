@@ -27,7 +27,6 @@ public final class WalletChatCardView {
         view.passesThroughUnpainted = true
         view.setAccessibilityElement(false)
         guard showsCard else { return }
-        view.runtime.libraries = LoomLibraries.standard
         view.hostedLayers = { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }
         view.onEmit = { [weak self] name, arguments in
             switch name {
@@ -42,7 +41,7 @@ public final class WalletChatCardView {
         }
         view.onFrameSizeChange = { [weak self] _, _ in self?.layout() }
         view.onWindowChange = { [weak self] _ in self?.layout() }
-        view.runtime.set("diamond", .bool(walletDrawsDiamond))
+        view.set("diamond", .bool(walletDrawsDiamond))
         layout()
         view.updateNow()
     }
@@ -52,7 +51,7 @@ public final class WalletChatCardView {
     }
 
     private var isArriving: Bool {
-        return (view.runtime.value(of: "arrival")?.asDouble ?? -1) >= 0
+        return (view.value(of: "arrival")?.asDouble ?? -1) >= 0
     }
 
     public func update(amount: Int64, isIncoming: Bool, name: String, address: String) {
@@ -83,7 +82,7 @@ public final class WalletChatCardView {
     }
 
     public func transferDiamondTarget() -> (center: CGPoint, left: CGPoint, right: CGPoint)? {
-        guard walletDrawsDiamond, view.window != nil, let element = view.element(id: "chat_diamond"), let width = view.runtime.value(of: "diamondWidth")?.asDouble else { return nil }
+        guard walletDrawsDiamond, view.window != nil, let element = view.element(id: "chat_diamond"), let width = view.value(of: "diamondWidth")?.asDouble else { return nil }
         let rect = view.rect(of: element)
         func point(_ offset: CGFloat) -> CGPoint { view.convert(CGPoint(x: rect.midX + offset, y: rect.midY), to: nil) }
         return (point(0), point(-width / 2), point(width / 2))
@@ -94,12 +93,12 @@ public final class WalletChatCardView {
     }
 
     public var isDiamondExpanded: Bool {
-        guard case let .record(gem)? = view.runtime.value(of: "gem") else { return false }
+        guard case let .record(gem)? = view.value(of: "gem") else { return false }
         return gem["held"]?.isTruthy == true || gem["spring"]?.asList?.first?.asDouble != 1
     }
 
     private var landingTime: Double {
-        view.runtime.value(of: "landingTime")?.asDouble ?? 0
+        view.value(of: "landingTime")?.asDouble ?? 0
     }
 
     public func prepareIncomingTransferAnimation() {

@@ -26,7 +26,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     public func control(for slot: String) -> LoomNativeControl? {
         switch slot {
         case "forum:rows", "forum:directory":
-            screen?.view.runtime.set("directory", .bool(slot == "forum:directory"))
+            screen?.view.set("directory", .bool(slot == "forum:directory"))
             return screen.map { LoomHostedControl($0.view, opacity: true) }
         case "forum:search": return searchResults().map { LoomHostedControl($0.view, opacity: true) }
         default: return nil
@@ -101,7 +101,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 }
                 screen.view.preferLayerBackedListRendering()
                 screen.view.pausesWhenInactive = true
-                screen.view.runtime.rowHeightHint = { _, row in
+                screen.view.rowHeightHint = { _, row in
                     if case let .record(fields) = row, let height = fields["directoryHeight"]?.asDouble { return CGFloat(height) }
                     return CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)
                 }
@@ -294,7 +294,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }
 
         guard let screen else { return }
-        screen.view.runtime.set("tokens", LoomSkinHost.chat?.tokens ?? .record([:]))
+        screen.view.set("tokens", LoomSkinHost.chat?.tokens ?? .record([:]))
         _ = screen.handle("update", [.list(rows), .string(selectedId), .bool(kind == .savedMessages), .bool(context.isLite(.animations)), .double(Double(rowWidth))])
         if let scroll = screen.view.firstScroll() {
             screen.view.updateNow(preservingScrollOffsetOf: scroll)

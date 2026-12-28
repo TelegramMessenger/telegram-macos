@@ -170,7 +170,7 @@ private struct PreviewSenderRowEntry {
     let item: any PreviewSenderItem
 }
 
-private final class PreviewSenderRowControl: LoomHostProvider {
+private final class PreviewSenderRowControl: LoomSlotControl {
     let key: String
     weak var session: PreviewSenderSession?
     let nativeHost: LoomHost
@@ -226,15 +226,15 @@ private final class PreviewSenderRowControl: LoomHostProvider {
 
     func shake() { view.shake(beep: false) }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        if let item = session?.rowItem(forKey: key), item !== appliedItem || size != element.frame.size {
-            size = element.frame.size
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        if let item = session?.rowItem(forKey: key), item !== appliedItem || size != slot.frame.size {
+            size = slot.frame.size
             apply(item: item)
         }
     }
 }
 
-final class PreviewSenderCaptionControl: LoomHostProvider {
+final class PreviewSenderCaptionControl: LoomSlotControl {
     private static let document = try? LoomScreenSource.bundled(id: "media.preview_sender.caption", bundle: .module).bundledDocument()
 
     private let textView: InputEditingSession
@@ -265,7 +265,7 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
 
     func requestCaretReveal() {
         guard let surface = view as? LoomView else { return }
-        surface.runtime.handle("requestCaretReveal", [])
+        surface.dispatch("requestCaretReveal", [])
         surface.needsLayout = true
     }
 
@@ -277,18 +277,18 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
         surface.handle("placeEditor", [.double(Double(width)), .double(Double(surface.bounds.height)), .double(Double(textHeight))])
         textView.view.updateLayout(size: textView.scrollView.frame.size, textHeight: textHeight)
         let selection = textView.selectedRange
-        surface.runtime.handle("finishLayout", [
+        surface.dispatch("finishLayout", [
             .bool(selection.location != NSNotFound),
             .int(selection.length),
             .bool(textView.hasMarkedText),
         ])
-        if surface.runtime.value(of: "revealCaret")?.isTruthy == true {
+        if surface.value(of: "revealCaret")?.isTruthy == true {
             textView.reveal(selection)
         }
         session?.updateHelperLayout()
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         (view as? LoomView)?.needsLayout = true
     }
 }

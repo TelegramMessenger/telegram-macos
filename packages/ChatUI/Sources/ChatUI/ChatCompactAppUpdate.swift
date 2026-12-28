@@ -56,24 +56,16 @@ final class ChatCompactAppUpdate {
     }
 
     static func isExpanded(_ messageId: MessageId) -> Bool {
-        expansionLock.lock()
-        defer { expansionLock.unlock() }
-        return expandedMessages.contains(messageId)
+        expansionLock.withLock { expandedMessages.contains(messageId) }
     }
 
     static func toggleExpanded(_ messageId: MessageId) {
         expansionLock.lock()
         defer { expansionLock.unlock() }
-        if expandedMessages.contains(messageId) {
-            expandedMessages.remove(messageId)
-        } else {
-            expandedMessages.insert(messageId)
-        }
+        if !expandedMessages.insert(messageId).inserted { expandedMessages.remove(messageId) }
     }
 
-    var isExpanded: Bool {
-        Self.isExpanded(messageId)
-    }
+    var isExpanded: Bool { Self.isExpanded(messageId) }
 
     func value(width: CGFloat, expanded: Bool) -> Value {
         .record(LoomRecord([
@@ -94,42 +86,25 @@ final class ChatCompactAppUpdate {
         let proposal = floor(min(width, Self.maximumWidth))
         guard proposal > 0 else { return nil }
         let key = Key(width: proposal, expanded: isExpanded)
-        lock.lock()
-        let cached = layouts[key]
-        lock.unlock()
-        if let cached { return cached }
+        if let cached = lock.withLock({ layouts[key] }) { return cached }
         guard let layout = Self.measure(value(width: proposal, expanded: key.expanded), proposal: proposal) else { return nil }
-        lock.lock()
-        layouts[key] = layout
-        lock.unlock()
+        lock.withLock { layouts[key] = layout }
         return layout
     }
 
     static func measure(_ value: Value, proposal: CGFloat, document: Document? = nil) -> Layout? {
         guard let document = document ?? (try? source.bundledDocument()) else { return nil }
-        let runtime = LoomRuntime(document: document, environment: environment, initialState: ["u": value], lazy: false, trust: .app)
-        let engine = LayoutEngine(measurer: TextSystem(theme: .light))
-        let measured = engine.size(runtime.root, CGSize(width: proposal, height: .infinity))
-        guard measured.width.isFinite, measured.height.isFinite, measured.width > 0, measured.height > 0 else { return nil }
-        let size = CGSize(width: min(ceil(measured.width), proposal), height: ceil(measured.height))
-        engine.layout(runtime.root, in: size)
         var toggle: CGRect?
         var tailMaxX: CGFloat = 0
         var texts: [Text] = []
-        visit(runtime.root, origin: .zero) { element, frame in
-            if element.style.id == "auToggle" {
-                toggle = frame
-            }
-            if element.children.isEmpty, frame.width > 0, frame.height > 0 {
-                tailMaxX = frame.maxX
-            }
-            if element.kind == .text, frame.width > 0, frame.height > 0 {
-                let string = element.style.text
-                if !string.isEmpty {
-                    texts.append(Text(frame: frame, string: string, font: LoomTheme.light.font(element.style.font)))
-                }
-            }
+        func visit(_ id: String, _ frame: CGRect, _ leaf: Bool, _ text: String?, _ font: FontSpec) {
+            if id == "auToggle" { toggle = frame }
+            guard frame.width > 0, frame.height > 0 else { return }
+            if leaf { tailMaxX = frame.maxX }
+            if let text, !text.isEmpty { texts.append(Text(frame: frame, string: text, font: LoomTheme.light.font(font))) }
         }
+        let system = TextSystem(theme: .light), state = ["u": value]
+        guard let size = system.inspectLayout(document: document, state: state, environment: environment, trust: .app, maxWidth: proposal, visit) else { return nil }
         let selectable = texts.filter { text in toggle.map { !$0.contains(CGPoint(x: text.frame.midX, y: text.frame.midY)) } ?? true }
         return Layout(size: size, toggle: toggle, tailMaxX: ceil(tailMaxX), texts: selectable)
     }
@@ -138,18 +113,6 @@ final class ChatCompactAppUpdate {
         let spans = ChatTextSpans(text.string, color: color, font: text.font)
         guard let layout = spans.layout(width: ceil(text.frame.width), alignment: .leading, mode: .standard), layout.selectionText != nil else { return nil }
         return (layout.host, spans)
-    }
-
-    private static func visit(_ element: Element, origin: CGPoint, _ body: (Element, CGRect) -> Void) {
-        let transparent = element.kind.isTransparent
-        let frame = transparent ? CGRect(origin: origin, size: .zero) : element.frame.offsetBy(dx: origin.x, dy: origin.y)
-        if !transparent {
-            body(element, frame)
-        }
-        let childOrigin = transparent ? origin : frame.origin
-        for child in element.children {
-            visit(child, origin: childOrigin, body)
-        }
     }
 
     private final class Environment: LoomEnvironment {

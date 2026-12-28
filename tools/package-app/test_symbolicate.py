@@ -255,7 +255,7 @@ class StrangersReportTests(Folder):
         self.assertIn(symbolicate.image_key(image), keys)
         for change in ({"name": "../Test.exe"}, {"size": 0}, {"timestamp": True}, {"age": 1}):
             self.assertIsNone(symbolicate.image_key(image | change))
-        path.write_bytes(data[:-1])  # incomplete string table
+        path.write_bytes(data[:-1])
         self.assertIsNone(symbolicate.identity(path))
 
     def test_names_from_the_report_cannot_steer_the_terminal(self):

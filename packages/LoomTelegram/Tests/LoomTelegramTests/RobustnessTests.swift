@@ -120,7 +120,7 @@ final class RobustnessTests: TelegramLoomTestCase {
             guard let doc = try? LoomCompiler.compile(view(0)), let decoded = try? Document(data: doc.encoded()) else { continue }
             let rt = LoomRuntime(document: decoded)
             _ = rt.flush()
-            LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: CGFloat(rng.below(500)), height: rng.below(2) == 0 ? .infinity : 300))
+            FixedMeasurer().layout(rt, in: CGSize(width: CGFloat(rng.below(500)), height: rng.below(2) == 0 ? .infinity : 300))
         }
     }
 

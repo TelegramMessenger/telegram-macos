@@ -82,7 +82,7 @@ final class InstantPageFind {
     private func begin(_ generation: Int) {
         guard generation == self.generation else { return }
         view?.updateNow()
-        guard let view, let list = view.runtime.lazyForEaches.first(where: { $0.layoutParent?.kind == .list }),
+        guard let view, let list = view.pageLists.first(where: { $0.layoutParent?.kind == .list }),
               let search = view.makeTextSearch(in: list, query: query, projection: projection) else {
             onResult?(["status": "incomplete", "count": 0])
             return

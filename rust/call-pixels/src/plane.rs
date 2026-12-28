@@ -50,7 +50,7 @@ impl<'a> Shown<'a> {
         column: usize,
         line: usize,
         lines: &mut [[Block; COUNT]],
-        sums: &mut Option<Sums>,
+        sums: &mut Option<Box<Sums>>,
     ) {
         if self.size == self.whole {
             for (at, blocks) in lines.iter_mut().enumerate() {

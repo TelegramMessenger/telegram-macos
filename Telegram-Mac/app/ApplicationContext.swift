@@ -1,4 +1,7 @@
 import AppWiring
+#if DEBUG || SAMPLE_ACCOUNT
+import SettingsUI
+#endif
 import ApiCredentials
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
@@ -146,6 +149,18 @@ final class AuthorizedApplicationContext: NSObject {
         panes.prepare(launchSettings.navigation)
         context.sharedContext.showRunning(in: context)
         panes.follow()
+        #if DEBUG || SAMPLE_ACCOUNT
+        if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil,
+           let raw = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_PEER"].flatMap(Int64.init) {
+            if let theme = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_THEME"], theme == "night" || theme == "classic" {
+                _ = SettingsAgentAppearance.applyTheme(context: context, id: theme).start()
+            }
+            Queue.mainQueue().after(0.5) { [weak context] in
+                context?.openChat(.peer(PeerId(raw)))
+                NSLog("StressChat: opened \(raw)")
+            }
+        }
+        #endif
     }
 
     private func observeWindow(_ context: AccountContext, window: Window) {

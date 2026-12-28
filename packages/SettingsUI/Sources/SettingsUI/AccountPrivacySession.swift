@@ -250,7 +250,7 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
     }
 }
 
-private final class AutoremoveChats: ShareObject, ShareAutoDeletionPicker {
+private final class AutoremoveChats: ShareChatPicker, ShareAutoDeletionPicker {
     private let call: LoomCall
     private var refused: [String] = []
     let autoDeletionTimeout: Int32
@@ -260,9 +260,6 @@ private final class AutoremoveChats: ShareObject, ShareAutoDeletionPicker {
         super.init(context)
     }
 
-    override var hasCaptionView: Bool { false }
-    override var blockCaptionView: Bool { true }
-    override var hasFolders: Bool { false }
     override var alwaysEnableDone: Bool { true }
     override var successText: String { refused.isEmpty ? super.successText : "" }
     override func perform(to peerIds: [PeerId], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {

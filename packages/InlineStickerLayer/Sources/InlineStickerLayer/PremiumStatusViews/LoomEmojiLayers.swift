@@ -13,7 +13,7 @@ import LoomUI
 import LottiePlayer
 import InlineStickerLayer
 
-public final class LoomEmojiStatusLayer: LoomLayerProvider {
+public final class LoomEmojiStatusLayer: LoomSlotLayer {
     public static let prefix = "peerStatus:"
 
     private let content = SimpleLayer()
@@ -34,8 +34,8 @@ public final class LoomEmojiStatusLayer: LoomLayerProvider {
     private var resolved = false
     private let disposable = MetaDisposable()
 
-    public static func make(_ element: Element, avatars: (any LoomPeerLookup)?, context: any AccountContextProtocol) -> LoomEmojiStatusLayer? {
-        let name = element.style.image
+    public static func make(_ element: any LoomMediaSlot, avatars: (any LoomPeerLookup)?, context: any AccountContextProtocol) -> LoomEmojiStatusLayer? {
+        let name = element.image
         guard name.hasPrefix(prefix) else { return nil }
         let parts = name.dropFirst(prefix.count).split(separator: ":")
         guard let raw = parts.first.flatMap({ Int64($0) }) else { return nil }
@@ -49,7 +49,7 @@ public final class LoomEmojiStatusLayer: LoomLayerProvider {
                 return PlatformColor(LoomTheme.rgb(rgba >> 8, CGFloat(rgba & 255) / 255))
             }
         }
-        return LoomEmojiStatusLayer(PeerId(raw), left: parts.contains("left"), selected: fromName || element.style.value != 0, selectedFromName: fromName, avatars: avatars, context: context, isBig: parts.contains("big"), color: tint, autoupdate: !parts.contains("static"))
+        return LoomEmojiStatusLayer(PeerId(raw), left: parts.contains("left"), selected: fromName || element.value != 0, selectedFromName: fromName, avatars: avatars, context: context, isBig: parts.contains("big"), color: tint, autoupdate: !parts.contains("static"))
     }
 
     public convenience init(peer: Peer, account: Account, context: any AccountContextProtocol, isBig: Bool, selected: Bool, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
@@ -67,8 +67,8 @@ public final class LoomEmojiStatusLayer: LoomLayerProvider {
     public var nativeContent: LoomHostLayer { content }
     public var playsMedia: Bool { true }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme _: LoomTheme) {
-        let nextSelected = selectedFromName || element.style.value != 0
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme _: LoomTheme) {
+        let nextSelected = selectedFromName || slot.value != 0
         if !resolved {
             resolved = true
             selected = nextSelected
@@ -172,7 +172,7 @@ public final class LoomStickerOverlay: LoomOverlayEffect, LoomNativeContentProvi
     }
 }
 
-public final class LoomStickerEffectLayer: LoomLayerProvider {
+public final class LoomStickerEffectLayer: LoomSlotLayer {
     private let player = LottieLayerPlayer(frame: .zero)
     private let engine: TelegramEngine
     private let file: TelegramMediaFile
@@ -191,9 +191,9 @@ public final class LoomStickerEffectLayer: LoomLayerProvider {
 
     deinit { fetch.dispose() }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, let resource = animation?.resource ?? file.premiumEffect?.resource else { return }
-        let active = element.style.value != 0
+        let active = slot.value != 0
         guard active != selected else { return }
         selected = active
         guard active else { return }

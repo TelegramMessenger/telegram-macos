@@ -222,6 +222,9 @@ final class ChatLoomDrawnAudioLive: APDelegate {
                 self.resourceStates.removeAll(keepingCapacity: true)
             }
             self.resourceStates[key] = ChatLoomDrawnRichSnapshot(status, archive: snapshot.archive)
+            #if DEBUG || SAMPLE_ACCOUNT
+            if kind == .voice, status == .Local, OfflineAccountSeed.startStressVoice(message.id) { self.open(entry) }
+            #endif
             if kind == .round, !Self.hasRoundVideoSpoiler(message) {
                 let time = PlatformClock.now
                 if entry.roundDownloadProgress.update(status, at: time) {
@@ -522,6 +525,9 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             case .Fetching, .Paused:
                 guard part != "thumb" else { break }
                 guard part != "player" || entry.kind != .round else { break }
+                #if DEBUG || SAMPLE_ACCOUNT
+                if OfflineAccountSeed.stressCancel(entry.message.id, cancelled: true) { return }
+                #endif
                 if ChatLoomDrawnRichActions.isPending(entry.message) {
                     let engine = context.engine.messages
                     let id = entry.message.id
@@ -531,6 +537,9 @@ final class ChatLoomDrawnAudioLive: APDelegate {
                 }
                 cancel(entry)
             case .Remote:
+                #if DEBUG || SAMPLE_ACCOUNT
+                if OfflineAccountSeed.stressCancel(entry.message.id, cancelled: false) { return }
+                #endif
                 fetch(entry, userInitiated: true)
             case .Local:
                 open(entry)
@@ -864,7 +873,7 @@ final class ChatLoomDrawnAudioImages: LoomLayeredImageSource {
     }
 }
 
-final class ChatLoomModelPreview: LoomHostedControl {
+final class ChatLoomModelPreview: LoomSlotView {
     let preview: ChatModelPreviewView
     private weak var live: ChatLoomDrawnAudioLive?
     private let loading = MetaDisposable()
@@ -886,7 +895,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
 
     deinit { loading.dispose() }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) { show(element.style.image) }
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { show(slot.image) }
 
     private func show(_ name: String) {
         guard name != source, let row = live?.modelRow(name), let item = row.item else { return }
@@ -927,7 +936,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
     }
 }
 
-final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
+final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
     private static let live = NSMapTable<NSString, ChatLoomRoundVideoLayer>.strongToWeakObjects()
 
     static func refreshPlayback(source: String, forceTimebaseReset: Bool) {
@@ -1012,7 +1021,7 @@ final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
         updatePlayer()
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
         if thumb.layer.frame != bounds {
             thumb.layer.frame = bounds
@@ -1056,15 +1065,15 @@ enum ChatLoomLiveRows {
     }
 
     static func publish(_ values: [String: Value], name: String, on view: LoomView, continues: (Value, Value) -> Bool) {
-        if let first = firstShown(values, shown: view.runtime.value(of: name), continues: continues) {
+        if let first = firstShown(values, shown: view.value(of: name), continues: continues) {
             let structural = view.structuralAnimation
             view.structuralAnimation = 0
-            view.runtime.set(name, .record(LoomRecord(first)))
+            view.set(name, .record(LoomRecord(first)))
             view.updateNow()
             view.structuralAnimation = structural
             if first == values { return }
         }
-        view.runtime.set(name, .record(LoomRecord(values)))
+        view.set(name, .record(LoomRecord(values)))
         view.updateNow()
     }
 }

@@ -777,7 +777,7 @@ public final class AIFloatingAssistant {
         let renderer = AIDuckChatBubbleRenderer()
         var theme = content.theme
         theme.images = { [weak self] name in AIDuckChatBubbleRenderer.imageOwner(name).flatMap { self?.avatarCache[$0] } }
-        let slot = LoomView(document: content.runtime.document, theme: theme,
+        let slot = LoomView(document: content.pageDocument, theme: theme,
                             initialState: ["chatSurface": .bool(true)], frame: fullSpace,
                             layers: { element in element.style.image == "bubble.core" ? AIAssistantActivityLayer() : nil },
                             trust: content.trust, startsSources: false)
@@ -871,7 +871,7 @@ public final class AIFloatingAssistant {
     }
 
     private var duckBubbleOpacity: Double? {
-        (duckSlot?.content.element(id: "chat")?.renderObject as? LoomHostLayer)?.appKitLayer?.presentation().map { Double($0.opacity) }
+        duckSlot?.content.attachmentLayer(id: "chat")?.presentation().map { Double($0.opacity) }
     }
 
     private func startDuckBubble() {

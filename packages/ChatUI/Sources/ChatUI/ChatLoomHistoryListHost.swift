@@ -12,7 +12,7 @@ import TelegramTheme
 final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     let list: ChatLoomHistoryList
     let model: ChatLoomHistoryModel
-    private(set) lazy var pins = ChatHistoryPins(list: list)
+    var pins: ChatHistoryPins { list.pins }
     private var pendingDrawnResize = false
     private var drawnWidth: ChatLoomHistoryList.DrawnWidth
     private var completedDrawnMeasurement: ChatLoomHistoryList.DrawnWidth?
@@ -28,28 +28,29 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     init?(model: ChatLoomHistoryModel, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init(measures: true)) {
         let frame = model.viewportFrame
-        guard let list = ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: bubbleShape, drawnOptions: drawnOptions),
-              let viewport = list.loomView else { return nil }
+        guard let list = ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: bubbleShape, drawnOptions: drawnOptions) else { return nil }
+        let viewport = list.view
         self.list = list
         self.model = model
         self.drawnWidth = .init(points: frame.width, epoch: 0, isSettled: true)
         self.lastViewportSize = frame.size
         viewport.autoresizingMask = []
         model.attachViewport(viewport)
-        list.loomView?.addLiveScrollObserver { [weak self] _, started in
+        viewport.addLiveScrollObserver { [weak self] _, started in
             self?.model.surfaceLiveScroll(started: started)
         }
         list.onScroll = { [weak self] in
-            self?.didScroll()
+            guard let self, self.quiet == 0 else { return }
+            self.model.surfaceDidScroll()
         }
         list.republishMeasured = { [weak self] in
             guard let self else { return false }
             self.republishMeasuredRows()
             return true
         }
-        appliedScrollObserver = list.loomView?.addScrollObserver { [weak self] _ in
+        appliedScrollObserver = viewport.addScrollObserver { [weak self] _ in
             guard let self else { return }
-            self.model.surfaceDidApplyScroll(withinRows: self.list.loomView?.scrollAppliedWithinListWindow == true)
+            self.model.surfaceDidApplyScroll(withinRows: self.surfaceView.scrollAppliedWithinListWindow)
         }
         model.surface = self
         metricsDisposable.set((ChatHistoryMetrics.changes |> deliverOnMainQueue).start(next: { [weak self] in
@@ -62,7 +63,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     deinit {
         metricsDisposable.dispose()
         list.interaction.native?.historyDetached()
-        if let appliedScrollObserver { list.loomView?.removeScrollObserver(appliedScrollObserver) }
+        if let appliedScrollObserver { surfaceView.removeScrollObserver(appliedScrollObserver) }
         if model.surface === self {
             model.surface = nil
         }
@@ -85,8 +86,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     private var mountedScrollDocument: PlatformHost? {
-        guard let view = list.loomView, let scroll = list.scrollElement else { return nil }
-        return view.mountedMediaDocument(for: scroll)
+        list.scrollElement.flatMap { surfaceView.mountedMediaDocument(for: $0) }
     }
 
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? {
@@ -94,130 +94,113 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     var surfaceContentTop: CGFloat? {
-        guard let view = list.loomView, let scroll = list.scrollElement else { return nil }
-        return scroll.contentLead + scroll.contentInsetTop - view.restingScrollOffset(of: scroll)
+        guard let scroll = list.scrollElement else { return nil }
+        if list.order.count == model.count, abs(model.listHeight + scroll.contentInsetTop + scroll.contentInsetBottom - scroll.contentSize.height) > 0.5,
+           let row = surfaceView.scrollPosition(of: scroll), case let .int(key) = row.key, let item = list.item(for: key) {
+            return row.offset + model.rectOf(item: item).maxY - model.listHeight
+        }
+        return scroll.contentLead + scroll.contentInsetTop - surfaceView.restingScrollOffset(of: scroll)
     }
 
     var surfaceDistance: CGFloat? {
-        guard let view = list.loomView, let scroll = list.scrollElement else { return nil }
-        return scroll.maxScrollOffset - view.restingScrollOffset(of: scroll)
+        surfaceContentTop.map { model.listHeight + model.contentInsets.bottom - model.frame.height + $0 }
     }
 
     var surfaceScrollLag: CGFloat {
-        guard let view = list.loomView, let scroll = list.scrollElement else { return 0 }
-        return view.restingScrollOffset(of: scroll) - scroll.scrollOffset.y
+        list.scrollElement.map { surfaceView.restingScrollOffset(of: $0) - $0.scrollOffset.y } ?? 0
     }
 
-    private var isMerging: Bool {
-        model.mergingTransition != nil
+    private func scrollPosition(_ row: ChatHistoryRowPosition) -> LoomView.LoomScrollPosition {
+        .init(key: .int(list.key(for: row.item)), offset: row.rowTop)
     }
 
-    private func didScroll() {
-        guard quiet == 0 else { return }
-        model.surfaceDidScroll()
+    private func publish(holding hold: ChatHistoryRowPosition?, _ apply: () -> Void) {
+        quiet += 1
+        if let hold { surfaceView.setScrollPosition(scrollPosition(hold), updateImmediately: false) }
+        apply()
+        if hold != nil { surfaceView.setScrollPosition(nil) }
+        quiet -= 1
     }
 
-    func surfacePresent(_ items: [HostedRowItem], animated _: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>) {
-        let held = hold.map { hold in
-            LoomView.LoomScrollPosition(key: .int(list.key(for: hold.item)), offset: hold.rowTop)
-        }
+    func surfacePresent(_ items: [HostedRowItem], animated _: Bool, hold: ChatHistoryRowPosition?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>) {
         Platform.current.compositor.begin(animated: nil)
         defer { Platform.current.compositor.commit() }
-        quiet += 1
-        if let held {
-            list.loomView?.setScrollPosition(held, updateImmediately: false)
+        publish(holding: hold) {
+            list.set(newestFirst: items, animated: false, drawnWidth: drawnWidth, inserted: inserted, morphing: morphing)
         }
-        list.set(newestFirst: items, animated: false, drawnWidth: drawnWidth, inserted: inserted, morphing: morphing)
         #if DEBUG
-        if ChatHistoryTrace.enabled, let held, let loomView = list.loomView, let scroll = list.scrollElement {
-            ChatHistoryTrace.log("loom.present held=\(held.key)@\(held.offset) offset=\(scroll.scrollOffset.y) visual=\(loomView.visualScrollOffset(of: scroll).y) max=\(scroll.maxScrollOffset)")
+        if ChatHistoryTrace.enabled, let hold, let scroll = list.scrollElement {
+            ChatHistoryTrace.log("loom.present held=\(scrollPosition(hold)) offset=\(scroll.scrollOffset.y) visual=\(surfaceView.visualScrollOffset(of: scroll).y) max=\(scroll.maxScrollOffset)")
         }
         #endif
-        if held != nil {
-            list.loomView?.setScrollPosition(nil)
-        }
-        quiet -= 1
         scheduleDrawnRefresh()
         calibrateDocumentFrame()
         pins.update()
     }
 
-    func surfaceShow(distance: CGFloat) {
-        guard let loomView = list.loomView, let scroll = list.scrollElement else { return }
-        let target = min(max(0, scroll.maxScrollOffset - distance), scroll.maxScrollOffset)
+    func surfaceShow(distance: CGFloat, position: ChatHistoryRowPosition? = nil) {
+        guard let scroll = list.scrollElement else { return }
+        let target = scroll.clampedScrollOffset(scroll.maxScrollOffset - distance)
         let moving = hasActiveScrollGlide
-        guard moving || abs(target - scroll.scrollOffset.y) > 0.01 else { return }
+        guard position != nil || moving || abs(target - scroll.scrollOffset.y) > 0.01 else { return }
         ChatHistoryTrace.log("loom.show target=\(target) from=\(scroll.scrollOffset.y) moving=\(moving)")
         quiet += 1
         if moving {
             scrollGeneration &+= 1
-            loomView.scrollByUser(scroll, by: 0)
+            surfaceView.scrollByUser(scroll, by: 0)
         }
-        loomView.scroll(scroll, toOffset: target, animated: false)
+        surfaceView.scroll(scroll, toOffset: target, position: position.map(scrollPosition), animated: false)
         quiet -= 1
         surfaceDidChange()
     }
 
-    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
-        guard let loomView = list.loomView, let scroll = list.scrollElement else {
-            completion(false)
-            return
-        }
+    func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition? = nil, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
+        guard let scroll = list.scrollElement else { return completion(false) }
         scrollGeneration &+= 1
         let generation = scrollGeneration
         if let start {
-            let offset = min(max(0, scroll.maxScrollOffset - start), scroll.maxScrollOffset)
             quiet += 1
-            loomView.scroll(scroll, toOffset: offset, animated: false)
+            surfaceView.scroll(scroll, toOffset: scroll.maxScrollOffset - start, animated: false)
             quiet -= 1
         }
-        let target = min(max(0, scroll.maxScrollOffset - distance), scroll.maxScrollOffset)
-        guard duration > 0, abs(target - scroll.scrollOffset.y) > 0.5 || hasActiveScrollGlide else {
-            if hasActiveScrollGlide || abs(target - scroll.scrollOffset.y) > 0.01 {
-                quiet += 1
-                loomView.scroll(scroll, toOffset: target, animated: false)
-                quiet -= 1
-            }
-            surfaceDidChange()
-            completion(true)
-            return
+        let target = scroll.clampedScrollOffset(scroll.maxScrollOffset - distance)
+        guard duration > 0, position != nil || abs(target - scroll.scrollOffset.y) > 0.5 || hasActiveScrollGlide else {
+            surfaceShow(distance: distance, position: position)
+            return completion(true)
         }
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
-        loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
+        surfaceView.scroll(scroll, toOffset: target, position: position.map(scrollPosition), animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
         }
     }
 
     var hasActiveScrollGlide: Bool {
-        guard let view = list.loomView, let scroll = list.scrollElement else { return false }
-        return view.scrollFlight(of: scroll) != nil
+        list.scrollElement.flatMap { surfaceView.scrollFlight(of: $0) } != nil
     }
 
     func surfaceFreezeScroll() {
-        guard hasActiveScrollGlide, let loomView = list.loomView, let scroll = list.scrollElement else { return }
-        ChatHistoryTrace.log("loom.freeze at=\(loomView.visualScrollOffset(of: scroll).y) model=\(scroll.scrollOffset.y)")
+        guard hasActiveScrollGlide, let scroll = list.scrollElement else { return }
+        ChatHistoryTrace.log("loom.freeze at=\(surfaceView.visualScrollOffset(of: scroll).y) model=\(scroll.scrollOffset.y)")
         scrollGeneration &+= 1
         quiet += 1
-        loomView.scrollByUser(scroll, by: 0)
+        surfaceView.scrollByUser(scroll, by: 0)
         quiet -= 1
         surfaceDidChange()
     }
 
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {
         pins.hold(animated: range.length > 0)
-        motion.begin(view: list.loomView, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
+        motion.begin(view: list.root, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
     }
 
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {
-        self.motion.end(motion, view: list.loomView, rows: { rows(items, in: range) })
+        self.motion.end(motion, view: list.root, rows: { rows(items, in: range) })
         calibrateDocumentFrame()
         pins.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
     }
 
     private func rows(_ items: [HostedRowItem], in range: NSRange) -> [AnyHashable: Element] {
-        items[range.location ..< min(items.count, range.location + range.length)].reduce(into: [:]) { rows, item in
-            rows[item.stableId] = list.drawnKey(for: item).flatMap { list.realizedRowElement(key: $0) }
-        }
+        list.realizedRows(items[range.location ..< min(items.count, range.location + range.length)], id: \.stableId, key: list.drawnKey)
     }
 
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {
@@ -229,57 +212,30 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         }
         var changed = lastViewportSize != frame.size
         lastViewportSize = frame.size
-        var widthChanged = false
-        var syncedRows = false
-        var prepared: (hold: (item: HostedRowItem, rowTop: CGFloat)?, decision: Decision)?
-        var heldPosition: LoomView.LoomScrollPosition?
-
-        let applyLayout = {
-            if self.drawnWidth.points != frame.width {
-                widthChanged = true
-                self.drawnWidth = .init(points: frame.width, epoch: self.drawnWidth.epoch + 1, isSettled: false)
-                self.completedDrawnMeasurement = nil
-                self.pendingDrawnResize = true
-                let items = self.model.list
-                if !items.isEmpty || !self.list.order.isEmpty {
-                    syncedRows = true
-                    prepared = self.model.prepareEngineRepublish(cause: .width)
-                    heldPosition = prepared?.hold.map { LoomView.LoomScrollPosition(key: .int(self.list.key(for: $0.item)), offset: $0.rowTop) }
-                    if let heldPosition {
-                        self.list.loomView?.setScrollPosition(heldPosition, updateImmediately: false)
-                    }
-                    self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, measurement: false, selection: false, visibleRange: self.model.isLiveResizing ? self.model.visibleRows() : nil)
-                }
-            }
-            if self.list.setInsets(top: insets.top, bottom: insets.bottom) {
-                changed = true
-            }
-            if changed {
-                self.list.loomView?.updateNow()
-            }
-        }
-
-        if let loomView = list.loomView {
-            let structural = loomView.structuralAnimation
-            loomView.structuralAnimation = 0
-            loomView.performPresentationUpdate(applyLayout)
-            loomView.structuralAnimation = structural
-        } else {
-            applyLayout()
-        }
-
-        if heldPosition != nil {
-            list.loomView?.setScrollPosition(nil)
-        }
-        if let prepared {
-            model.finishEngineRepublish(prepared.decision)
-        }
+        let widthChanged = drawnWidth.points != frame.width
+        let items = model.list
+        let sync = widthChanged && (!items.isEmpty || !list.order.isEmpty)
         if widthChanged {
-            scheduleDrawnRefresh()
+            drawnWidth = .init(points: frame.width, epoch: drawnWidth.epoch + 1, isSettled: false)
+            completedDrawnMeasurement = nil
+            pendingDrawnResize = true
         }
-        if syncedRows {
-            pins.update()
+        let prepared = sync ? model.prepareEngineRepublish(cause: .width) : nil
+        let structural = surfaceView.structuralAnimation
+        surfaceView.structuralAnimation = 0
+        publish(holding: prepared?.hold) {
+            surfaceView.performPresentationUpdate {
+                if sync {
+                    self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, visibleRange: self.model.isLiveResizing ? self.model.visibleRows() : nil)
+                }
+                changed = self.list.setInsets(top: insets.top, bottom: insets.bottom) || changed
+                if changed { self.surfaceView.updateNow() }
+            }
         }
+        surfaceView.structuralAnimation = structural
+        if let prepared { model.finishEngineRepublish(prepared.decision) }
+        if widthChanged { scheduleDrawnRefresh() }
+        if sync { pins.update() }
         guard changed else { return }
         surfaceDidChange()
     }
@@ -296,9 +252,9 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         calibrateDocumentFrame()
     }
 
-    var surfaceAppliesScrollUpdates: Bool { list.loomView?.isApplyingScroll == true }
+    var surfaceAppliesScrollUpdates: Bool { list.root.isApplyingScroll }
 
-    var surfaceLayoutGeneration: Int? { list.loomView?.renderPasses }
+    var surfaceLayoutGeneration: Int? { list.root.renderPasses }
 
     func surfaceDidMeasure(width: CGFloat) {
         guard model.frame.width == width, drawnWidth.points == width else { return }
@@ -307,9 +263,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func surfaceIsRealized(_ item: HostedRowItem) -> Bool {
-        guard let rows = list.loomView?.runtime.lazyForEaches.first, let lazy = rows.lazyRows,
-              let index = list.orderIndex(of: item), index < lazy.count else { return false }
-        return lazy[index] != nil
+        list.drawnKey(for: item).flatMap(list.realizedRowRect) != nil
     }
 
     func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool {
@@ -328,7 +282,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     private func drainDrawnRefresh() {
-        guard !refreshingDrawnRows, !isMerging, !model.isLiveResizing else { return }
+        guard !refreshingDrawnRows, model.mergingTransition == nil, !model.isLiveResizing else { return }
         guard !list.publishingDrawnRows else {
             scheduleDrawnRefresh()
             return
@@ -360,21 +314,12 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         let items = model.list
         guard !items.isEmpty || !list.order.isEmpty else { return }
         let prepared = model.prepareEngineRepublish(cause: measurement ? .width : .history)
-        let held = prepared?.hold.map { LoomView.LoomScrollPosition(key: .int(list.key(for: $0.item)), offset: $0.rowTop) }
         Platform.current.compositor.begin(animated: nil)
         defer { Platform.current.compositor.commit() }
-        quiet += 1
-        if let held {
-            list.loomView?.setScrollPosition(held, updateImmediately: false)
+        publish(holding: prepared?.hold) {
+            list.set(newestFirst: items, animated: animated && !list.order.isEmpty && prepared == nil, drawnWidth: drawnWidth, measurement: measurement, selection: selection)
         }
-        list.set(newestFirst: items, animated: animated && !list.order.isEmpty && prepared == nil, drawnWidth: drawnWidth, measurement: measurement, selection: selection)
-        if held != nil {
-            list.loomView?.setScrollPosition(nil)
-        }
-        quiet -= 1
-        if let prepared {
-            model.finishEngineRepublish(prepared.decision)
-        }
+        if let prepared { model.finishEngineRepublish(prepared.decision) }
         scheduleDrawnRefresh()
         pins.update()
     }
@@ -399,15 +344,15 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     var historyRows: ChatLoomHistoryRows? {
-        guard !isMerging, list.order.count == model.count else { return nil }
+        guard model.mergingTransition == nil, list.order.count == model.count else { return nil }
         return list.historyRows
     }
 }
 
 extension ChatLoomHistoryListHost: ChatSelectTextSource {
     func selectionScroller(for event: PlatformInputEvent) -> LoomView? {
-        guard !event.modifiers.contains(.control),
-              let view = list.loomView, let window = view.hostWindow, event.hostWindow === window,
+        let view = list.root
+        guard !event.modifiers.contains(.control), let window = view.hostWindow, (event.hostWindow ?? window) === window,
               window.host(at: event.locationInWindow)?.isWithin(view) == true,
               let scroll = list.scrollElement else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)
@@ -426,11 +371,8 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
 
     var selectionRowCount: Int { model.count }
     func selectionRow(at documentPoint: NSPoint) -> Int { model.row(at: documentPoint) }
-    func selectionStableId(at row: Int) -> AnyHashable {
-        guard let item = model.optionalItem(at: row) else { return AnyHashable(0) }
-        return item.stableId
-    }
-    func selectionPrepare(for event: PlatformInputEvent) { list.prepareInteraction(for: event) }
+    var selectionList: ChatLoomHistoryList? { list }
+    func selectionItem(at row: Int) -> HostedRowItem? { model.optionalItem(at: row) }
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
         guard let item = model.optionalItem(at: row) else { return false }
         return list.drawnCanMultiselect(item, location: location) ?? item.canMultiselectTextIn(location)
@@ -441,19 +383,11 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
     }
 
     func selectionOwns(_ hitView: PlatformHost?) -> Bool {
-        var view = hitView
-        while let current = view {
-            if current === model.container || pins.owns(current) { return true }
-            view = current.parentHost
-        }
-        return false
+        guard let hitView else { return false }
+        return sequence(first: hitView, next: \.parentHost).contains { $0 === model.container || pins.owns($0) }
     }
 
     func selectionMouseInside() -> Bool { model.container._mouseInside() }
-    func selectionAutoscroll(with event: PlatformInputEvent) {
-        guard let loomView = list.loomView, let scroll = list.scrollElement else { return }
-        loomView.autoscroll(scroll, with: event)
-    }
     func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject {
         let scrollListener = TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { _ in listener() })
         model.addScroll(listener: scrollListener)

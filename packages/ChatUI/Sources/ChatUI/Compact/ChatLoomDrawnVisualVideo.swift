@@ -48,6 +48,15 @@ extension ChatLoomVisualBubble {
 
     static let sensitiveIcon: LoomPixelImage = themeImage(.iconMediaSensitiveContent).precomposed(.white)
 
+    #if DEBUG || SAMPLE_ACCOUNT
+    static func photoTransfer(_ parent: Message, status: MediaResourceStatus, width: CGFloat, bytes: Int) -> Accessory? {
+        let facts: Value = ["width": .double(width), "controls": .bool(false), "compact": .bool(true), "buffering": .bool(false),
+                            "duration": .double(0), "animated": .bool(false), "streamable": .bool(false), "bytes": .int(bytes)]
+        let transfer = ChatLoomDrawnAudioLive.transferFacts(status, message: parent)
+        return accessory(accessoryLayout.value("measure", [facts, transfer, .null], slot: "layout"))
+    }
+    #endif
+
     static func accessory(file: TelegramMediaFile, parent: Message, status: MediaResourceStatus, width: CGFloat, controls: Bool, compact: Bool) -> Accessory? {
         accessory(accessoryBadge(file: file, parent: parent, status: status, width: width, controls: controls, compact: compact, player: nil, buffering: false))
     }
@@ -182,7 +191,7 @@ final class ChatLoomVisualPlayerConfig {
     }
 }
 
-final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
+final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
     private weak var store: ChatLoomVisualStore?
     private var config: ChatLoomVisualPlayerConfig
     private var surface: MediaPlayerSurface?
@@ -311,7 +320,7 @@ final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
         }
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if let next = store?.playerConfig(config.source), next !== config {
             if next.file.fileId != config.file.fileId || next.fill != config.fill || next.mode != config.mode {
                 let existed = player != nil

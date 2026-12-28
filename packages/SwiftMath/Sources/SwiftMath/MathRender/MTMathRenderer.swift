@@ -13,11 +13,19 @@ public struct MTMathRenderedFormula {
 
 public enum MTMathRenderer {
     private static let fontURL = fontBundle.url(forResource: "latinmodern-math", withExtension: "otf")
-    private static let outlineFont = readFont(0), controlPointFont = readFont(1)
+    private static let outlineFont = Font(0), controlPointFont = Font(1)
 
-    private static func readFont(_ options: UInt64) -> UInt64? {
-        guard let fontURL, let file = try? Data(contentsOf: fontURL) else { return nil }
-        return telegram_formula_font(options, [UInt8](file), file.count).object
+    private final class Font {
+        let id: UInt64
+
+        init?(_ options: UInt64) {
+            guard let fontURL, let size = try? fontURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1 << 20,
+                  let file = try? Data(contentsOf: fontURL), file.count <= 1 << 20,
+                  let handle = telegram_formula_font(options, [UInt8](file), file.count).object else { return nil }
+            id = handle
+        }
+
+        deinit { _ = loom_bridge_free(id) }
     }
 
     private static var fontBundle: Bundle {
@@ -37,7 +45,8 @@ public enum MTMathRenderer {
     }
 
     private static func render(_ latex: String, fontSize: CGFloat, mode: MTMathUILabelMode, fonts: PlatformFormulaFonts, isAuthoring: Bool) -> MTMathRenderedFormula? {
-        guard let fontURL, let typeface = fonts.font(contentsOf: fontURL),
+        guard fontSize > 0, fontSize <= 8192, latex.utf8.count <= 1 << 24,
+              let fontURL, let typeface = fonts.font(contentsOf: fontURL),
               let font = typeface.measuresControlPoints ? controlPointFont : outlineFont else { return nil }
         func answer(_ sizes: [PlatformGlyphMetrics]) -> FormulaAnswer? {
             var input = [(mode == .text ? 1 : 0) | (isAuthoring ? 2 : 0) as UInt8]
@@ -48,26 +57,14 @@ public enum MTMathRenderer {
                 for value in [size.advance, size.bounds.origin.x, size.bounds.origin.y, size.bounds.size.width, size.bounds.size.height] { input.append(value) }
             }
             input.append(contentsOf: latex.utf8)
-            return telegram_formula_draw(font, input, input.count).bytes.map(FormulaAnswer.init)
+            return telegram_formula_draw(font.id, input, input.count).bytes.map(FormulaAnswer.init)
         }
         guard var found = answer([]) else { return nil }
-        if found.byte() == 1 {
-            var sizes: [PlatformGlyphMetrics] = []
-            while !found.isAtEnd {
-                _ = found.byte()
-                let size = found.number()
-                sizes.append(typeface.metrics(of: found.text(), size: size))
-            }
-            guard let measured = answer(sizes) else { return nil }
+        if found.needsMeasurements {
+            guard let sizes = found.measure(with: typeface), let measured = answer(sizes) else { return nil }
             found = measured
-            _ = found.byte()
         }
-        let width = found.number(), ascent = found.number(), descent = found.number()
-        let size = CGSize(width: found.number(), height: found.number())
-        var marks: [PlatformFormulaMark] = []
-        while !found.isAtEnd { marks.append(found.mark()) }
-        let drawing = PlatformFormulaDrawing(font: typeface, size: size, marks: marks)
-        return MTMathRenderedFormula(drawing: drawing, width: width, ascent: ascent, descent: descent)
+        return found.drawing(with: typeface)
     }
 }
 
@@ -83,49 +80,95 @@ private extension [UInt8] {
     }
 }
 
-private struct FormulaAnswer {
-    let bytes: [UInt8]
-    var at = 0
+struct FormulaAnswer {
+    private var bytes: ArraySlice<UInt8>
+    private static let maximumMarks = 1 << 16
 
-    init(_ bytes: [UInt8]) { self.bytes = bytes }
+    init(_ bytes: [UInt8]) { self.bytes = bytes[...] }
 
-    var isAtEnd: Bool { at == bytes.count }
+    var needsMeasurements: Bool { bytes.first == 1 }
 
-    mutating func byte() -> UInt8 {
-        at += 1
-        return bytes[at - 1]
+    mutating func measure(with font: PlatformFormulaFont) -> [PlatformGlyphMetrics]? {
+        guard bytes.popFirst() == 1, !bytes.isEmpty else { return nil }
+        var sizes: [PlatformGlyphMetrics] = []
+        while !bytes.isEmpty {
+            guard sizes.count < Self.maximumMarks, bytes.popFirst() == 0,
+                  let size = fontSize(), let text = text() else { return nil }
+            sizes.append(font.metrics(of: text, size: size))
+        }
+        return sizes
     }
 
-    mutating func half() -> UInt16 { UInt16(byte()) | UInt16(byte()) << 8 }
-
-    mutating func word() -> UInt32 { UInt32(half()) | UInt32(half()) << 16 }
-
-    mutating func number() -> CGFloat { CGFloat(Double(bitPattern: UInt64(word()) | UInt64(word()) << 32)) }
-
-    mutating func point() -> CGPoint { CGPoint(x: number(), y: number()) }
-
-    mutating func text() -> String {
-        let count = Int(word())
-        at += count
-        return String(decoding: bytes[at - count ..< at], as: UTF8.self)
+    mutating func drawing(with font: PlatformFormulaFont) -> MTMathRenderedFormula? {
+        guard bytes.popFirst() == 0, let width = number(), let ascent = number(), let descent = number(),
+              let w = number(), let h = number(), w == max(1, ceil(width)), h == max(1, ceil(ascent + descent)),
+              w <= 8192, h <= 8192, w * h <= 4096 * 1024 else { return nil }
+        var marks: [PlatformFormulaMark] = []
+        while !bytes.isEmpty {
+            guard marks.count < Self.maximumMarks, let mark = mark() else { return nil }
+            marks.append(mark)
+        }
+        let drawing = PlatformFormulaDrawing(font: font, size: CGSize(width: w, height: h), marks: marks)
+        return MTMathRenderedFormula(drawing: drawing, width: width, ascent: ascent, descent: descent)
     }
 
-    mutating func mark() -> PlatformFormulaMark {
-        let kind = byte()
+    private mutating func half() -> UInt16? {
+        guard let low = bytes.popFirst(), let high = bytes.popFirst() else { return nil }
+        return UInt16(low) | UInt16(high) << 8
+    }
+
+    private mutating func word() -> UInt32? {
+        guard let low = half(), let high = half() else { return nil }
+        return UInt32(low) | UInt32(high) << 16
+    }
+
+    private mutating func number() -> CGFloat? {
+        guard let low = word(), let high = word() else { return nil }
+        let value = CGFloat(Double(bitPattern: UInt64(low) | UInt64(high) << 32))
+        return value.isFinite ? value : nil
+    }
+
+    private mutating func fontSize() -> CGFloat? {
+        guard let size = number(), size > 0, size <= 8192 else { return nil }
+        return size
+    }
+
+    private mutating func point() -> CGPoint? {
+        guard let x = number(), let y = number() else { return nil }
+        return CGPoint(x: x, y: y)
+    }
+
+    private mutating func text() -> String? {
+        guard let count = word().map(Int.init), count <= bytes.count else { return nil }
+        defer { bytes.removeFirst(count) }
+        return String(bytes: bytes.prefix(count), encoding: .utf8)
+    }
+
+    private mutating func mark() -> PlatformFormulaMark? {
+        guard let kind = bytes.popFirst() else { return nil }
         switch kind {
         case 0:
-            let size = number(), origin = point(), at = point()
-            return .text(text(), size: size, at: at, origin: origin)
+            guard let size = fontSize(), let origin = point(), let at = point(), let text = text() else { return nil }
+            return .text(text, size: size, at: at, origin: origin)
         case 1:
-            let size = number(), stretch = number(), at = point()
+            guard let size = fontSize(), let stretch = number(), stretch > 0, let at = point(),
+                  let count = word().map(Int.init), count > 0, count <= bytes.count / 6 else { return nil }
             var glyphs: [UInt16] = [], offsets: [CGPoint] = []
-            for _ in 0 ..< word() {
-                glyphs.append(half())
-                offsets.append(CGPoint(x: 0, y: CGFloat(Float(bitPattern: word()))))
+            glyphs.reserveCapacity(count)
+            offsets.reserveCapacity(count)
+            for _ in 0 ..< count {
+                guard let glyph = half(), let bits = word() else { return nil }
+                let offset = Float(bitPattern: bits)
+                guard offset.isFinite else { return nil }
+                glyphs.append(glyph)
+                offsets.append(CGPoint(x: 0, y: CGFloat(offset)))
             }
             return .glyphs(glyphs, offsets: offsets, size: size, stretch: stretch, at: at)
+        case 2, 3:
+            guard let from = point(), let to = point(), let thickness = number(), thickness >= 0 else { return nil }
+            return .line(from: from, to: to, thickness: thickness, round: kind == 3)
         default:
-            return .line(from: point(), to: point(), thickness: number(), round: kind == 3)
+            return nil
         }
     }
 }

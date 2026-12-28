@@ -3,16 +3,16 @@ import LoomCore
 import LoomUI
 import PlatformServices
 
-final class WebPageSlot: LoomHostedControl {
-    private let updated: (Element, LoomTheme, Bool) -> Void
+final class WebPageSlot: LoomSlotView {
+    private let updated: (any LoomMediaSlot, LoomTheme, Bool) -> Void
 
-    init?(_ view: PlatformWebView, updated: @escaping (Element, LoomTheme, Bool) -> Void) {
+    init?(_ view: PlatformWebView, updated: @escaping (any LoomMediaSlot, LoomTheme, Bool) -> Void) {
         guard let host = view.host as? LoomHost else { return nil }
         self.updated = updated
         super.init(host, opacity: true)
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) { updated(element, theme, animated) }
+    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { updated(element, theme, animated) }
 }
 
 final class WebPageFindTarget: BrowserPageFindTarget {

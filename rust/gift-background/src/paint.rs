@@ -16,11 +16,10 @@ type Color = [f32; 4];
 type Table<T> = Box<[T; TABLE]>;
 
 fn table<T: Copy + Default>(entry: impl Fn(usize) -> T) -> Table<T> {
-    let mut table = Box::new([T::default(); TABLE]);
-    for (step, slot) in table[..=STEPS].iter_mut().enumerate() {
-        *slot = entry(step);
-    }
-    table
+    let mut table = Vec::with_capacity(TABLE);
+    table.extend((0..=STEPS).map(entry));
+    table.resize(TABLE, T::default());
+    table.into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!())
 }
 
 fn color(rgb: [f64; 3], alpha: f64) -> Color {

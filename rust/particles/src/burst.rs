@@ -77,8 +77,8 @@ impl Generator {
 }
 
 impl<const N: usize> Table<N> {
-    fn new() -> Self {
-        Self {
+    fn new() -> Box<Self> {
+        let mut table = Box::new(Self {
             sprite: [0; N],
             width: [0.0; N],
             height: [0.0; N],
@@ -89,9 +89,12 @@ impl<const N: usize> Table<N> {
             velocity_x: [0.0; N],
             velocity_y: [0.0; N],
             rotation: [0.0; N],
-            scale: [1.0; N],
-            opacity: [1.0; N],
-        }
+            scale: [0.0; N],
+            opacity: [0.0; N],
+        });
+        table.scale.fill(1.0);
+        table.opacity.fill(1.0);
+        table
     }
 
     fn pieces(&self) -> Pieces<'_> {
@@ -140,7 +143,7 @@ impl<const N: usize> Table<N> {
 }
 
 impl Table<CONFETTI> {
-    fn confetti([width, height]: [f64; 2], side: f64, generator: &mut Generator) -> Self {
+    fn confetti([width, height]: [f64; 2], side: f64, generator: &mut Generator) -> Box<Self> {
         let mut table = Self::new();
         let (base, spread) = ((height * 0.85) as f32, (height / 12.0) as f32);
         let angle = PI.next_down() / 2.0 + math::atan(base / (width * 0.8) as f32);
@@ -194,7 +197,7 @@ impl Table<CONFETTI> {
 }
 
 impl Table<STRIKE> {
-    fn strike([width, height]: [f64; 2], generator: &mut Generator) -> Self {
+    fn strike([width, height]: [f64; 2], generator: &mut Generator) -> Box<Self> {
         let mut table = Self::new();
         let radius = (width / 8.0).max(25.0);
         for index in 0..STRIKE {
@@ -247,9 +250,9 @@ impl Burst {
         let kind = match effect {
             Effect::Confetti if has_room && !reduce_motion => {
                 let side = if stars { 12.0 } else { 8.0 };
-                Kind::Confetti(Box::new(Table::confetti(size, side, &mut generator)))
+                Kind::Confetti(Table::confetti(size, side, &mut generator))
             }
-            Effect::Strike if has_room => Kind::Strike(Box::new(Table::strike(size, &mut generator))),
+            Effect::Strike if has_room => Kind::Strike(Table::strike(size, &mut generator)),
             _ => Kind::Nothing,
         };
         Self { effect, kind, area_height: size[1], is_hidden: reduce_motion, time: 0.0, generator }

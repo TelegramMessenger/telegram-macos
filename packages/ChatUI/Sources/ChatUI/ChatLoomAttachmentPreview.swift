@@ -142,8 +142,8 @@ public final class ChatLoomAttachmentPreview {
         if case .blank = presentation {
             return kind == .visual && !isMap && !spoiler
         }
-        guard view.runtime.handle("resolveEditorResize", [.string(kind.rawValue), .bool(isMap), .bool(spoiler)]) else { return false }
-        return view.runtime.value(of: "editorCanResize")?.isTruthy == true
+        guard view.dispatch("resolveEditorResize", [.string(kind.rawValue), .bool(isMap), .bool(spoiler)]) else { return false }
+        return view.value(of: "editorCanResize")?.isTruthy == true
     }
 
     private func resize(_ size: NSSize) {
@@ -171,7 +171,7 @@ public final class ChatLoomAttachmentPreview {
         case .file, .music, .voice:
             value = (media as? TelegramMediaFile).map {
                 artwork.audio($0, kind: kind, context: context, parent: nil, size: size,
-                              presentation: .make(theme: theme), runtime: view.runtime, packedBytes: archived?.bytes, passiveMusic: true)
+                              presentation: .make(theme: theme), page: view, packedBytes: archived?.bytes, passiveMusic: true)
             } ?? .null
         case .none:
             value = .null

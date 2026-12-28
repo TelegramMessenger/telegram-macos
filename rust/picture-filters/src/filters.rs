@@ -1465,7 +1465,7 @@ pub struct HighlightsAndShadows {
     contrast: f32,
     darken: bool,
     saturation: [f32; 3],
-    response: [Ink; 257],
+    response: Box<[Ink; 257]>,
 }
 
 impl HighlightsAndShadows {
@@ -1498,7 +1498,7 @@ impl HighlightsAndShadows {
         let gain = Self::sample(highlights, &[0.5712, 0.716, 0.8503, 0.9367, 0.9744, 0.9841, 0.9901, 0.9975, 1.0]);
         let offset = swift_max_f32(0.0, (1.0 - highlights) * (0.07 - 0.1 * highlights));
         let weights = [0.0, 0.0072, 0.0625, 0.1763, 0.3308, 0.4937, 0.6495, 0.8185, 1.0];
-        let mut response = [[0.0f32; 4]; 257];
+        let mut response = Box::new([[0.0f32; 4]; 257]);
         for (index, slot) in response.iter_mut().enumerate() {
             let x = index as f32 / 256.0;
             let toe = x * 16.0;

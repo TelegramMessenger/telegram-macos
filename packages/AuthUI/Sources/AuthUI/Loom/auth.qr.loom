@@ -51,7 +51,7 @@ ScrollView {
         VStack(spacing: 0) {
             QrLoginCard(image: imageName(), cycle: qrLoad.loadingCycle, revealed: revealed, matrix: matrixVisible, loading: loading(), title: l10n("Login.QR.Title"), steps: [l10n("Login.QR1.Help1"), l10n("Login.QR2.Help2"), l10n("Login.QR1.Help3")])
             if waiting() != "" {
-                Text(waiting()).font(size: 13).color(.secondary).textAlign(.center).margin(top: 16).id("connection")
+                Label(text: waiting(), role: "authInfo").textAlign(.center).margin(top: 16).id("connection")
             }
             TextButtonFrame(title: l10n("Login.QR.Cancel")) {
                 Label(text: l10n("Login.QR.Cancel"), role: "authAction").lineLimit(1).textAlign(.center)

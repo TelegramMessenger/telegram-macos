@@ -54,14 +54,14 @@ public enum LoomDeveloperHooks {
     }
 }
 
-private final class LoomDeveloperAssistantControl: LoomHostProvider {
+private final class LoomDeveloperAssistantControl: LoomSlotControl {
     var nativeHost: LoomHost { controller.view }
     private let controller: LoomScreenHost
     private var didRequestFocus = false
 
     init(_ controller: LoomScreenHost) { self.controller = controller }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard !didRequestFocus else { return }
         didRequestFocus = true
         controller.focusHostedInput()
@@ -475,7 +475,7 @@ final class LoomDeveloperWorkspace {
             },
             greeting: feedbackRuntime?.value(of: "greeting")?.asString
         )
-        guard let previousSize = assistantController?.view.bounds.size ?? feedbackRuntime?.pointSize(of: "assistantSize") else { return }
+        guard let previousSize = assistantController?.view.bounds.size ?? feedbackRuntime?.value(of: "assistantSize")?.positivePointSize else { return }
         assistantController?.view.removeFromSuperview()
         assistantController = nil
         assistantRevision += 1

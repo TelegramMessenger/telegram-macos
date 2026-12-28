@@ -3,18 +3,17 @@ import LoomCore
 import LoomUI
 import XCTest
 @testable import StoriesUI
-import LoomTelegram
-import LoomCompiler
 import LoomAppKit; import FoundationUtils; import Colors
 import InputDataUI
 
 final class StoryViewerScrollTests: XCTestCase {
-    private func viewerView(_ data: LoomRecord, frame: NSRect) throws -> LoomView {
-        let package = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let url = package.appendingPathComponent("Sources/StoriesUI/Loom/stories.viewer.loomb")
-        let document = try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
-        let view = LoomView(document: document, initialState: ["data": .record(data)], frame: frame, startsSources: false)
+    private let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
+    private let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
+
+    private func viewerView(_ extra: [String: Value] = [:]) throws -> LoomView {
+        let document = try storyDocument("stories.viewer")
+        let data = self.data.merging(extra) { _, value in value }
+        let view = LoomView(document: document, initialState: ["data": .record(data)], frame: bounds, startsSources: false)
         view.updateNow()
         return view
     }
@@ -28,34 +27,25 @@ final class StoryViewerScrollTests: XCTestCase {
     }
 
     func testScrollFromNativeStoryContentReachesTheViewerDocument() throws {
-        let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
-        let data: LoomRecord = ["ready": .bool(true), "hasNextSlice": .bool(true), "viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
-        let view = try viewerView(data, frame: bounds)
+        let view = try viewerView(["ready": .bool(true), "hasNextSlice": .bool(true)])
         let page = NSView(frame: bounds)
         let content = NSView(frame: NSRect(x: 270, y: 20, width: 360, height: 640))
         page.addSubview(content)
         view.addSubview(page)
 
-        content.scrollWheel(with: try scrollEvent(phase: 1, dx: 0, dy: 15))
-        XCTAssertEqual(view.runtime.value(of: "swipeY")?.asDouble, 15)
-        content.scrollWheel(with: try scrollEvent(phase: 2, dx: 0, dy: -30))
-        XCTAssertEqual(view.runtime.value(of: "swipeY")?.asDouble, 1)
-        content.scrollWheel(with: try scrollEvent(phase: 8, dx: 0, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeY")?.asDouble, 0)
-
-        content.scrollWheel(with: try scrollEvent(phase: 1, dx: -30, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, -30)
-        content.scrollWheel(with: try scrollEvent(phase: 2, dx: -90, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, -120)
-        content.scrollWheel(with: try scrollEvent(phase: 4, dx: 0, dy: 0))
-        XCTAssertEqual(view.runtime.value(of: "swipeX")?.asDouble, 0)
+        let steps: [(Int64, Int32, Int32, String, Double)] = [
+            (1, 0, 15, "swipeY", 15), (2, 0, -30, "swipeY", 1), (8, 0, 0, "swipeY", 0),
+            (1, -30, 0, "swipeX", -30), (2, -90, 0, "swipeX", -120), (4, 0, 0, "swipeX", 0)
+        ]
+        for (phase, dx, dy, axis, expected) in steps {
+            content.scrollWheel(with: try scrollEvent(phase: phase, dx: dx, dy: dy))
+            XCTAssertEqual(view.runtime.value(of: axis)?.asDouble, expected, "\(axis) phase \(phase)")
+        }
     }
 
     func testOnlyTheNavigationBandsTakeHitsFromWiderNativeContent() throws {
         StoriesTestTheme.installWithApplication()
-        let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
-        let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
-        let view = try viewerView(data, frame: bounds)
+        let view = try viewerView()
         let page = StoryListView(size: bounds.size)
         view.addSubview(page.container)
         page.container.frame = NSRect(x: 240, y: 14, width: 420, height: 680)
@@ -92,9 +82,7 @@ final class StoryViewerScrollTests: XCTestCase {
             mainWindow: { Window(contentRect: .zero, styleMask: [], backing: .buffered, defer: false) },
             loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: loomTheme, localize: { $0 }) } }
         )
-        let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
-        let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
-        let view = try viewerView(data, frame: bounds)
+        let view = try viewerView()
         let page = StoryListView(size: bounds.size)
         view.addSubview(page.container)
         page.container.frame = bounds.offsetBy(dx: 0, dy: 20)

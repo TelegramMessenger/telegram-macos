@@ -28,14 +28,12 @@ final class ZIndexTests: XCTestCase {
         let a = try layer(view, "a"), b = try layer(view, "b"), c = try layer(view, "c")
         XCTAssertTrue(a.superlayer === b.superlayer && b.superlayer === c.superlayer)
         XCTAssertEqual(b.zPosition, 0)
-        view.runtime.set("lift", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("lift", .bool(true))
         XCTAssertTrue(try layer(view, "b") === b)
         XCTAssertEqual(b.zPosition, 1)
         XCTAssertEqual(a.zPosition, 0)
         XCTAssertEqual(c.zPosition, 0)
-        view.runtime.set("lift", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("lift", .bool(false))
         XCTAssertEqual(b.zPosition, 0)
     }
 

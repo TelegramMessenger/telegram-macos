@@ -117,7 +117,7 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
     }
 }
 
-final class LocationMapControl: LoomHostedControl {
+final class LocationMapControl: LoomSlotView {
     typealias Focus = (coordinate: PlatformCoordinate?, span: Double, animated: Bool)
     static let prefix = "locationPicker:"
     private let map: PlatformMapView, changed: (Value) -> Void, requestDisposable = MetaDisposable()
@@ -141,8 +141,8 @@ final class LocationMapControl: LoomHostedControl {
         if let pendingFocus { focus(pendingFocus) }
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let parts = element.style.image.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let parts = slot.image.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
         guard parts.count == 6, let pinY = Double(parts[4]), let style = PlatformMapStyle(rawValue: parts[2]) else { return }
         (map.style, mode, self.pinY) = (style, parts[0], pinY)
         map.setAppearance(isDark: theme.isDark)

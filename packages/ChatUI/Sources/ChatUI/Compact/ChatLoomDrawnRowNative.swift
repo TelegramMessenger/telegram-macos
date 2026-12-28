@@ -483,7 +483,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: LoomView) -> PlatformHost? {
-        guard let window = root.hostWindow, eventWindow === window else { return nil }
+        guard let window = root.hostWindow, (eventWindow ?? window) === window else { return nil }
         if LoomModals.blocksContent(in: window) { return nil }
         return window.host(at: location)
     }
@@ -539,9 +539,10 @@ final class ChatLoomDrawnRowNative {
 
     private func scalePress(_ element: Element, root: LoomView) {
         if root.pressScale(element, on: true) {
-            scaledPresses.append((element, element.renderObject != nil))
+            let attachment = root.attachmentLayer(for: element)
+            scaledPresses.append((element, attachment != nil))
             #if os(macOS) && !LOOM_PORTABLE
-            if element.style.id.hasPrefix("mk"), let layer = (element.renderObject as? LoomHostLayer)?.appKitLayer {
+            if element.style.id.hasPrefix("mk"), let layer = attachment {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
                 highlight.backgroundColor = PlatformColor.white.withAlphaComponent(0.08).cgColor
@@ -612,7 +613,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     func historyRendered() {
-        if scaledPresses.contains(where: { host?.drawnRoot?.isRendered($0.element) != true || $0.hasLayer && $0.element.renderObject == nil }) ||
+        if scaledPresses.contains(where: { host?.drawnRoot?.isRendered($0.element) != true || $0.hasLayer && host?.drawnRoot?.attachmentLayer(for: $0.element) == nil }) ||
             servicePress.map({ host?.drawnRowRect(key: $0.key) == nil }) == true {
             cancelHeldPress()
         }
@@ -1120,7 +1121,7 @@ final class ChatLoomDrawnRowNative {
         }
         pendingMenu = nil
         if let event {
-            guard event.hostWindow === window else { return nil }
+            guard (event.hostWindow ?? window) === window else { return nil }
             return event
         }
         return Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window)
@@ -1218,8 +1219,9 @@ final class ChatLoomDrawnRowNative {
     }
 
     func focus(_ item: HostedRowItem, text: String?, range: NSRange? = nil, messageId: MessageId? = nil) -> Bool {
-        guard let host, let key = host.drawnKey(for: item), let target = host.drawnTarget(key: key), let root = host.drawnRoot else { return false }
-        let visible = target.row.intersection(root.bounds)
+        guard let host, let key = host.drawnKey(for: item), let root = host.drawnRoot,
+              let row = root.renderedRows().first(where: { $0.key == .int(key) }) else { return false }
+        let visible = row.rect.intersection(root.bounds)
         guard !visible.isNull, visible.height > 10 else { return false }
         focus(key: key, text: text, range: range, messageId: messageId)
         return true
@@ -1397,7 +1399,7 @@ final class ChatLoomDrawnRowNative {
         let slides = Self.slideChanged(from: published, to: entries)
         published = value
         Platform.current.compositor.batch(animated: slides) {
-            root.runtime.set("ix", value, animation: slides ? 0.2 : 0)
+            root.set("ix", value, animation: slides ? 0.2 : 0)
             root.updateNow()
         }
     }

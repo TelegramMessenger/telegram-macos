@@ -7,6 +7,15 @@ const ANSWERS: &[u8] = include_bytes!("reading.hashes");
 const SAMPLES: &str = include_str!("reading.txt");
 
 #[test]
+fn storage_is_bounded_during_reading() {
+    let long = "1".repeat(MAXIMUM_ATOMS + 1);
+    assert_eq!(read(&long).unwrap_err().code, ErrorCode::TooComplex);
+    assert!(read_for_authoring(&long).is_none());
+    let row = format!("\\begin{{matrix}}{}\\end{{matrix}}", "&".repeat(99_999));
+    assert_eq!(read(&row.repeat(3)).unwrap_err().code, ErrorCode::TooComplex);
+}
+
+#[test]
 fn every_formula_is_read_as_recorded() {
     let cases = corpus::recorded();
     assert_eq!(cases.len() * 4, ANSWERS.len());

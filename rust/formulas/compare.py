@@ -11,7 +11,7 @@ crate = Path(__file__).resolve().parent
 repository = crate.parents[1]
 module = "packages/SwiftMath/Sources/SwiftMath/"
 platform = "packages/PlatformServices/Sources/"
-module_revision = "629cc37101c6dd342be682e5b8ad9daac8d1b34f"
+module_revision = "3d668173d71572691f6385f886ca78e59ebdc992"
 platform_revision = "bda6b90a81e911f1d18eba131422d1d6920c4763"
 sources = [
     module + "MathRender/MTFont.swift",

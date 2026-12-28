@@ -8,6 +8,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramHelpers
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -308,6 +309,9 @@ struct ChatLoomVisualBubble {
 
     private static func statusSignal(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters,
                                      context: any AccountContextProtocol) -> Signal<Status, NoError> {
+        #if DEBUG || SAMPLE_ACCOUNT
+        if let transfer = OfflineAccountSeed.stressTransfer(parent.id) { return transfer |> map { Status($0) } }
+        #endif
         let account = context.account
         let unsent = ChatLoomDrawnRichActions.isPending(parent)
         let base: Signal<Status, NoError>
@@ -427,7 +431,10 @@ struct ChatLoomVisualBubble {
         let file = media as? TelegramMediaFile
         let secret = parent.containsSecretMedia
         let autoremove = parent.autoremoveAttribute
-        let lite = file.map { $0.isAnimated ? isLite(.gif) : isLite(.video) } ?? false
+        var lite = file.map { $0.isAnimated ? isLite(.gif) : isLite(.video) } ?? false
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressPlaying(parent.id) { lite = false }
+        #endif
         let isSensitive = context.isSensitive(parent)
         let isSpoiler = (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed
         guard !isSpoiler || parameters.payAmount == nil else { return nil }
@@ -500,10 +507,19 @@ struct ChatLoomVisualBubble {
                 status = Status(known.display, .Local)
             }
         }
+        #if DEBUG || SAMPLE_ACCOUNT
+        if file != nil, OfflineAccountSeed.stressPlaying(parent.id), !secret, !isSpoiler {
+            autoplay = true
+            status = current
+        }
+        #endif
         let playerSource = ChatLoomVisualStore.playerPrefix + [store.scope, identity(parent.id), mediaKey].joined(separator: "/")
         var removeProgress = isStory || (isSensitive && isSpoiler) || isHLS || (autoplay && !isSpoiler && !lite)
         if lite, autoplay, store.isPlaying(playerSource) { removeProgress = true }
         if image != nil, !secret, case .Local? = status?.display { removeProgress = true }
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressPlaying(parent.id), case .Fetching? = current?.authentic { removeProgress = false }
+        #endif
         let sentGrouped = grouped && (parent.flags.contains(.Sending) || parent.flags.contains(.Unsent))
         let diameter = grouped ? groupedProgressDiameter : singleProgressDiameter
         var shown = removeProgress ? nil : progress(status, isVideo: file != nil, grouped: grouped, sentGrouped: sentGrouped)
@@ -557,7 +573,20 @@ struct ChatLoomVisualBubble {
             }
         }
 
-        if let file, file.isVideo, size.height > accessoryMinHeight, let status {
+        #if DEBUG || SAMPLE_ACCOUNT
+        let lab = OfflineAccountSeed.stressPlaying(parent.id)
+        if image != nil, let status, let bytes = OfflineAccountSeed.stressPhotoBytes(parent.id) {
+            switch status.authentic {
+            case .Fetching, .Paused:
+                cell.accessory = photoTransfer(parent, status: status.authentic, width: size.width - 10, bytes: bytes)
+            default: break
+            }
+        }
+        let fitsBadge = lab || size.height > accessoryMinHeight
+        #else
+        let fitsBadge = size.height > accessoryMinHeight
+        #endif
+        if let file, file.isVideo, fitsBadge, let status {
             let isStreamable = !parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed) && file.isStreamable && !isHLS
             let isCompact = parent.groupingKey != nil || file.isAnimated || size.width < 200 || isHLS
             func badge(_ player: MediaPlayerStatus?) -> Value? {

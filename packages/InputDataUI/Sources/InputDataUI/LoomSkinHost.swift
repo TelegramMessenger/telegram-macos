@@ -387,7 +387,7 @@ public final class LoomSkinBoxChrome {
         page.barHeight == 0 && (page as? LoomScreenController).map { Self.text($0, "titleState")?.isEmpty != false && $0.defaultBarTitle.isEmpty } ?? true
     }
     private static func text(_ screen: LoomScreenController, _ key: String) -> String? {
-        screen.meta[key]?.asString.flatMap { screen.loomView?.runtime.value(of: $0)?.asString }
+        screen.meta[key]?.asString.flatMap { screen.loomView?.value(of: $0)?.asString }
     }
     private func observe(_ top: LoomScreenHost) {
         guard let screen = top as? LoomScreenController, !observedScreens.contains(screen) else { return }

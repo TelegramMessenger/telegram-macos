@@ -59,7 +59,7 @@ state tailStart = -1
 state revealStarts = []
 state collapsing = false
 state previewSprings = [:]
-state collapseMs = 0 from time.frame(running: collapsing, exact: true)
+state collapseMs = 0 from time.frame(0, nil, collapsing, true)
 
 func barX() = compact ? size[0] - 21 - barWidth() : 10
 func barY() = compact ? 2 : 5

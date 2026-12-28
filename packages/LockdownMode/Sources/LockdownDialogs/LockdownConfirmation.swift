@@ -261,7 +261,7 @@ final class ConfirmationSlider {
     }
 
     private func sliderRect(in view: LoomView) -> CGRect? {
-        view.element(id: "slider").map { view.rect(of: $0) }
+        view.pageRect(id: "slider")
     }
 
     private func prepareCaption(scale: CGFloat) {

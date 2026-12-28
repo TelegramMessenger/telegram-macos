@@ -13,9 +13,9 @@ let package: Package
 if portableOnly && engine.isEmpty {
 package = Package(
     name: "SettingsUI",
-    dependencies: [.package(path: "../Strings")],
+    dependencies: [.package(path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: [
-        .target(name: "SettingsState"),
+        .target(name: "SettingsState", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")],
                 path: "Sources/SettingsUI", exclude: ["Loom"], sources: ["SearchRouting"]),
@@ -45,7 +45,6 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
-    ("TelegramHelpers", "../TelegramHelpers"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
@@ -66,11 +65,12 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "InputView", path: "../InputView"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + enginePackage + macOnly.map { .package(name: $0, path: "../" + $0) } + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: otherPlatforms, swiftSettings: portableOnly ? [.define("ENGINE_PROXY_CHECK")] : []),
         .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: otherPlatforms),
-        .target(name: "SettingsState"),
+        .target(name: "SettingsState", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(
             name: "SettingsUI",

@@ -114,7 +114,7 @@ public final class ChatInputPartScreen {
         return embedded?.handle(name, arguments) ?? (changed != nil)
     }
 
-    public func value(of name: String) -> Value? { embedded?.view.runtime.value(of: name) ?? state[name] }
+    public func value(of name: String) -> Value? { embedded?.view.value(of: name) ?? state[name] }
     public var menuView: LoomView? { embedded?.view ?? document?.view }
     public var menuEvent: PlatformInputEvent? { menuView?.menuEvent?.platformEvent }
     public func attach(to document: ChatInputDocumentHost, role: String, frame: NSRect? = nil, animated: Bool = false) {
@@ -132,10 +132,11 @@ public final class ChatInputPartScreen {
     public func detach(fade: Double = 0) { document?.detach(self, fade: fade) }
 
     func elementRegion(_ id: String, requireWindow: Bool = false, skipHidden: Bool = false) -> InteractionContentAnchor.Region? {
-        guard let (view, prefix) = presenter, !requireWindow || view.window != nil,
-              let element = view.element(id: prefix + id), !skipHidden || !element.style.hidden else { return nil }
-        let rect = view.rect(of: element)
-        return rect.intersects(view.visibleRect) ? InteractionContentAnchor.Region(view: view, rect: rect) : nil
+        guard let (view, prefix) = presenter, !requireWindow || view.window != nil else { return nil }
+        let name = prefix + id
+        let rect = skipHidden ? view.element(id: name).flatMap { $0.style.hidden ? nil : view.rect(of: $0) } : view.frame(ofElement: name)
+        guard let rect, rect.intersects(view.visibleRect) else { return nil }
+        return InteractionContentAnchor.Region(view: view, rect: rect)
     }
 
     func tooltip(_ text: String, at id: String) {
@@ -150,9 +151,7 @@ public final class ChatInputPartScreen {
 
     public func buttonMorphRegion(circular: Bool = false, onHold: ((Bool) -> Void)? = nil) -> ModalMorphRegion? {
         guard let presenter, presenter.view.window != nil, !presenter.view.isHiddenOrHasHiddenAncestor,
-              let element = presenter.view.element(id: presenter.prefix + "button") else { return nil }
-        let rect = presenter.view.rect(of: element)
-        guard !rect.isEmpty else { return nil }
+              let rect = presenter.view.frame(ofElement: presenter.prefix + "button"), !rect.isEmpty else { return nil }
         let radius = circular ? min(rect.width, rect.height) / 2 : 0
         return ModalMorphRegion(view: presenter.view, rect: rect, cornerRadius: radius, onHold: onHold)
     }
@@ -216,7 +215,7 @@ public final class ChatInputDocumentHost {
     var onBoost: ((Int32) -> Void)?
     var onEffectMenu: ((String, Bool) -> Void)?
     var onEffectEnd: (() -> Void)?
-    var planningRuntime: LoomRuntime { view.runtime }
+    var planningRuntime: any LoomStateSession { view.pageSession }
     var textLock: LoomRecord? { didSet { if textLock != oldValue { scheduleSync() } } }
     public var composerFrame: NSRect
 
@@ -455,20 +454,13 @@ public final class ChatInputDocumentHost {
         flush()
     }
 
-    private func pressGlass(from element: Element, transform: GlassTransform?, motion: LoomGlassPressMotion) -> Bool {
-        guard let rootGlass else { return false }
-        var current: Element? = element
-        while let e = current {
-            let id = e.style.id
-            if id.hasSuffix(".box"), let part = registered.first(where: { $0.prefix + "box" == id }), let role = part.role {
-                guard case let .record(targets)? = planningRuntime.value(of: "glassPressTargets"),
-                      let slot = ChatInputRootGlassLoomHost.Slot.allCases.first(where: { $0.id == targets[role]?.asString }) else { return false }
-                rootGlass.press(slot, transform: transform, motion: motion)
-                return true
-            }
-            current = e.parent
-        }
-        return false
+    private func pressGlass(from element: any LoomMediaSlot, transform: GlassTransform?, motion: LoomGlassPressMotion) -> Bool {
+        func role(_ id: String) -> String? { id.hasSuffix(".box") ? registered.first(where: { $0.prefix + "box" == id })?.role : nil }
+        guard let rootGlass, let role = role(element.slotId) ?? element.ancestorValue(role),
+              case let .record(targets)? = planningRuntime.value(of: "glassPressTargets"),
+              let slot = ChatInputRootGlassLoomHost.Slot.allCases.first(where: { $0.id == targets[role]?.asString }) else { return false }
+        rootGlass.press(slot, transform: transform, motion: motion)
+        return true
     }
 
     public func pressContent(roles: Set<String>, transform: GlassTransform?, motion: LoomGlassPressMotion) {

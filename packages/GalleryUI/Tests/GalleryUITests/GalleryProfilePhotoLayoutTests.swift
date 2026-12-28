@@ -73,12 +73,11 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
             host.frame = CGRect(x: 0, y: 0, width: 600, height: 500)
             func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: flipped ? frame.midY : host.bounds.height - frame.midY) }
             for (from, to, opening) in [(photo, page, true), (page, photo, false)] {
-                let flight = GalleryPageController.flight(in: host, from: from, to: to, opening: opening), morph = try runtime("gallery.morph")
-                XCTAssertTrue(morph.handle("run", flight.run))
-                _ = morph.flush()
+                let flight = GalleryPageController.flight(in: host, from: from, to: to, opening: opening), morph = try makePage("gallery.morph")
+                XCTAssertTrue(morph.runtime.handle("run", flight.run))
+                morph.updateNow()
                 func path(_ id: String, of frame: CGRect) throws -> [CGRect] {
-                    func find(_ element: Element) -> Element? { element.style.id == id ? element : element.layoutChildren.lazy.compactMap(find).first }
-                    let tracks = try XCTUnwrap(find(morph.root)?.style.keyframes).values, start = middle(frame)
+                    let tracks = try XCTUnwrap(morph.element(id: id)?.style.keyframes).values, start = middle(frame)
                     return try (0 ..< 61).map { index in
                         func value(_ name: String) throws -> Double { try XCTUnwrap(tracks[name])[index] }
                         return try CGRect(x: start.x + value("x"), y: start.y + value("y"), width: frame.width * value("scaleX"), height: frame.height * value("scaleY"))
@@ -175,32 +174,18 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         XCTAssertLessThanOrEqual(max(further.renderSize.width, further.renderSize.height), 8192)
     }
 
-    private final class Measurer: TextMeasurer {
-        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize {
-            CGSize(width: min(maxWidth, CGFloat(element.style.text.count * 7)), height: 16)
-        }
-
-        func imageSize(_ element: Element) -> CGSize { CGSize(width: 20, height: 20) }
-    }
-
     private let publicPhotoTitle = "публічне фото"
 
-    private func runtime(_ id: String, state: [String: Value] = [:]) throws -> LoomRuntime {
+    private func makePage(_ id: String, state: [String: Value] = [:]) throws -> LoomLayerHost {
         let document = try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument()
-        return LoomRuntime(document: document, environment: DefaultEnvironment(strings: ["Gallery.PublicPhoto": publicPhotoTitle]),
+        return LoomLayerHost(document: document, environment: DefaultEnvironment(strings: ["Gallery.PublicPhoto": publicPhotoTitle]),
             initialState: state, trust: .app)
     }
 
-    private func frame(_ id: String, in runtime: LoomRuntime, hostedBy view: LoomPlatformView, relativeTo pager: LoomPlatformView) throws -> CGRect {
-        func find(_ element: Element, origin: CGPoint) -> CGRect? {
-            let frame = element.frame.offsetBy(dx: origin.x, dy: origin.y)
-            if element.style.id == id { return frame }
-            return element.layoutChildren.lazy.compactMap { find($0, origin: frame.origin) }.first
-        }
-
-        _ = runtime.flush()
-        LayoutEngine(measurer: Measurer()).layout(runtime.root, in: view.bounds.size)
-        return view.convert(try XCTUnwrap(find(runtime.root, origin: .zero)), to: pager)
+    private func frame(_ id: String, in page: LoomLayerHost, hostedBy view: LoomPlatformView, relativeTo pager: LoomPlatformView) throws -> CGRect {
+        page.size = view.bounds.size
+        page.updateNow()
+        return view.convert(page.frame(of: try XCTUnwrap(page.element(id: id))), to: pager)
     }
 
     private func pagerOverTile() throws -> (grid: LoomHostView, tile: LoomHostView, pager: LoomPlatformView) {
@@ -293,19 +278,19 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         gallery.addSubview(controls)
 
         let photos: [Value] = ["private", "public"].map { .record(["id": .string($0), "hasImage": .bool(true), "protected": .bool(false)]) }
-        let controlsRuntime = try runtime("gallery.controls", state: [
+        let controlsPage = try makePage("gallery.controls", state: [
             "phase": .string("visible"),
             "strip": .record(["items": .list(photos), "selectedKey": .string("private"), "revision": .int(1), "animated": .bool(false)]),
         ])
-        let stripFrame = raised(try frame("thumbs", in: controlsRuntime, hostedBy: controls, relativeTo: pager))
+        let stripFrame = raised(try frame("thumbs", in: controlsPage, hostedBy: controls, relativeTo: pager))
         XCTAssertEqual(stripFrame.height, 80)
         XCTAssertGreaterThan(stripFrame.width, 0)
 
-        let badgeRuntime = try runtime("gallery.public-photo", state: ["avatar": .string("peer:1")])
-        let badgeSize = LayoutEngine(measurer: Measurer()).size(badgeRuntime.root, CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
+        let badgePage = try makePage("gallery.public-photo", state: ["avatar": .string("peer:1")])
+        let badgeSize = badgePage.fittingSize()
         badge.setFrameSize(badgeSize)
         GalleryControlsOverlayLayout.place(badge: badge, caption: nil, in: slot, above: controls)
-        let badgeFrame = try frame("publicPhotoBadge", in: badgeRuntime, hostedBy: badge, relativeTo: pager)
+        let badgeFrame = try frame("publicPhotoBadge", in: badgePage, hostedBy: badge, relativeTo: pager)
         XCTAssertGreaterThan(raised(badgeFrame).minY, stripFrame.maxY)
         XCTAssertEqual(badgeFrame.midX, stripFrame.midX, accuracy: 1)
         XCTAssertTrue(gallery.hitTest(CGPoint(x: badgeFrame.midX, y: badgeFrame.midY)) === badge)
@@ -316,15 +301,15 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
 
         badge.removeFromSuperview()
         GalleryControlsOverlayLayout.place(badge: nil, caption: caption, in: slot, above: controls)
-        let captionRuntime = try runtime("gallery.caption", state: ["caption": .record([
+        let captionPage = try makePage("gallery.caption", state: ["caption": .record([
             "blocks": .list([]), "photo": .list([.record(["text": .string(publicPhotoTitle)])]),
             "photoWidth": .double(140), "photoHeight": .double(20), "spoken": .string(publicPhotoTitle),
         ])])
-        let captionFrame = raised(try frame("captionPhoto", in: captionRuntime, hostedBy: caption, relativeTo: pager))
+        let captionFrame = raised(try frame("captionPhoto", in: captionPage, hostedBy: caption, relativeTo: pager))
         XCTAssertGreaterThan(captionFrame.minY, stripFrame.maxY)
 
-        controlsRuntime.set("strip", .record(["items": .list([]), "selectedKey": .null, "revision": .int(2), "animated": .bool(false)]))
-        XCTAssertEqual(try frame("thumbs", in: controlsRuntime, hostedBy: controls, relativeTo: pager).width, 0)
+        controlsPage.runtime.set("strip", .record(["items": .list([]), "selectedKey": .null, "revision": .int(2), "animated": .bool(false)]))
+        XCTAssertEqual(try frame("thumbs", in: controlsPage, hostedBy: controls, relativeTo: pager).width, 0)
         caption.removeFromSuperview()
         pager.addSubview(badge)
         GalleryControlsOverlayLayout.place(badge: badge, caption: nil, in: slot, above: controls)

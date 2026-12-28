@@ -175,7 +175,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
     }
 }
 
-final class ChatDrawnWidgetControl: LoomHostedControl {
+final class ChatDrawnWidgetControl: LoomSlotView {
     private let content: HTMLInteractiveBubble
     private weak var owner: ChatLoomDrawnRows?
     private weak var item: ChatCompactWidgetMediaItem?
@@ -197,9 +197,9 @@ final class ChatDrawnWidgetControl: LoomHostedControl {
         apply(item, size: size)
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatCompactWidgetMediaItem else { return }
-        apply(item, size: element.frame.size)
+        apply(item, size: slot.frame.size)
     }
 
     private func apply(_ item: ChatCompactWidgetMediaItem, size: CGSize) {

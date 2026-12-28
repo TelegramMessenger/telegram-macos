@@ -115,10 +115,10 @@ public final class ChatWalletTransferSurface {
     private let registry: LoomHostText
     private let card: LoomHostedControl?, cardView: (any ChatWalletCardView)?
     private var badge = BadgeState() {
-        didSet { if badge != oldValue { view.runtime.set("badge", badge.value) } }
+        didSet { if badge != oldValue { view.set("badge", badge.value) } }
     }
     private var motion = MotionState() {
-        didSet { if motion != oldValue { view.runtime.set("motion", motion.value) } }
+        didSet { if motion != oldValue { view.set("motion", motion.value) } }
     }
     private var caption: TelegramTextLayout?
     private var captionPalette: Int?
@@ -201,18 +201,18 @@ public final class ChatWalletTransferSurface {
         guard layoutSize != size else { return }
         layoutSize = size
         if view.frame.size != size { view.setFrameSize(size) }
-        view.runtime.set("size", .list([.double(size.width), .double(size.height)]))
+        view.set("size", .list([.double(size.width), .double(size.height)]))
     }
 
     public func setSelecting(_ selecting: Bool) {
-        view.runtime.set("selecting", .bool(selecting))
+        view.set("selecting", .bool(selecting))
     }
 
     private func updateScale() {
         let scale = window?.backingScaleFactor ?? System.backingScale
         guard self.scale != scale else { return }
         self.scale = scale
-        view.runtime.set("scale", .double(scale))
+        view.set("scale", .double(scale))
     }
 
     public func update(item: any ChatServiceCardRow, data: ChatServicePayloads.WalletTransferData, animated _: Bool) {
@@ -223,7 +223,7 @@ public final class ChatWalletTransferSurface {
         screen.presentationOverride = item.presentation
         updateCaption(data.captionLayout)
         typealias Metrics = ChatServicePayloads.WalletTransferData
-        view.runtime.set("card", .record([
+        view.set("card", .record([
             "service": item.servicePill, "dark": .bool(item.presentation.colors.isDark),
             "encrypted": .bool(data.hasEncryptedComment),
             "label": .string((item as? HostedRowItem)?.accessibilityLabel ?? ""),
@@ -266,7 +266,7 @@ public final class ChatWalletTransferSurface {
             registry.unregister("wallet-caption")
             result = .null
         }
-        view.runtime.set("caption", result)
+        view.set("caption", result)
     }
 
     private func updateWalletSubscription(walletContext: (any ChatWalletContext)?, data: ChatServicePayloads.WalletTransferData, isSameMessage: Bool) {
@@ -397,7 +397,7 @@ public final class ChatWalletTransferSurface {
 
     private func setHeld(_ held: Bool) {
         cardView?.setCovered(held)
-        view.runtime.set("held", .bool(held))
+        view.set("held", .bool(held))
         view.updateNow()
     }
 

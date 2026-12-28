@@ -15,15 +15,10 @@ pub fn encode(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
         let width = i64::from_le_bytes(input[0..8].try_into().ok()?);
         let height = i64::from_le_bytes(input[8..16].try_into().ok()?);
         let quality = f64::from_le_bytes(input[16..24].try_into().ok()?);
-        let profile_len =
-            usize::try_from(u64::from_le_bytes(input[24..32].try_into().ok()?)).ok()?;
+        let profile_len = usize::try_from(u64::from_le_bytes(input[24..32].try_into().ok()?)).ok()?;
         let rest = &input[BASELINE_HEADER..];
         let (profile_bytes, rgba) = rest.split_at_checked(profile_len)?;
-        let profile = if profile_bytes.is_empty() {
-            None
-        } else {
-            Some(profile_bytes)
-        };
+        let profile = if profile_bytes.is_empty() { None } else { Some(profile_bytes) };
         encode_baseline(width, height, rgba, quality, profile)
     })
 }
@@ -32,12 +27,8 @@ pub fn photo_fits(_id: u64, input: &[u8], _output: &mut [u8]) -> bool {
     if input.len() != 16 {
         return false;
     }
-    let Ok(w) = input[0..8].try_into() else {
-        return false;
-    };
-    let Ok(h) = input[8..16].try_into() else {
-        return false;
-    };
+    let Ok(w) = input[0..8].try_into() else { return false };
+    let Ok(h) = input[8..16].try_into() else { return false };
     fits(i64::from_le_bytes(w), i64::from_le_bytes(h))
 }
 
@@ -69,9 +60,7 @@ pub fn photo_add(id: u64, input: &[u8], _output: &mut [u8]) -> bool {
     let Ok(mut slot) = kept.lock() else {
         return false;
     };
-    let ok = slot
-        .as_mut()
-        .is_some_and(|encoder| encoder.add_strip(input));
+    let ok = slot.as_mut().is_some_and(|encoder| encoder.add_strip(input));
     if !ok {
         *slot = None;
     }
@@ -156,11 +145,7 @@ pub fn writer_put(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     if (code & 255) + len > 32 || len > 31 {
         return false;
     }
-    let WriterSession {
-        writer,
-        buffer,
-        capacity,
-    } = &mut *session;
+    let WriterSession { writer, buffer, capacity } = &mut *session;
     let Some(writer) = writer.as_mut() else {
         return false;
     };

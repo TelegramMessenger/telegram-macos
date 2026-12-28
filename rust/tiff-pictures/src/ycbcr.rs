@@ -12,7 +12,7 @@ pub struct Ycbcr {
 }
 
 impl Ycbcr {
-    pub fn new(directory: &Directory, file: &FileBytes) -> Option<Self> {
+    pub fn new(directory: &Directory, file: &FileBytes) -> Option<Box<Self>> {
         let subsampling = match directory.has(Tag::YcbcrSubsampling) {
             true => directory.values(file, Tag::YcbcrSubsampling, 2)?,
             false => vec![2, 2],
@@ -46,30 +46,28 @@ impl Ycbcr {
         let luma_green = (1.0 - red - blue) / green;
         let red_green = -red * red_part / green;
         let blue_green = -blue * blue_part / green;
-        let table = |black: f64, scale: f64| {
-            let mut index = -1.0;
-            [0.0f32; 256].map(|_| {
-                index += 1.0;
-                ((index - black) * scale) as f32
-            })
-        };
-        let product = |black: f64, scale: f64, part: f64| {
-            let mut index = -1.0;
-            [0.0f32; 256].map(|_| {
-                index += 1.0;
-                ((index - black) * scale * part) as f32
-            })
-        };
-        Some(Self {
+        let mut tables = Box::new(Self {
             sub_x,
             sub_y,
-            luma: table(luma_black, luma_scale),
-            luma_green: product(luma_black, luma_scale, luma_green),
-            red: product(red_black, red_scale, red_part),
-            blue: product(blue_black, blue_scale, blue_part),
-            red_green: product(red_black, red_scale, red_green),
-            blue_green: product(blue_black, blue_scale, blue_green),
-        })
+            luma: [0.0; 256],
+            luma_green: [0.0; 256],
+            red: [0.0; 256],
+            blue: [0.0; 256],
+            red_green: [0.0; 256],
+            blue_green: [0.0; 256],
+        });
+        for index in 0..256 {
+            let luma = (index as f64 - luma_black) * luma_scale;
+            let red = (index as f64 - red_black) * red_scale;
+            let blue = (index as f64 - blue_black) * blue_scale;
+            tables.luma[index] = luma as f32;
+            tables.luma_green[index] = (luma * luma_green) as f32;
+            tables.red[index] = (red * red_part) as f32;
+            tables.blue[index] = (blue * blue_part) as f32;
+            tables.red_green[index] = (red * red_green) as f32;
+            tables.blue_green[index] = (blue * blue_green) as f32;
+        }
+        Some(tables)
     }
 
     pub fn block_bytes(&self) -> usize {

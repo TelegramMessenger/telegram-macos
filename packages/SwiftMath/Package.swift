@@ -15,7 +15,10 @@ let package = Package(
     targets: [
         .target(
             name: "SwiftMath",
-            dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")],
+            dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
+            ],
             path: "Sources/SwiftMath",
             resources: [
                 .copy("Resources/latinmodern-math.otf"),

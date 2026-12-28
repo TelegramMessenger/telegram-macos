@@ -551,8 +551,8 @@ public final class GalleryPageController: PageStripSource {
                 panel.show(photo: caption)
             }
             view.addSubview(panel.view)
-            _ = panel.view.handle("controlsChanged", [controlsDocument?.runtime.value(of: "captionBar") ?? .null])
-            if case let .record(inset)? = panel.view.runtime.value(of: "inset") {
+            _ = panel.view.handle("controlsChanged", [controlsDocument?.value(of: "captionBar") ?? .null])
+            if case let .record(inset)? = panel.view.value(of: "inset") {
                 panel.inset = CGSize(width: inset.dimension("x"), height: inset.dimension("y"))
             }
             panel.view.setFrameSize(GalleryCaptionScroll.panelSize(content: panel.contentSize, inset: panel.inset))

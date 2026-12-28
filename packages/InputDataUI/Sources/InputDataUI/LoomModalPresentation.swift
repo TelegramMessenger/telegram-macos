@@ -150,7 +150,7 @@ public enum LoomModals {
         for modal in LoomDocumentModal.presented {
             guard let controller = modal.content as? LoomNavigationHost, controller.hidesBarChromeAboveRoot,
                   let chrome = document(for: controller.chromeScreenId), chrome != currentDocument,
-                  modal.rootView.loomView.runtime.document != chrome else { continue }
+                  modal.rootView.loomView.pageDocument != chrome else { continue }
             modal.rootView.set(["titleSlide": .int(0), "dimMotion": .null])
             modal.rootView.loomView.update(context: ModalChromeState.context(controller: controller, interactions: modal.interactions), document: chrome)
             modal.updateAppearance()

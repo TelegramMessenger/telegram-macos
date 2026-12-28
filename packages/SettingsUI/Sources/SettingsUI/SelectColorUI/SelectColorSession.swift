@@ -345,7 +345,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             if name.hasPrefix("selectColorPattern:") { return self.context.map(SelectColorProfileBgHost.init) }
             if name.hasPrefix("selectColorStatus:") { return self.makeProfileStatusLayer(name) }
             if name.hasPrefix("selectColorIcon:") { return self.makeIconLayer(name) }
-            return self.purchaseLayer(element) ?? giftLayers(element)
+            return self.purchaseLayers(for: name)?(element) ?? giftLayers(element)
         }
         screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
         if opensPages { return }
@@ -877,9 +877,9 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         call.reply(.bool(true))
     }
 
-    fileprivate func purchaseLayer(_ element: Element) -> LoomHostedLayer? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, element.style.image == sticker else { return nil }
-        return header.layers?(element)
+    private func purchaseLayers(for name: String) -> LoomHostedLayerFactory? {
+        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, name == sticker else { return nil }
+        return header.layers
     }
 
     fileprivate func purchaseImageSource(for name: String) -> LoomImageSource? {
@@ -1017,7 +1017,7 @@ private func makeSelectColorImages(session: SelectColorSession, fallback: LoomIm
     }
 }
 
-private final class SelectColorProfileBgHost: LoomHostedArtwork {
+private final class SelectColorProfileBgHost: LoomSlotArtwork {
     private let context: any AccountContextProtocol
     private var pattern: PeerInfoSpawnEmojiPattern?
 
@@ -1026,8 +1026,8 @@ private final class SelectColorProfileBgHost: LoomHostedArtwork {
         super.init(playsMedia: false)
     }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
-        let parts = element.style.image.split(separator: ":").map(String.init)
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
+        let parts = slot.image.split(separator: ":").map(String.init)
         if parts.count == 6, let x = Double(parts[4]), let y = Double(parts[5]),
            let color = loomTheme.colorOrNil(ColorRef(string: parts[3])), let emojiId = Int64(parts[2]) {
             let pattern = self.pattern ?? {
@@ -1043,7 +1043,7 @@ private final class SelectColorProfileBgHost: LoomHostedArtwork {
     }
 }
 
-private final class SelectColorPreviewControl: LoomHostedControl {
+private final class SelectColorPreviewControl: LoomSlotView {
     private weak var session: SelectColorSession?
     private var rowView: HostedRowView?
     private var directPreview: (any HostedRowPreviewMount)?
@@ -1056,10 +1056,10 @@ private final class SelectColorPreviewControl: LoomHostedControl {
         super.init(LoomHostView())
     }
 
-    override func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {
-        let width = element.frame.width
-        guard width > 0, let item = session?.previewItem(width: width, sample: element.style.embedState) else { return }
-        let key = element.style.image
+    override func updateSlot(_ slot: any LoomMediaSlot, theme loomTheme: LoomTheme, animated: Bool) {
+        let width = slot.frame.width
+        guard width > 0, let item = session?.previewItem(width: width, sample: slot.embedState) else { return }
+        let key = slot.image
         let rowFrame = CGRect(x: 0, y: 0, width: width, height: item.height)
         if directPreview != nil || rowView != nil, boundItem === item, lastKey == key, lastWidth == width {
             directPreview?.place(in: rowFrame)

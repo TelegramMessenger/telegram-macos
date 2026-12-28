@@ -8,6 +8,12 @@ fn hash(bytes: &[u8]) -> u64 {
 
 #[test]
 fn the_two_backdrops_match_swift() {
+    let thread = std::thread::Builder::new();
+    let thread = if cfg!(debug_assertions) { thread } else { thread.stack_size(64 * 1024) };
+    thread.spawn(check_backdrops).unwrap().join().unwrap();
+}
+
+fn check_backdrops() {
     let mut backdrop = Backdrop::default();
     let mut output = vec![0; BYTES];
     for line in include_str!("backdrops.txt").lines() {

@@ -7,15 +7,15 @@ import LottiePlayer
 import PlatformServices
 import SwiftSignalKit
 
-private final class WebappBrowserLottieSurface: LoomLayerProvider {
+private final class WebappBrowserLottieSurface: LoomSlotLayer {
     private let player = LottieLayerPlayer(frame: .zero)
     private var value = ""
     private var look: (size: CGSize, scale: Int, color: PlatformColor)?
     var nativeContent: LoomHostLayer { player.layer }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let parts = element.style.image.split(separator: ":"), next = parts.count > 2 ? String(parts[2]) : ""
-        let shown = (size: size, scale: scale.animationScale, color: PlatformColor(theme.color(element.style.foreground, default: "text")))
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        let parts = slot.image.split(separator: ":"), next = parts.count > 2 ? String(parts[2]) : ""
+        let shown = (size: size, scale: scale.animationScale, color: PlatformColor(theme.color(slot.foreground, default: "text")))
         let restyled = look.map { $0 != shown } ?? true
         let sticker: LocalAnimatedSticker = parts.dropFirst().first == "more" ? .browser_more : next == "back" ? .browser_close_to_back : .browser_back_to_close
         guard size.width > 0, size.height > 0, next != value || restyled, let data = sticker.data else { return }
@@ -29,13 +29,9 @@ private final class WebappBrowserLottieSurface: LoomLayerProvider {
 final class BrowserToolbarLottie {
     private var lottieSurfaces: [String: Weak<WebappBrowserLottieSurface>] = [:]
 
-    func hostedLayer(_ element: Element) -> LoomHostedLayer? {
-        guard let prefix = ["webBrowser:backClose:", "webBrowser:more:"].first(where: element.style.image.hasPrefix) else { return nil }
-        var anchor = element.parent
-        while let candidate = anchor, candidate.style.id.isEmpty {
-            anchor = candidate.parent
-        }
-        let slot = prefix + (anchor?.style.id ?? "")
+    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        guard let prefix = ["webBrowser:backClose:", "webBrowser:more:"].first(where: element.image.hasPrefix) else { return nil }
+        let slot = prefix + (element.ancestorValue { $0.isEmpty ? nil : $0 } ?? "")
         if let existing = lottieSurfaces[slot]?.value {
             return existing
         }

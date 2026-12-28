@@ -258,7 +258,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     public var searchHandler: (() -> Void)?
     public var infoHandler: (() -> Void)? { didSet { if (oldValue == nil) != (infoHandler == nil) { needsLayout = true } } }
     public var infoVisible = false { didSet { if oldValue != infoVisible { syncCluster() } } }
-    public var showsForumSidebarButton: Bool { view.runtime.value(of: "sidebarMode")?.isTruthy == true }
+    public var showsForumSidebarButton: Bool { view.value(of: "sidebarMode")?.isTruthy == true }
     public var callHandler: (() -> Void)?
     public var doneHandler: (() -> Void)?
     public var menuContextMenu: (() -> LoomMenuHost?)?

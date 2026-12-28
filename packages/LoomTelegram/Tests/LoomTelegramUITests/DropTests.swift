@@ -56,8 +56,7 @@ extension DropTests {
     func testADropViewThatAppearsLaterRegisters() throws {
         let view = try makeView("state on = false\nVStack { if on { Rect().frame(width: 100, height: 100).onDropHover { } } }")
         XCTAssertTrue(view.registeredDraggedTypes.isEmpty)
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         XCTAssertTrue(view.registeredDraggedTypes.contains(.fileURL))
     }
 
@@ -171,16 +170,14 @@ extension DropTests {
 
     func testAFadeWithItsOwnCurveFadesInAndOutWithIt() throws {
         let view = try makeView("state on = false\nZStack { if on { Rect().frame(width: 50, height: 50).background(.accent).transition(.fade).animation(duration: 0.25, curve: \"easeOut\") } }.frame(width: 300, height: 200)")
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         var rect: Element?
         view.runtime.root.forEachDescendant { if $0.kind == .rect { rect = $0 } }
         let layer = try XCTUnwrap(rect?.renderObject as? CALayer)
         let appear = try XCTUnwrap(layer.animation(forKey: "appear") as? CABasicAnimation)
         XCTAssertEqual(appear.duration, 0.25, accuracy: 0.0001)
         XCTAssertEqual(appear.timingFunction, CAMediaTimingFunction(name: .easeOut))
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         let retire = try XCTUnwrap(layer.animation(forKey: "retire") as? CABasicAnimation)
         XCTAssertEqual(retire.duration, 0.25, accuracy: 0.0001)
         XCTAssertEqual(retire.timingFunction, CAMediaTimingFunction(name: .easeOut))
@@ -189,33 +186,32 @@ extension DropTests {
 
     func testAPlainFadeKeepsItsDefaultTiming() throws {
         let view = try makeView("state on = false\nZStack { if on { Rect().frame(width: 50, height: 50).background(.accent).transition(.fade) } }.frame(width: 300, height: 200)")
-        view.runtime.set("on", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(true))
         var rect: Element?
         view.runtime.root.forEachDescendant { if $0.kind == .rect { rect = $0 } }
         let layer = try XCTUnwrap(rect?.renderObject as? CALayer)
         let appear = try XCTUnwrap(layer.animation(forKey: "appear") as? CABasicAnimation)
         XCTAssertEqual(appear.duration, 0.2, accuracy: 0.0001)
         XCTAssertNil(appear.timingFunction)
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         XCTAssertNil(layer.animation(forKey: "retire"))
     }
 
     func testDropCardTargetedBorderFollowsThePointer() throws {
         let view = try makeView(zones)
         _ = view.draggingEntered(info(view, top))
-        var cards: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.style.onDrop != nil { cards.append($0) } }
+        let cards = view.elements(where: { $0.style.onDrop != nil })
         XCTAssertEqual(cards.count, 2)
+        let first = try XCTUnwrap(cards.first), second = try XCTUnwrap(cards.dropFirst().first)
+        let topLayer = try XCTUnwrap(view.attachmentLayer(for: first)), bottomLayer = try XCTUnwrap(view.attachmentLayer(for: second))
         let accent = view.theme.colors["accent"]
         let separator = view.theme.colors["separator"]
-        XCTAssertEqual((cards[0].renderObject as? CALayer)?.borderColor, accent)
-        XCTAssertEqual((cards[1].renderObject as? CALayer)?.borderColor, separator)
-        XCTAssertEqual((cards[0].renderObject as? CALayer)?.borderWidth, 2)
-        XCTAssertEqual(cards[0].frame.minY, 8)
-        XCTAssertEqual(cards[0].frame.height, 88)
-        XCTAssertEqual(cards[1].frame.height, 88)
-        XCTAssertEqual(cards[1].frame.minY, 104)
+        XCTAssertEqual(topLayer.borderColor, accent)
+        XCTAssertEqual(bottomLayer.borderColor, separator)
+        XCTAssertEqual(topLayer.borderWidth, 2)
+        XCTAssertEqual(first.frame.minY, 8)
+        XCTAssertEqual(first.frame.height, 88)
+        XCTAssertEqual(second.frame.height, 88)
+        XCTAssertEqual(second.frame.minY, 104)
     }
 }

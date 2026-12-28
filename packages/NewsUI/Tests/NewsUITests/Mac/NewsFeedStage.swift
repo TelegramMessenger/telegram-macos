@@ -29,15 +29,6 @@ final class NewsFeedStage {
         view.stepGlideReplay(interval)
     }
 
-    func glides(_ scroll: Element) -> Bool {
-        view.scrollContentLayers(of: scroll).first?.animation(forKey: LoomView.glideAnimationKey) != nil
-    }
-
-    func shown(_ scroll: Element) -> CGFloat {
-        guard let content = view.scrollContentLayers(of: scroll).first else { return scroll.scrollOffset.y }
-        return -(content.presentation()?.position.y ?? content.position.y)
-    }
-
     func wheel(_ delta: Int32, phase: Int64, momentum: Int64, on scroll: Element, at point: CGPoint?) throws {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)

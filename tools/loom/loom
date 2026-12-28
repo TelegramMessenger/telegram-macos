@@ -13,6 +13,22 @@ case "$1" in help|--help|-h) echo '  loom drive <screen-id>    open a mock and a
 export LOOM_DEVELOPER_CLI=1
 run_loom_binary() {
     if [ "$2" = "--print-bin-path" ]; then printf '%s\n' "$1"; exit 0; fi
+    case "$2" in
+        check|compile|*.loom)
+            local swift="$1"
+            shift
+            if [ "$1" = compile ]; then
+                shift
+                if [ "$#" = 0 ]; then echo 'usage: loom compile <input.loom> [-o output.loomb]' >&2; exit 2; fi
+                set -- "$@" --host-prelude
+            fi
+            if [ "${LOOM_SWIFT_COMPILER:-0}" = 1 ] || [ -n "${LOOM_BIN:-}" ] || [ "${2:-}" = --drive ]; then
+                if [ "$1" != check ] && [ "${2:-}" != --drive ]; then unset LOOM_DEVELOPER_CLI; fi
+                exec "$swift" "$@"
+            fi
+            exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "$key" "$@"
+            ;;
+    esac
     exec "$@"
 }
 if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
@@ -30,7 +46,7 @@ tree_key() {
     done
 }
 source_key() {
-    local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py rust) package input
+    local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py tools/loom/compiler.py rust) package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
     { tree_key "$root/packages/Loom" "${inputs[@]}" rust && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | git hash-object --stdin
 }

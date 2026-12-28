@@ -158,9 +158,9 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
 
     static func titleBar(_ screen: LoomScreenController, context: any AccountContextProtocol, peer: EnginePeer) -> LoomEmbeddedScreen? {
         guard let bar = LoomEmbeddedScreen(.bundled(id: "channel.eventlog.header", bundle: .module), environment: screen.environment, account: context, frame: .zero) else { return nil }
-        bar.view.runtime.set("peerId", .string(String(peer.id.toInt64())))
-        screen.observe("peerTitle") { [weak bar] in bar?.view.runtime.set("peerTitle", $0) }
-        screen.observe("barStatus") { [weak bar] in bar?.view.runtime.set("barStatus", $0) }
+        bar.view.set("peerId", .string(String(peer.id.toInt64())))
+        screen.observe("peerTitle") { [weak bar] in bar?.view.set("peerTitle", $0) }
+        screen.observe("barStatus") { [weak bar] in bar?.view.set("barStatus", $0) }
         screen.observe("searching") { [weak bar] in _ = bar?.handle("setSearching", [$0]) }
         screen.hostedTextInputResponder = { [weak bar] in bar?.view.textInputResponder(id: "search") }
         bar.onEvent = { [weak bar, weak screen] event, args in

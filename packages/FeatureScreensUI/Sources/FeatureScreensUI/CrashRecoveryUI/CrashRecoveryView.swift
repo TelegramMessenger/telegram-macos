@@ -91,14 +91,14 @@ final class CrashRecoveryView {
         return ceil(stack.frame.height)
     }
     func update(update: CrashRecoveryUpdate, state: CrashRecoveryUpdateState, openedExternal: Bool, animated: Bool) {
-        loomView.runtime.handle("setStatus", [
+        loomView.dispatch("setStatus", [
             updateKindValue(update),
             statusValue(state), .bool(openedExternal), .bool(animated)
         ])
         loomView.updateNow()
     }
     func setConfirming(_ confirming: Bool, animated: Bool) {
-        loomView.runtime.handle("setConfirming", [.bool(confirming), .bool(animated)])
+        loomView.dispatch("setConfirming", [.bool(confirming), .bool(animated)])
         loomView.updateNow()
     }
 }

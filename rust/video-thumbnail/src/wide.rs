@@ -6,24 +6,40 @@ const WHITE: f64 = 203.0;
 
 const ENCODED_COUNT: usize = 1 << 17;
 static ENCODED: LazyLock<Box<[u8; ENCODED_COUNT]>> = LazyLock::new(|| table(encode));
-static STANDARD: LazyLock<Tables> = LazyLock::new(|| Tables::new(0.0, standard_light, |_| 1.0));
-static HYBRID_LOG_GAMMA: LazyLock<Tables> = LazyLock::new(|| Tables::new(0.0, hybrid_light, hybrid_gain));
-static PERCEPTUAL_QUANTIZER: LazyLock<Tables> =
-    LazyLock::new(|| Tables::new(1.0, |code| nits(code) / WHITE, |light| roll_off(light, 1000.0)));
+static STANDARD: LazyLock<Tables> = LazyLock::new(|| Tables::new(standard_light, Gain::None));
+static HYBRID_LOG_GAMMA: LazyLock<Tables> =
+    LazyLock::new(|| Tables::new(hybrid_light, Gain::Luminance(table(|index| hybrid_gain(step(index)) as f32))));
+static PERCEPTUAL_QUANTIZER: LazyLock<Tables> = LazyLock::new(|| {
+    let light = |code| nits(code) / WHITE;
+    let peaks = table(|code| {
+        let peak = light(f64::from(code) / 1023.0) as f32;
+        roll_off(step(peak.to_bits() >> 16), 1000.0) as f32
+    });
+    Tables::new(light, Gain::Brightest(peaks))
+});
+
+fn step(index: u32) -> f64 {
+    f64::from(f32::from_bits((index.max(111 << 7) << 16) + (1 << 15)))
+}
+
+enum Gain {
+    None,
+    Brightest(Box<[f32; 1024]>),
+    Luminance(Box<[f32; 1 << 16]>),
+}
 
 struct Tables {
     inputs: [Box<[[f32; 4]; 1024]>; 3],
-    peaks: Box<[f32; 1024]>,
-    gains: Box<[f32; 1 << 16]>,
+    gain: Gain,
 }
 
 impl Tables {
-    fn new(peak_share: f64, light: impl Fn(f64) -> f64, gain: impl Fn(f64) -> f64) -> Self {
+    fn new(light: impl Fn(f64) -> f64, gain: Gain) -> Self {
         let lights: Vec<f64> = (0..=1023).map(|code| light(f64::from(code) / 1023.0)).collect();
         let column = |[red, green, blue, luminance]: [f64; 4]| {
             table(|code| {
                 let light = lights[code as usize];
-                let level = luminance * (1.0 - peak_share) * light;
+                let level = luminance * light;
                 [(red * light) as f32, (green * light) as f32, (blue * light) as f32, level as f32]
             })
         };
@@ -33,8 +49,7 @@ impl Tables {
                 column([-0.587641, 1.1329, -0.100579, 0.678]),
                 column([-0.07285, -0.008349, 1.11873, 0.0593]),
             ],
-            peaks: table(|code| (lights[code as usize] * peak_share) as f32),
-            gains: table(|high| gain(f64::from(f32::from_bits((high.max(111 << 7) << 16) + (1 << 15)))) as f32),
+            gain,
         }
     }
 }
@@ -100,6 +115,15 @@ impl Tables {
     }
 
     fn places(&self, codes: &[[u16; 4]; 4]) -> [[u32; 4]; 4] {
+        match &self.gain {
+            Gain::None => self.apply(codes, |_, _| 1.0),
+            Gain::Brightest(peaks) => self.apply(codes, |_, peak| peaks[peak]),
+            Gain::Luminance(gains) => self.apply(codes, |level, _| gains[(level.to_bits() >> 16) as usize]),
+        }
+    }
+
+    #[inline(always)]
+    fn apply(&self, codes: &[[u16; 4]; 4], gain: impl Fn(f32, usize) -> f32) -> [[u32; 4]; 4] {
         let mut places = [[0; 4]; 4];
         for (places, code) in places.iter_mut().zip(codes) {
             let [blue, green, red, _] = code.map(|code| usize::from(code) % 1024);
@@ -111,8 +135,7 @@ impl Tables {
             for at in 0..4 {
                 light[at] += third[at];
             }
-            let level = light[3] + self.peaks[red.max(green).max(blue)];
-            let gain = self.gains[(level.to_bits() >> 16) as usize];
+            let gain = gain(light[3], red.max(green).max(blue));
             for at in 0..4 {
                 places[at] = (light[at] * gain).to_bits() >> 15;
             }

@@ -61,23 +61,14 @@ public final class StarsEffectLayer {
     }
 }
 
-private final class StatusEmojiLayer: LoomLayerProvider {
+private final class StatusEmojiLayer: LoomHostedArtwork {
     private let sticker: InlineStickerItemLayer
-
     init(_ sticker: InlineStickerItemLayer) {
         self.sticker = sticker
+        super.init(sticker)
         sticker.isPlayable = false
     }
-
-    var nativeContent: LoomHostLayer { sticker }
-
-    var playsMedia: Bool { true }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-
-    func setPlayable(_ playable: Bool) {
-        sticker.isPlayable = playable
-    }
+    override func playbackChanged() { sticker.isPlayable = isPlayable }
 }
 
 public final class PremiumStatusLayer {
@@ -155,12 +146,12 @@ public final class PremiumStatusLayer {
         }
     }
 
-    private func makeSticker(_ element: Element) -> LoomHostedLayer? {
-        let parts = element.style.image.split(separator: ":")
+    private func makeSticker(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+        let parts = element.image.split(separator: ":")
         guard parts.count == 5, parts[0] == "statusEmoji", let fileId = Int64(parts[1]), let width = Double(parts[3]), let height = Double(parts[4]),
               let source, let host else { return nil }
         let loops = parts[2] == "1"
-        let tint = PlatformColor(host.theme.color(element.style.tint, default: "accent"))
+        let tint = PlatformColor(host.theme.color(element.tint, default: "accent"))
         let previous = sticker?.fileId == fileId ? sticker : nil
         let current = InlineStickerItemLayer(account: source.account, inlinePacksContext: source.inlinePacksContext,
                                              emoji: .init(fileId: fileId, file: previous?.file, emoji: ""), size: CGSize(width: width, height: height),

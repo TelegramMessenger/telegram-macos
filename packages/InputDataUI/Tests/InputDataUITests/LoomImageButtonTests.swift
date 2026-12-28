@@ -13,7 +13,7 @@ final class LoomImageButtonTests: XCTestCase {
     private func click(_ loom: LoomView, id: String) throws {
         loom.updateNow()
         let el = try XCTUnwrap(loom.element(id: id))
-        if !el.style.disabled, let action = el.style.onTap { loom.runtime.perform(action: action, on: el) }
+        if try !XCTUnwrap(loom.visualStyle(ofElement: id)).disabled, let action = el.style.onTap { loom.runtime.perform(action: action, on: el) }
     }
     func testTapDisabledLongPressTooltipAndAccessibility() throws {
         let document = try LoomScreenSource.bundled(id: "ui.imagebutton", bundle: .module).bundledDocument()

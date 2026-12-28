@@ -2,7 +2,7 @@ import InlineStickerLayer
 import LoomCore
 import LoomUI
 import PlatformServices
-final class StoryViewerArtwork: LoomHostedArtwork {
+final class StoryViewerArtwork: LoomSlotArtwork {
     typealias Make = (CGSize, PlatformHost?) -> InlineStickerItemLayer?
 
     private let make: Make
@@ -17,7 +17,7 @@ final class StoryViewerArtwork: LoomHostedArtwork {
     override func hostChanged() { sticker?.superview = host }
     override func playbackChanged() { sticker?.isPlayable = isPlayable }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
         sticker?.removeFromSuperlayer()
@@ -41,8 +41,8 @@ final class StoryChromeHub {
     var layerMakers: [String: StoryViewerArtwork.Make] = [:]
     private var layers: [String: WeakLayer] = [:]
 
-    func hostedLayer(for element: Element) -> LoomHostedLayer? {
-        let name = element.style.image
+    func hostedLayer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+        let name = element.image
         guard let make = layerMakers[name] else { return nil }
         layers = layers.filter { $0.value.value != nil }
         let layer = StoryViewerArtwork(playsMedia: true, make)

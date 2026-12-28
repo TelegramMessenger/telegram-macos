@@ -31,12 +31,11 @@ impl Turn {
 
 pub fn transpose<const COUNT: usize>(
     tile: &[[[Block; COUNT]; SIDE]; COUNT],
-    turned: &mut [[[Block; COUNT]; SIDE]; COUNT],
+    across: usize,
+    turned: &mut [[Block; COUNT]; SIDE],
 ) {
-    for (across, turned) in turned.iter_mut().enumerate() {
-        for (down, rows) in tile.iter().enumerate() {
-            transpose_block(rows, across, turned, down);
-        }
+    for (down, rows) in tile.iter().enumerate() {
+        transpose_block(rows, across, turned, down);
     }
 }
 

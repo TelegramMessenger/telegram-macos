@@ -6,14 +6,6 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-extension XCTestCase {
-    func firstText(_ view: LoomView) -> Element {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.kind == .text { found = $0 } }
-        return found!
-    }
-}
-
 final class AttributedCopyTests: XCTestCase {
     private final class Box {
         var copied: [NSAttributedString] = []
@@ -29,9 +21,7 @@ final class AttributedCopyTests: XCTestCase {
         if attributed { context.copyAttributedText = { [weak box] in box?.copied.append($0); return true } }
         context.textMenu = { [weak box] _, menu in box?.menus.append(menu) }
         let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
+        let (_, window) = makeWindowedView(view)
         return (view, window, box)
     }
 
@@ -40,8 +30,8 @@ final class AttributedCopyTests: XCTestCase {
     func testCopyHandsTheSelectionWithFontsAndLinks() throws {
         let (view, window, box) = try makeView(source)
         _ = window
-        let e = firstText(view)
-        let string = (e.textLayout as! TextBox).string
+        let e = try text(view, prefix: "")
+        let string = try XCTUnwrap(view.textBox(e)).string
         view.setTextSelection(e, NSRange(location: 0, length: string.length))
         view.copy(nil)
         XCTAssertTrue(box.plain.isEmpty, "the attributed copier takes precedence")
@@ -62,8 +52,8 @@ final class AttributedCopyTests: XCTestCase {
 
     func testAPartialSelectionKeepsOnlyItsPartOfTheLink() throws {
         let (view, _, box) = try makeView(source)
-        let e = firstText(view)
-        let string = (e.textLayout as! TextBox).string
+        let e = try text(view, prefix: "")
+        let string = try XCTUnwrap(view.textBox(e)).string
         let start = string.range(of: "site").location
         view.setTextSelection(e, NSRange(location: start, length: string.length - start))
         view.copy(nil)
@@ -76,7 +66,7 @@ final class AttributedCopyTests: XCTestCase {
 
     func testWithoutAnAttributedCopierCopyStaysPlain() throws {
         let (view, _, box) = try makeView(source, attributed: false)
-        let e = firstText(view)
+        let e = try text(view, prefix: "")
         view.setTextSelection(e, NSRange(location: 0, length: 3))
         view.copy(nil)
         XCTAssertEqual(box.plain, ["Pay"])
@@ -85,8 +75,8 @@ final class AttributedCopyTests: XCTestCase {
 
     func testTheTextMenuCarriesTheAttributedSelection() throws {
         let (view, window, box) = try makeView(source)
-        let e = firstText(view)
-        let textBox = e.textLayout as! TextBox
+        let e = try text(view, prefix: "")
+        let textBox = try XCTUnwrap(view.textBox(e))
         view.setTextSelection(e, NSRange(location: 0, length: 3))
         let index = 1
         let x = textBox.origins[0].x + CTLineGetOffsetForStringIndex(textBox.lines[0], index, nil) + 1

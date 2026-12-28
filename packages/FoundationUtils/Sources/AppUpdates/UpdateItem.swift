@@ -85,7 +85,7 @@ extension UpdateItem {
         func string() -> String? {
             guard let length = count() else { return nil }
             defer { cursor += length }
-            return String(validating: bytes[cursor..<(cursor + length)], as: UTF8.self)
+            return String(decoding: bytes[cursor..<(cursor + length)], as: UTF8.self)
         }
         guard let groups = count(minimumBytes: 12) else { return nil }
         var items: [UpdateItem] = []

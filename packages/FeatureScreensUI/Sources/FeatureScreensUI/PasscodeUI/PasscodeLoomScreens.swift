@@ -25,12 +25,12 @@ final class PasscodeFormHost: LoomBoundLibrary, LoomAppDataHost {
             call.send("measured", [.int(PasscodeStrengthEstimator.level(secret(call, "passcode.new")))])
             return
         }
-        guard let runtime = (call.origin as? LoomView)?.runtime,
-              let mode = PasscodeMode(id: runtime.value(of: "mode")?.asString, enabled: runtime.value(of: "enabled")?.isTruthy == true) else { return }
+        guard let view = call.origin as? LoomView,
+              let mode = PasscodeMode(id: view.value(of: "mode")?.asString, enabled: view.value(of: "enabled")?.isTruthy == true) else { return }
         switch request.fields {
         case let .checkNewPasscode(event, walletResetConfirmed): checkNew(event, walletResetConfirmed, call)
         case let .verifyCurrentPasscode(event): verifyCurrent(event, call)
-        case let .applyPasscode(event, walletResetConfirmed): apply(event, walletResetConfirmed, mode, installsForWallet: runtime.value(of: "installsForWallet")?.isTruthy == true, call)
+        case let .applyPasscode(event, walletResetConfirmed): apply(event, walletResetConfirmed, mode, installsForWallet: view.value(of: "installsForWallet")?.isTruthy == true, call)
         default: break
         }
     }

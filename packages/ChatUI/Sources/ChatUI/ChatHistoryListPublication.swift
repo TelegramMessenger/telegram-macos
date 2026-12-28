@@ -269,7 +269,7 @@ extension ChatLoomHistoryList {
 
     private func realizedKeys(owner: ChatLoomDrawnRows) -> Set<Int> {
         var result = Set(owner.realizedKeyView)
-        if let lazyForEach = root.runtime.lazyForEaches.first,
+        if let lazyForEach = root.pageLists.first,
            let lazy = lazyForEach.lazyRows,
            let span = lazyForEach.realizedSpan {
             let lower = max(0, span.lowerBound)
@@ -311,15 +311,14 @@ extension ChatLoomHistoryList {
 
     private func publish(_ batch: LoomReversedTableBatch, animated: Bool, list: [HostedRowItem]) {
         preparePublication(list)
-        let runtime = root.runtime
-        let synchronized = runtime.value(of: "rows")?.asList?.count == batch.previousCount
+        let synchronized = root.listCount(of: "rows") == batch.previousCount
         let operations = synchronized ? batch.operations : nil
         if operations?.isEmpty != true {
             let replacement = batch.completeRows ?? (operations == nil ? batch.replacement(for: rows) : nil)
             updatePublishedRows(animated: animated) {
                 rows = []
-                rows = Self.publishRows(to: runtime, updates: operations, expectedCount: list.count) {
-                    replacement ?? batch.replacement(for: runtime.value(of: "rows")?.asList ?? []) ?? order.enumerated().map { index, key in
+                rows = Self.publishRows(to: root.pageSession, updates: operations, expectedCount: list.count) {
+                    replacement ?? batch.replacement(for: root.value(of: "rows")?.asList ?? []) ?? order.enumerated().map { index, key in
                         let item = list[list.count - 1 - index]
                         return LoomTableRow.row(height: rowHeight(item), key: key, revision: delivery.lastDrawnRevision)
                     }
@@ -329,9 +328,8 @@ extension ChatLoomHistoryList {
         finishPublication(list)
     }
 
-    static func publishRows(to runtime: LoomRuntime, updates: [LoomListOp]?, expectedCount: Int, fallback: () -> [Value]) -> [Value] {
-        let result = runtime.publishList("rows", updates: updates, count: expectedCount, fallback: fallback)
-        return result.rows
+    static func publishRows(to page: any LoomStateSession, updates: [LoomListOp]?, expectedCount: Int, fallback: () -> [Value]) -> [Value] {
+        page.publishList("rows", updates: updates, count: expectedCount, fallback: fallback).rows
     }
 
     private func scheduleInsertClear() {
@@ -384,8 +382,8 @@ extension ChatLoomHistoryList {
         if !operations.isEmpty {
             updatePublishedRows(animated: false) {
                 rows = []
-                rows = Self.publishRows(to: root.runtime, updates: operations, expectedCount: list.count) {
-                    var updated = root.runtime.value(of: "rows")?.asList ?? []
+                rows = Self.publishRows(to: root.pageSession, updates: operations, expectedCount: list.count) {
+                    var updated = root.value(of: "rows")?.asList ?? []
                     for (index, value) in sortedReplacements where index < updated.count {
                         updated[index] = value
                     }

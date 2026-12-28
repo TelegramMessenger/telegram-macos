@@ -146,17 +146,16 @@ private func exportNotice(_ event: String, _ arguments: [Value] = [], context: a
 public func showExportBanner(in context: any AccountContextProtocol) {
     let navigation = context.bindings.rootNavigation()
     guard let session = runningExport.session as? ExportSession, let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let screen = LoomEmbeddedScreen(.bundled(id: "export.banner", bundle: .module), environment: environment, account: context, frame: navigation.view.bounds, state: ["accountExport": .bool(session.state.kind == .account), "data": session.state.value()]),
-          let banner = screen.view.element(id: "banner") else { return }
+          let screen = LoomEmbeddedScreen(.bundled(id: "export.banner", bundle: .module), environment: environment, account: context, frame: navigation.view.bounds, state: ["accountExport": .bool(session.state.kind == .account), "data": session.state.value()]) else { return }
     screen.onEvent = { [weak window = context.hostWindow] event, _ in
         if event == "showProgress" { _ = presentRunningExport(session, in: window) }
     }
     session.banners.add((session.changes |> deliverOnMainQueue).start(next: { [weak navigation, weak screen, weak session] in
         guard let session else { return }
         if session.hidesBanner { navigation?.hideHeader(.additional) }
-        screen?.view.runtime.set("data", session.state.value())
+        screen?.view.set("data", session.state.value())
     }))
-    let height = screen.view.layoutEngine.size(banner, CGSize(width: navigation.view.bounds.width, height: .infinity)).height
+    let height = screen.view.measurePage(in: CGSize(width: navigation.view.bounds.width, height: .infinity)).height
     navigation.headerOwners[.additional] = screen
     navigation.showHeader(.additional, view: screen.view, height: height)
 }

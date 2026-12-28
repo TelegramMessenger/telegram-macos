@@ -12,7 +12,7 @@ import TelegramTheme
 import Colors
 
 @available(macOS 12, *)
-final class RichTextButtonPreview: LoomHostedControl {
+final class RichTextButtonPreview: LoomSlotView {
     static let colors: [String: ButtonColor] = ["primary": .primary, "danger": .danger, "success": .success]
     struct Spec: Equatable {
         let actionKind: String
@@ -26,8 +26,8 @@ final class RichTextButtonPreview: LoomHostedControl {
         return Spec(actionKind: String(parts[1]), style: String(parts[2]), label: String(parts[3]))
     }
 
-    static func control(_ element: Element, button: ButtonRef) -> RichTextButtonPreview? {
-        parse(element.style.image).flatMap { RichTextButtonPreview(spec: $0, button: button) }
+    static func control(_ element: any LoomMediaSlot, button: ButtonRef) -> RichTextButtonPreview? {
+        parse(element.image).flatMap { RichTextButtonPreview(spec: $0, button: button) }
     }
 
     private static let source = LoomScreenSource.bundled(id: "chat.rich_editor.inline_button.preview", bundle: .module)
@@ -54,18 +54,18 @@ final class RichTextButtonPreview: LoomHostedControl {
         loom.acceptsFocus = false
     }
 
-    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        if let next = Self.parse(element.style.image), next != spec {
+    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        if let next = Self.parse(slot.image), next != spec {
             spec = next
-            loom.runtime.set("actionKind", .string(next.actionKind))
-            loom.runtime.set("style", .string(next.style))
-            loom.runtime.set("label", .string(next.label))
+            loom.set("actionKind", .string(next.actionKind))
+            loom.set("style", .string(next.style))
+            loom.set("label", .string(next.label))
         }
         let current = appAppearance
         if !appearance.isValueEqual(to: current) {
             appearance = current
-            let generation = loom.runtime.value(of: "appearance")?.asInt ?? 0
-            loom.runtime.set("appearance", .int(generation + 1))
+            let generation = loom.value(of: "appearance")?.asInt ?? 0
+            loom.set("appearance", .int(generation + 1))
             loom.update(context: Self.context(theme: theme, libraries: libraries))
         } else if loom.theme.identity != theme.identity {
             loom.theme = Self.context(theme: theme, libraries: libraries).theme

@@ -19,7 +19,7 @@ func installSettings() {
 }
 
 extension LoomAppDataAccountHooks {
-    mutating func connectSettingsPages(_: any AppAccountContext) {
+    mutating func connectSettingsPages(_ context: any AppAccountContext) {
         nightModeChanged = SettingsUI.nightModeChanged
     }
 }

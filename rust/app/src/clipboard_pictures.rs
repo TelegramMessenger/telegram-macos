@@ -1,7 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use telegram_clipboard_pictures::{
-    Bitmap, MAXIMUM_PASTED_BITMAP_BYTES, MAXIMUM_PIXELS, bitmap_bytes as total_bitmap_bytes,
-    write_bitmap as encode_dib,
+    Bitmap, MAXIMUM_PASTED_BITMAP_BYTES, MAXIMUM_PIXELS, bitmap_bytes as total_bitmap_bytes, write_bitmap as encode_dib,
 };
 
 const HEADER_BYTES: usize = 40;
@@ -52,8 +51,7 @@ pub fn probe_bitmap(max_pixels: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(bitmap) = open_bitmap(max_pixels, input) else {
         return false;
     };
-    let (Ok(width), Ok(height)) = (u32::try_from(bitmap.width), u32::try_from(bitmap.height))
-    else {
+    let (Ok(width), Ok(height)) = (u32::try_from(bitmap.width), u32::try_from(bitmap.height)) else {
         return false;
     };
     output[0..4].copy_from_slice(&width.to_le_bytes());

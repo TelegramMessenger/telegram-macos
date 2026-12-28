@@ -10,16 +10,6 @@ final class ButtonStateTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String) throws -> LoomView {
-        try makeButtonTestView(source, windows: &windows)
-    }
-
-    private func button(_ view: LoomView) throws -> Element {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.kind == .button { found = $0 } }
-        return try XCTUnwrap(found)
-    }
-
     private func background(_ e: Element) -> CGColor? { (e.renderObject as? CALayer)?.backgroundColor }
 
     func testNewPropertiesSurviveTheBinaryRoundTrip() throws {
@@ -31,8 +21,8 @@ final class ButtonStateTests: WindowTestCase {
     }
 
     func testHoverPressAndReleaseFollowTGUIKitStates() throws {
-        let view = try makeView("VStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"card\", hover: \"track\", highlight: \"surface\").onTap { emit(\"tap\") } }")
-        let b = try button(view)
+        let view = try makeButtonTestView("VStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"card\", hover: \"track\", highlight: \"surface\").onTap { emit(\"tap\") } }")
+        let b = try firstElement(view, .button)
         let theme = view.theme
         XCTAssertEqual(background(b), theme.colors["card"])
         view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
@@ -47,8 +37,8 @@ final class ButtonStateTests: WindowTestCase {
     }
 
     func testPressColorAndPressScaleApplyTogether() throws {
-        let view = try makeView("VStack { TextButton(title: \"Send\", width: 200, height: 40, highlight: \"surface\", scale: 1.03).onTap { emit(\"tap\") } }")
-        let b = try button(view)
+        let view = try makeButtonTestView("VStack { TextButton(title: \"Send\", width: 200, height: 40, highlight: \"surface\", scale: 1.03).onTap { emit(\"tap\") } }")
+        let b = try firstElement(view, .button)
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
         XCTAssertEqual(background(b), view.theme.colors["surface"])
         XCTAssertNotNil((b.renderObject as? CALayer)?.animation(forKey: LoomView.pressScaleKey))
@@ -56,8 +46,8 @@ final class ButtonStateTests: WindowTestCase {
     }
 
     func testDisabledButtonIgnoresHoverPressAndTap() throws {
-        let view = try makeView("state taps = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"card\", hover: \"track\", highlight: \"surface\", enabled: false).onTap { taps += 1 } }")
-        let b = try button(view)
+        let view = try makeButtonTestView("state taps = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"card\", hover: \"track\", highlight: \"surface\", enabled: false).onTap { taps += 1 } }")
+        let b = try firstElement(view, .button)
         view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view))
         XCTAssertEqual(background(b), view.theme.colors["card"])
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
@@ -68,8 +58,8 @@ final class ButtonStateTests: WindowTestCase {
     }
 
     func testSelectedShowsTheHighlightBackground() throws {
-        let view = try makeView("VStack { ImageButton(image: \"x\", width: 40, height: 40, background: \"card\", highlight: \"surface\", selected: true) }")
-        XCTAssertEqual(background(try button(view)), view.theme.colors["surface"])
+        let view = try makeButtonTestView("VStack { ImageButton(image: \"x\", width: 40, height: 40, background: \"card\", highlight: \"surface\", selected: true) }")
+        XCTAssertEqual(background(try firstElement(view, .button)), view.theme.colors["surface"])
     }
 
     func testLongPressRunsOnceAndSkipsTheTap() throws {
@@ -77,8 +67,8 @@ final class ButtonStateTests: WindowTestCase {
         var pendingLongPress: DispatchWorkItem?
         LoomView.scheduleLongPressWork = { _, item in pendingLongPress = item }
         defer { LoomView.scheduleLongPressWork = savedSchedule }
-        let view = try makeView("state taps = 0\nstate longs = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40).onTap { taps += 1 }.onLongPress { longs += 1 } }")
-        let b = try button(view)
+        let view = try makeButtonTestView("state taps = 0\nstate longs = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40).onTap { taps += 1 }.onLongPress { longs += 1 } }")
+        let b = try firstElement(view, .button)
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
         if let item = pendingLongPress, !item.isCancelled { item.perform() }
         view.mouseUp(with: mouse(.leftMouseUp, at: b, in: view))
@@ -98,8 +88,8 @@ final class ButtonStateTests: WindowTestCase {
         var pendingLongPress: DispatchWorkItem?
         LoomView.scheduleLongPressWork = { _, item in pendingLongPress = item }
         defer { LoomView.scheduleLongPressWork = savedSchedule }
-        let view = try makeView("state taps = 0\nstate longs = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40).onTap { taps += 1 }.onLongPress { longs += 1 } }")
-        let b = try button(view)
+        let view = try makeButtonTestView("state taps = 0\nstate longs = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40).onTap { taps += 1 }.onLongPress { longs += 1 } }")
+        let b = try firstElement(view, .button)
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))
         view.mouseDragged(with: mouse(.leftMouseDragged, at: b, in: view, dx: 10))
         if let item = pendingLongPress, !item.isCancelled { item.perform() }
@@ -110,17 +100,8 @@ final class ButtonStateTests: WindowTestCase {
     }
 
     func testButtonViewIsReleased() throws {
-        weak var weakView: LoomView?
-        autoreleasepool {
-            let view = try? makeView("VStack { TextButton(title: \"Send\", width: 200, height: 40, hover: \"track\").onTap { emit(\"tap\") }.onLongPress { emit(\"long\") } }")
-            if let view = view, let b = try? button(view) { view.mouseMoved(with: mouse(.mouseMoved, at: b, in: view)); view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view)) }
-            weakView = view
-            closeTestWindows(detach: true)
+        try assertPressedViewReleased {
+            try makeButtonTestView("VStack { TextButton(title: \"Send\", width: 200, height: 40, hover: \"track\").onTap { emit(\"tap\") }.onLongPress { emit(\"long\") } }")
         }
-        let deadline = Date().addingTimeInterval(5)
-        while weakView != nil && Date() < deadline {
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertNil(weakView)
     }
 }

@@ -38,7 +38,6 @@ final class StoryStreamSession {
     func update(_ screen: LoomEmbeddedScreen, state: GroupCallMessagesContext.State, arguments: StoryArguments, hidden: Bool, animated: Bool) -> Bool {
         let call = arguments.interaction.presentation.mediaCall
         let now = arguments.context.timestamp
-        let runtime = screen.view.runtime
         let input: Value = .record([
             "messages": facts(state.messages, prefix: "ssm."), "pinned": facts(state.pinnedMessages, prefix: "ssf."),
             "now": .int(Int(now)), "time": .double(PlatformClock.now), "animated": .bool(animated),
@@ -46,7 +45,7 @@ final class StoryStreamSession {
             "me": .string(LoomPeerAvatars.name(call?.state?.myPeerId ?? arguments.context.peerId)),
             "top": .list((call?.messages?.topStars ?? []).map { .string($0.peerId.map(LoomPeerAvatars.name) ?? "") })
         ])
-        guard runtime.handle("prepareStream", [input]), case let .record(plan)? = runtime.value(of: "streamPlan"),
+        guard screen.view.dispatch("prepareStream", [input]), case let .record(plan)? = screen.view.value(of: "streamPlan"),
               let messages = plan["rows"]?.asList, let pins = plan["fixed"]?.asList else { return false }
 
         var next: [String: StoryStreamRow] = [:]

@@ -173,7 +173,7 @@ final class InstantPageStack {
     }
 }
 
-private final class InstantPageStackPageControl: LoomHostProvider {
+private final class InstantPageStackPageControl: LoomSlotControl {
     private let controller: LoomScreenController
 
     var nativeHost: LoomHost { controller.view }
@@ -185,7 +185,7 @@ private final class InstantPageStackPageControl: LoomHostProvider {
         view.autoresizingMask = []
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         view.layer?.backgroundColor = theme.colors["background"]
     }
 }

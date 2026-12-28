@@ -1,0 +1,9 @@
+state pills = true
+VStack {
+    ZStack(alignment: .topLeading) {
+        ZStack {}.frame(width: 40, height: 40).glass(radius: 20).id("a")
+        ZStack {}.frame(width: 200, height: 40).glass(radius: 20).offsetX(44).id("t")
+        ZStack {}.frame(width: 40, height: 40).glass(radius: 20).offsetX(200).id("v")
+        if pills { ZStack {}.frame(width: 200, height: 40).glass(radius: 20).offsetX(44).id("same") }
+    }.frame(width: 300, height: 60).glassGroup(spacing: 5).id("group")
+}

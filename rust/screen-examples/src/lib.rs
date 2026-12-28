@@ -5,7 +5,9 @@ mod lookup;
 mod scanner;
 mod words;
 
-pub use lookup::{Example, File, Found, Index, KeyUses};
+pub use lookup::{
+    Example, File, Found, Index, KeyUses, OwnedExample, OwnedFile, OwnedFound, OwnedIndex, OwnedKeyUses,
+};
 
 use known::Known;
 use std::borrow::Cow;
@@ -245,4 +247,143 @@ pub fn scan(sources: &[&str], vocabulary: &Vocabulary<'_>) -> Option<Scan> {
         collector.result.keys[index as usize] = name;
     }
     Some(collector.result)
+}
+
+fn is_whitespace_or_newline(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n'
+            | '\u{000b}'
+            | '\u{000c}'
+            | '\r'
+            | ' '
+            | '\u{0085}'
+            | '\u{00a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
+}
+
+fn split_swift_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
+    let bytes = source.as_bytes();
+    let mut start = 0usize;
+    let mut done = false;
+    std::iter::from_fn(move || {
+        if done {
+            return None;
+        }
+        let mut i = start;
+        while i < bytes.len() {
+            if bytes[i] == b'\n' && (i == 0 || bytes[i - 1] != b'\r') {
+                let piece = &source[start..i];
+                let at = start;
+                start = i + 1;
+                return Some((at, piece));
+            }
+            i += 1;
+        }
+        done = true;
+        let at = start;
+        Some((at, &source[start..]))
+    })
+}
+
+impl Collector<'_> {
+    fn record_unbounded(&mut self, name: &str, line: &Line, start: usize) {
+        let id = match self.names.get(name) {
+            Some(&id) => id,
+            None => {
+                let id = self.names.len() as u32;
+                self.names.insert(name.to_owned(), id);
+                self.previous.push((usize::MAX, 0));
+                id
+            }
+        };
+        let prior = &mut self.previous[id as usize];
+        if (start..self.result.uses.len()).contains(&prior.0) {
+            if prior.1 != line.number {
+                self.result.uses[prior.0].count += 1;
+                prior.1 = line.number;
+            }
+        } else {
+            *prior = (self.result.uses.len(), line.number);
+            self.result.uses.push(Use {
+                key: id,
+                first: line.clone(),
+                count: 1,
+            });
+        }
+    }
+
+    fn screen_all(&mut self, source: &str, vocabulary: &Vocabulary<'_>) {
+        let start = self.result.uses.len();
+        let mut key = String::new();
+        for (index, (offset, raw)) in split_swift_lines(source).enumerate() {
+            let number = (index + 1) as u32;
+            let trimmed_start = raw.trim_start_matches(is_whitespace_or_newline);
+            let left = raw.len() - trimmed_start.len();
+            let trimmed = trimmed_start.trim_end_matches(is_whitespace_or_newline);
+            let comment = trimmed.starts_with("//")
+                && (trimmed.len() == 2 || telegram_characters::cluster_end(trimmed, 1) == 2);
+            if trimmed.is_empty() || comment {
+                continue;
+            }
+            let begin = offset + left;
+            let line = Line {
+                number,
+                bytes: begin as u32..(begin + trimmed.len()) as u32,
+            };
+            let matches = if trimmed.is_ascii() {
+                scanner::Matches::new(trimmed)
+            } else {
+                scanner::Matches::new_utf8(trimmed)
+            };
+            for item in matches {
+                use scanner::Matched::{Component, Handler, Modifier, Path};
+                match item {
+                    Component(name) if vocabulary.components.contains(name) => {
+                        self.record_unbounded(name, &line, start);
+                    }
+                    Handler(name) => self.record_unbounded(name, &line, start),
+                    Modifier(name, literal) => {
+                        self.record_unbounded(name, &line, start);
+                        if let Some(literal) = literal {
+                            key.clear();
+                            key.reserve(name.len() + 1 + literal.content.len());
+                            key.push_str(name);
+                            key.push(':');
+                            key.push_str(literal.content);
+                            self.record_unbounded(&key, &line, start);
+                        }
+                    }
+                    Path(name, library) if vocabulary.libraries.contains(library) => {
+                        self.record_unbounded(name, &line, start);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.result.screens.push(Screen {
+            uses: start..self.result.uses.len(),
+            fallback: 0..0,
+            swift_only: false,
+        });
+    }
+}
+
+pub fn scan_all(sources: &[&str], vocabulary: &Vocabulary<'_>) -> Scan {
+    let mut collector = Collector::new(sources.len(), 0);
+    for source in sources {
+        collector.screen_all(source, vocabulary);
+    }
+    collector.result.keys = vec![String::new(); collector.names.len()];
+    for (name, index) in collector.names {
+        collector.result.keys[index as usize] = name;
+    }
+    collector.result
 }

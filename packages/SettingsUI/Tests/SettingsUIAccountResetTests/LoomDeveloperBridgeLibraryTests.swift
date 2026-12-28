@@ -82,7 +82,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     private var bridge: LoomDeveloperBridgeLibrary!
 
     override func setUpWithError() throws {
-        let root = (FileManager.default.fileExists(atPath: "/private/tmp") ? URL(fileURLWithPath: "/private/tmp") : FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(String(UUID().uuidString.prefix(12)))
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         endpoint = root.appendingPathComponent("bridge/s")
         LoomPluginMetadata.installDeveloperFixtureParser { try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }

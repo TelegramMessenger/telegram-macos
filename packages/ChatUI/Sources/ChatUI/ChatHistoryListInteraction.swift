@@ -12,7 +12,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 
-extension ChatLoomHistoryList {
+extension ChatLoomHistoryList: LoomListHost {
     private var mouseUpEvent: PlatformInputEvent? {
         Platform.current.input.currentEvent.flatMap { $0.kind == .mouseUp ? $0 : nil }
     }
@@ -30,7 +30,7 @@ extension ChatLoomHistoryList {
     }
 
     func prepareInteraction(for event: PlatformInputEvent) {
-        guard event.kind == .mouseMoved, let window = root.window, event.hostWindow === window else { return }
+        guard event.kind == .mouseMoved, let window = root.window, (event.hostWindow ?? window) === window else { return }
         let location = event.locationInWindow
         let exposed = window.contentView?.hitTest(location)?.isDescendant(of: root) == true
         drawnDateHover(event, exposed: exposed)
@@ -71,20 +71,11 @@ extension ChatLoomHistoryList {
         bindNative(interaction)
     }
 
-    private static func tagged(_ row: Element, key: Int) -> Element? {
-        let id = "m\(key)"
-        var element = row
-        for _ in 0 ..< 5 {
-            if element.style.id == id { return element }
-            guard let child = element.children.first else { return nil }
-            element = child
-        }
-        return element.style.id == id ? element : nil
+    func rowLocation(key: Int) -> (index: Int, count: Int, id: String)? {
+        positions[key].map { (order.count - 1 - $0, order.count, "m\(key)") }
     }
 
-    func realizedRow(atWindowPoint point: NSPoint) -> (key: Int, rect: CGRect)? {
-        realizedRow(at: root.convert(point, from: nil))
-    }
+    func realizedRow(atWindowPoint point: NSPoint) -> (key: Int, rect: CGRect)? { realizedRow(at: root.convert(point, from: nil)) }
 
     func item(atWindowPoint point: NSPoint) -> HostedRowItem? {
         guard let hit = realizedRow(atWindowPoint: point) else { return nil }
@@ -92,21 +83,15 @@ extension ChatLoomHistoryList {
     }
 
     func scrollsHorizontally(atWindowPoint point: NSPoint) -> Bool {
-        guard root.window != nil else { return false }
         let local = root.convert(point, from: nil)
-        guard root.bounds.contains(local) else { return false }
-        return root.deepestElement(at: local) { $0.kind == .hscroll && !$0.style.pager && $0.contentSize.width > $0.frame.width + 1 } != nil
+        guard root.window != nil, root.bounds.contains(local) else { return false }
+        return root.hitsHorizontalScroll(at: local)
     }
 
     func realizedRow(at local: CGPoint) -> (key: Int, rect: CGRect)? {
-        guard root.window != nil, let list = root.runtime.lazyForEaches.first, let rows = list.lazyRows,
-              let span = list.realizedSpan else { return nil }
-        guard root.bounds.contains(local) else { return nil }
-        for index in span where rows.indices.contains(index) {
-            guard let row = rows[index], let key = rows.count == order.count ? order[index] : root.runtime.rowKey(of: row)?.asInt,
-                  let element = Self.tagged(row, key: key) else { continue }
-            let rect = root.rect(of: element)
-            if rect.contains(local) { return (key, rect) }
+        guard root.window != nil, root.bounds.contains(local) else { return nil }
+        for row in root.renderedRows(presentation: true) where row.rect.contains(local) {
+            if let key = row.key.asInt, positions[key] != nil { return (key, row.rect) }
         }
         return nil
     }
@@ -120,27 +105,25 @@ extension ChatLoomHistoryList {
 
     func drawnContent(_ item: ChatHistoryMessageRow, registration: ChatLoomTextBubble.Registered, key: Int) -> DrawnContent? {
         let selecting = item.chatInteraction.presentation.state == .selecting
-        if !registration.texts.isEmpty {
-            var content = DrawnContent()
-            var stripOffsets: [String: CGFloat] = [:]
-            for text in registration.texts {
-                if selecting, text.richText != nil { continue }
-                if text.role == .time {
-                    content.time = text.frame
-                    content.tips.append(text.frame)
-                }
-                let hover = text.hover(selecting: selecting, rightToLeft: root.layoutEngine.rightToLeft) { id in
-                    if let offset = stripOffsets[id] { return offset }
-                    let offset = drawnPressable(key: key, id: id).map { root.visualScrollOffset(of: $0).x } ?? 0
-                    stripOffsets[id] = offset
-                    return offset
-                }
-                content.texts.append(hover)
-                if text.selectable { content.selectables.append(hover) }
+        guard !registration.texts.isEmpty else { return nil }
+        var content = DrawnContent()
+        var stripOffsets: [String: CGFloat] = [:]
+        for text in registration.texts {
+            if selecting, text.richText != nil { continue }
+            if text.role == .time {
+                content.time = text.frame
+                content.tips.append(text.frame)
             }
-            return content
+            let hover = text.hover(selecting: selecting, rightToLeft: root.pageRightToLeft) { id in
+                if let offset = stripOffsets[id] { return offset }
+                let offset = drawnPressable(key: key, id: id).map { root.visualScrollOffset(of: $0).x } ?? 0
+                stripOffsets[id] = offset
+                return offset
+            }
+            content.texts.append(hover)
+            if text.selectable { content.selectables.append(hover) }
         }
-        return nil
+        return content
     }
 }
 
@@ -157,6 +140,7 @@ extension ChatLoomHistoryList {
         }
         let previous = root.onEmit
         root.onEmit = { [weak self] name, arguments in
+            if let self, self.pins.photos.perform(name, arguments, in: self.root) { return }
             if name == "widgetNetworkNotice" {
                 guard let key = arguments.first?.asInt, let row = self?.drawnRowItem(for: key) as? ChatCompactWidgetMediaItem,
                       row.chatInteraction.presentation.selectionState == nil else { return }
@@ -237,43 +221,29 @@ extension ChatLoomHistoryList {
     }
 
     func drawnSpace(key: Int, rect: CGRect) -> ChatLoomDrawnRowSpace {
-        ChatLoomDrawnRowSpace(row: rect, dx: drawnOffset(key), rightToLeft: root.layoutEngine.rightToLeft)
+        ChatLoomDrawnRowSpace(row: rect, dx: drawnOffset(key), rightToLeft: root.pageRightToLeft)
     }
 
     var drawnRoot: LoomView? { root }
 
-    var drawnKeys: [Int] {
-        order.filter { item(for: $0) is ChatHistoryMessageRow }
-    }
+    var drawnKeys: [Int] { order.filter { item(for: $0) is ChatHistoryMessageRow } }
 
-    var drawnRealizedKeys: Set<Int> {
-        drawnRows.realizedKeys
-    }
+    var drawnRealizedKeys: Set<Int> { drawnRows.realizedKeys }
 
-    func drawnKey(for item: HostedRowItem) -> Int? {
-        keys[item.stableId]
-    }
+    func drawnKey(for item: HostedRowItem) -> Int? { keys[item.stableId] }
 
-    func drawnRowItem(for key: Int) -> (any ChatHistoryMessageRow)? {
-        item(for: key) as? ChatHistoryMessageRow
-    }
+    func drawnRowItem(for key: Int) -> (any ChatHistoryMessageRow)? { item(for: key) as? ChatHistoryMessageRow }
 
     func drawnRowSize(for key: Int) -> CGSize? {
         guard let width = drawnWidth?.points, let index = positions[key], let height = LoomTableRow.height(rows[rows.count - 1 - index]) else { return nil }
         return CGSize(width: width, height: height)
     }
 
-    func drawnImageName(_ image: LoomPixelImage) -> String? {
-        drawnRows.images.admit([image])?.first
-    }
+    func drawnImageName(_ image: LoomPixelImage) -> String? { drawnRows.images.admit([image])?.first }
 
-    func drawnReleaseImage(_ name: String) {
-        drawnRows.images.release(name)
-    }
+    func drawnReleaseImage(_ name: String) { drawnRows.images.release(name) }
 
-    func drawnHasTextSelection(key: Int) -> Bool {
-        drawnRows.registration(for: key)?.texts.contains { $0.selectable && $0.layout.selectedRange.range.location != NSNotFound } == true
-    }
+    func drawnHasTextSelection(key: Int) -> Bool { drawnRows.registration(for: key)?.texts.contains { $0.selectable && $0.layout.selectedRange.range.location != NSNotFound } == true }
 
     func drawnText(key: Int, layout: ChatDrawnSelectableText) -> ChatLoomDrawnRowInteraction.HoverText? {
         guard let registration = drawnRows.registration(for: key), let item = drawnRowItem(for: key),
@@ -284,42 +254,22 @@ extension ChatLoomHistoryList {
     func drawnTarget(atRoot point: CGPoint) -> ChatLoomDrawnRowTarget? {
         guard let hit = realizedRow(at: point), let element = realizedRowElement(key: hit.key),
               !root.isLifted(element) else { return nil }
-        return drawnTarget(key: hit.key, rect: hit.rect)
+        return drawnTarget(key: hit.key, rect: hit.rect, element: element)
     }
 
-    func realizedRowElement(key: Int) -> Element? {
-        guard let list = root.runtime.lazyForEaches.first, let rows = list.lazyRows, let position = positions[key] else { return nil }
-        let index = order.count - 1 - position
-        let row = rows.count == order.count ? rows[index] : list.children.first { root.runtime.rowKey(of: $0) == .int(key) }
-        guard let row, let element = Self.tagged(row, key: key), root.isRendered(element) else { return nil }
-        return element
-    }
+    func drawnRowRect(key: Int) -> CGRect? { realizedRowRect(key: key) }
 
-    func drawnRowRect(key: Int) -> CGRect? {
-        realizedRowElement(key: key).map { root.rect(of: $0) }
-    }
-
-    func drawnTarget(key: Int) -> ChatLoomDrawnRowTarget? {
-        drawnRowRect(key: key).flatMap { drawnTarget(key: key, rect: $0) }
-    }
+    func drawnTarget(key: Int) -> ChatLoomDrawnRowTarget? { drawnRowRect(key: key).flatMap { drawnTarget(key: key, rect: $0) } }
 
     func drawnPressable(key: Int, id: String) -> Element? {
-        guard let element = realizedRowElement(key: key) else { return nil }
-        var found: Element?
-        element.forEachDescendant { if found == nil, $0.style.id == id { found = $0 } }
-        return found
+        realizedRowPart(key: key) { $0.style.id == id }
     }
 
     func drawnPressable(key: Int, atRoot point: CGPoint) -> Element? {
-        guard let element = realizedRowElement(key: key) else { return nil }
-        var found: Element?
-        element.forEachDescendant { if $0.style.pressScale != 1, root.isRendered($0), root.rect(of: $0).contains(point) { found = $0 } }
-        return found
+        realizedRowPart(key: key, last: true) { $0.style.pressScale != 1 && root.isRendered($0) && root.rect(of: $0).contains(point) }
     }
 
-    func drawnTarget(for item: HostedRowItem) -> ChatLoomDrawnRowTarget? {
-        drawnKey(for: item).flatMap { drawnTarget(key: $0) }
-    }
+    func drawnTarget(for item: HostedRowItem) -> ChatLoomDrawnRowTarget? { drawnKey(for: item).flatMap { drawnTarget(key: $0) } }
 
     func isDrawn(_ item: HostedRowItem) -> Bool? {
         guard let key = drawnKey(for: item) else { return false }
@@ -329,14 +279,14 @@ extension ChatLoomHistoryList {
 
     private static let raised: Set<ChatLoomTextBubble.Region> = [.reply, .replyInfo, .verification, .status, .effect]
 
-    func drawnTarget(key: Int, rect: CGRect) -> ChatLoomDrawnRowTarget? {
+    private func drawnTarget(key: Int, rect: CGRect, element: Element? = nil) -> ChatLoomDrawnRowTarget? {
         guard let registration = drawnRows.registration(for: key), let item = drawnRowItem(for: key),
               let width = drawnWidth?.points else { return nil }
         let bubble = item.drawnBubbleFrame(rowWidth: width)
         let content = drawnContent(item, registration: registration, key: key) ?? DrawnContent()
         let space = drawnSpace(key: key, rect: rect)
         var regions = registration.regions
-        realizedRowElement(key: key)?.forEachDescendant { element in
+        (element ?? realizedRowElement(key: key))?.forEachDescendant { element in
             guard let region = ChatLoomDrawnRowChrome.region(id: element.style.id, key: key) else { return }
             let frame = root.rect(of: element)
             let origin = space.local(CGPoint(x: space.rightToLeft ? frame.maxX : frame.minX, y: frame.minY))
@@ -348,9 +298,7 @@ extension ChatLoomHistoryList {
                                       rightToLeft: space.rightToLeft)
     }
 
-    func revealView(for item: HostedRowItem) -> ChatLoomDrawnReveal? {
-        interaction.native?.reveal(for: item)
-    }
+    func revealView(for item: HostedRowItem) -> ChatLoomDrawnReveal? { interaction.native?.reveal(for: item) }
 
     func drawnCanMultiselect(_ item: HostedRowItem, location: NSPoint) -> Bool? {
         guard interaction.native != nil, let target = drawnTarget(for: item) else { return nil }
@@ -364,7 +312,7 @@ extension ChatLoomHistoryList {
             let point = target.local(root.convert(location, from: nil))
             return !cell.frame.contains(point)
         }
-        return target.body != nil && root.deepestElement(at: root.convert(location, from: nil), where: { $0.style.onDrag != nil }) == nil
+        return target.body != nil && !root.hitsDrag(at: root.convert(location, from: nil))
     }
 
     var hasDrawnReveals: Bool { interaction.native?.hasReveals == true }

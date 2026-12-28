@@ -44,8 +44,7 @@ final class StrokeKeyframesTests: WindowTestCase {
     }
 
     private func shape(_ view: LoomView, _ id: String) throws -> CAShapeLayer {
-        let l = try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
-        return try XCTUnwrap(Renderer.strokeShapes(l).first)
+        try XCTUnwrap(paintLayers(view, id).compactMap { $0 as? CAShapeLayer }.first { $0.strokeColor != nil })
     }
 
     func testTheModelParsesStrokeTracksAndPerTrackCurves() throws {
@@ -100,8 +99,7 @@ final class StrokeKeyframesTests: WindowTestCase {
             if on { Path("M0 0 L10 0").frame(width: 40, height: 4).border(.accent, 2).keyframes(strokeEnd: [0, 1], duration: 1, repeat: on).id("p") } else { Path("M0 0 L10 0").frame(width: 40, height: 4).border(.accent, 2).id("p") }
         }
         """)
-        view.runtime.set("on", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("on", .bool(false))
         let s = try shape(view, "p")
         XCTAssertNil(s.animation(forKey: "loom.kf.strokeEnd"))
     }
@@ -157,8 +155,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         view.pausesWhenInactive = true
         XCTAssertEqual(typing.speed, 0)
         XCTAssertEqual(panel.speed, 1)
-        view.runtime.set("more", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("more", .bool(true))
         let recording = try XCTUnwrap(view.element(id: "recording")?.renderObject as? CALayer)
         XCTAssertEqual(recording.speed, 0)
         view.pausesWhenInactive = false
@@ -179,13 +176,11 @@ final class StrokeKeyframesTests: WindowTestCase {
         view.pausesWhenInactive = true
         let spin = try XCTUnwrap(view.element(id: "spin")?.renderObject as? CALayer)
         XCTAssertEqual(spin.speed, 0)
-        view.runtime.set("more", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("more", .bool(true))
         let late = try XCTUnwrap(view.element(id: "late")?.renderObject as? CALayer)
         XCTAssertEqual(late.speed, 0)
         XCTAssertTrue(view.inactivePausedLayers.contains(late))
-        view.runtime.set("spinning", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("spinning", .bool(false))
         XCTAssertFalse(view.inactivePausedLayers.contains(spin))
         XCTAssertEqual(spin.speed, 1)
         XCTAssertEqual(spin.timeOffset, 0)

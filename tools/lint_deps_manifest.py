@@ -275,7 +275,8 @@ class Parser:
         if self.peek().kind == "punct" and self.peek().text in ("=", "+=", "-="):
             op = self.take().text
             value = self.expression()
-            if expr.kind != "ident" or op == "-=":
+            is_field = expr.kind == "member" and expr.a is not None and expr.a.kind == "ident" and op == "="
+            if (expr.kind != "ident" and not is_field) or op == "-=":
                 return Node("unsupported", t.start, self.tokens[self.i - 1].end, f"the assignment at {t.start} isn't supported in a manifest; assign to a plain variable")
             return Node("assign", t.start, self.tokens[self.i - 1].end, expr, op, value)
         if not (expr.kind == "call" and expr.a.kind == "member" and expr.a.a.kind == "ident" and expr.a.b == "append"):
@@ -311,6 +312,11 @@ class Parser:
 
     def unary(self, no_closure):
         t = self.peek()
+        if t.kind == "ident" and t.text == "try":
+            self.i += 1
+            if self.at("?") or self.at("!"):
+                self.i += 1
+            return Node("opaque", t.start, self.unary(no_closure).end)
         if t.kind == "punct" and t.text in ("!", "-"):
             self.i += 1
             operand = self.unary(no_closure)
@@ -524,7 +530,12 @@ class Evaluator:
             raise ManifestError(s.a)
         elif s.kind == "assign":
             value = self.eval(s.c)
-            if s.b == "=":
+            if s.a.kind == "member":
+                owner = self.env.get(s.a.a.a)
+                if not isinstance(owner, Call):
+                    raise ManifestError(f"the assignment at {s.start} needs a variable that holds a call such as Package(...)")
+                owner.args = [arg for arg in owner.args if arg[0] != s.a.b] + [(s.a.b, value)]
+            elif s.b == "=":
                 self.env[s.a.a] = value
             elif s.b == "+=":
                 self.env[s.a.a] = self.add(self.env.get(s.a.a, OPAQUE), value)

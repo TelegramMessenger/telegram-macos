@@ -28,8 +28,7 @@ final class InputPrefixTests: InputRowTestCase {
         let field = try XCTUnwrap(fields(v).first)
         XCTAssertEqual(field.style.prefix, "t.me/addtheme/")
         XCTAssertEqual(field.style.text, "mytheme")
-        v.runtime.set("host", .string("t.me/"))
-        v.updateNow()
+        v.setAndUpdate("host", .string("t.me/"))
         XCTAssertEqual(field.style.prefix, "t.me/")
         XCTAssertEqual(v.runtime.value(of: "slug"), .string("mytheme"))
     }

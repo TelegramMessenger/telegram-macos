@@ -22,7 +22,7 @@ class LoomCheckTests(unittest.TestCase):
             self.env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32") + os.pathsep + self.env["PATH"]
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         self.write(SCREEN, 'Text("a")\n')
-        self.write("packages/Loom/Sources/LoomCompiler/GrowingLists.swift", "")
+        self.write("packages/Loom/rust/compiler/src/codegen/growing_lists.rs", "")
         self.write("tools/loom/loom", '#!/bin/sh\ncat "$(dirname "$0")/report.json"\n').chmod(0o755)
 
     def write(self, name, text):

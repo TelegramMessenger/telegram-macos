@@ -23,7 +23,7 @@ final class EditablePhotoTests: XCTestCase {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let rt = LoomRuntime(document: doc, initialState: ["progress": progress, "upload": .string(upload), "radius": .int(radius)])
         _ = rt.flush()
-        LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: 300, height: 300))
+        FixedMeasurer().layout(rt, in: CGSize(width: 300, height: 300))
         return rt
     }
 

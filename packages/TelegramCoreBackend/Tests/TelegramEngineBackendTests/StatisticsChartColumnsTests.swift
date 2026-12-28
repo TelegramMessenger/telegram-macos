@@ -3,13 +3,11 @@ import LoomCore
 import XCTest
 @testable import TelegramEngineBackend
 
-private extension StatisticsChartColumns {
-    static func data(_ object: [String: Any]) throws -> (x: [Double], series: [Value]) {
-        try data(String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self))
-    }
-}
-
 final class StatisticsChartColumnsTests: XCTestCase {
+    private func json(_ object: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    }
+
     private func graph(_ color: String = "#112233") -> [String: Any] {
         [
             "columns": [["x", 0, 23], ["a", 10, 20]],
@@ -20,12 +18,12 @@ final class StatisticsChartColumnsTests: XCTestCase {
     }
 
     func testSeriesFollowTheColumnsAndKeepTheirLoomRecordShape() throws {
-        let data = try StatisticsChartColumns.data([
+        let data = try StatisticsChartColumns.data(json([
             "columns": [["b", 7, "8.5"], ["t", 1700000000000, "1700000060000"], ["a", -4, 0]],
             "types": ["a": "bar", "b": "area", "t": "x"],
             "names": ["a": "Views", "b": "Подписки"],
             "colors": ["a": "orange#000000", "b": "#00aBbC80"],
-        ])
+        ]))
         XCTAssertEqual(data.x, [1700000000, 1700000060])
         XCTAssertEqual(data.series, [
             .record(["id": "y0", "name": "Подписки", "color": "#00ABBC", "values": .list([.double(7), .double(8.5)])]),
@@ -45,7 +43,7 @@ final class StatisticsChartColumnsTests: XCTestCase {
         var input = graph()
         input["columns"] = [["x", 0, 23, 24, 1000], ["a", 1, 2, 3, 4]]
         input["types"] = ["x": "x", "a": "step"]
-        let x = try StatisticsChartColumns.data(input).x
+        let x = try StatisticsChartColumns.data(json(input)).x
         XCTAssertEqual(x, [0, 23, Date(timeIntervalSince1970: 0.024).timeIntervalSince1970, 1])
     }
 
@@ -57,27 +55,30 @@ final class StatisticsChartColumnsTests: XCTestCase {
             "Red#abcdef": "#FF3B30", "unknown#abcDEF": "#ABCDEF", "abcdef00": "#ABCDEF", "#000001": "#000001",
         ]
         for (literal, expected) in cases {
-            let series = try StatisticsChartColumns.data(graph(literal)).series
+            let series = try StatisticsChartColumns.data(json(graph(literal))).series
             guard case let .record(row)? = series.first else { return XCTFail(literal) }
             XCTAssertEqual(row["color"], .string(expected), literal)
         }
     }
 
-    func testIncompleteSeriesAndInvalidValuesFailAsAUnit() {
+    func testIncompleteSeriesAndInvalidValuesFailAsAUnit() throws {
         for key in ["columns", "types", "names", "colors"] {
             var input = graph()
             input[key] = nil
-            XCTAssertThrowsError(try StatisticsChartColumns.data(input), key)
+            let encoded = try json(input)
+            XCTAssertThrowsError(try StatisticsChartColumns.data(encoded), key)
         }
         let invalid: [[[Any]]] = [[], [["x", 1]], [["a", 2]], [["x"], ["a"]], [["x", 1, 2], ["a", 3]],
                                   [["x", 1], ["z", 3]], [["x", 1], ["a", NSNull()]], [["x", "NaN"], ["a", 1]]]
         for columns in invalid {
             var input = graph()
             input["columns"] = columns
-            XCTAssertThrowsError(try StatisticsChartColumns.data(input))
+            let encoded = try json(input)
+            XCTAssertThrowsError(try StatisticsChartColumns.data(encoded))
         }
         for color in ["", "#123", "#nothex", "unknown", "#00ABCCDD00"] {
-            XCTAssertThrowsError(try StatisticsChartColumns.data(graph(color)), color)
+            let encoded = try json(graph(color))
+            XCTAssertThrowsError(try StatisticsChartColumns.data(encoded), color)
         }
     }
 }

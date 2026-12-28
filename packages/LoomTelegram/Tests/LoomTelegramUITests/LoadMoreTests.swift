@@ -32,7 +32,7 @@ final class LoadMoreTests: WindowTestCase {
         try mountTestView(testView(source, 400, 400, context: plainContext()), windows: &windows)
     }
 
-    private func calls(_ view: LoomView) -> Int { Int(view.runtime.value(of: "calls")?.asDouble ?? -1) }
+    private func calls(_ view: LoomView) -> Int { Int(view.value(of: "calls")?.asDouble ?? -1) }
 
     private func scrollToEnd(_ view: LoomView, leaving remaining: CGFloat) throws {
         let scroll = try XCTUnwrap(view.element(id: "scroll"))
@@ -48,18 +48,16 @@ final class LoadMoreTests: WindowTestCase {
         XCTAssertEqual(calls(view), 0, "no trigger outside the threshold")
         try scrollToEnd(view, leaving: 250)
         XCTAssertEqual(calls(view), 1, "fires inside the threshold")
-        XCTAssertEqual(view.runtime.value(of: "lastId"), .string("items"))
+        XCTAssertEqual(view.value(of: "lastId"), .string("items"))
         try scrollToEnd(view, leaving: 100)
         try scrollToEnd(view, leaving: 0)
         XCTAssertEqual(calls(view), 1, "single flight while the page is pending")
-        view.runtime.set("rows", .int(100))
-        view.updateNow()
+        view.setAndUpdate("rows", .int(100))
         XCTAssertEqual(calls(view), 1, "the landed page pushed the end away")
         try scrollToEnd(view, leaving: 100)
         XCTAssertEqual(calls(view), 2, "re-armed after the page landed")
-        view.runtime.set("hasMore", .bool(false))
-        view.runtime.set("rows", .int(150))
-        view.updateNow()
+        view.set("hasMore", .bool(false))
+        view.setAndUpdate("rows", .int(150))
         try scrollToEnd(view, leaving: 0)
         XCTAssertEqual(calls(view), 2, "nothing past the last page")
     }
@@ -68,9 +66,15 @@ final class LoadMoreTests: WindowTestCase {
 
     func testRealizingOrdinaryRowsKeepsTheListTarget() throws {
         let view = try makeView(Self.source())
-        let list = try XCTUnwrap(view.runtime.lazyForEaches.first)
-        XCTAssertNil(list.lazyRows?[40])
-        XCTAssertNotNil(view.runtime.realize(list, row: 40))
+        if view.showsRustRows {
+            XCTAssertNil(view.renderedRows().first { $0.index == 40 })
+            try scrollToEnd(view, leaving: 360)
+            XCTAssertEqual(view.renderedRows().first { $0.index == 40 }?.key, .int(40))
+        } else {
+            let list = try XCTUnwrap(view.pageLists.first)
+            XCTAssertNil(list.lazyRows?[40])
+            XCTAssertNotNil(view.runtime.realize(list, row: 40))
+        }
         view.updateNow()
         XCTAssertEqual(calls(view), 0)
         try scrollToEnd(view, leaving: 0)
@@ -91,16 +95,13 @@ final class LoadMoreTests: WindowTestCase {
         }
         """)
         XCTAssertTrue(view.firstScroll() === view.element(id: "second"))
-        view.runtime.set("shown", .bool(true))
-        view.updateNow()
+        view.setAndUpdate("shown", .bool(true))
         let scroll = try XCTUnwrap(view.firstScroll())
         XCTAssertTrue(scroll === view.element(id: "first"))
         XCTAssertEqual(calls(view), 0)
-        view.runtime.set("loading", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("loading", .bool(false))
         XCTAssertEqual(calls(view), 1)
-        view.runtime.set("shown", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("shown", .bool(false))
         XCTAssertTrue(view.firstScroll() === view.element(id: "second"))
         XCTAssertEqual(calls(view), 1)
     }
@@ -118,10 +119,8 @@ final class LoadMoreTests: WindowTestCase {
         let view = try makeView(Self.source())
         try scrollToEnd(view, leaving: 0)
         XCTAssertEqual(calls(view), 1)
-        view.runtime.set("loading", .bool(true))
-        view.updateNow()
-        view.runtime.set("loading", .bool(false))
-        view.updateNow()
+        view.setAndUpdate("loading", .bool(true))
+        view.setAndUpdate("loading", .bool(false))
         XCTAssertEqual(calls(view), 2)
     }
 

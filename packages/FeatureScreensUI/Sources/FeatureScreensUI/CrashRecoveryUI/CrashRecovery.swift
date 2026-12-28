@@ -102,7 +102,7 @@ public final class CrashRecoveryWindowController {
         }
         window.set(.Return, nil, with: self, priority: .high) { [weak self] _ in
             guard let self else { return .invoked }
-            if self.confirmingReset { self.setConfirmingReset(false) } else if !self.openedExternal { self.view.loomView.runtime.handle("performPrimary", []) }
+            if self.confirmingReset { self.setConfirmingReset(false) } else if !self.openedExternal { self.view.loomView.dispatch("performPrimary", []) }
             return .invoked
         }
         window.set(.Escape, nil, with: self, priority: .high) { [weak self] _ in

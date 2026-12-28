@@ -5,11 +5,8 @@ import LoomTelegram
 
 final class SuspiciousRevokeFlowTests: XCTestCase {
     private func document(_ libraries: LoomLibraries) throws -> Document {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let file = root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/passkeys.suspiciousrevoke.loom")
-        let source = try String(contentsOf: file, encoding: .utf8)
-        return try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let file = featureLoomFile("SettingsUI/Sources/SettingsUI/Loom/passkeys.suspiciousrevoke.loom")
+        return try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
     }
 
     private func element(_ runtime: LoomRuntime, _ id: String) throws -> Element {
@@ -89,7 +86,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         let runtime = LoomRuntime(document: try document(libraries), libraries: libraries, trust: .app)
         for width: CGFloat in [280, 340] {
-            LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: width, height: 500))
+            FixedMeasurer().layout(runtime, in: CGSize(width: width, height: 500))
             let warning = frameInScreen(try element(runtime, "warning"))
             let badgeElement = try element(runtime, "handBadge")
             let badge = frameInScreen(badgeElement)

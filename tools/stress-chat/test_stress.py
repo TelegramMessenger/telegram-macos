@@ -1,0 +1,51 @@
+import json
+import unittest
+from pathlib import Path
+
+import fixtures
+
+
+class FixtureTests(unittest.TestCase):
+    def test_history(self):
+        first = fixtures.history(300)
+        self.assertEqual(first, fixtures.history(300))
+        self.assertEqual(len(first), 300)
+        self.assertTrue({"photos", "albums", "videos", "voice", "round", "gifs", "stickers", "polls", "stream"} <= {item["kind"] for item in first})
+        self.assertEqual(set(range(2, 11)), {sum(row.get("album") == index for row in first) for index in {row["album"] for row in first if "album" in row}})
+        self.assertEqual(len({row["author"] for row in first}), 12)
+        self.assertFalse(any(row["kind"] == "albums" and "album" not in row for row in first))
+
+    def test_filters(self):
+        for count in (1, 2, 77, 300):
+            self.assertEqual(len(fixtures.history(count, only=["albums"])), count)
+        self.assertEqual({row["kind"] for row in fixtures.history(300, only=["photos", "stickers"])}, {"photos", "stickers"})
+        self.assertFalse(any(row["kind"] == "videos" for row in fixtures.history(300, without=["videos"])))
+        with self.assertRaises(ValueError):
+            fixtures.history(300, only=["typo"])
+
+    def test_hard(self):
+        rows = fixtures.history(300, hard=True)
+        self.assertTrue(all(row["kind"] == "albums" and row["video"] and row["hard"] and row["reactions"] == 20 for row in rows))
+        for i in range(0, len(rows), 10):
+            group = rows[i:i + 10]
+            self.assertEqual(len({row["album"] for row in group}), 1)
+            self.assertEqual(len({row["author"] for row in group}), 1)
+            self.assertEqual(sum(bool(row.get("text")) for row in group), 1)
+            self.assertTrue(any(row.get("spoiler") for row in group))
+            self.assertIn("🪐", group[0]["text"])
+
+    def test_default_history_covers_the_recipes(self):
+        rows = fixtures.history(300)
+        self.assertEqual(set(fixtures.KINDS) - {"selfdestruct", "purchased"}, {row["kind"] for row in rows})
+        self.assertEqual(set(range(1, 21)), {row["reactions"] for row in rows})
+
+    def test_unknown_or_empty_filters_fail(self):
+        for only, without in (([], ["bad"]), (["photos"], ["photos"]), ([], fixtures.KINDS)):
+            with self.assertRaises(ValueError):
+                fixtures.history(20, only, without)
+
+
+    def test_capture_history_keeps_protected_media_separate(self):
+        self.assertFalse(any(row.get("style") == "selfDestruct" for row in fixtures.history(300)))
+        for kind in ("selfdestruct", "purchased"):
+            self.assertEqual({item["kind"] for item in fixtures.history(20, only=[kind])}, {kind})

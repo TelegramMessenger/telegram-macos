@@ -39,22 +39,11 @@ public struct AutomaticMediaDownloadCategories: Codable, SettingsRecord, Equatab
     public var photo: AutomaticMediaDownloadCategoryPeers
     public var video: AutomaticMediaDownloadCategoryPeers
     public var files: AutomaticMediaDownloadCategoryPeers
-}
 
-extension AutomaticMediaDownloadCategories {
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
-        self.photo = try container.decode(AutomaticMediaDownloadCategoryPeers.self, forKey: "p")
-        self.video = try container.decode(AutomaticMediaDownloadCategoryPeers.self, forKey: "vd")
-        self.files = try container.decode(AutomaticMediaDownloadCategoryPeers.self, forKey: "f")
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(self.photo, forKey: "p")
-        try container.encode(self.video, forKey: "vd")
-        try container.encode(self.files, forKey: "f")
+    private enum CodingKeys: String, CodingKey {
+        case photo = "p"
+        case video = "vd"
+        case files = "f"
     }
 }
 
@@ -63,34 +52,26 @@ public struct AutomaticMediaDownloadSettings: Codable, SettingsRecord, Equatable
     public var automaticDownload: Bool
     public var downloadFolder: String
     public var automaticSaveDownloadedFiles: Bool
-    private static let storedDefaultSettings: AutomaticMediaDownloadSettings = {
+    public static let defaultSettings: AutomaticMediaDownloadSettings = {
         let categories = AutomaticMediaDownloadCategories(photo: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: nil), video: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 10 * 1024 * 1024), files: AutomaticMediaDownloadCategoryPeers(privateChats: false, groupChats: false, channels: false, fileSize: 10 * 1024 * 1024))
         return AutomaticMediaDownloadSettings(categories: categories, automaticDownload: true, downloadFolder: Platform.current.workspace.defaultDownloadDirectory, automaticSaveDownloadedFiles: false)
     }()
 
-    public static var defaultSettings: AutomaticMediaDownloadSettings {
-        return storedDefaultSettings
+    private enum CodingKeys: String, CodingKey {
+        case categories = "c"
+        case automaticDownload = "a"
+        case downloadFolder = "d"
+        case automaticSaveDownloadedFiles = "ad"
     }
 }
 
 extension AutomaticMediaDownloadSettings {
     public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.categories = try container.decode(AutomaticMediaDownloadCategories.self, forKey: "c")
-        self.automaticDownload = try container.decode(Bool.self, forKey: "a")
-        self.downloadFolder = try container.decodeIfPresent(String.self, forKey: "d") ?? AutomaticMediaDownloadSettings.defaultSettings.downloadFolder
-        self.automaticSaveDownloadedFiles = try container.decode(Bool.self, forKey: "ad")
-    
-    }
-    
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-
-        try container.encode(self.categories, forKey: "c")
-        try container.encode(self.automaticDownload, forKey: "a")
-        try container.encode(self.downloadFolder, forKey: "d")
-        try container.encode(self.automaticSaveDownloadedFiles, forKey: "ad")
-        
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        categories = try container.decode(AutomaticMediaDownloadCategories.self, forKey: .categories)
+        automaticDownload = try container.decode(Bool.self, forKey: .automaticDownload)
+        downloadFolder = try container.decodeIfPresent(String.self, forKey: .downloadFolder) ?? Self.defaultSettings.downloadFolder
+        automaticSaveDownloadedFiles = try container.decode(Bool.self, forKey: .automaticSaveDownloadedFiles)
     }
 
     public func withDefaultAutomaticDownload() -> AutomaticMediaDownloadSettings {

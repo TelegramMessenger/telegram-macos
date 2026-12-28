@@ -14,7 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-public final class ShareFilesObject: ShareObject {
+public final class ShareFilesObject: ShareChatPicker {
     public let urls: [URL]
 
     public init(_ context: any AccountContextProtocol, urls: [URL]) {
@@ -25,9 +25,6 @@ public final class ShareFilesObject: ShareObject {
     public override var multipleSelection: Bool { false }
     public override var mutableSelection: Bool { false }
     public override var hasInteraction: Bool { false }
-    public override var hasFolders: Bool { false }
-    public override var hasCaptionView: Bool { false }
-    public override var blockCaptionView: Bool { true }
     public override var selectTopics: Bool { false }
     public override var messagesCount: Int { urls.count }
 

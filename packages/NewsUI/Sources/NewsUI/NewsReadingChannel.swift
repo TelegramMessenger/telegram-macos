@@ -147,8 +147,8 @@ final class NewsReadingChannel {
     func channelsReplaced() {
         guard attached, !tabs.isPending, let view, view.window != nil, let scroll = channelsScroll(in: view),
               let previous = followedRuns, let current = latestReading else { return }
-        let version = view.runtime.value(of: "channelsVersion")?.asInt ?? -1
-        guard version != previous.version, let next = Self.readRuns(view.runtime, version: version),
+        let version = view.value(of: "channelsVersion")?.asInt ?? -1
+        guard version != previous.version, let next = Self.readRuns(view, version: version),
               let before = previous.run(identity: current.identity), let after = next.run(identity: current.identity),
               let shown = Self.shownTop(view, scroll: scroll, key: before.key) else { return }
         runs = next
@@ -162,8 +162,8 @@ final class NewsReadingChannel {
 
     private static func shownTop(_ view: LoomView, scroll: Element, key: String) -> CGFloat? {
         guard let visible = view.scrollPosition(of: scroll), let list = newsLazyList(in: view, scroll: scroll),
-              let first = view.runtime.lazyIndex(of: visible.key, in: list, hint: nil),
-              let row = view.runtime.lazyIndex(of: .string(key), in: list, hint: nil) else { return nil }
+              let first = view.rowIndex(of: visible.key, in: list, hint: nil),
+              let row = view.rowIndex(of: .string(key), in: list, hint: nil) else { return nil }
         let offsets = list.rowOffsets
         guard first < offsets.count, row < offsets.count else { return nil }
         return visible.offset + offsets[row] - offsets[first]
@@ -204,7 +204,7 @@ final class NewsReadingChannel {
 
     private func placeIfPending() {
         guard tabs.isPending, let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
-        let tab = view.runtime.value(of: "page")?.asInt ?? 0
+        let tab = view.value(of: "page")?.asInt ?? 0
         guard !tabs.waits(on: tab) else { return }
         guard scroll.frame.height > 0, let current = latestReading, (current.page ?? tab) == tab,
               let placement = currentRuns(view)?.placement(current) else {
@@ -241,9 +241,9 @@ final class NewsReadingChannel {
         return body()
     }
 
-    private static func readRuns(_ runtime: LoomRuntime, version: Int) -> NewsReadingRuns? {
-        guard case let .list(items)? = runtime.value(of: "channelList"), case let .list(itemY)? = runtime.value(of: "itemY"),
-              case let .list(identities)? = runtime.value(of: "postIdentities"), let postCount = runtime.value(of: "postCount")?.asInt,
+    private static func readRuns(_ view: LoomView, version: Int) -> NewsReadingRuns? {
+        guard case let .list(items)? = view.value(of: "channelList"), case let .list(itemY)? = view.value(of: "itemY"),
+              case let .list(identities)? = view.value(of: "postIdentities"), let postCount = view.value(of: "postCount")?.asInt,
               items.count == itemY.count else { return nil }
         let runs: [NewsReadingRuns.Run] = zip(items, itemY).compactMap { item, y in
             guard case let .record(fields) = item, fields["kind"]?.asString == "channel",
@@ -254,14 +254,14 @@ final class NewsReadingChannel {
     }
 
     private func currentRuns(_ view: LoomView) -> NewsReadingRuns? {
-        let version = view.runtime.value(of: "channelsVersion")?.asInt ?? -1
-        if runs?.version != version { runs = Self.readRuns(view.runtime, version: version) }
+        let version = view.value(of: "channelsVersion")?.asInt ?? -1
+        if runs?.version != version { runs = Self.readRuns(view, version: version) }
         return runs
     }
 
     private func viewport(_ view: LoomView, scroll: Element) -> NewsReadingViewport? {
         NewsReadingViewport(offset: scroll.scrollOffset.y, height: scroll.frame.height, topInset: scroll.contentInsetTop,
-                            bottomInset: CGFloat(view.runtime.value(of: "bottomInset")?.asDouble ?? 0), contentHeight: scroll.contentSize.height)
+                            bottomInset: CGFloat(view.value(of: "bottomInset")?.asDouble ?? 0), contentHeight: scroll.contentSize.height)
     }
 
     private func followOffset(_ view: LoomView, scroll: Element, _ reading: NewsReading) -> CGFloat? {

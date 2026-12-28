@@ -17,37 +17,133 @@ pub struct Item<'a> {
     pub body: Part<'a>,
 }
 
+pub enum OwnedPart<'a> {
+    Text(&'a str),
+    Emoji(i64, &'a str),
+    Formula,
+    Spoiler(Box<OwnedPart<'a>>),
+    Concat(Vec<OwnedPart<'a>>),
+    Blocks(Vec<OwnedPart<'a>>),
+    First(Vec<OwnedPart<'a>>),
+    List { ordered: bool, items: Vec<OwnedItem<'a>> },
+}
+
+pub struct OwnedItem<'a> {
+    pub number: Option<&'a str>,
+    pub checked: Option<bool>,
+    pub body: OwnedPart<'a>,
+}
+
 const CHECKED: &str = "\u{1f}tg-md-task:checked";
 const UNCHECKED: &str = "\u{1f}tg-md-task:unchecked";
 
-impl Item<'_> {
-    fn explicit(&self) -> Option<&str> {
-        self.number.filter(|n| !matches!(*n, "" | CHECKED | UNCHECKED))
-    }
+trait ListItem {
+    type Part: Node;
+    fn number(&self) -> Option<&str>;
+    fn checked(&self) -> Option<bool>;
+    fn body(&self) -> &Self::Part;
+}
 
-    fn prefix(&self, out: &mut Output, ordered: bool, explicit: bool, count: usize) {
-        if count > 0 {
-            out.append(", ");
+trait Node: Sized {
+    type Item: ListItem<Part = Self>;
+    fn view(&self) -> View<'_, Self>;
+}
+
+enum View<'a, N: Node> {
+    Text(&'a str),
+    Emoji(i64, &'a str),
+    Formula,
+    Spoiler(&'a N),
+    Concat(&'a [N]),
+    Blocks(&'a [N]),
+    First(&'a [N]),
+    List { ordered: bool, items: &'a [N::Item] },
+}
+
+impl<'a> ListItem for Item<'a> {
+    type Part = Part<'a>;
+    fn number(&self) -> Option<&str> {
+        self.number
+    }
+    fn checked(&self) -> Option<bool> {
+        self.checked
+    }
+    fn body(&self) -> &Self::Part {
+        &self.body
+    }
+}
+
+impl<'a> Node for Part<'a> {
+    type Item = Item<'a>;
+    fn view(&self) -> View<'_, Self> {
+        match self {
+            Part::Text(s) => View::Text(s),
+            Part::Emoji(f, s) => View::Emoji(*f, s),
+            Part::Formula => View::Formula,
+            Part::Spoiler(p) => View::Spoiler(p),
+            Part::Concat(ps) => View::Concat(ps),
+            Part::Blocks(ps) => View::Blocks(ps),
+            Part::First(ps) => View::First(ps),
+            Part::List { ordered, items } => View::List { ordered: *ordered, items },
         }
-        let checked = self.checked.or(match self.number {
-            Some(CHECKED) => Some(true),
-            Some(UNCHECKED) => Some(false),
-            _ => None,
-        });
-        if let Some(done) = checked {
-            out.append(if done { "☑ " } else { "☐ " });
-        } else if !ordered {
-            out.append("• ");
+    }
+}
+
+impl<'a> ListItem for OwnedItem<'a> {
+    type Part = OwnedPart<'a>;
+    fn number(&self) -> Option<&str> {
+        self.number
+    }
+    fn checked(&self) -> Option<bool> {
+        self.checked
+    }
+    fn body(&self) -> &Self::Part {
+        &self.body
+    }
+}
+
+impl<'a> Node for OwnedPart<'a> {
+    type Item = OwnedItem<'a>;
+    fn view(&self) -> View<'_, Self> {
+        match self {
+            OwnedPart::Text(s) => View::Text(s),
+            OwnedPart::Emoji(f, s) => View::Emoji(*f, s),
+            OwnedPart::Formula => View::Formula,
+            OwnedPart::Spoiler(p) => View::Spoiler(p),
+            OwnedPart::Concat(ps) => View::Concat(ps),
+            OwnedPart::Blocks(ps) => View::Blocks(ps),
+            OwnedPart::First(ps) => View::First(ps),
+            OwnedPart::List { ordered, items } => View::List { ordered: *ordered, items },
+        }
+    }
+}
+
+fn explicit(number: Option<&str>) -> Option<&str> {
+    number.filter(|n| !matches!(*n, "" | CHECKED | UNCHECKED))
+}
+
+fn write_prefix<I: ListItem>(item: &I, out: &mut Output, ordered: bool, has_explicit: bool, count: usize) {
+    if count > 0 {
+        out.append(", ");
+    }
+    let checked = item.checked().or(match item.number() {
+        Some(CHECKED) => Some(true),
+        Some(UNCHECKED) => Some(false),
+        _ => None,
+    });
+    if let Some(done) = checked {
+        out.append(if done { "☑ " } else { "☐ " });
+    } else if !ordered {
+        out.append("• ");
+    } else {
+        if !has_explicit {
+            out.append(&(count + 1).to_string());
+        } else if let Some(number) = explicit(item.number()) {
+            out.append(number);
         } else {
-            if !explicit {
-                out.append(&(count + 1).to_string());
-            } else if let Some(number) = self.explicit() {
-                out.append(number);
-            } else {
-                return;
-            }
-            out.append(". ");
+            return;
         }
+        out.append(". ");
     }
 }
 
@@ -63,12 +159,12 @@ pub struct Preview {
     pub emoji: Vec<Emoji>,
 }
 
-enum Work<'a> {
-    Visit(&'a Part<'a>),
-    Join(&'a [Part<'a>]),
+enum Work<'a, N: Node> {
+    Visit(&'a N),
+    Join(&'a [N]),
     EndSpoiler,
-    Next(&'a [Part<'a>], usize, bool),
-    Items(&'a [Item<'a>], bool, bool, usize),
+    Next(&'a [N], usize, bool),
+    Items(&'a [N::Item], bool, bool, usize),
     Rollback(Position, usize),
 }
 
@@ -115,9 +211,11 @@ impl Output {
     }
 }
 
-pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
+fn run_preview<N: Node>(blocks: &[N], conceal: bool, record: bool) -> Preview {
     use Work::*;
-    if let [Part::Text(s)] = blocks {
+    if let [only] = blocks
+        && let View::Text(s) = only.view()
+    {
         let trimmed = s.trim_matches(space);
         return Preview { text: trimmed.to_owned(), emoji: Vec::new() };
     }
@@ -136,26 +234,53 @@ pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
         while let Some(work) = stack.pop() {
             let at = out.position();
             match work {
-                Visit(Part::Text(s)) => out.append(s),
-                Visit(Part::Formula) => out.append("𝑓𝑥"),
-                Visit(Part::Emoji(file, s)) => {
-                    out.append(s);
-                    if record && out.hidden == 0 && at.units < out.units {
-                        emoji.push(Emoji { range: at.units..out.units, file: *file });
-                    }
-                }
-                Visit(Part::Spoiler(inner)) => {
-                    if conceal {
-                        out.hidden += 1;
-                        stack.push(EndSpoiler);
-                    }
-                    stack.push(Visit(inner));
-                }
-                EndSpoiler => out.hidden -= 1,
-                Visit(&Part::Concat(mut parts)) | Join(mut parts) => {
-                    while let [Part::Text(s), tail @ ..] = parts {
+                Visit(node) => match node.view() {
+                    View::Text(s) => out.append(s),
+                    View::Formula => out.append("𝑓𝑥"),
+                    View::Emoji(file, s) => {
                         out.append(s);
-                        parts = tail;
+                        if record && out.hidden == 0 && at.units < out.units {
+                            emoji.push(Emoji { range: at.units..out.units, file });
+                        }
+                    }
+                    View::Spoiler(inner) => {
+                        if conceal {
+                            out.hidden += 1;
+                            stack.push(EndSpoiler);
+                        }
+                        stack.push(Visit(inner));
+                    }
+                    View::Concat(mut parts) => {
+                        while let Some((first_part, tail)) = parts.split_first() {
+                            if let View::Text(s) = first_part.view() {
+                                out.append(s);
+                                parts = tail;
+                            } else {
+                                break;
+                            }
+                        }
+                        let Some((head, tail)) = parts.split_first() else { continue };
+                        if !tail.is_empty() {
+                            stack.push(Join(tail));
+                        }
+                        stack.push(Visit(head));
+                    }
+                    View::Blocks(parts) => stack.push(Next(parts, at.units, false)),
+                    View::First(parts) => stack.push(Next(parts, at.units, true)),
+                    View::List { ordered, items } => {
+                        let has_explicit = ordered && items.iter().any(|i| explicit(i.number()).is_some());
+                        stack.push(Items(items, ordered, has_explicit, 0));
+                    }
+                },
+                EndSpoiler => out.hidden -= 1,
+                Join(mut parts) => {
+                    while let Some((first_part, tail)) = parts.split_first() {
+                        if let View::Text(s) = first_part.view() {
+                            out.append(s);
+                            parts = tail;
+                        } else {
+                            break;
+                        }
                     }
                     let Some((head, tail)) = parts.split_first() else { continue };
                     if !tail.is_empty() {
@@ -163,8 +288,6 @@ pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
                     }
                     stack.push(Visit(head));
                 }
-                Visit(Part::Blocks(parts)) => stack.push(Next(parts, at.units, false)),
-                Visit(Part::First(parts)) => stack.push(Next(parts, at.units, true)),
                 Next(parts, from, fallback) => {
                     let Some((head, tail)) = parts.split_first() else { continue };
                     if fallback && at.units > from {
@@ -177,16 +300,12 @@ pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
                     }
                     stack.push(Visit(head));
                 }
-                Visit(Part::List { ordered, items }) => {
-                    let explicit = *ordered && items.iter().any(|i| i.explicit().is_some());
-                    stack.push(Items(items, *ordered, explicit, 0));
-                }
-                Items(items, ordered, explicit, count) => {
+                Items(items, ordered, has_explicit, count) => {
                     let Some((head, tail)) = items.split_first() else { continue };
-                    head.prefix(&mut out, ordered, explicit, count);
-                    stack.push(Items(tail, ordered, explicit, count));
+                    write_prefix(head, &mut out, ordered, has_explicit, count);
+                    stack.push(Items(tail, ordered, has_explicit, count));
                     stack.push(Rollback(at, out.units));
-                    stack.push(Visit(&head.body));
+                    stack.push(Visit(head.body()));
                 }
                 Rollback(from, prefix) => {
                     if at.units == prefix {
@@ -228,4 +347,12 @@ pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
         }
     }
     Preview { text: out.text, emoji }
+}
+
+pub fn preview(blocks: &[Part<'_>], conceal: bool, record: bool) -> Preview {
+    run_preview(blocks, conceal, record)
+}
+
+pub fn preview_owned(blocks: &[OwnedPart<'_>], conceal: bool, record: bool) -> Preview {
+    run_preview(blocks, conceal, record)
 }

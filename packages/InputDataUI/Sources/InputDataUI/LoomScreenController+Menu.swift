@@ -245,7 +245,7 @@ public enum LoomMenuDocument {
                 context.theme.colors["menuBackground"] = Self.style().fill
                 skin = skinState(dark: theme.colors.isDark)
                 for view in levels.allObjects {
-                    view.runtime.set("skin", skin)
+                    view.set("skin", skin)
                     view.update(theme: context)
                     Hosts.current.setAppearance(theme.colors.appearance, of: view.window)
                 }

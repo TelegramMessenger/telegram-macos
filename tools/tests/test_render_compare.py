@@ -71,6 +71,5 @@ class RenderCompareTests(unittest.TestCase):
         app = types.SimpleNamespace(side="ca", pid=42, measure=lambda: {42: after_good})
         self.assertEqual(interval.of(app, {})["app_instructions"], 100.0)
 
-        # A genuinely new helper PID absent from `before` still counts from 0.
         app_with_new_helper = types.SimpleNamespace(side="ca", pid=42, measure=lambda: {42: after_good, 99: helper_good})
         self.assertEqual(interval.of(app_with_new_helper, {})["app_instructions"], 150.0)

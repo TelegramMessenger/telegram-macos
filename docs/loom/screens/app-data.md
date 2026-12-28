@@ -75,7 +75,7 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `business.hours()`, `business.location()` | The account's Telegram Business hours `{enabled, timezone, intervals}` (open ranges `[[start, end]]` in minutes from Monday 00:00) and location `{enabled, address, lat, lon}` (lat and lon nil without a map point); `enabled` is false when none is set. Live |
 | `business.timezones()` | The server's time zones `{id, title, offset}` (seconds from UTC), nil until loaded |
 | `business.intro()`, `stickers.greeting()` | The Business start page `{enabled, title, text, sticker}` (sticker a media name, "" for a random greeting sticker) and a random greeting sticker's media name; the screen gets the sticker files. Live |
-| `business.setIntro(title, text, sticker)` | Saves the start page without waiting; the sticker is a media name the screen received. Empty values remove it |
+| `business.setIntro(title, text, sticker)` | Saves the start page and resolves when the server has it, otherwise fails; the sticker is a media name the screen received. Empty values remove it |
 | `business.quickReplies()` | Live list of the account's quick replies: `id` (nil until the server knows it), `shortcut`, `preview` (text and marks of the top message) and `total` |
 | `business.renameQuickReply(id, name)` | Renames a quick reply; the name is non-empty and at most 64 characters |
 | `business.deleteQuickReplies(ids)`, `business.reorderQuickReplies(ids)` | Delete quick replies or set their order, up to 500 ids |
@@ -133,7 +133,7 @@ The values are raw: ids are strings, dates are Unix seconds and counts are ints.
 | `account.timeDifference()` | The seconds to add to the device clock to get server time, for `dates.userPresence` and `dates.userOnline`. |
 | `navigate.botApp(id)` | Opens the main Mini App of a bot. Pair it with `await peers.resolve(username)`, which resolves a public username to a peer id or fails with `notFound`. |
 | `navigate.quickSwitcher()` | Opens the Cmd+K chat switcher. |
-| `business.setHours(schedule)`, `business.setLocation(address, lat, lon)` | Save the Business hours (nil removes them) and location (an empty address removes it) without waiting |
+| `business.setHours(schedule)`, `business.setLocation(address, lat, lon)` | Save the Business hours (nil removes them) and location (an empty address removes it); resolves when the server has it, otherwise fails |
 | `peers.sendInviteLink(id, recipients)` | Sends the `peers.inviteLink(id)` link as a plain message to each user in recipients (up to 200); nothing without a link |
 | `gifts.sendOffer(peerId, slug, offer)` | Async: offers to buy a collectible gift from its owner; `offer` has currency (XTR or TON), amount, duration and the agreed message fee. Fails with `invalid` or `failed`; TON fails while trading is restricted. Declared `sensitive: money` |
 | `ui.pickTimeRange(event, from, to, title, labels)` | The app's opening and closing time picker for minutes of a day; runs `on <event>(from, to)` |

@@ -67,7 +67,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             guard let self else { return }
             if name == "route" { self.wheelRoute = args.first?.asString }
             if name == "measure", let state = self.state, self.isHTMLBubbleVisible {
-                self.screen.view.runtime.handle("sample", [self.stats.sample(state)])
+                self.screen.view.dispatch("sample", [self.stats.sample(state)])
             }
         }
     }
@@ -84,8 +84,8 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             observeRelease()
             observer = state.addObserver { [weak self] in self?.reportSize() }
             stats.reset()
-            view.runtime.handle("reset")
-            view.runtime.set("webKit", .bool(state.engine == .webKit))
+            view.dispatch("reset")
+            view.set("webKit", .bool(state.engine == .webKit))
             observeStats()
         }
         self.appearance = appearance
@@ -186,10 +186,9 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             rendererVersion += 1
             rendererKey = guest == nil ? "" : "html.renderer.\(rendererVersion)"
         }
-        let runtime = view.runtime
-        if runtime.document.state.contains(where: { $0.name == "renderer" }) {
-            runtime.set("directRenderer", .bool(true))
-            runtime.set("renderer", .string(rendererKey))
+        if view.pageDocument.state.contains(where: { $0.name == "renderer" }) {
+            view.set("directRenderer", .bool(true))
+            view.set("renderer", .string(rendererKey))
         } else if changed {
             let media = view.media
             view.media = nil
@@ -203,33 +202,32 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func present(_ image: HTMLTwidgetSnapshot?, frozen: Bool) {
-        let runtime = view.runtime
-        runtime.set("frozen", .bool(frozen))
-        runtime.set("ready", .bool(state?.twidgetReady == true))
-        runtime.set("snapshot", .bool(image != nil))
+        view.set("frozen", .bool(frozen))
+        view.set("ready", .bool(state?.twidgetReady == true))
+        view.set("snapshot", .bool(image != nil))
         updateServiceState()
         snapshot.image = snapshot.layer.superlayer == nil ? nil : image
         if !frozen, snapshot.image != nil { state?.twidgetSnapshotShown() }
     }
 
     private func updateServiceState() {
-        view.runtime.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
-        view.runtime.set("attached", .bool(state?.twidgetHost != nil))
+        view.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
+        view.set("attached", .bool(state?.twidgetHost != nil))
         if view.hasPendingUpdate { view.updateNow() }
     }
 
-    private var surface: Element? {
-        view.element(withId: "surfaceViewport") ?? view.element(withId: "surface")
+    private var surface: CGRect? {
+        view.pageRect(id: "surfaceViewport") ?? view.pageRect(id: "surface")
     }
 
     private func reportSize() {
         guard let state, state.twidgetHostChangedOwner === self, let surface else { return }
         let size = state.twidgetSize(width: maxWidth)
-        if size != view.rect(of: surface).size { onContentChanged?(size, false) }
+        if size != surface.size { onContentChanged?(size, false) }
     }
 
     private func observeStats() {
-        view.runtime.handle("observe", [
+        view.dispatch("observe", [
             .bool(state != nil && HTMLBubbleStatsOverlay.isEnabled(for: state)),
             .bool(view.window != nil)
         ])
@@ -288,7 +286,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func surfaceContains(_ point: CGPoint) -> Bool {
-        surface.map { view.rect(of: $0).contains(point) } == true
+        surface?.contains(point) == true
     }
 
     private func containsHorizontalScrollRegion(at windowPoint: CGPoint) -> Bool {
@@ -304,7 +302,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         wheel.route(event, single: single, starts: starts, enabled: true,
                     inside: surfaceContains(view.point(point, fromHost: nil)), decide: {
             wheelRoute = nil
-            view.runtime.handle("wheel", [
+            view.dispatch("wheel", [
                 .double(event.scrollingDeltaX), .double(event.scrollingDeltaY), .bool(single), .bool(starts),
                 .bool(event.scrollPhase == .ended || event.scrollPhase == .cancelled || event.momentumScrollPhase != .none)
             ])
