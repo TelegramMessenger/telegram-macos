@@ -1,5 +1,7 @@
 import AccountTestSupport
 import ChatModeTypes
+import ColorPalette
+import Colors
 import InputDataUI
 import LoomCore; import LoomUI
 import NetworkPrimitives
@@ -7,6 +9,8 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramTheme
+import ThemeSettings
 import UITestSupport
 import XCTest
 @testable import GalleryUI
@@ -115,6 +119,20 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertTrue(GPreviewValue.image(image, nil).hasValue)
         XCTAssertFalse(GPreviewValue.image(nil, nil).hasValue)
         XCTAssertEqual(GPreviewValue.image(image, nil).size, image.size)
+    }
+
+    func testACaptionCanBeReadOnItsDarkGroundInEveryTheme() {
+        let shown = theme, types: [MessageTextEntityType] = [.Code, .FormattedDate(format: nil, date: 1), .BlockQuote(isCollapsed: false), .Pre(language: nil)]
+        defer { telegramUpdateTheme(shown, animated: false) }
+        let entities = types.enumerated().map { MessageTextEntity(range: $0 * 5 ..< $0 * 5 + 4, type: $1) }
+        let message = message(1).withUpdatedText("code date\ntold\nlet a").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
+        for palette in [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette, monochromePalette, monochromeDarkPalette] {
+            telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper()), animated: false)
+            let item = MGalleryItem(TestAccountContext(), .media(image(1), 0, message), CGSize(width: 600, height: 400))
+            let inks = item.caption?.sections.flatMap { $0.content.runs.compactMap(\.ink) + $0.content.blockData.map(\.colors.main) } ?? []
+            XCTAssertGreaterThanOrEqual(inks.count, 6)
+            XCTAssertEqual(inks.filter { PlatformColor($0).lightness < 0.35 }, [], palette.name)
+        }
     }
 
     func testOnlyTheOriginalPreviewReusesRecognitionGeometry() {
