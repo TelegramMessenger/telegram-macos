@@ -209,7 +209,7 @@ public enum Sender {
 
             func fileMedia(isMedia: Bool) -> TelegramMediaFile {
                 let mimeType = resolvedMIMEType(for: container)
-                let attributes = fileAttributes(for: mimeType, path: path, isMedia: isMedia, inCollage: isCollage)
+                let attributes = fileAttributes(for: mimeType, path: path, isMedia: isMedia, inCollage: isCollage, fileName: container.fileName)
                 let resource: TelegramMediaResource
                 if path.isDirectory {
                     resource = LocalFileArchiveMediaResource(randomId: randomId, path: path)
@@ -258,7 +258,7 @@ public enum Sender {
                         media = fileMedia(isMedia: true)
                     }
                 } else if MediaFileKinds.isSentAsFilm(mimeType: mimeType) || mimeType.hasPrefix("image/gif") {
-                    let attributes = fileAttributes(for: mimeType, path: path, isMedia: true, inCollage: isCollage)
+                    let attributes = fileAttributes(for: mimeType, path: path, isMedia: true, inCollage: isCollage, fileName: container.fileName)
                     let resource: TelegramMediaResource
                     let videoCover: TelegramMediaImage?
                     if mimeType.hasPrefix("video") {
@@ -284,15 +284,16 @@ public enum Sender {
         return runQueue.map { signal |> runOn($0) } ?? signal
     }
 
-    public static func fileAttributes(for mime:String, path:String, isMedia:Bool = false, inCollage: Bool = false) -> [TelegramMediaFileAttribute] {
+    public static func fileAttributes(for mime:String, path:String, isMedia:Bool = false, inCollage: Bool = false, fileName: String? = nil) -> [TelegramMediaFileAttribute] {
         var attrs:[TelegramMediaFileAttribute] = []
+        let name = fileName ?? path.nsstring.lastPathComponent
         
         if mime.hasPrefix("audio/") {
             let audio = MediaDecodeFiles.current.audio(path: path)
             attrs.append(.Audio(isVoice: false, duration: Int(audio.duration), title: audio.title, performer: audio.performer, waveform: nil))
         }
         func videoFileName() -> TelegramMediaFileAttribute {
-            return .FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4"))
+            return .FileName(fileName: name.nsstring.deletingPathExtension.appending(".mp4"))
         }
 
         if mime.hasPrefix("video"), isMedia {
@@ -333,11 +334,10 @@ public enum Sender {
                   let decoded = ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(probeOnly: true)) {
             let size = decoded.orientation >= 5 ? NSSize(width: decoded.originalSize.height, height: decoded.originalSize.width) : decoded.originalSize
             attrs.append(TelegramMediaFileAttribute.ImageSize(size: size.pixel))
-            attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent))
+            attrs.append(TelegramMediaFileAttribute.FileName(fileName: name))
             if mime == "image/webp", !isMedia, !inCollage, data.count < 2 * 1024 * 1024, size.width * size.height <= 2560 * 2560 { attrs.append(.Sticker(displayText: "", packReference: nil, maskData: nil)) }
         } else {
-            let fileName = path.nsstring.lastPathComponent
-            var displayName = fileName.contains("tg_temp_archive_") ? "Telegram Archive" : fileName
+            var displayName = name.contains("tg_temp_archive_") ? "Telegram Archive" : name
             if path.isDirectory {
                 displayName += ".zip"
             }
