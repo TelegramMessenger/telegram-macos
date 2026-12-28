@@ -688,7 +688,7 @@ extension ChatHistoryMediaModeTests {
 
     func testSecondWindowSharesWhatItWroteAndWhatItSent() throws {
         let forwarded = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)
-        for (text, isPending, caption, newer) in [("typed", false, nil, nil), ("typed", true, nil, nil), ("typed", false, "typedtyped", nil), ("typed", false, "a caption", nil), ("typed", false, nil, "typed later"), ("", false, nil, nil)] {
+        for (text, isPending, caption, newer) in [("typed", false, nil, nil), ("typed", true, nil, nil), ("typed", false, "typedtyped", nil), ("typed", true, "typedtyped", nil), ("typed", false, "a caption", nil), ("typed", false, nil, "typed later"), ("", false, nil, nil)] {
             let first = try openAnna(), answered = text.isEmpty ? nil : reply(to: 60)
             first.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(answered).withUpdatedForwardMessageIds([forwarded]) } }
             first.typeAndLeave(text)
@@ -709,6 +709,7 @@ extension ChatHistoryMediaModeTests {
             }
             second.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init()).withUpdatedReplyMessageId(nil).withUpdatedForwardMessageIds([]) } }
             second.leaveWindow()
+            if caption == text + text { first.click() }
             if caption != nil {
                 first.type(text + text)
                 first.chat.chatInteraction.cancelSendWindow()

@@ -1596,8 +1596,8 @@ public final class ChatInteraction {
         }
 
         switch drafts.next(draft, isEmpty: draft.input.inputText.isEmpty, force: force, now: ProcessInfo.processInfo.systemUptime) {
-        case .nothing: return
         case .cancel: return modifyDisposable.set(nil)
+        case .nothing, _ where missedDraft != nil && draft == drafts.stored: return
         case .keep:
             guard isRestored else { return }
             let kept = draft.input.inputText.isEmpty || drafts.isTaken ? nil : interfaceState.synchronizeableInputState

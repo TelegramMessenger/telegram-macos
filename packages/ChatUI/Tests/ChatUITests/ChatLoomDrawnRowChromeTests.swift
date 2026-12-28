@@ -8,12 +8,12 @@ import InputView
 import LoomCore; import LoomUI
 import XCTest
 
+func text(_ string: String) -> TelegramTextLayout {
+    TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)
+}
+
 final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
     private let imageSize = CGSize(width: 24, height: 24)
-
-    private func text(_ string: String) -> TelegramTextLayout {
-        TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)
-    }
 
     private func chrome() throws -> ChatLoomDrawnRowChrome {
         var chrome = ChatLoomDrawnRowChrome()
