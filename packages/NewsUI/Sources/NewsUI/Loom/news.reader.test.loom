@@ -548,7 +548,7 @@ test "formats compact counts identically to Swift base fixtures" {
     expect(element("news_post_action_comments_209").text == "1B")
 }
 
-test "formats post files and durations identically to Swift base fixtures" {
+test "formats post files, with durations past an hour in hours" {
     set(rows: [
         ["key": 210, "kind": "post", "mode": "expanded", "height": 540, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "files": ["y": 30, "rows": [
             ["id": 0, "isVoice": true, "isMusic": false, "duration": 5, "sizeText": "12 KB", "fileName": "", "title": "", "performer": "", "thumb": "", "progress": -1],
@@ -574,7 +574,7 @@ test "formats post files and durations identically to Swift base fixtures" {
     ])
     expect(element("news_post_file_210_0").text == "🎙 Voice message 0:05 · 12 KB")
     expect(element("news_post_file_210_1").text == "🎙 Voice message 1:05")
-    expect(element("news_post_file_210_2").text == "🎙 Voice message 60:00 · 2 MB")
+    expect(element("news_post_file_210_2").text == "🎙 Voice message 1:00:00 · 2 MB")
     expect(element("news_post_file_210_3").text == "♫ Track Artist · 3:05")
     expect(element("news_post_file_210_4").text == "♫ OnlyTitle")
     expect(element("news_post_file_210_5").text == "♫ fallback.mp3 Band · 0:42")
@@ -588,7 +588,7 @@ test "formats post files and durations identically to Swift base fixtures" {
     expect(element("news_post_file_211_3").text == "🎙 Voice message 0:59")
     expect(element("news_post_file_211_4").text == "🎙 Voice message 1:00")
     expect(element("news_post_file_211_5").text == "🎙 Voice message 10:00")
-    expect(element("news_post_file_211_6").text == "🎙 Voice message 61:01")
+    expect(element("news_post_file_211_6").text == "🎙 Voice message 1:01:01")
 }
 
 test "derives status badges and interests header from raw fields" {

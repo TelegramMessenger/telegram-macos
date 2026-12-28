@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import InAppSettings
 import InputDataUI
@@ -238,8 +239,9 @@ public final class NewsHomeFeeds {
                     |> castError(JoinChannelError.self) |> map { _ in title } |> then(.single(title)) |> take(1)
             }
         call.waiveTimeout()
-        call.onCancel((request |> deliverOnMainQueue).start(next: { call.reply($0) }, error: {
-            if case .inviteRequestSent = $0 { call.fail("requested") } else { call.fail("failed") }
+        call.onCancel((request |> deliverOnMainQueue).start(next: { call.reply($0) }, error: { [context] in
+            presentJoinChannelError($0, context: context)
+            call.fail("cancelled")
         }).dispose)
     }
 
