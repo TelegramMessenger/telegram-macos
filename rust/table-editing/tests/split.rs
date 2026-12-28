@@ -82,3 +82,14 @@ fn remove_rows_keeps_headers_and_moves_spanning_cells() {
     assert_eq!(table.rows[0].cells[0].id, 0);
     assert_eq!(table.rows[0].cells[0].rowspan, 1);
 }
+
+#[test]
+fn cells_in_uses_anchor_slots_even_when_ids_are_equal() {
+    use telegram_table_editing::{Rect, TableMap};
+    let cell = Cell { id: 7, blocks: [2].into(), style: (), is_header: false, colspan: 2, rowspan: 1 };
+    let row = Row { id: 0, height: None, cells: vec![cell.clone(), cell] };
+    let table = Table { columns: vec![4.0; 5], rows: vec![row.clone(), row] };
+    let cells = TableMap::new(&table).cells_in(Rect { top: -1, bottom: 1, left: 1, right: 9 });
+    let slots: Vec<_> = cells.iter().map(|a| (a.row, a.column)).collect();
+    assert_eq!(slots, [(0, 0), (0, 2), (1, 0), (1, 2)]);
+}
