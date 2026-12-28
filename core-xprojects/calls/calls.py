@@ -194,6 +194,8 @@ def commands(name, known):
             "cxx_flags": shlex.quote(compiler_flag),
         }
     build = [shlex.split(line.format(**known)) for line in RECIPES[name]]
+    if name == "opus" and not known["native"]:
+        build[0].append(f"--build={platform.machine()}-linux-gnu")
     if name == "ffmpeg":
         return [["cp", str(known["pkgconfig"]), "codecs-pkg-config"], *build]
     return build
@@ -228,7 +230,7 @@ def check(arch: str, names: tuple[str, ...] = tuple(RECIPES)) -> None:
         if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None
     }
     emulator = f"qemu-{MACHINES[arch]}-static"
-    if not native(arch) and shutil.which(emulator) is None:
+    if "tde2e" in names and not native(arch) and shutil.which(emulator) is None:
         missing[emulator] = "qemu-user-static"
     if missing:
         sys.exit(f"missing programs: {', '.join(missing)}; install {' '.join(sorted(set(missing.values())))}")

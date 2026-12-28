@@ -146,6 +146,15 @@ class CallsTests(unittest.TestCase):
             command = calls.commands("jpeg", self.known(arch, machine))[0]
             self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", command)
 
+    def test_opus_sets_build_triplet_only_for_cross_compiling(self):
+        for arch, machine in (("x64", "x86_64"), ("arm64", "x86_64"), ("arm64", "aarch64"), ("x64", "aarch64")):
+            with self.subTest(arch=arch, machine=machine), patch.object(calls.platform, "machine", return_value=machine):
+                configure = calls.commands("opus", self.known(arch, machine))[0]
+                target = calls.MACHINES[arch]
+                self.assertIn(f"--host={target}-linux-gnu", configure)
+                build = [arg for arg in configure if arg.startswith("--build=")]
+                self.assertEqual(build, [] if target == machine else [f"--build={machine}-linux-gnu"])
+
     def test_flags_of_the_caller_stay_out(self):
         with patch.dict(os.environ, {"PATH": "/bin", "CFLAGS": "-g", "MAKEFLAGS": "-n", "SOURCE_DATE_EPOCH": "0"}, clear=True):
             environment = calls.clean_environment(self.folder, self.known("arm64"))
@@ -163,6 +172,14 @@ class CallsTests(unittest.TestCase):
         with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in {"cmake", "gperf", "make"} else name):
             with self.assertRaisesRegex(SystemExit, "install make$"):
                 calls.check("x64", calls.FFMPEG)
+
+    def test_ffmpeg_cross_preflight_does_not_require_qemu(self):
+        opus = self.folder / "opus"
+        opus.mkdir()
+        with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name == "qemu-aarch64-static" else name), patch.dict(calls.DOWNLOADS, {"opus": opus}):
+            calls.check("arm64", calls.FFMPEG)
+            with self.assertRaisesRegex(SystemExit, "missing programs: qemu-aarch64-static; install qemu-user-static$"):
+                calls.check("arm64")
 
     def test_refuses_missing_submodules_and_other_commits(self):
         with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.dict(calls.TREES, {"tde2e": self.folder / "td"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:
