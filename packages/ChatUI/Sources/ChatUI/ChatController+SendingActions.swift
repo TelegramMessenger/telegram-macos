@@ -1201,9 +1201,8 @@ extension ChatController {
         }
 
         chatInteraction.setChatMessageAutoremoveTimeout = { [weak self] seconds in
-            guard let strongSelf = self else { return }
-            if let peer = strongSelf.chatInteraction.peer, strongSelf.canSend() {
-                _ = (context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peer.id, timeout: seconds) |> deliverOnMainQueue).start(completed: scrollAfterSend)
+            if let self, let peer = self.chatInteraction.peer, self.canSend() {
+                _ = (context.engine.setAutoremove(seconds ?? 0, in: peer.id) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(L.unscoped.unknownError, for: context.window) }, completed: scrollAfterSend)
             }
             scrollAfterSend()
         }

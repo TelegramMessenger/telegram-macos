@@ -221,9 +221,7 @@ extension ChatController {
             let selected = chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue ?? 0
             record["timer"] = .record(["selected": .int(Int(selected))])
             for value in Set<Int32>([0, .secondsInDay, .secondsInWeek, .secondsInMonth, selected]) {
-                actions["timer:\(value)"] = {
-                    _ = pendingToast(context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peerId, timeout: value == 0 ? nil : value), for: context.window).start()
-                }
+                actions["timer:\(value)"] = { _ = pendingToast(context.engine.setAutoremove(value, in: peerId), for: context.window).start(error: { _ in LoomAppUI.info(L.unscoped.unknownError, for: context.window) }) }
             }
         }
         facts["peer"] = .record(LoomRecord(record))

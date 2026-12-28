@@ -47,6 +47,10 @@ extension TelegramEngine {
             } |> then(removeNewSessionReviews(postbox: account.postbox, ids: [id]) |> castError(TerminateSessionError.self))
         }
     }
+    public func setAutoremove(_ seconds: Int32, in id: PeerId) -> Signal<Never, SetChatMessageAutoremoveTimeoutError> {
+        peers.setChatMessageAutoremoveTimeoutInteractively(peerId: id, timeout: seconds == 0 ? nil : seconds) |> then(data.get(EngineData.Item.Peer.CachedData(id: id)) |> castError(SetChatMessageAutoremoveTimeoutError.self)
+            |> mapToSignal { id.namespace == Namespaces.Peer.SecretChat || (LoomAppDataRecords.timer($0) ?? 0) == seconds ? .complete() : .fail(.generic) })
+    }
     func loomReadHistoryView(_ location: ChatLocationInput, anchor: MessageHistoryAnchorIndex, count: Int,
                              tag: HistoryViewInputTag? = nil) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),
