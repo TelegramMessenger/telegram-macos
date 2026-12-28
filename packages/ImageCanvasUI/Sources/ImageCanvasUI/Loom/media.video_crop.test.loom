@@ -11,3 +11,68 @@ test "Cancel returns no crop even after changing the orientation" {
     handle("cancel")
     expectCall("ui.done", args: [nil], count: 1)
 }
+
+test "an ultrawide video resets to the whole frame and keeps a centered square" {
+    set(stillWidth: 1920, stillHeight: 80, width: 720, height: 600)
+    expect(fitSize().width == 672 && fitSize().height == 28)
+    handle("reset")
+    expect(box.r.h == 28)
+    expect(box.r.x == 0 && box.r.y == 0 && box.r.w == 672 && selection == nil)
+    handle("aspectPicked", args: ["square"])
+    expect(box.r.x == 322 && box.r.y == 0 && box.r.w == 28 && box.r.h == 28)
+    expect(selection.x == 322 / 672 && selection.y == 0 && selection.w == 28 / 672 && selection.h == 1)
+    handle("cropDrag", args: [-10, -10, false, 348, 24])
+    expect(drag.mode == "br")
+    expect(box.r.x == 322 && box.r.y == 0 && box.r.w == 28 && box.r.h == 28)
+    handle("cropDrag", args: [-10, -10, true, 348, 24])
+    expect(drag == nil)
+    expect(selectedCrop().x == 322 / 672 && selectedCrop().y == 0 && selectedCrop().w == 28 / 672 && selectedCrop().h == 1)
+    handle("done")
+    expectCall("ui.done", args: [["degrees": 0, "mirrored": false, "crop": selectedCrop()]], count: 1)
+}
+
+test "an ultratall video resets to the whole frame and keeps a centered square" {
+    set(stillWidth: 80, stillHeight: 1920, width: 720, height: 600)
+    expect(fitSize().width == 19 && fitSize().height == 471)
+    handle("reset")
+    expect(box.r.w == 19)
+    expect(box.r.x == 0 && box.r.y == 0 && box.r.h == 471 && selection == nil)
+    handle("aspectPicked", args: ["square"])
+    expect(box.r.x == 0 && box.r.y == 226 && box.r.w == 19 && box.r.h == 19)
+    expect(selection.x == 0 && selection.y == 226 / 471 && selection.w == 1 && selection.h == 19 / 471)
+    handle("cropDrag", args: [10, 10, false, 1, 226])
+    expect(drag.mode == "tl")
+    expect(box.r.x == 0 && box.r.y == 236 && box.r.w == 19 && box.r.h == 19)
+    handle("cropDrag", args: [10, 10, true, 1, 226])
+    expect(drag == nil)
+    expect(selectedCrop().x == 0 && selectedCrop().y == 236 / 471 && selectedCrop().w == 1 && selectedCrop().h == 19 / 471)
+    handle("done")
+    expectCall("ui.done", args: [["degrees": 0, "mirrored": false, "crop": selectedCrop()]], count: 1)
+}
+
+test "a normal video keeps its minimum handle size and centered square" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    expect(fitSize().width == 672 && fitSize().height == 378)
+    handle("reset")
+    expect(box.r.x == 0 && box.r.y == 0 && box.r.w == 672 && box.r.h == 378 && selection == nil)
+    handle("aspectPicked", args: ["square"])
+    expect(box.r.x == 147 && box.r.y == 0 && box.r.w == 378 && box.r.h == 378)
+    handle("cropDrag", args: [-367, -365, false, 524, 375])
+    expect(drag.mode == "br")
+    expect(box.r.x == 147 && box.r.y == 0 && box.r.w == 40 && box.r.h == 40)
+    handle("cropDrag", args: [-367, -365, true, 524, 375])
+    expect(drag == nil)
+    expect(selectedCrop().x == 147 / 672 && selectedCrop().y == 0 && selectedCrop().w == 40 / 672 && selectedCrop().h == 40 / 378)
+    handle("done")
+    expectCall("ui.done", args: [["degrees": 0, "mirrored": false, "crop": selectedCrop()]], count: 1)
+}
+
+test "minimum handles stay inside the fitted frame at its lower right edge" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    handle("place", args: [rect(666 / 672, 372 / 378, 5 / 672, 5 / 378)])
+    expect(box.r.x == 632 && box.r.y == 338 && box.r.w == 40 && box.r.h == 40)
+    expect(selection.x >= 0 && selection.y >= 0 && selection.x + selection.w <= 1 && selection.y + selection.h <= 1)
+    expect(selectedCrop().x == 632 / 672 && selectedCrop().y == 338 / 378 && selectedCrop().w == 40 / 672 && selectedCrop().h == 40 / 378)
+    handle("done")
+    expectCall("ui.done", args: [["degrees": 0, "mirrored": false, "crop": selectedCrop()]], count: 1)
+}

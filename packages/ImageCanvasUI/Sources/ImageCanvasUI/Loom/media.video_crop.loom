@@ -59,7 +59,13 @@ func ratio(a, W, H) = a == "original" ? H / W : (crop.ratios[a] ?? 0)
 func points(c, W, H) = c == nil ? rect(0, 0, W, H) : rect(c.x * W, c.y * H, c.w * W, c.h * H)
 func normalized(r, W, H) = W <= 0 || H <= 0 || (r.x == 0 && r.y == 0 && r.w == W && r.h == H) ? nil : rect(r.x / W, r.y / H, r.w / W, r.h / H)
 func minimumWidth(k) = k > 0 ? max(40, 40 / k) : 40
-func clamped(r, k, W, H) = rect(min(max(0, min(r.x, r.x + r.w)), W - abs(r.w)), min(max(0, min(r.y, r.y + r.h)), H - abs(r.h)), max(min(abs(r.w), W), minimumWidth(k)), max(min(abs(r.h), H), 40))
+func clamped(r, k, W, H) {
+    let fitW = k > 0 ? min(W, H / k) : W
+    let fitH = k > 0 ? min(H, W * k) : H
+    let w = min(W, max(abs(r.w), min(minimumWidth(k), fitW)))
+    let h = min(H, max(abs(r.h), min(40, fitH)))
+    return rect(min(max(0, min(r.x, r.x + r.w)), W - w), min(max(0, min(r.y, r.y + r.h)), H - h), w, h)
+}
 func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
     ? rect(r.x, r.y + (r.h - h), w, h)
     : (c == "l" ? rect(r.x + (r.w - w), r.y + (r.h - h) / 2, w, h)
