@@ -22,6 +22,7 @@ import time
 import ui
 import removals from "telegram:removals"
 import timer from "telegram:timer"
+import keyNames from "telegram:names"
 import "./calls.rtmp.shared.loom"
 
 state credentials = nil from rtmp.groupCredentials()
@@ -300,7 +301,7 @@ FormPage(ready: call.ready, sections: [
         ["kind": "level", "id": "level", "hidden": microphone() == nil]]],
     ["gap": gapAfter(call.canManage || showJoin() || showComments() || canRecord() || showMute() || !call.isStream), "header": l10n("VoiceChat.Settings.Output"), "rows": [
         ["kind": "selector", "id": "output", "title": l10n("VoiceChat.Settings.Output.Device"), "value": outputValue()]]],
-    ["hidden": call.isStream, "header": l10n("VoiceChat.Settings.PushToTalk.Title"), "rows": [
+    ["hidden": call.isStream || (call.mode == "none" && keyNames.touchOnly()), "header": l10n("VoiceChat.Settings.PushToTalk.Title"), "rows": [
         ["kind": "switch", "id": "ptt", "title": l10n("VoiceChat.Settings.PushToTalk.Enabled"), "on": call.mode != "none"]]],
     ["hidden": call.isStream || call.mode == "none", "header": l10n("VoiceChat.Settings.InputMode"), "rows": [
         ["kind": "check", "id": "modeAlways", "title": l10n("VoiceChat.Settings.InputMode.Always"), "on": call.mode == "always"],

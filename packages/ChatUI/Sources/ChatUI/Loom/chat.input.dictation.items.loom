@@ -1,3 +1,5 @@
+import keyNames from "telegram:names"
+
 export func info(key) = ["title": keyLabel(l10n(key)), "wrap": 240, "tail": false, "enabled": false]
 
 export func separator() = ["separator": true]
@@ -8,8 +10,8 @@ export func shortcutTitle(option) = option == "record" ? l10n("ChatVoice.Transcr
     : option == "dictate" ? l10n("Chat.Input.Dictation.Start")
     : automatic()
 
-export func shortcutItem(current) = [
+export func shortcutItems(current) = keyNames.touchOnly() ? [] : [[
     "title": keyLabel("⌘R: ") + shortcutTitle(current),
     "items": [info("ChatVoice.Transcription.ShortcutInfo"), separator()]
         + map(["automatic", "record", "dictate"], option => ["title": shortcutTitle(option), "id": "shortcut." + option, "checked": option == current])
-]
+]]
