@@ -3,6 +3,7 @@ import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
 import FeatureNavigation
+import GalleryUI
 import InputDataUI
 import LockdownDialogs
 import LoomUI
@@ -13,6 +14,8 @@ import TelegramCore
 import TelegramUtils
 
 public enum NotificationNavigation {
+    public static func uncoverChats() { closeGalleryViewer(false) }
+
     @discardableResult
     public static func perform(_ action: LaunchNavigation, in context: any AppAccountContext) -> Bool {
         let navigation = context.bindings.rootNavigation()

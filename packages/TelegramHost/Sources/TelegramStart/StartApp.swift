@@ -144,6 +144,7 @@ final class StartApp {
         if let (link, startsInteractively) = waitingLink {
             if let context {
                 waitingLink = nil
+                NotificationNavigation.uncoverChats()
                 window.makeKeyAndOrderFront(nil)
                 AppLinks.open(link, startsInteractively: startsInteractively, in: context)
             } else if AppLinks.openSignedOut(link, accountManager: shared.accountManager) {
@@ -158,6 +159,7 @@ final class StartApp {
             LoomAppUI.info("Sign in to Telegram first, then share the files again.", for: window)
             return
         }
+        NotificationNavigation.uncoverChats()
         if !ShareFilesObject.present(files, in: context, window: window) { warn("Not shared: the share window can't be loaded") }
     }
 
@@ -191,6 +193,7 @@ final class StartApp {
         subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [spotlights] in spotlights.show($0.accounts.map { $0.1 }, thumbnail: PlatformImage(theme.icons[.appUpdate])) }))
         Platform.current.searchIndex.onRequest = { [searchRequests, window] in
             Platform.current.application.activate(ignoringOtherApps: true)
+            NotificationNavigation.uncoverChats()
             window.makeKeyAndOrderFront(nil)
             searchRequests.open($0)
         }
