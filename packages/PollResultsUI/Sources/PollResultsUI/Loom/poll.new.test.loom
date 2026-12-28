@@ -191,6 +191,18 @@ test "channel rows restrict the poll and pick countries" {
     expect(countrySummary() == "France")
 }
 
+test "a poll limited by country is sent only with a country" {
+    scenario("channelMultiple")
+    set(question: "Which day?", options: [["id": "opt_1", "text": "Monday"], ["id": "opt_2", "text": "Friday"]])
+    handle("primary")
+    expectCall("ui.shake", args: ["allowedCountries"], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+    handle("countriesPicked", args: [[["id": "FR", "name": "France"]]])
+    handle("primary")
+    expectCall("ui.shake", count: 1)
+    expectCall("messages.rewritePoll", count: 1)
+}
+
 test "quiz hint waits for the radio buttons and skips a dismissed quiz" {
     handle("toggleQuiz")
     handle("quizAnchor", args: ["opt_1"])
