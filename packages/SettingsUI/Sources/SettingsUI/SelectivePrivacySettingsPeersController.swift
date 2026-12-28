@@ -35,9 +35,10 @@ struct PrivacyExceptions {
             return ["ready": true, "items": .list(peers.map { entry in
                 let category = (entry.peer as? TelegramFilterCategory)?.category
                 let id = category == .premiumUsers ? "premiumUsers" : category == .miniApps ? "miniApps" : String(entry.peer.id.toInt64())
-                return ["id": .string(id), "category": category == nil ? .null : .string(id),
+                let fields: [String: Value] = ["id": .string(id), "category": category == nil ? .null : .string(id),
                         "key": .string(String(entry.peer.id.toInt64())), "avatar": .string(LoomPeerAvatars.name(entry.peer.id)),
-                        "participantCount": entry.participantCount.map { .int(Int($0)) } ?? .null].withPeerTitle(entry.peer)
+                        "participantCount": entry.participantCount.map { .int(Int($0)) } ?? .null]
+                return Value.record(fields.merging(LoomPeerRecord.name(entry.peer)?.dictionary ?? [:]) { own, _ in own })
             })]
         }
         var current = Array(visible.values)
