@@ -1473,7 +1473,7 @@ test "Channel owner actions retain desktop priority and dispatch Manage at the l
             "top": 0, "profile": true, "actionsY": 168,
             "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
                 ["action": "mute", "label": "Unmute", "animation": "menu_unmuted", "icon": "icon.profile_mute", "subItems": []],
-                ["action": "addStory", "label": "Add Story", "animation": "menu_add_story", "icon": "icon.storyViewers", "subItems": []],
+                ["action": "addStory", "label": "Add Story", "animation": "menu_stories", "icon": "icon.storyViewers", "subItems": []],
                 ["action": "manage", "label": "Manage", "animation": "menu_edit", "icon": "", "subItems": []],
                 ["action": "more", "label": "More", "animation": "menu_plus", "icon": "icon.profile_more", "subItems": [
                     ["action": "liveStream", "text": "Live Stream", "animation": "menu_video_chat"],
@@ -1482,7 +1482,7 @@ test "Channel owner actions retain desktop priority and dispatch Manage at the l
             ]]
         ])
     expect(element("peerHeader:action:0:menu_unmuted").frame.x == 18)
-    expect(element("peerHeader:action:1:menu_add_story").frame.x == 109.5)
+    expect(element("peerHeader:action:1:menu_stories").frame.x == 109.5)
     expect(element("peerHeader:action:2:menu_edit").frame.x == 201)
     expect(element("peerHeader:action:3:menu_plus").frame.x == 292.5)
     tap("peerHeader:action:2:menu_edit")
