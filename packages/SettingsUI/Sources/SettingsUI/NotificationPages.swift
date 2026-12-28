@@ -330,14 +330,24 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         switch request.fields {
         case .uploadNotificationTone:
             Self.chooseToneFile(for: context.window) { path in
-                guard let path, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return call.reply("") }
+                guard let path else { return call.reply("") }
                 _ = (engine.data.get(TelegramEngine.EngineData.Item.Configuration.App()) |> deliverOnMainQueue).start(next: { config in
                     let maxSize = Int(NotificationSoundSettings.extract(from: config).maxSize)
-                    guard data.count < maxSize else {
-                        SettingsNotices.show("info", ["toneSize", .int(maxSize)], context: context)
-                        return call.reply("")
+                    Queue.concurrentDefaultQueue().async {
+                        let handle = FileHandle(forReadingAtPath: path)
+                        let data: Data? = handle.flatMap { handle in
+                            if #available(macOS 10.15.4, *) { return (try? handle.read(upToCount: maxSize)).map { $0 ?? Data() } }
+                            return handle.readData(ofLength: maxSize)
+                        }
+                        Queue.mainQueue().async {
+                            guard let data else { return call.reply("") }
+                            guard data.count < maxSize else {
+                                SettingsNotices.show("info", ["toneSize", .int(maxSize)], context: context)
+                                return call.reply("")
+                            }
+                            call.complete(engine.peers.uploadNotificationSound(title: (path as NSString).lastPathComponent, data: data), value: { .string(NotificationTones.id(.cloud(fileId: $0.file.fileId.id))) })
+                        }
                     }
-                    call.complete(engine.peers.uploadNotificationSound(title: (path as NSString).lastPathComponent, data: data), value: { .string(NotificationTones.id(.cloud(fileId: $0.file.fileId.id))) })
                 })
             }
         case let .removeNotificationTone(id):
