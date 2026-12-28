@@ -245,14 +245,9 @@ fn mozilla_links(data: &[u8]) -> Option<Vec<String>> {
     }
     let units = pairs.iter().map(|&pair| u16::from_le_bytes(pair));
     let text: String = char::decode_utf16(units).collect::<Result<_, _>>().ok()?;
-    let mut lines = vec![String::new()];
-    for cluster in clusters(&text).skip_while(|&cluster| cluster == "\u{feff}").take_while(|&cluster| cluster != "\0") {
-        match cluster {
-            "\n" | "\r\n" => lines.push(String::new()),
-            _ => lines.last_mut()?.push_str(cluster),
-        }
-    }
-    Some(lines.iter().step_by(2).filter_map(|line| web_url(line)).collect())
+    let text = text.trim_start_matches('\u{feff}');
+    let list = text.split_once('\0').map_or(text, |(list, _)| list);
+    Some(list.lines().step_by(2).filter_map(web_url).collect())
 }
 
 fn is_blank(letter: char) -> bool {
@@ -272,7 +267,8 @@ pub fn links(data: &[u8], format: &str) -> Links {
         let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
         let Ok(line) = std::str::from_utf8(line) else { continue };
         let uri = line.trim_matches(is_blank);
-        if let Some(file) = file_url(uri, clusters(uri).last() == Some("/")) {
+        let directory = uri.ends_with('/') && clusters(uri).last() == Some("/");
+        if let Some(file) = file_url(uri, directory) {
             found.files.push(file);
         } else if let Some(url) = web_url(uri) {
             found.web.push(url);

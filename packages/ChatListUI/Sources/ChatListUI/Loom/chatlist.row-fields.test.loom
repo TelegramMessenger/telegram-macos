@@ -2,3 +2,12 @@ test "a chat shows the mark of its account" {
     expect(mark(["peerStatus": ["scam": true, "premium": true]]) == "icon.peerScam" && mark(["peerStatus": ["fake": true, "emoji": true]]) == "icon.peerFake")
     expect(mark(["peerStatus": ["premium": true]]) == "icon.peerPremium" && mark(["peerStatus": ["verified": true, "emoji": true]]) == "" && mark([:]) == "")
 }
+
+test "group sender keeps LTR spans unchanged and marks RTL spans before the avatar" {
+    expect(sender(["senderName": "Alice Cooper", "senderAvatar": "avatar.1"], [:], false) == [["text": "🤡", "emoji": "avatar.1"], ["text": " "], ["text": "Alice Cooper"]])
+    expect(sender(["senderName": "Alice Cooper", "senderAvatar": "avatar.1"], [:], true) == [["text": fromCodepoints([8207])], ["text": " ", "size": 1, "kern": -4], ["text": "🤡", "emoji": "avatar.1"], ["text": " ", "kern": 6], ["text": "Alice Cooper"]])
+    expect(sender(["senderName": "דני", "senderAvatar": "avatar.2"], [:], true) == [["text": fromCodepoints([8207])], ["text": " ", "size": 1, "kern": -4], ["text": "🤡", "emoji": "avatar.2"], ["text": " ", "kern": 6], ["text": "דני"]])
+    expect(sender(["senderName": "علي", "senderAvatar": "avatar.3"], [:], true) == [["text": fromCodepoints([8207])], ["text": " ", "size": 1, "kern": -4], ["text": "🤡", "emoji": "avatar.3"], ["text": " ", "kern": 6], ["text": "علي"]])
+    expect(sender(["senderName": "Alice Cooper"], [:], true) == [["text": "Alice Cooper"]])
+    expect(sender(["senderName": "Alice Cooper", "senderAvatar": "avatar.1", "peerKind": "topic"], [:], true) == [["text": "Alice Cooper"]])
+}

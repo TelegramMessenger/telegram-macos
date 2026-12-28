@@ -61,10 +61,10 @@ component AuctionRow(item) {
                 Label(text: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds), role: .title).lineLimit(1)
                 RichLabel(spans: bidSpans(item), role: .text)
             }
-        }.frame(height: 41, alignment: .topLeading)
+        }.padding(bottom: 6).frame(minHeight: 41, alignment: .topLeading)
         AuctionRaiseBidPill(loading: opening == item.id, countdown: timerText(item.date - timestamp())).onTap { emit("bid", item.id) }
             .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: timerText(item.date - timestamp()))
-    }.padding(h: rowInset, top: 12, bottom: 12).frame(height: 105).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
+    }.padding(h: rowInset, top: 12, bottom: 12).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
 }
 
 Screen {
@@ -72,7 +72,7 @@ Screen {
     List(spacing: 0) {
         for item, i in visible(timestamp()) key item.id {
             if i > 0 { ListSectionGap() }
-            Card(trailing: 0) { AuctionRow(item: item) }
+            Card(trailing: 0) { AuctionRow(item: item) }.id("auction-\(item.id)")
         }
     }
 }

@@ -65,6 +65,7 @@ struct DataCard {
     static var textX: CGFloat = 0
     static let mediaBubbleCornerInset: CGFloat = 1
     let contentSize: CGSize, phone: Bool?, phoneWidth: CGFloat, force: Bool
+    let actionText: String? = nil
     var arguments: Bool? { phone }
     var subtitleWidth: CGFloat { phoneWidth }
     var topOffset: CGFloat { 0 }
@@ -111,7 +112,8 @@ func answer(_ input: String) {
     DataCard.textX = a[6]
     values = ["height":.double(a[7]),"bubble":.rect(r),"content":.rect(r),"stamp":.rect(r),"leading":.bool(on(6))]
     if on(12) && on(13) { values.removeValue(forKey:"stamp") }
-    let chrome = G.Chrome(nameWidth:a[2], forwardWidth:a[3])
+    var chrome = G.Chrome(nameWidth:a[2])
+    chrome.forwardWidth = a[3]
     let data = DataCard(contentSize:size,phone:on(7) ? true : nil,phoneWidth:a[7],force:on(8))
     let reactions: ChatReactionsLayout? = on(9) ? .init() : nil
     let card: C

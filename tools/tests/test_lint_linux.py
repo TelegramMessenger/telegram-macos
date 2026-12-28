@@ -549,6 +549,22 @@ os.execv(cc, [cc, *(flag for flag in sys.argv[1:] if flag != "-fblocks")])
             self.assertTrue(any("-fmodule-map-file=" + path in [json.loads(line) for line in file.read_text().splitlines()]
                                 for file in arguments))
 
+    def test_manifest_view_preserves_string_literals(self):
+        self.assertEqual(lint.view('let path = "os(Linux)"', "Linux"), 'let path = "os(Linux)"')
+
+    def test_manifest_view_accepts_whitespace_in_os_condition(self):
+        self.assertEqual(lint.view("#if os( macOS )\n#endif", "Linux"), "#if false\n#endif")
+
+    def test_explicit_empty_sources_do_not_scan_target_directory(self):
+        module = lint.Module("P", "/p", {"name": "T", "type": "regular", "path": "src", "sources": []}, {})
+        with unittest.mock.patch("os.walk", return_value=[("/p/src", [], ["X.swift"])]):
+            self.assertEqual(module.files(), [])
+
+    def test_newest_toolchain_compares_versions_numerically(self):
+        with unittest.mock.patch("glob.glob", return_value=["/swift-6.9-RELEASE", "/swift-6.10-RELEASE"]), \
+             unittest.mock.patch("os.path.exists", return_value=True):
+            self.assertEqual(self.originals[0].newest(None, "/swift-*"), os.path.realpath("/swift-6.10-RELEASE"))
+
 
 if __name__ == "__main__":
     unittest.main()

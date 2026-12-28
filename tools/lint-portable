@@ -108,8 +108,10 @@ def sources(root, words, *options):
             if key not in MASKED:
                 with open(full, encoding="utf-8-sig", errors="replace") as handle:
                     MASKED[key] = mask_source(handle.read())
-        except OSError:
+        except FileNotFoundError:
             continue
+        except OSError as error:
+            raise RuntimeError(f"cannot read {path}: {error}") from error
         yield path, MASKED[key]
 
 
@@ -165,8 +167,14 @@ def load_baseline(root):
     if data.get("total") != len(files) or data.get("packages") != packages_of(files):
         raise ValueError(f"{BASELINE}: \"total\" and \"packages\" don't add up to \"files\"; change it only with --update-baseline")
     drawing = data.get("drawing")
-    if drawing is not None and data.get("drawing_total") != uses_of(drawing):
-        raise ValueError(f"{BASELINE}: \"drawing_total\" doesn't add up to \"drawing\"; change it only with --update-baseline")
+    if drawing is not None:
+        if (not isinstance(drawing, dict)
+                or not all(isinstance(counts, dict)
+                           and all(isinstance(k, str) and type(v) is int and v >= 0 for k, v in counts.items())
+                           for counts in drawing.values())):
+            raise ValueError(f"{BASELINE}: \"drawing\" must map a path to non-negative integer counts")
+        if data.get("drawing_total") != uses_of(drawing):
+            raise ValueError(f"{BASELINE}: \"drawing_total\" doesn't add up to \"drawing\"; change it only with --update-baseline")
     frameworks = data.get("frameworks")
     if frameworks is not None and (not isinstance(frameworks, list) or any(set(names) - set(frameworks) for names in files.values())):
         raise ValueError(f"{BASELINE}: \"frameworks\" must list every framework in \"files\"; change it only with --update-baseline")

@@ -141,6 +141,7 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
 }
 
 public final class SettingsRootData<Context: AccountContextProtocol>: AccountPrivacyStore {
+    let searchRequest = MetaDisposable()
     var catalog: [SettingsSearchableItem<Context>] = []
     let pollNotificationStatus = ValuePromise(true, ignoreRepeated: true)
     private let context: Context
@@ -158,6 +159,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     init(context: Context) { self.context = context }
 
     deinit {
+        searchRequest.dispose()
         privacyRequest.dispose()
         twoStepRequest.dispose()
         syncLocalizations.dispose()

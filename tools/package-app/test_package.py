@@ -346,8 +346,25 @@ class LicenceTests(unittest.TestCase):
         self.assertEqual(package.pacman_spdx_files("GPL2", common), [gpl])
         self.assertEqual(package.pacman_spdx_files("LGPL3", common), [lgpl])
         self.assertEqual(package.pacman_spdx_files("GPL-2.0-or-later WITH Linux-syscall-note", common), [gpl, exception])
-        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 OR LGPL3"):
+        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 AND LGPL3"):
             with self.subTest(identifier=invalid):
+                self.assertEqual(package.pacman_spdx_files(invalid, common), [])
+
+    def test_pacman_requires_every_text_of_spdx_alternatives(self):
+        common = self.root / "spdx"
+        exception = common / "exceptions/Linux-syscall-note.txt"
+        exception.parent.mkdir(parents=True)
+        lgpl = common / "LGPL-2.1-only.txt"
+        mpl = common / "MPL-1.1.txt"
+        gpl = common / "GPL-2.0-or-later.txt"
+        for path in (lgpl, mpl, gpl, exception):
+            path.touch()
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only OR MPL-1.1", common), [lgpl, mpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only OR GPL-2.0-or-later WITH Linux-syscall-note", common),
+                         [lgpl, gpl, exception])
+        for invalid in ("LGPL-2.1-only OR Missing", "LGPL-2.1-only OR ", "LGPL-2.1-only OR ../MPL-1.1",
+                        "LGPL-2.1-only OR (MPL-1.1 AND MPL-2.0)"):
+            with self.subTest(expression=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
 
     def test_telegram_supplies_the_libcom_err_notice(self):
@@ -973,6 +990,28 @@ class WholePackageTests(unittest.TestCase):
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
 
+    @unittest.skipUnless(hasattr(os, "pathconf"), "needs the filesystem name limit")
+    def test_output_name_lengths_include_only_requested_paths(self):
+        limit = os.pathconf(self.root, "PC_NAME_MAX")
+        if limit < 8:
+            self.skipTest("needs a finite filesystem name limit")
+        parent = self.root / "missing"
+        for character in ("x", "é"):
+            for size in (limit - 8, limit - 7):
+                with self.subTest(character=character, size=size):
+                    count, rest = divmod(size, len(os.fsencode(character)))
+                    name = character * count + "x" * rest
+                    output = parent / name
+                    archive = parent / f"{name}.tar.gz"
+                    symbols = parent / f"{name}-symbols"
+                    package.check_output_name_lengths(parent, [output, archive])
+                    if size == limit - 8:
+                        package.check_output_name_lengths(parent, [output, archive, symbols])
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "too long for the output filesystem"):
+                            package.check_output_name_lengths(parent, [output, archive, symbols])
+                    self.assertFalse(parent.exists())
+
     def test_invalid_job_counts_are_rejected_before_packaging(self):
         script = str(Path(package.__file__).resolve())
         for value, error in (("0", "positive integer"), ("-1", "positive integer"), ("many", "invalid int value")):
@@ -1056,6 +1095,13 @@ class LinuxPackageTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.symlink_to(self.root / target, target_is_directory=(self.root / target).is_dir())
 
+    def test_a_missing_data_link_is_reported_before_copying_any_matches(self):
+        self.put("data/first.res", b"resource")
+        self.link("data/zoneinfo.res", "absent.res")
+        with self.assertRaisesRegex(SystemExit, "points to a missing resource: .*zoneinfo.res"):
+            package.copy_data(self.root, "data/*.res", self.output)
+        self.assertEqual(list(self.output.iterdir()), [])
+
     def test_the_listed_programs_and_real_files_are_collected(self):
         description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings", "data/zoneinfo"],
                        "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
@@ -1106,7 +1152,7 @@ class LinuxPackageTests(unittest.TestCase):
                 patch.object(sys, "argv", ["package.py", str(output)]), patch("shutil.which"), patch("shutil.make_archive", return_value="new.tar.gz"), \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
             package.app_information.return_value = {}
-            app.return_value.script, app.return_value.resources, app.return_value.library_licences, app.return_value.programs = None, None, None, []
+            app.return_value.script, app.return_value.resources, app.return_value.library_licences, app.return_value.programs = None, None, None, ["Telegram"]
             app.return_value.build.return_value = (self.root, None)
             app.return_value.collect.side_effect = lambda folder, *_: folder.with_name("new-symbols").mkdir()
             package.main()
@@ -1283,6 +1329,7 @@ class LinuxPackageTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib's desktop launcher")
     def test_the_desktop_opens_the_launcher_in_a_folder_with_reserved_characters(self):
         link = "tg://resolve?domain=telegram&post=42"
+        normalized_link = link.replace("?", "/?", 1)
         for folder in ("100% done", 'a "quote" and $5', "one\\two", "with`ticks`", "a=b", "a=b 50%", "one\ttwo", "one\\two\tthree"):
             with self.subTest(folder=folder):
                 installed = self.menu(folder)
@@ -1293,7 +1340,10 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertIn(f"Icon={icon}", entry.read_text().splitlines())
                 launched = subprocess.run(["gio", "launch", entry, link], capture_output=True, text=True, timeout=5)
                 self.assertEqual(launched.returncode, 0, launched.stderr)
-                self.assertEqual(launched.stdout.splitlines(), [str(self.root / folder / "Telegram"), "1", link])
+                arguments = launched.stdout.splitlines()
+                self.assertEqual(len(arguments), 3)
+                self.assertEqual(arguments[:2], [str(self.root / folder / "Telegram"), "1"])
+                self.assertIn(arguments[2], (link, normalized_link))
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_a_folder_with_a_line_break_is_refused(self):
@@ -1583,6 +1633,16 @@ class InformationTests(unittest.TestCase):
         expected = {"CFBundleShortVersionString": "1.2.3", "CFBundleVersion": "77", "SOURCE": "STABLE"}
         self.assertEqual(package.app_information(root), expected)
         self.assertEqual(package.app_information(root / "packages/App"), expected)
+
+    def test_unusable_update_feeds_are_rejected_before_the_build(self):
+        for url in ("http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml"):
+            with self.subTest(url=url):
+                result = subprocess.run([sys.executable, "-B", str(Path(package.__file__)), "output",
+                                         "--feed", url], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("argument --feed: use an HTTPS URL with a host or an absolute file URL", result.stderr)
+        for url in ("https://example.org/versions.xml", "file:///tmp/with a space/versions.xml"):
+            self.assertEqual(package.update_feed(url), url)
 
     def test_the_app_looks_for_updates_only_with_a_feed(self):
         app = Path(__file__).resolve().parents[2] / "packages/TelegramHost"

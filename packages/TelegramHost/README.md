@@ -93,7 +93,7 @@ The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md
 `packages/TelegramHost/build.py` names everything that is missing on the machine before it starts, with the command that installs it, so it can be run first and after each step. On Ubuntu 24.04:
 
 ```sh
-sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make perl pkg-config gcc \
+sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make patch perl pkg-config gcc \
     libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev \
     libx11-dev libxcomposite-dev libxdamage-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev \
     libfontconfig-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwebkit2gtk-4.1-dev
@@ -102,11 +102,13 @@ sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18
 Debian 12 has the same names, but no LLVM 18 of its own: add it from [apt.llvm.org](https://apt.llvm.org). On Fedora:
 
 ```sh
-sudo dnf install -y ca-certificates curl git python3 clang18 lld18 llvm18 cmake ninja-build meson nasm gperf make perl pkgconf-pkg-config gcc \
+sudo dnf install -y ca-certificates curl git python3 clang18 lld18 llvm18 cmake ninja-build meson nasm gperf make patch perl pkgconf-pkg-config gcc \
     alsa-lib-devel pulseaudio-libs-devel pipewire-devel glib2-devel mesa-libgbm-devel libdrm-devel libglvnd-devel zlib-ng-compat-devel \
     libX11-devel libXcomposite-devel libXdamage-devel libXext-devel libXfixes-devel libXrandr-devel libXtst-devel \
     fontconfig-devel freetype-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel webkit2gtk4.1-devel
 ```
+
+On Arch Linux and CachyOS, the speech library needs the `patch` package when it is built or rebuilt.
 
 Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust from [rustup.rs](https://rustup.rs). The Linux and Windows packages are built with Swift 6.4.4, the version of the CI and of `ubuntu-22.04.Dockerfile`. The submodules are listed with SSH addresses; the setting on the command line takes them over HTTPS, without a key:
 
@@ -176,5 +178,7 @@ packages/TelegramHost/pages.py --output pages.md
 `pages.py` starts the Debug program that `build.py` made with the made-up account of `--sample`, opens every page of `LoomScreenRegistry` by day and by night, closes it again and writes a table: whether the page opened and why not, what it shows, the functions of its document that this program doesn't have, the app actions and account hooks that it asked for and nobody set, and the errors in the log. Above the table are the missing functions with their pages, the texts that speak of the Mac, and the hooks and app actions that are never set. A text gets its own words for Linux and Windows under its key with `_computer` in `Localizable.strings`. It needs no window and no network, and runs the same way on Linux and Windows. A page that hangs or stops the program is written down as such, and a new program goes on with the next one. A page whose answers by day and by night differ is opened again, up to twice, before the table says so. The opening status and visible content come from the last attempt. The report keeps missing functions, Mac-specific text, unanswered actions and log findings across attempts.
 
 A page gets the chat, the group or the channel of the made-up account when it has a slot for one. A page that needs something the account hasn't, such as a gift or an order, is in the table with what it needs. "Empty" means that no text and no picture is visible: a page that waits for Telegram's server stays empty or shows only a spinner here, and the table names the functions that gave it nothing. On Windows run the script with `python`. If the `.build/debug` link is missing, it looks for a single Windows Debug program for the machine's architecture. If it cannot find one unambiguously, or the program was built in another folder, give it the program that `build.py` printed with `--program`. `--only <page> …` opens only these pages, `--limit` is the time after which a page counts as hanging, and `--jobs` says how many programs run at once.
+
+For CI, add `--fail-on-crash-or-hang` to either survey. It finishes the remaining pages and writes the full report, then exits with status 1 if a page crashed or hung in either appearance, even if a later attempt succeeded. A page refusing the sample account does not trigger this status. Without the flag, these findings only appear in the report.
 
 `packages/TelegramHost/pages.py --click --output clicks.tsv` presses the controls and first-level menu items it finds separately by day and by night. A row with `-` in the Control column reports a failure while finding the controls or a page with no controls. The survey still presses any controls it found. The table shows matching answers once. If a control appears in only one theme or the answers differ, the page name includes `(day)` or `(night)`. In this mode `--jobs` limits the total number of programs across both themes.

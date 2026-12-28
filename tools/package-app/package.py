@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import zlib
 from collections import Counter
 from pathlib import Path
@@ -381,8 +382,16 @@ def write_binary_strings(source, target):
     target.write_bytes(plistlib.dumps({key: entry.value for key, entry in entries.items()}, fmt=plistlib.FMT_BINARY))
 
 
+def data_files(tree, pattern):
+    sources = named_files(tree, pattern)
+    for source in sources:
+        if not source.exists():
+            sys.exit(f"{pattern} in package.json points to a missing resource: {source}")
+    return sources
+
+
 def copy_data(tree, pattern, output):
-    for source in named_files(tree, pattern):
+    for source in data_files(tree, pattern):
         folder = output / source.parent.name if source.parent.suffix == ".lproj" else output
         if folder != output and folder.is_symlink():
             folder.unlink()
@@ -448,13 +457,15 @@ def system_licences(paths):
 
 def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
     aliases = {"GPL2": "GPL-2.0-or-later", "LGPL3": "LGPL-3.0-or-later"}
-    match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", identifier)
-    if not match:
-        return []
-    licence, exception = match.groups()
-    files = [common / f"{aliases.get(licence, licence)}.txt"]
-    if exception:
-        files.append(common / "exceptions" / f"{exception}.txt")
+    files = []
+    for option in identifier.split(" OR "):
+        match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", option)
+        if not match:
+            return []
+        licence, exception = match.groups()
+        files.append(common / f"{aliases.get(licence, licence)}.txt")
+        if exception:
+            files.append(common / "exceptions" / f"{exception}.txt")
     return files if all(file.is_file() for file in files) else []
 
 
@@ -926,7 +937,8 @@ class App:
         self.library_licences = description.get("libraries")
         self.rust_crates = description.get("rustCrates", [])
         self.smoke = description["smoke"]
-        self.data = description.get("data", [])
+        self.source_data = description.get("sourceData", [])
+        self.data = [*self.source_data, *description.get("data", [])]
         self.desktop = description.get("desktop")
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
@@ -954,7 +966,10 @@ class App:
         folders = []
         for crate in self.rust_crates:
             if isinstance(crate, dict):
-                folders.append(((self.tree / crate["cwd"]).resolve(), (self.tree / crate["manifest"]).resolve()))
+                override = os.environ.get(crate["cwdEnv"]) if "cwdEnv" in crate else None
+                directory = self.tree / (override or crate["cwd"])
+                directory = (directory / crate.get("subdir", "")).resolve()
+                folders.append((directory, (self.tree / crate["manifest"]).resolve()) if "manifest" in crate else directory)
             elif crate.startswith("engine:"):
                 folders.append((engine / crate.removeprefix("engine:")).resolve())
             else:
@@ -1014,6 +1029,10 @@ class App:
             else:
                 shutil.copy2(path, output / path.name)
 
+    def check_source_data(self):
+        for pattern in self.source_data:
+            data_files(self.tree, pattern)
+
     def collect(self, output, products, window):
         symbols = output.with_name(f"{output.name}-symbols")
         for library in (window, *self.prebuilt) if window else ():
@@ -1062,13 +1081,38 @@ def publish(unfinished):
         raise
 
 
+def check_output_name_lengths(parent, names):
+    if not hasattr(os, "pathconf"):
+        return
+    directory = next(path for path in (parent, *parent.parents) if path.is_dir())
+    limit = os.pathconf(directory, "PC_NAME_MAX")
+    if limit < 0:
+        return
+    for path in names:
+        size = len(os.fsencode(path.name))
+        if size > limit:
+            sys.exit(f"{path.name} is too long for the output filesystem ({size} bytes, limit {limit}): choose a shorter output name")
+
+
+def update_feed(value: str) -> str:
+    try:
+        address = urllib.parse.urlsplit(value)
+        if value.startswith("https://") and address.hostname and not any(char.isspace() for char in address.hostname):
+            return value
+        if value.startswith("file:") and address.path.startswith("/"):
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("use an HTTPS URL with a host or an absolute file URL")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the app for Linux or Windows and pack it")
     parser.add_argument("output", type=Path, metavar="new folder")
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
     parser.add_argument("--jobs", type=int, metavar="N", help="parallel build jobs (a positive integer, defaults to each build step's own limit)")
-    parser.add_argument("--feed", metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
+    parser.add_argument("--feed", type=update_feed, metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
     parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
     parser.add_argument("--oldest-system", action="store_true", help="Linux: stop when a file of the package needs a newer glibc or libstdc++ than \"oldest\" in package.json names")
     parser.add_argument("--setup", action="store_true", help="on Windows, make a setup program beside the zip; it needs Inno Setup 6")
@@ -1096,17 +1140,20 @@ def main():
         for folder in () if app.script else (*app.crates.values(), app.window["crate"]):
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
-    output = options.output.resolve()
-    symbols = output.with_name(f"{output.name}-symbols")
+    output = options.output.parent.resolve() / options.output.name
     kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
-    if output.exists():
+    symbols = output.with_name(f"{output.name}-symbols") if kind and app.programs else None
+    setup = output.with_name(f"{output.name}-setup.exe") if options.setup else None
+    related = [path for path in (Path(f"{output}.{ending}") if kind else None, setup) if path is not None]
+    if os.path.lexists(output):
         sys.exit(f"{output.name} is already there: move it away or name a new folder")
-    if symbols.exists():
+    if symbols is not None and os.path.lexists(symbols):
         sys.exit(f"{symbols.name} is already beside the new folder: move it away, it belongs to an older package")
-    setup = output.with_name(f"{output.name}-setup.exe")
-    for older in [Path(f"{output}.{ending}")] * bool(kind) + [setup] * options.setup:
-        if older.exists():
+    for older in related:
+        if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
+    check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
+    app.check_source_data()
     output.parent.mkdir(parents=True, exist_ok=True)
     unfinished = Path(tempfile.mkdtemp(prefix="unfinished-", dir=output.parent))
     try:
@@ -1149,9 +1196,9 @@ def main():
     publish(unfinished)
     shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)
-    if symbols.is_dir():
+    if symbols is not None and symbols.is_dir():
         print(f"keep {symbols}: crash reports of this package can only be read with it")
-    if options.setup:
+    if setup is not None:
         print(setup)
 
 

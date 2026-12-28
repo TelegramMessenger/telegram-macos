@@ -45,7 +45,16 @@ class FolderTests(unittest.TestCase):
 class NewlineTests(FolderTests):
     def test_text_gets_unix_newlines_and_binary_data_stays(self):
         self.assertEqual(files.unix_newlines(b"a\r\nb\rc\n"), b"a\nb\rc\n")
+        self.assertEqual(files.unix_newlines(b"a\rb\r"), b"a\rb\r")
         self.assertEqual(files.unix_newlines(b"\x89PNG\r\n\0"), b"\x89PNG\r\n\0")
+
+    def test_unix_text_skips_replacement(self):
+        class UnixText(bytes):
+            def replace(self, *args):
+                raise AssertionError("unexpected replacement")
+
+        text = UnixText(b"a\nb\n")
+        self.assertIs(files.unix_newlines(text), text)
 
     def test_reading_and_writing_never_adds_carriage_returns(self):
         path = self.put("strings", "\ufeffключ\r\n".encode("utf-16-le"))
@@ -646,6 +655,7 @@ class SchemeTests(FolderTests):
         self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
         files.write(self.root / "cache/generator/revision.stamp", stage.GENERATOR_REVISION)
+        self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
 
@@ -772,7 +782,7 @@ class PublicSourcesTests(unittest.TestCase):
             "#elseif os(macOS)\n    sound = desktopSound", "Darwin.open(path)", "éopen(path) 🐝open(path) .open(path)",
             "stat()", "statfs()", "tm()", "stat(path)", "statfs(path)", "a: stat,", "b: statfs)", "c: tm = now",
             "__darwin_ino64_t", "truncate(self.partialPath, size)", *stage.POSIX_TYPES, *stage.POSIX_ALIASES, *stage.POSIX_VALUES,
-            *(name + "(fd)" for name in stage.POSIX_CALLS),
+            *(name + "(fd)" for name in stage.POSIX_CALLS), "getpid()", "getuid()",
         ]
         for source in samples:
             with self.subTest(source=source):
@@ -781,6 +791,11 @@ class PublicSourcesTests(unittest.TestCase):
                     expected = pattern.sub(replacement, expected)
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
+
+    def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
+        for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):
+            with self.subTest(source=source):
+                self.assertEqual(stage.renamed(source, stage.COMMON_RENAMES + stage.RENAMES), source)
 
     def test_open_files_are_listed_neither_by_the_pinned_nor_by_the_public_sources(self):
         for body in ("    for fd in 0 ..< maxFd {\n        errno = 0;\n    }\n", "    var fd: Int32 = 0\n    while fd < maxFd {\n        fd += 1\n    }\n"):
@@ -827,6 +842,56 @@ class GeneratedTests(FolderTests):
                     self.put(f"cache/generated/{name}")
                     generated.generated_sources(self.root, cache)
                     self.assertTrue((output / name).read_bytes())
+
+    def test_flat_and_lean_sources_are_reused_independently(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        model = self.put("submodules/TelegramCore/FlatSerialization/Models/Model.fbs", b"one")
+        lean = self.put("submodules/TelegramCore/SyncCore/Core.lean", b"two")
+
+        def flat(models, cache, output, *, jobs=None):
+            (output / "Model_generated.swift").write_bytes(model.read_bytes())
+
+        def generate(output):
+            (output / "Core.swift").write_bytes(lean.read_bytes())
+
+        with patch.object(generated, "flat_serialization", side_effect=flat) as flatc, patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            swift = output / "FlatSerialization/Model_generated.swift"
+            model.write_bytes(b"new")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(swift.read_bytes(), b"new")
+            self.assertEqual((flatc.call_count, core.call_count), (2, 1))
+            lean.write_bytes(b"too")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual((output / "Core.swift").read_bytes(), b"too")
+            self.assertEqual((flatc.call_count, core.call_count), (2, 2))
+            swift.write_bytes(b"bad")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(swift.read_bytes(), b"new")
+            self.assertEqual((flatc.call_count, core.call_count), (3, 2))
+            extra = self.put("cache/generated/FlatSerialization/Old.swift")
+            generated.generated_sources(self.root, cache)
+            self.assertFalse(extra.exists())
+            self.assertEqual((flatc.call_count, core.call_count), (4, 2))
+
+    def test_failed_generation_does_not_publish_partial_results_or_a_stamp(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        stamp = self.put("cache/generated.stamp", b"0" * 64)
+        previous = self.put("cache/generated/FlatSerialization/Old.swift", b"old")
+
+        def flat(models, cache, output, *, jobs=None):
+            (output / "New.swift").write_bytes(b"new")
+
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = SystemExit("failed")
+            with self.assertRaises(SystemExit):
+                generated.generated_sources(self.root, cache)
+            self.assertFalse(stamp.exists())
+            self.assertEqual(files.listed(cache / "generated"), {"FlatSerialization/Old.swift"})
+            self.assertEqual(previous.read_bytes(), b"old")
 
     def test_generation_job_limit_reaches_flatc_and_lean(self):
         cache = self.root / "cache"

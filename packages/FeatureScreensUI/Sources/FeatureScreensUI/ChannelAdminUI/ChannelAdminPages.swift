@@ -112,7 +112,7 @@ final class ChannelAdminsPage: LoomAppDataHost, LoomBoundLibrary {
             })
         case .channelAdminsRemove(_, let event, let id):
             guard let admin = Int64(id).map(PeerId.init) else { return }
-            if peerId.namespace == Namespaces.Peer.CloudGroup { removals.set(peers.removeGroupAdmin(peerId: peerId, adminId: admin).start(), forKey: admin) } else {
+            if peerId.namespace == Namespaces.Peer.CloudGroup { removals.set(context.sayIfRefused(peers.removeGroupAdmin(peerId: peerId, adminId: admin)), forKey: admin) } else {
                 let request = context.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: peerId, memberId: admin, adminRights: nil, rank: nil, guardBotId: nil)
                 removals.set((request |> deliverOnMainQueue).start(error: { if !event.isEmpty { call.send(event, [.string($0.code)]) } }), forKey: admin)
             }

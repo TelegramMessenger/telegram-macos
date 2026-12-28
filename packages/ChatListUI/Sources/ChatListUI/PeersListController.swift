@@ -223,9 +223,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
             }
         }
-        actionsDisposable.add((stateUpdater |> map { $0.contactsSort } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak list] sort in
-            list?.set("byName", .bool(sort == .name))
-        }))
         let opensOnPress = stateUpdater |> map { $0.splitState != .single } |> distinctUntilChanged |> deliverOnMainQueue
         contactsLayoutDisposable.set(opensOnPress.start(next: { [weak list] opensOnPress in
             guard let list else { return }
@@ -802,6 +799,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
         switch entryId {
         case let .chatId(.chatList(peerId), _, _):
+            let wasCurrentPage = navigationController?.controller === page
             if openAsTopics {
                 ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
             } else if mode.isSavedMessages {
@@ -815,7 +813,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection)
                 }
             }
-            if navigationController?.controller !== page {
+            if !wasCurrentPage {
                 navigationController?.back(animated: !instantSelection)
             }
         case let .chatId(.forum(threadId), peerId, _):
@@ -905,8 +903,11 @@ public class PeerListSession<Context: AccountContextProtocol> {
             context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
-                } else if self?.pane.searchView.state == .None || self?.searchesPeople == true {
-                    _ = self?.moveListSelection?(direction, wraps)
+                } else if let self, self.pane.searchView.state == .None || self.searchesPeople {
+                    #if !os(macOS)
+                    if self.searchesPeople { (self.pane.searchView.input as? LoomViewInput)?.view?.updateNow() }
+                    #endif
+                    _ = self.moveListSelection?(direction, wraps)
                 }
                 return .invoked
             })

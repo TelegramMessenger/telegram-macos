@@ -23,7 +23,7 @@ public enum DocumentTextPolicy {
 
 extension DocumentAttributedText {
     public var isSanitized: Bool {
-        isValid && text.utf16.count <= DocumentTextPolicy.maximumTextUnits && !text.contains("\u{fffc}") && runs.count <= DocumentTextPolicy.maximumRuns && runs.allSatisfy {
+        isValid && text.utf16.count <= DocumentTextPolicy.maximumTextUnits && (!text.utf8.contains(0xef) || !text.contains("\u{fffc}")) && runs.count <= DocumentTextPolicy.maximumRuns && runs.allSatisfy {
             $0.attachment == nil && ($0.link == nil || DocumentTextPolicy.safeLink($0.link) != nil)
         }
     }
@@ -34,6 +34,13 @@ struct DocumentUTF16 {
     private let hasSurrogate: Bool
 
     init?(_ text: String, maximum: Int, needsUnits: @autoclosure () -> Bool = false) {
+        if text.utf8.count == text.utf16.count {
+            guard text.utf8.count <= maximum else { return nil }
+            count = text.utf8.count
+            hasSurrogate = false
+            units = needsUnits() ? Array(text.utf16) : []
+            return
+        }
         var count = 0, hasSurrogate = false
         for b in text.utf8 {
             if b < 0x80 { count += 1 }

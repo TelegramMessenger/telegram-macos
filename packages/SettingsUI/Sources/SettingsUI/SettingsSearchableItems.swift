@@ -75,6 +75,18 @@ private func settingsSearchItems<Context: AccountContextProtocol>(_ event: Strin
 
 private func settingsSearchLoad<Context: AccountContextProtocol>(_ route: LoomRecord) -> ((Context) -> Signal<Value, NoError>)? {
     switch route["kind"]?.asString {
+    case "selective":
+        guard let kind = route["rule"]?.asString.flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { return nil }
+        return { context in
+            context.engine.privacy.requestAccountPrivacySettings() |> take(1) |> deliverOnMainQueue |> map { info in
+                if let page = LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)]) as? LoomScreenHost {
+                    presentSettingsSearchController(page, context: context)
+                }
+                return Value.null
+            }
+        }
+    case "faq":
+        return { context in resolveFaq(context: context) |> map { _ in Value.null } }
     case "support":
         return { _ in .single(.string("ask")) }
     case "language":
@@ -112,13 +124,6 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
         return { context, _, present in
             (LoomScreens.controller("settings.notificationcategory", context: context, state: ["category": .string(category), "stories": .bool(category == "stories"), "focus": .string(focus ?? "")]) as? LoomScreenHost).map(present)
         }
-    case "selective":
-        guard let kind = route["rule"]?.asString.flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { return nil }
-        return { context, _, present in
-            _ = (context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { info in
-                (LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)]) as? LoomScreenHost).map(present)
-            })
-        }
     case "twoStep":
         return { context, navigation, present in
             (LoomScreens.controller("settings.twostep", context: context, native: ["presentController": settingsTwoStepPresenter { navigation }]) as? LoomScreenHost).map(present)
@@ -131,8 +136,6 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
         return { context, _, _ in
             if let modal = LoomScreens.modal("wallpaper.picker", context: context) { LoomScreens.present(modal, for: context.window) }
         }
-    case "faq":
-        return { context, _, _ in _ = resolveFaq(context: context).start() }
     default:
         return nil
     }

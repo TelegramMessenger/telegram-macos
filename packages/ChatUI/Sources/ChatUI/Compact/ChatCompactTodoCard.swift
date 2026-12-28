@@ -121,7 +121,7 @@ struct ChatCompactTodoCard {
         return Source(todo: todo, canFinish: canFinish, isIncoming: isIncoming, isBubbled: isBubbled,
                       title: title,
                       type: .init(type, color: grayColor, font: .normal(12)),
-                      total: .init(L.chat.messageTodoTotal("\(todo.completions.count)", "\(todo.items.count)"), color: grayColor, font: .normal(12)),
+                      total: .init(L.chat.messageTodoTotal("\(options.filter(\.isSelected).count)", "\(options.count)"), color: grayColor, font: .normal(12)),
                       options: options)
     }
 

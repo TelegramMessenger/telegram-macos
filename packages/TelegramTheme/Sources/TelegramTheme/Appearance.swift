@@ -610,21 +610,20 @@ extension ThemeFontFamily {
     }
 
     public var isAvailable: Bool {
-        if self == .system { return true }
         let size = LoomFont.systemFontSize
-        let font = loom.normal(size)
+        return self == .system || loom.normal(size).drawnName != LoomFontFamily.system.normal(size).drawnName
+    }
+}
+
+extension LoomFont {
+    public var drawnName: String? {
         #if canImport(AppKit)
-        return font != LoomFontFamily.system.normal(size)
+        return fontName
         #else
-        guard font.face.name == LoomFontFace.systemName else { return true }
-        guard let query = LoomStandardLibrary.environmentQueries["text.clusters"] else { return false }
-        func face(_ font: Value) -> String? {
-            guard case let .record(record)? = query([.string("A"), font], nil).asList?.first else { return nil }
-            return record["font"]?.asString
-        }
-        guard let shown = face(.record(["size": .double(Double(size)), "design": .string(font.face.design)])),
-              let base = face(.record(["size": .double(Double(size))])) else { return false }
-        return shown != base
+        guard face.name == LoomFontFace.systemName, let query = LoomStandardLibrary.environmentQueries["text.clusters"] else { return face.name }
+        let font = Value.record(["size": .double(Double(pointSize)), "design": .string(face.design)])
+        guard case let .record(record)? = query([.string("A"), font], nil).asList?.first else { return nil }
+        return record["font"]?.asString
         #endif
     }
 }

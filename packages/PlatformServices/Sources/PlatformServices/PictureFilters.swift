@@ -42,13 +42,7 @@ func picturePair(_ a: Double, _ b: Double) -> SIMD4<Float> {
 }
 
 func pictureInts(_ a: Int, _ b: Int) -> SIMD4<Float> {
-    let x = UInt64(bitPattern: Int64(a)), y = UInt64(bitPattern: Int64(b))
-    return SIMD4(
-        Float(bitPattern: UInt32(truncatingIfNeeded: x)),
-        Float(bitPattern: UInt32(truncatingIfNeeded: x >> 32)),
-        Float(bitPattern: UInt32(truncatingIfNeeded: y)),
-        Float(bitPattern: UInt32(truncatingIfNeeded: y >> 32))
-    )
+    picturePair(Double(bitPattern: UInt64(bitPattern: Int64(a))), Double(bitPattern: UInt64(bitPattern: Int64(b))))
 }
 
 func pictureU64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
@@ -110,8 +104,6 @@ struct PicturePlacedFilter: PictureFilter {
         return output
     }
 }
-
-typealias PictureVignetteAndGrain = PicturePlacedFilter
 
 struct PictureRowFilter: PictureFilter {
     static let enhancementSampleSide = 256
@@ -225,10 +217,6 @@ struct PictureGaussian {
         (self.step, self.border) = (Int(pictureU64(meta, at: 16)), Int(pictureU64(meta, at: 24)))
         weights = stride(from: 32, to: meta.count, by: 4).map { pictureF32(meta, at: $0) }
         (sourceWidth, sourceHeight, self.handle) = (width, height, handle)
-    }
-
-    func apply(pixel: (Int, Int) -> SIMD4<Float>) -> [SIMD4<Float>] {
-        applyRows { y, line in for x in 0 ..< sourceWidth { line[x] = pixel(x, y) } }
     }
 
     func applyRows(_ readRow: (Int, inout [SIMD4<Float>]) -> Void) -> [SIMD4<Float>] {

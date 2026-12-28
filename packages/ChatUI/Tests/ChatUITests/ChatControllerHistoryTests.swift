@@ -372,10 +372,15 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna([message(1, in: anna)])
         let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
-        defer { LoomDocumentModal.presented.forEach { $0.close() } }
         let focus = chat.window.focusTarget
         XCTAssertEqual(keysHeld { chat.chat.endOpening($0, acts: false) }, ["x"])
         XCTAssertTrue(chat.window.focusTarget === focus)
+        chat.seed([boris], [message(1, in: boris)])
+        chat.context.openChat(.peer(boris.id))
+        XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == boris.id && chat.presented?.page?.didSetReady == true && chat.presented?.typingHold == nil })
+        XCTAssertFalse(chat.reach(within: 1) { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
+        LoomDocumentModal.presented.forEach { $0.close() }
+        XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
     }
 
     func testAHiddenChatEndsAtOnceWhenItIsLeftWithABoxOpen() throws {

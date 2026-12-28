@@ -15,3 +15,4 @@ pub use formula::{
     FormulaFont, FormulaOutlineElement, GlyphMetrics, MAXIMUM_FORMULA_FONT_BYTES, MAXIMUM_FORMULA_STEPS, Rect,
 };
 pub use outlines::{GlyphOutline, Outlines, OwnedOutlines};
+pub use unicode::is_default_ignorable;

@@ -331,6 +331,13 @@ scenario "scheduled-viewer" {
     ])
 }
 
+scenario "scheduled-refused" {
+    library("calls.toggleReminder", ["error": "failed"])
+    state(data: [
+        "scheduleTimestamp": 1765800083, "clock": 1765800000, "networkState": "connecting",
+    ])
+}
+
 scenario "scheduled-late" {
     state(data: [
         "scheduleTimestamp": 1765799999, "clock": 1765800000, "subscribedToScheduled": true,

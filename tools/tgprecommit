@@ -63,6 +63,7 @@ class Change:
         self.mode = mode
         self.base = base
         self.explicit = paths
+        self.untracked = set()
         self.entries = self.collect()
 
     def diff_arguments(self):
@@ -100,6 +101,7 @@ class Change:
         if self.mode != "staged":
             for path in git("ls-files", "-z", "--others", "--exclude-standard", check=True).split("\0"):
                 if path:
+                    self.untracked.add(path)
                     entries.append({"old_mode": "000000", "new_mode": self.local_mode(path), "status": "A", "path": path})
         return entries
 
@@ -125,14 +127,7 @@ class Change:
             return ""
 
     def added_lines(self, path):
-        if self.mode == "paths":
-            try:
-                with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
-                    return list(enumerate(handle.read().split("\n"), 1))
-            except OSError:
-                return []
-        untracked = not git("ls-files", "--", path).strip()
-        if untracked:
+        if self.mode == "paths" or path in self.untracked:
             try:
                 with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
                     return list(enumerate(handle.read().split("\n"), 1))
@@ -586,7 +581,13 @@ def affected_tests(change):
 
 def _split_command(command):
     try:
-        return shlex.split(command, posix=not WINDOWS)
+        if WINDOWS:
+            lexer = shlex.shlex(command, posix=True)
+            lexer.whitespace_split = True
+            lexer.commenters = ""
+            lexer.escape = ""
+            return list(lexer)
+        return shlex.split(command)
     except ValueError:
         return command.split()
 

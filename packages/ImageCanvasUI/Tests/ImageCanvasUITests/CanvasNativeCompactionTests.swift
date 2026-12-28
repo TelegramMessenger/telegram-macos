@@ -383,8 +383,10 @@ final class CanvasNativeCompactionTests: XCTestCase {
             var label: Element?
             button.forEachDescendant { if $0.kind == .text, label == nil { label = $0 } }
             let width = view.rect(of: try XCTUnwrap(label, font.title)).width
-            let legacy = canvasTextWidth(font.title, font.font(size: 15))
-            let system = canvasTextWidth(font.title, .systemFont(ofSize: 15, weight: .semibold))
+            let legacy = canvasTextWidth(font.drawn.title, font.drawn.font(size: 15))
+            let system = canvasTextWidth(font.drawn.title, .systemFont(ofSize: 15, weight: .semibold))
+            XCTAssertEqual(record(record(session.stateValue())?["selectedText"])?["fontId"], .int(font.drawn.rawValue), font.title)
+            XCTAssertEqual(session.state.selectedEntity?.text?.font, font)
             XCTAssertEqual(width, ceil(legacy), font.title)
             if ceil(legacy) != ceil(system) {
                 XCTAssertNotEqual(width, ceil(system), font.title)

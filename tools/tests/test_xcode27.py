@@ -18,7 +18,7 @@ SHADERS = 'path: "Sources",\n    exclude: ["Mac"],\n    resources: [.copy("Shade
 @unittest.skipUnless(sys.platform == "darwin", "xcode27.sh uses the macOS sed")
 class Xcode27Tests(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = Path(tempfile.mkdtemp(prefix="xcode 27 "))
         self.addCleanup(shutil.rmtree, self.root)
         text = SCRIPT.read_text()
         self.projects = re.search(r"PROJECTS=\(\n(.*?)\n\)", text, re.S)[1].split()
@@ -66,6 +66,28 @@ class Xcode27Tests(unittest.TestCase):
         edited.write_text(edited.read_text() + "// kept\n")
         self.run_script("revert")
         self.assertEqual(self.git("diff", "--numstat").split("\t")[:2], ["1", "0"])
+
+    def test_revert_uses_the_nested_checkout_head_and_keeps_local_edits(self):
+        sparkle = self.root / "submodules/Sparkle"
+        config = sparkle / "Configurations/ConfigCommon.xcconfig"
+        config.write_text("MACOSX_DEPLOYMENT_TARGET = 10.11\n")
+        for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "nested"]):
+            self.git("-C", sparkle, *command)
+        self.run_script("apply")
+        config.write_text(config.read_text() + "OTHER_SETTING = YES\n")
+        self.run_script("revert")
+        self.assertEqual(config.read_text(), "MACOSX_DEPLOYMENT_TARGET = 10.11\nOTHER_SETTING = YES\n")
+
+    def test_revert_reports_a_file_missing_from_head_and_leaves_it_alone(self):
+        path = self.projects[0]
+        self.git("rm", "--cached", path)
+        self.git("commit", "-qm", "untrack project")
+        self.run_script("apply")
+        before = (self.root / path).read_bytes()
+        result = subprocess.run(["bash", "scripts/xcode27.sh", "revert"], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not in HEAD: " + path, result.stderr)
+        self.assertEqual((self.root / path).read_bytes(), before)
 
     def test_repeated_apply_and_revert_do_not_rewrite_unchanged_files(self):
         def snapshot(path):

@@ -25,7 +25,7 @@ component OverviewTile(id, title = "", value = "", loading = false) {
             Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
             StatsValue(text: value, kind: .counter)
         }
-    }.padding(leading: 14, top: 11, bottom: 12, trailing: 14).fillWidth() }.fillWidth().clip().id(id)
+    }.padding(h: rowInset, top: 11, bottom: 12).fillWidth() }.fillWidth().clip().id(id)
 }
 
 func chartTitleKey(id) = id == "interactions" ? "Stats.MessageInteractionsTitle" : "Stats.MessageReactionsTitle"

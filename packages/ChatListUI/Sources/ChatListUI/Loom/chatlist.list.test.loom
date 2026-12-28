@@ -853,3 +853,28 @@ test "avatar marks and community badge match avatar size at heights 62 and 70 wi
     expect(element("topic").visible)
     expect(!element("folder-drag-mark-online-topic").exists && !element("folder-drag-mark-timer-topic").exists && !element("folder-drag-mark-star-topic").exists && !element("folder-drag-mark-call-topic").exists && !element("folder-drag-mark-community-topic").exists && !element("community-topic").exists && !element("folder-drag-mark-live-topic").exists)
 }
+
+test "group sender keeps LTR text unchanged without an RTL mark" {
+    scenario("proof-senders")
+    expect(contains(element("s1").text, "🤡 Alice") && !contains(element("s1").text, fromCodepoints([8207])))
+}
+
+test "group sender marks the avatar right to left in an RTL chat list" {
+    scenario("rtl")
+    set(rows: [
+        "width": 380,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "group-latin", "kind": "chat", "chatType": "group", "peerId": "1", "avatar": "", "title": "Message Lab", "titleColor": "text", "date": "08:22",
+             "senderName": "Alice Cooper", "senderAvatar": "avatar.1", "text": [["text": "Thanks"]], "typing": "", "badge": "", "label": "Message Lab", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "group-rtl"],
+            ["id": "group-rtl", "kind": "chat", "chatType": "group", "peerId": "2", "avatar": "", "title": "فريق", "titleColor": "text", "date": "08:21",
+             "senderName": "דני", "senderAvatar": "avatar.2", "text": [["text": "שלום"]], "typing": "", "badge": "", "label": "فريق", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "group-arabic"],
+            ["id": "group-arabic", "kind": "chat", "chatType": "group", "peerId": "3", "avatar": "", "title": "مجموعة", "titleColor": "text", "date": "08:20",
+             "senderName": "أحمد علي", "senderAvatar": "avatar.3", "text": [["text": "مرحبا"]], "typing": "", "badge": "", "label": "مجموعة", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": ""]
+        ]
+    ])
+    expect(contains(element("group-latin").text, fromCodepoints([8207]) + " 🤡 Alice Cooper"))
+    expect(contains(element("group-rtl").text, fromCodepoints([8207]) + " 🤡 דני"))
+    expect(contains(element("group-arabic").text, fromCodepoints([8207]) + " 🤡 أحمد علي"))
+}

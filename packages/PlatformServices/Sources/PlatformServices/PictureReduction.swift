@@ -120,14 +120,10 @@ final class PictureReduction {
 
     private func build(_ column: Int, _ row: Int) -> [SIMD4<Float>]? {
         guard let handle else { return nil }
-        let needPlaces = readRow == nil
-        let ask: [Int64] = [Int64(column), Int64(row), needPlaces ? 1 : 0]
+        let ask: [Int64] = [Int64(column), Int64(row), readRow == nil ? 1 : 0]
         guard let plan = telegram_picture_reduction_plan(handle.id, ask, ask.count * 8).bytes, plan.count >= 40 else { return nil }
-        let work = Int(Int64(bitPattern: pictureU64(plan, at: 0)))
-        let first = Int(Int64(bitPattern: pictureU64(plan, at: 8)))
-        let end = Int(Int64(bitPattern: pictureU64(plan, at: 16)))
-        let bottom = Int(Int64(bitPattern: pictureU64(plan, at: 24)))
-        let top = Int(Int64(bitPattern: pictureU64(plan, at: 32)))
+        let edges = (0 ..< 5).map { Int(Int64(bitPattern: pictureU64(plan, at: $0 * 8))) }
+        let (work, first, end, bottom, top) = (edges[0], edges[1], edges[2], edges[3], edges[4])
         guard reserve(work) else { return nil }
         let lineLen = end - first, rowsCount = top - bottom
         var input = [SIMD4<Float>](repeating: .zero, count: 2 + rowsCount * lineLen)

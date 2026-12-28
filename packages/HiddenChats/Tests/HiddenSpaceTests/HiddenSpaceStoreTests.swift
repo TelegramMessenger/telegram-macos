@@ -45,9 +45,7 @@ final class HiddenSpaceStoreTests: HiddenSpaceTestCase {
         let original = try headerBytes()
         let store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
         #if os(Windows)
-        let holder = try self.hold(headerPath, sharing: 0)
-        XCTAssertThrowsError(try store.prepare())
-        CloseHandle(holder)
+        try self.whileHeld(URL(fileURLWithPath: headerPath)) { XCTAssertThrowsError(try store.prepare()) }
         #else
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: headerPath)
         defer {
@@ -237,12 +235,40 @@ final class HiddenSpaceStoreTests: HiddenSpaceTestCase {
 
     #if os(Windows)
     private func opened(_ path: String, sharing: Int32) -> HANDLE? {
-        let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil)
         return handle == INVALID_HANDLE_VALUE ? nil : handle
     }
 
     private func hold(_ path: String, sharing: Int32) throws -> HANDLE {
         return try XCTUnwrap(self.opened(path, sharing: sharing))
+    }
+
+    // Lets go as soon as the store has written a new file beside the held one, or at the end.
+    private func whileHeld(_ url: URL, _ body: () throws -> Void) throws {
+        let holder = try self.hold(url.path, sharing: 0), finished = DispatchSemaphore(value: 0)
+        let release = DispatchWorkItem {
+            while finished.wait(timeout: .now() + 0.005) == .timedOut, PlatformFiles.entries(url.deletingLastPathComponent())?.contains(where: { $0.hasPrefix(".") }) != true {}
+            CloseHandle(holder)
+        }
+        DispatchQueue.global().async(execute: release)
+        defer { release.wait() }
+        defer { finished.signal() }
+        try body()
+    }
+
+    func testAHeldFileIsNotTakenForAMissingOne() throws {
+        let store = try makeStore()
+        let slot = try store.create(phrase: "blue cat jumps", avoiding: []).slot
+        try self.whileHeld(slot.directory) { XCTAssertEqual(try store.legacyOccupiedSlots(), [slot.index]) }
+        for file in [self.root.appendingPathComponent("layout")] + ["reserved", "chats"].map(slot.directory.appendingPathComponent) {
+            try Data([1]).write(to: file)
+            try self.whileHeld(file) {
+                XCTAssertTrue(store.usesUniformSlots)
+                try store.adoptUniformSlots()
+                try store.ensureSlotFiles(names: ["chats"])
+            }
+            XCTAssertEqual(try Data(contentsOf: file), Data([1]), file.lastPathComponent)
+        }
     }
 
     func testWritingWaitsForAnotherReaderOfTheHeader() throws {

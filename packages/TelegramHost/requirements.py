@@ -1,3 +1,4 @@
+import io
 import os
 import platform
 import re
@@ -14,7 +15,8 @@ RUST = (1, 96, 1)
 NOTHING = (0, 0)
 SSH_FREE = "git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --"
 TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios"
-FFMPEG_TOOLS = ("clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
+LLVM_TOOLS = ("llvm-ar-18", "llvm-nm-18", "llvm-ranlib-18", "llvm-strip-18", "llvm-objcopy-18")
+FFMPEG_TOOLS = ("clang-18", "clang++-18", "ld.lld-18", *LLVM_TOOLS, "make", "meson", "nasm", "ninja", "perl")
 CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
 APP_TOOLS = ("cc",)
 WINDOWS_CALL_TOOLS = ("cmake", "make", "meson", "ninja")
@@ -27,11 +29,12 @@ TOOL_PACKAGES = {
     "git": ("git", "git"),
     "gperf": ("gperf", "gperf"),
     "ld.lld-18": ("lld-18", "lld18"),
-    "llvm-ar-18": ("llvm-18", "llvm18"),
+    **dict.fromkeys(LLVM_TOOLS, ("llvm-18", "llvm18")),
     "make": ("make", "make"),
     "meson": ("meson", "meson"),
     "nasm": ("nasm", "nasm"),
     "ninja": ("ninja-build", "ninja-build"),
+    "patch": ("patch", "patch"),
     "perl": ("perl", "perl"),
     "pkg-config": ("pkg-config", "pkgconf-pkg-config"),
 }
@@ -147,16 +150,16 @@ def linux_problems(tools, libraries):
 def windows_link_problems(root):
     if not (root / ".git").exists():
         return []
-    def git(*args):
+    def git(*args, data=None):
         try:
-            result = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+            result = subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True)
             return result.stdout if result.returncode == 0 else None
         except OSError:
             return None
     entries = git("ls-files", "--stage", "-z", "--", "packages")
     if entries is None:
         return []
-    broken = []
+    candidates = []
     for entry in entries.split(b"\0"):
         if not entry.startswith(b"120000 "):
             continue
@@ -169,8 +172,23 @@ def windows_link_problems(root):
         try:
             if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
                 continue
-            target = git("cat-file", "blob", oid.decode("ascii"))
-            if target and path.stat().st_size == len(target) and path.read_bytes() == target:
+            candidates.append((name, oid))
+        except OSError:
+            continue
+    if not candidates:
+        return []
+    request = b"".join(oid + b"\n" for _, oid in candidates)
+    objects = io.BytesIO(git("cat-file", "--batch", data=request) or b"")
+    broken = []
+    for name, oid in candidates:
+        header = objects.readline().split()
+        if len(header) != 3:
+            continue
+        target = objects.read(int(header[2]))
+        objects.read(1)
+        path = root / name
+        try:
+            if header[:2] == [oid, b"blob"] and target and path.stat().st_size == len(target) and path.read_bytes() == target:
                 broken.append(name)
         except OSError:
             continue
@@ -187,10 +205,16 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
     problems = [f"not checked out: {', '.join(missing)}. No SSH key is needed with: {SSH_FREE} {' '.join(missing)}"] if missing else []
-    if (not engine_staged or calls_needed or ffmpeg_needed) and not (root / "submodules/telegram-ios/submodules").is_dir():
+    ios = root / "submodules/telegram-ios"
+    engine = ios / "third-party/mtproto-engine"
+    missing_toolchain = system in ("Linux", "Windows") and not (engine / "rust-toolchain.toml").is_file()
+    if (not engine_staged or calls_needed or ffmpeg_needed or missing_toolchain) and not (ios / "submodules").is_dir():
         problems.append(f"not checked out: submodules/telegram-ios. Its pinned commit is not public, take: {TELEGRAM_IOS}")
-    nested = {"third-party/mtproto-engine": not engine_staged, "third-party/td/td": calls_needed}
-    absent = [name for name, wanted in nested.items() if wanted and not (root / "submodules/telegram-ios" / name / ("Cargo.toml" if name.endswith("engine") else "CMakeLists.txt")).is_file()]
+    absent = []
+    if missing_toolchain or (not engine_staged and not (engine / "Cargo.toml").is_file()):
+        absent.append("third-party/mtproto-engine")
+    if calls_needed and not (ios / "third-party/td/td/CMakeLists.txt").is_file():
+        absent.append("third-party/td/td")
     if absent:
         problems.append(f"not checked out in telegram-ios: {', '.join(absent)}: git -C submodules/telegram-ios submodule update --init -- {' '.join(absent)}")
     if system == "Windows":
@@ -225,7 +249,7 @@ def windows_sdk_problems():
     return []
 
 
-def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
+def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg, *, needs_patch=False):
     problems, hints = [], []
     unfinished = bool(engine) and (engine / "cache/unfinished").exists()
     engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
@@ -235,8 +259,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
         except (OSError, UnicodeError) as error:
             problems.append(f"cannot read {engine / 'Package.swift'}: {error}")
         else:
-            match = re.search(r'^let servicesPackage = "([^"]+)"$', manifest, re.MULTILINE)
-            services = Path(match[1]) if match else None
+            match = re.search(r'^let servicesPackage = "((?:[^"\\\n]|\\.)+)"$', manifest, re.MULTILINE)
+            services = Path(re.sub(r'\\(["\\])', r'\1', match[1])) if match else None
             expected = (root / "packages/PlatformServices").resolve()
             if services and services.is_absolute() and services.resolve() != expected:
                 problems.append(f"the engine uses {services} but this checkout uses {expected}. "
@@ -251,6 +275,8 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
     if system == "Linux":
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
+        if needs_patch:
+            tools["patch"] = None
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
         problems += linux_problems(tools, libraries)
     if system == "Windows" and (unbuilt_calls or unbuilt_ffmpeg):

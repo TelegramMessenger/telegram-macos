@@ -1,6 +1,9 @@
 import AccountTestSupport
 import ChatModeTypes
+import InputDataUI
 import LoomCore; import LoomUI
+import NetworkPrimitives
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -14,8 +17,20 @@ extension XCTestCase {
     }
 }
 
+private final class PhotoServer: OfflineServer {
+    let requests = Atomic<[NetworkEngineRequest]>(value: [])
+    override func add(_ request: NetworkEngineRequest) -> Disposable {
+        if request.shortMetadata.description.contains("photos.") { _ = requests.modify { $0 + [request] } }
+        return EmptyDisposable
+    }
+    func refuse(_ index: Int) {
+        requests.with { $0[index] }.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: "PHOTO_ID_INVALID"), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+    }
+}
+
 final class GalleryEntryTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private lazy var user = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
     private func message(_ id: Int32, peerId: PeerId? = nil) -> Message {
         Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
@@ -131,7 +146,6 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testCopyProtectedPrivateChatAndCreatorGroupsRestrictShareAndProtection() {
-        let user = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let userMessage = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(1)], peers: SimpleDictionary([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let userEntry = GalleryEntry.media(image(1), 0, userMessage)
         XCTAssertTrue(userEntry.canShare(cachedData: nil))
@@ -176,6 +190,54 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(shown(selected: 1), 2)
         XCTAssertEqual(shown(removing: [1], selected: 0), 2)
         XCTAssertEqual(shown(removing: [1], selected: 0), 0)
+    }
+
+    func testAPhotoThatTheServerKeepsGoesBackToItsPlace() {
+        TestTheme.install()
+        let server = PhotoServer(), context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600))), ask = LoomAsk.presentProvider
+        context.server = server
+        var notices: [PlatformWindow] = []
+        LoomAsk.presentProvider = { window, _, _, _, _, _, _, _ in notices.append(window) }
+        defer { LoomAsk.presentProvider = ask }
+        let photos = (0 ..< 4).map { index in
+            MGalleryPeerPhotoItem(context, .photo(index: index, stableId: index, photo: image(Int64(index)), reference: .cloud(imageId: Int64(index), accessHash: 0, fileReference: Data([1])), peer: user, message: nil, date: 0, caption: nil, publicPhoto: nil), CGSize(width: 900, height: 600))
+        }
+        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
+        gallery.showPhotos(([], photos.enumerated().map { ($0, $1) }, []), selected: 3)
+        func wait(until isReady: () -> Bool) {
+            let end = Date(timeIntervalSinceNow: 10)
+            while !isReady(), end.timeIntervalSinceNow > 0 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        func order(after request: Int) -> [Int] {
+            let count = notices.count
+            wait { server.requests.with { $0.count > request } }
+            server.refuse(request)
+            wait { notices.count > count }
+            return shown()
+        }
+        func shown() -> [Int] { gallery.pager.items.compactMap { item in photos.firstIndex { $0 === item } } }
+
+        gallery.deletePhoto(photos[2])
+        gallery.deletePhoto(photos[1])
+        XCTAssertEqual(shown(), [0, 3])
+        XCTAssertEqual(order(after: 1), [0, 1, 3])
+        XCTAssertEqual(order(after: 0), [0, 1, 2, 3])
+        XCTAssertTrue(gallery.pager.selectedItem === photos[3])
+
+        gallery.updateMainPhoto(photos[2])
+        gallery.updateMainPhoto(photos[3])
+        gallery.deletePhoto(photos[0])
+        XCTAssertEqual(shown(), [3, 2, 1])
+        XCTAssertEqual(order(after: 4), [3, 2, 0, 1])
+        XCTAssertEqual(order(after: 2), [3, 0, 1, 2])
+        XCTAssertEqual(order(after: 3), [0, 1, 2, 3])
+        XCTAssertTrue(gallery.pager.selectedItem === photos[3])
+
+        gallery.deletePhoto(photos[1])
+        gallery.close()
+        XCTAssertEqual(order(after: 5), [0, 2, 3])
+        XCTAssertTrue(notices.dropLast().allSatisfy { $0 === gallery.window } && notices.last === context.window)
+        XCTAssertEqual(notices.count, 6)
     }
 
     func testTheViewerKnowsAProtectedPrivateChatFromEveryDoor() throws {

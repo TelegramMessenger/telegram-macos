@@ -94,33 +94,15 @@ public final class HiddenChatsEntry {
                 return
             }
             self.slotFileNames.formUnion(added)
-            if self.slotsReady, let store = self.store {
-                try? store.ensureSlotFiles(names: Array(self.slotFileNames).sorted())
-                try? store.refreshSlotFiles()
-            }
+            self.refreshSlotFiles()
         }
     }
 
     public func setSlot(_ index: Int, occupied: Bool) {
-        _ = self.occupiedSlotsValue.modify { slots in
-            var slots = slots
-            if occupied {
-                slots.insert(index)
-            } else {
-                slots.remove(index)
-            }
-            return slots
-        }
+        let change: (Set<Int>) -> Set<Int> = { occupied ? $0.union([index]) : $0.subtracting([index]) }
+        _ = self.occupiedSlotsValue.modify(change)
         if let accountManager = HiddenChatsStorage.accountManager {
-            _ = HiddenChatsStorage.updateOccupiedSlots(accountManager: accountManager, { slots in
-                var slots = slots
-                if occupied {
-                    slots.insert(index)
-                } else {
-                    slots.remove(index)
-                }
-                return slots
-            }).start()
+            _ = HiddenChatsStorage.updateOccupiedSlots(accountManager: accountManager, change).start()
         }
         self.refreshSlotFiles()
     }

@@ -23,19 +23,6 @@ test "a new order sorts the contacts at once" {
     expect(data.items[0].id == "2" && data.items[1].id == "1")
 }
 
-test "the button in the header sorts by name and back by last seen" {
-    set(directory: ["now": 100, "timeDifference": 0, "items": [
-        ["id": "1", "title": "Alice", "presence": ["status": "present", "timestamp": 50]],
-        ["id": "2", "title": "Bob", "presence": ["status": "present", "timestamp": 120]]
-    ]])
-    handle("change", args: ["directory"])
-    expect(data.items[0].id == "2" && sortButton.image == "td_contacts_alphabet")
-    handle("rightButton")
-    expect(byName && sortButton.image == "td_contacts_online")
-    handle("rightButton")
-    expect(data.items[0].id == "2" && sortButton.image == "td_contacts_alphabet")
-}
-
 test "closing a thread preserves the last selected peer until the chat is cleared" {
     set(location: ["peer": "42", "thread": false, "revision": 1])
     handle("change", args: ["location"])
@@ -212,7 +199,7 @@ test "changing sort order rechecks pending keys in the new order" {
     ]])
     handle("moveSelection", args: [1, true])
     handle("moveSelection", args: [1, true])
-    handle("rightButton")
+    set(byName: false)
     advance(500)
     expectCall("contacts.firstVisible", args: [["3", "2", "1"]])
     expectCall("contacts.firstVisible", args: [["2", "1"]])
@@ -304,4 +291,66 @@ test "a found bot or stranger never gets an invented last seen" {
     expect(shownStatus(data.items[1]).text == "@albert")
     expect(shownStatus(data.items[2]).text == "")
     expect(shownStatus(data.items[3]).text == "bot")
+}
+
+test "Return during a new search opens the first current match once" {
+    set(visible: true, directory: ["items": [["id": "1", "title": "Alice"], ["id": "2", "title": "Bob"]]])
+    set(query: "al", found: ["query": "al", "complete": true, "peers": [["id": "1"]]])
+    handle("change", args: ["found"])
+    handle("moveSelection", args: [1, false])
+    expect(cursor == "1")
+    set(query: "b")
+    handle("change", args: ["query"])
+    handle("change", args: ["directory"])
+    handle("moveSelection", args: [1, false])
+    handle("moveSelection", args: [0, false])
+    expectCall("navigate.chat", count: 0)
+    expect(cursor == "" && count(data.items) == 1 && data.items[0].id == "1")
+    handle("open", args: ["1"])
+    expectCall("contacts.firstVisible", count: 0)
+    set(found: ["query": "b", "complete": false, "peers": [["id": "2"]]])
+    handle("change", args: ["found"])
+    handle("change", args: ["found"])
+    expectCall("navigate.chat", args: ["2"])
+    expectCall("navigate.chat", count: 1)
+    expectCall("ui.closeModals", count: 1)
+}
+
+test "changing the search or leaving Contacts cancels a waiting Return" {
+    set(visible: true, directory: ["items": [["id": "1", "title": "Alice"]]])
+    set(query: "a")
+    handle("change", args: ["query"])
+    handle("moveSelection", args: [0, false])
+    set(query: "al")
+    handle("change", args: ["query"])
+    set(found: ["query": "al", "complete": false, "peers": [["id": "1"]]])
+    handle("change", args: ["found"])
+    set(query: "ali")
+    handle("change", args: ["query"])
+    handle("moveSelection", args: [0, false])
+    handle("willDisappear")
+    set(found: ["query": "ali", "complete": true, "peers": [["id": "1"]]])
+    handle("change", args: ["found"])
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.closeModals", count: 0)
+}
+
+test "a completed search without matches and clearing the search both end a waiting Return" {
+    set(visible: true, directory: ["items": [["id": "1", "title": "Alice"]]])
+    set(query: "z")
+    handle("change", args: ["query"])
+    handle("moveSelection", args: [0, false])
+    set(found: ["query": "z", "complete": true, "peers": []])
+    handle("change", args: ["found"])
+    expect(element("empty").exists)
+    set(found: ["query": "z", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Zoe"]]])
+    handle("change", args: ["found"])
+    set(query: "a")
+    handle("change", args: ["query"])
+    handle("moveSelection", args: [0, false])
+    set(query: "")
+    handle("change", args: ["query"])
+    expect(count(data.items) == 1)
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.closeModals", count: 0)
 }

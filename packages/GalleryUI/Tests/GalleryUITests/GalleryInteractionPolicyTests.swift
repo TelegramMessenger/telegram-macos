@@ -130,6 +130,28 @@ final class GalleryInteractionPolicyTests: XCTestCase {
             XCTAssertEqual(flow["idle"], true)
         }
     }
+    func testHiddenVideoControlsSkipClockTicksAndReopenAtTheCurrentTime() throws {
+        let playback = GalleryVideoPlayback(context: TestAccountContext())
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = LoomTelegramLibraries.registry()
+        let film = LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), context: context, initialState: ["controlsHidden": true], frame: CGRect(x: 0, y: 0, width: 640, height: 360), trust: .app)
+        playback.attach(film)
+        func time() -> Double? {
+            guard case let .record(data)? = film.runtime.value(of: "data") else { return nil }
+            return data["timestamp"]?.asDouble
+        }
+        func sample(_ t: Double, _ state: MediaPlayerPlaybackStatus = .playing, seek: Int = 0, rate: Double = 1, volume: Float = 1) -> Double? {
+            playback.setStatus(MediaPlayerStatus(generationTimestamp: 100 + t, duration: 10, dimensions: .zero, timestamp: t, baseRate: rate, volume: volume, seekId: seek, status: state))
+            return time()
+        }
+        XCTAssertEqual(Set((0..<60).compactMap { sample(Double($0) / 60) }).count, 2)
+        playback.send("controlsReveal")
+        XCTAssertEqual(time(), 59.0 / 60)
+        XCTAssertEqual([sample(1), sample(1.1)], [1, 1.1])
+        playback.send("controlsAttached", false)
+        XCTAssertEqual([sample(1.2, .paused), sample(1.3, .buffering(initial: false, whilePlaying: true)), sample(1.4), sample(1.5)], [1.2, 1.3, 1.4, 1.5])
+        XCTAssertEqual([sample(2, seek: 1), sample(2.1, seek: 1, rate: 2), sample(2.2, seek: 1, rate: 2, volume: 0), sample(0, seek: 1, rate: 2, volume: 0)], [2, 2.1, 2.2, 0])
+    }
     func testTheScrubberFollowsPlayerSamplesWithoutJumps() throws {
         let flow = try GalleryFlow("gallery.video")
         func sample(_ state: MediaPlayerPlaybackStatus, _ timestamp: Double, at time: Double, seek: Int = 1, duration: Double = 120) {

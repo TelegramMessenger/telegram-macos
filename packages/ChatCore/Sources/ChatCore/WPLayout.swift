@@ -345,9 +345,8 @@ open class WPLayout: Equatable {
 
     public static func hideAd(_ adAttribute: AdMessageAttribute?, context: any AccountContextProtocol, chatInteraction: ChatInteraction) {
         if context.isPremium, let opaqueId = adAttribute?.opaqueId {
-            _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
+            context.sayIfRefused(context.engine.accountData.updateAdMessagesEnabled(enabled: false)) { if $0 { LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window) } }
             chatInteraction.removeAd(opaqueId)
-            LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
         } else {
             context.showPremium(.no_ads, features: true)
         }

@@ -103,29 +103,26 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
         if !saveAnyway, automatic || !risky, let path = validDownloadedPath(paths, id) {
             return path
         }
-        let staysTemporary = risky || lockdown && !saveAnyway
-        if !staysTemporary { restoreDownloadFolder(folder, home: home) }
-        let named = staysTemporary ? StagedDownload(boxPath, name: name.fileName, for: nil, automatic: automatic) : nil
-        guard let staged = named ?? StagedDownload(boxPath, name: name.neutral.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
-            return nil
+        func temporary() -> String? {
+            let copy = { (fileName: String) in StagedDownload(boxPath, name: fileName, for: nil, automatic: automatic)?.path }
+            return copy(name.fileName) ?? copy(name.neutral.fileName)
         }
-        if staysTemporary {
-            return staged.path
-        }
-        defer { staged.remove() }
-        guard let adopted = name.copy(in: folder, using: { try Platform.current.regularFiles.moveFile(staged.path, toUnused: $0) }) else {
-            return nil
+        if risky || lockdown && !saveAnyway { return temporary() }
+        restoreDownloadFolder(folder, home: home)
+        let staged = StagedDownload(boxPath, name: name.neutral.fileName, for: folder, automatic: automatic)
+        defer { staged?.remove() }
+        guard let source = staged?.path, let adopted = name.copy(in: folder, using: { try Platform.current.regularFiles.moveFile(source, toUnused: $0) }) else {
+            guard !automatic, !saveAnyway, let path = temporary() else { return nil }
+            try? FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: path)
+            return path
         }
         
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
         
-        let fs = MediaBoxContent.contentSize(path: boxPath)
-        let fileSize = fs ?? file.size ?? 0
+        let fileSize = MediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0
         let path = DownloadedPath(id: id, downloadedPath: adopted, size: Int64(fileSize), lastModified: downloadedPathTimestamp(lastModified))
         
-        _ = updateDownloadedFilePaths(postbox, {
-            $0.withAddedPath(path)
-        }).start()
+        _ = updateDownloadedFilePaths(postbox, { $0.withAddedPath(path) }).start()
         
         return adopted
     }

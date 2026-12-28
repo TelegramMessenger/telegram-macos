@@ -262,6 +262,7 @@ package enum LoomAppSettingsCatalog {
             fast("app.in_app_sounds", { FastSettings.inAppSounds }, { FastSettings.toggleInAppSouds($0) }),
             fast("emoji.replace", { FastSettings.isPossibleReplaceEmojies }, { FastSettings.toggleAutomaticReplaceEmojies($0) }),
             fast("emoji.suggest_custom", { FastSettings.suggestSwapEmoji }, { FastSettings.toggleSwapEmoji($0) }),
+            fast("contacts.by_name", { FastSettings.contactsSort == .name }, { FastSettings.contactsSort = $0 ? .name : .lastSeen }),
             fast("input.channel_hashtag_used", { FastSettings.hasHashtagChannelBadge }, { FastSettings.hasHashtagChannelBadge = $0 }),
             fast("media.group_attachments", { FastSettings.isNeedCollage }, { FastSettings.isNeedCollage = $0 }),
             fast("media.send_large_photos", { FastSettings.sendLargePhotos }, { FastSettings.sendLargePhotos($0) }),

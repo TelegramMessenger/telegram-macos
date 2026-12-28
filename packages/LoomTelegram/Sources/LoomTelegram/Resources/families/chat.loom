@@ -2256,12 +2256,14 @@ component SecurityAlertText(key, bold = false) {
 component SettingsPreviewBubble(b, fill, scrollY, editorY) {
     ZStack(alignment: .topLeading) {
         if fill.gradient {
-            Picture(name: b.fill).contentMode("stretch").frame(width: fill.width, height: fill.height)
-                .offset(x: -b.x, y: editorY == nil ? b.h - fill.height - scrollY + fill.rowY + b.y + 30 : -editorY - fill.rowY - b.y - 30)
+            ZStack(alignment: .topLeading) {
+                Picture(name: b.fill).contentMode("stretch").frame(width: fill.width, height: fill.height)
+                    .offset(x: -b.x, y: editorY == nil ? b.h - fill.height - scrollY + fill.rowY + b.y + 30 : -editorY - fill.rowY - b.y - 30)
+            }.frame(width: b.w, height: b.h).layoutDirection(.leftToRight)
         }
     }.frame(width: b.w, height: b.h).background(fill.base).clip()
         .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale, flipOwner: true)
-        .offset(x: b.x, y: b.y)
+        .offset(x: b.x, y: b.y).flipsForRightToLeft()
 }
 component StickerEditBadge(fill) {
     Svg("""<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="currentColor"/><circle cx="6.5" cy="10" r="1.1" fill="white"/><circle cx="10" cy="10" r="1.1" fill="white"/><circle cx="13.5" cy="10" r="1.1" fill="white"/></svg>""")

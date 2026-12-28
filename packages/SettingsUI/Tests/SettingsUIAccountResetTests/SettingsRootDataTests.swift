@@ -29,6 +29,22 @@ final class SettingsRootDataTests: XCTestCase {
         super.tearDown()
     }
 
+    func testLeavingSettingsEndsTheWaitForAPrivacySearchResult() throws {
+        let context = try openContext(), data = SettingsRootData(context: context)
+        let root = SettingsRootLoom(context: context, data: data)
+        let catalog = (settingsSearchableItems(context: context) |> take(1) |> deliverOnMainQueue).start(next: { data.catalog = $0 })
+        defer { catalog.dispose() }
+        wait { !data.catalog.isEmpty }
+        let lastSeen = try XCTUnwrap(data.catalog.first { $0.id == .privacy(2) })
+        _ = try XCTUnwrap(lastSeen.load)
+        var replied = false
+        let call = LoomCall(token: LoomCallToken { _ in replied = true }, send: { _, _ in })
+        SettingsAgentSearch.openResult(context: context, data: data, id: lastSeen.id.index, index: nil, call: call)
+        XCTAssertFalse(replied)
+        root.viewWillDisappear()
+        wait { replied }
+    }
+
     func testPrivacySettingsDoNotWaitForTheServerAfterARefresh() throws {
         let data = SettingsRootData(context: try openContext())
         data.start()

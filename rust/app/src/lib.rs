@@ -149,6 +149,7 @@ loom_bridge::border! {
     answer telegram_picture_reduction_open = picture::reduction_open;
     answer telegram_picture_reduction_plan = picture::reduction_plan;
     answer telegram_image_blur_open = blur::open;
+    answer telegram_document_text_rtf = document_text::rtf;
     answer telegram_document_text_html = document_text::html;
     answer telegram_document_text_markdown = document_text::markdown;
     answer telegram_document_text_prepare = document_text::prepare;

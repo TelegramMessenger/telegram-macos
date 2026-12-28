@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Runs RecorderPCM.swift of the app beside this crate on the same random and odd inputs.
+"""Runs the last Swift-only RecorderPCM.swift beside this crate on the same random and odd inputs.
 
     python3 compare.py [out] --count 100000
+
+Requires the pre-switch commit a12b576316 in local Git history.
 """
 import argparse
 import random
@@ -11,7 +13,10 @@ import tempfile
 from pathlib import Path
 
 CRATE = Path(__file__).resolve().parent
-SWIFT = CRATE.parent.parent / "packages" / "MediaRecorder" / "Sources" / "VoiceRecording" / "RecorderPCM.swift"
+SWIFT = (
+    "a12b576316b31f77e4b8670e3c0385fdd161de5f:"
+    "packages/MediaRecorder/Sources/VoiceRecording/RecorderPCM.swift"
+)
 
 DRIVER = r'''
 import Foundation
@@ -120,7 +125,10 @@ def main():
     out = Path(args.out or tempfile.mkdtemp())
     out.mkdir(parents=True, exist_ok=True)
     (out / "main.swift").write_text(DRIVER)
-    subprocess.run(["swiftc", "-O", str(SWIFT), str(out / "main.swift"), "-o", str(out / "swift-side")], check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        reference = Path(folder) / "RecorderPCM.swift"
+        reference.write_bytes(subprocess.check_output(["git", "show", SWIFT], cwd=CRATE))
+        subprocess.run(["swiftc", "-O", str(reference), str(out / "main.swift"), "-o", str(out / "swift-side")], check=True)
     subprocess.run(["cargo", "build", "--release", "--example", "compare", "--target-dir", str(out / "target")], cwd=CRATE, check=True)
     rng = random.Random(1)
     lines = [case(rng) for _ in range(args.count)]

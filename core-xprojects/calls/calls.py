@@ -23,7 +23,16 @@ SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 ENGINE = tuple(REPO / "packages" / name for name in ("TelegramCallsCore/Sources/CCallEngine", "TelegramCallsCore/Tests/CCallEngineTests", *(f"CallsMediaIsolation/{part}" for part in ("Sources/CCallMedia", "Sources/CCallParts", "audio", "channel", "include", "remote"))))
 WINDOWS_ONLY = {"calls_windows.py", "opus.py", "windows", "windows.cmake"}
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
-TOOLS = {"clang-18": "clang-18", "clang++-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
+PKG_CONFIG_VARIABLES = ("PKG_CONFIG_LIBDIR", "PKG_CONFIG_PATH", "PKG_CONFIG_SYSROOT_DIR")
+LLVM_TOOLS = ("llvm-ar-18", "llvm-nm-18", "llvm-ranlib-18", "llvm-strip-18", "llvm-objcopy-18")
+TOOLS = {
+    "clang-18": "clang-18",
+    "clang++-18": "clang-18",
+    "ld.lld-18": "lld-18",
+    **dict.fromkeys(LLVM_TOOLS, "llvm-18"),
+    "ninja": "ninja-build",
+    **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")},
+}
 
 PINS = {
     "openssl": PROJECTS / "openssl/OpenSSLEncryption/build.sh",
@@ -31,7 +40,7 @@ PINS = {
     "ffmpeg": PROJECTS / "ffmpeg/ffmpeg/build.sh",
 }
 FFMPEG = ("opus", "vpx", "openh264", "dav1d", "ffmpeg")
-FFMPEG_TOOLS = {"clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
+FFMPEG_TOOLS = {"clang-18", "clang++-18", "ld.lld-18", *LLVM_TOOLS, "make", "meson", "nasm", "ninja", "perl"}
 PORTABLE_CODECS = {"alac_at": "alac", "gsm_ms_at": "gsm_ms", "aac_at": "aac"}
 DOWNLOADS = {"openssl": PROJECTS / "openssl", "opus": IOS / "third-party/opus"}
 TREES = {
@@ -169,8 +178,9 @@ def values(arch, jobs, output):
     target = f"{machine}-linux-gnu"
     known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "output": output, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}", "pkgconfig": HERE / "pkg-config", "formats": ffmpeg_formats()}
     tools = {name: shutil.which(f"llvm-{name}-18") for name in ("ar", "ranlib", "objcopy")}
-    emulator = "" if native(arch) else shutil.which(f"qemu-{machine}-static")
-    return known | {"toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
+    is_native = native(arch)
+    emulator = "" if is_native else shutil.which(f"qemu-{machine}-static")
+    return known | {"native": is_native, "toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
 
 
 def commands(name, known):
@@ -189,21 +199,27 @@ def own_files(others):
 
 
 def clean_environment(output, known):
-    kept = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR") if name in os.environ}
+    kept = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR", *PKG_CONFIG_VARIABLES) if name in os.environ}
+    if not known["native"]:
+        kept.setdefault("PKG_CONFIG_LIBDIR", f"/usr/lib/{known['target']}/pkgconfig:/usr/share/pkgconfig")
     return kept | {
         "LC_ALL": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "315532800", "GIT_CEILING_DIRECTORIES": str(output),
         "CC": known["c"], "CXX": known["cxx"], "LDFLAGS": "-fuse-ld=lld-18", "AR": "llvm-ar-18", "NM": "llvm-nm-18", "RANLIB": "llvm-ranlib-18",
         "CALLS_OUTPUT": str(output), "CALLS_CXX_LIBRARIES": "-lstdc++",
-        "PKG_CONFIG_LIBDIR": f"/usr/lib/{known['target']}/pkgconfig:/usr/share/pkgconfig",
     }
 
 
-def check(arch, names=tuple(RECIPES)):
-    missing = {package for tool, package in TOOLS.items() if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None}
-    if not native(arch) and shutil.which(f"qemu-{MACHINES[arch]}-static") is None:
-        missing.add("qemu-user-static")
+def check(arch: str, names: tuple[str, ...] = tuple(RECIPES)) -> None:
+    missing = {
+        tool: package
+        for tool, package in TOOLS.items()
+        if ("tde2e" in names or tool in FFMPEG_TOOLS) and shutil.which(tool) is None
+    }
+    emulator = f"qemu-{MACHINES[arch]}-static"
+    if not native(arch) and shutil.which(emulator) is None:
+        missing[emulator] = "qemu-user-static"
     if missing:
-        sys.exit(f"install {' '.join(sorted(missing))}")
+        sys.exit(f"missing programs: {', '.join(missing)}; install {' '.join(sorted(set(missing.values())))}")
     if not DOWNLOADS["opus"].is_dir():
         sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
     if "tde2e" not in names:
@@ -284,11 +300,21 @@ def finish(output, arch, started, built):
     print(f"{sums}{arch} is ready after {time.monotonic() - started:.0f} s")
 
 
+def add_jobs_argument(parser: argparse.ArgumentParser) -> None:
+    def positive_jobs(value: str) -> int:
+        jobs = int(value)
+        if jobs < 1:
+            raise argparse.ArgumentTypeError("must be a positive integer")
+        return jobs
+
+    parser.add_argument("--jobs", type=positive_jobs, default=os.cpu_count() or 1)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build WebRTC and tgcalls for Linux")
     parser.add_argument("output", type=Path)
     parser.add_argument("--arch", choices=MACHINES, default=next(filter(native, MACHINES), "x64"))
-    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    add_jobs_argument(parser)
     parser.add_argument("--ffmpeg", action="store_true", help="build only FFmpeg and the codecs it uses, for packages/MediaDecodeXPC")
     options = parser.parse_args()
     if sys.platform != "linux":
@@ -297,13 +323,16 @@ def main():
     output = options.output.resolve() / options.arch
     if not options.ffmpeg and " " in str(output):
         sys.exit("choose a folder without spaces, the compiler flags of the call libraries can't hold them")
-    built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, ffmpeg_formats())
+    known = values(options.arch, options.jobs, output)
+    environment = clean_environment(output, known)
+    pkg_config = {name: environment[name] for name in PKG_CONFIG_VARIABLES if name in environment}
+    built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, known["formats"], pkg_config)
     complete = libraries_present(output)
     if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
+    if options.ffmpeg and " " in str(output):
+        sys.exit("choose an output folder without spaces, the FFmpeg codec builds can't hold them")
     check(options.arch, names)
-    known = values(options.arch, options.jobs, output)
-    environment = clean_environment(output, known)
     started = time.monotonic()
     if complete and not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
         (output / stamp.UNFINISHED).touch()

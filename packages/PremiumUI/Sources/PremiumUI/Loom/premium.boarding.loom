@@ -279,7 +279,11 @@ on headerLink(url) {
 
 on restore() { emit("request", ["restore"]) }
 
-on toggle(id) { if id == "toggle_ads" { messages.setSponsoredEnabled(!data.adsEnabled) } }
+on toggle(id) {
+    if id == "toggle_ads" {
+        try { await messages.setSponsoredEnabled(!data.adsEnabled) } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
+    }
+}
 
 on link(url) {
     if url == "terms" { navigate.link("https://telegram.org/tos") }

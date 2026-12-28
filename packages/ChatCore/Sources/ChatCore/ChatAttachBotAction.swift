@@ -69,7 +69,8 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
             showModalAlert(for: context.window, data: data, completion: { _ in
                 confirmation.resolve {
                     _ = botOrigin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: peer.id)).start()
-                    installAttachMenuBot(context: context, peer: peer, analyticsContext: botOrigin, completion: {
+                    context.sayIfRefused(installAttachMenuBot(context: context, peer: peer, analyticsContext: botOrigin), answered: {
+                        guard $0 else { return }
                         open()
                         LoomAppUI.toast(ChatPresentationDocument.actions.text("attachAdded", ["bot": .string(peer.displayTitle)]), for: context.window)
                     })
@@ -80,7 +81,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
                 confirmation.dismissed()
             })
         } else if attach.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true {
-            installAttachMenuBot(context: context, peer: peer, analyticsContext: botOrigin, completion: open)
+            context.sayIfRefused(installAttachMenuBot(context: context, peer: peer, analyticsContext: botOrigin)) { if $0 { open() } }
         } else {
             open()
         }
@@ -105,7 +106,8 @@ public func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountCont
         showModalAlert(for: context.window, data: data, completion: { _ in
             confirmation.resolve {
                 _ = origin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id)).start()
-                installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin, completion: {
+                context.sayIfRefused(installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin), answered: {
+                    guard $0 else { return }
                     if installBot {
                         LoomAppUI.toast(ChatPresentationDocument.actions.text("attachAdded", ["bot": .string(bot.peer._asPeer().displayTitle)]), for: context.window)
                     }

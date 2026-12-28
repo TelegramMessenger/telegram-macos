@@ -260,10 +260,12 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func viewWillDisappear() {
+        data.searchRequest.set(nil)
         searchKeyboard.deactivate()
     }
 
     func search(focused: Bool) {
+        data.searchRequest.set(nil)
         guard focused != isSearching else { return }
         isSearching = focused
         if focused {

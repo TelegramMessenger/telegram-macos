@@ -69,7 +69,7 @@ class ChatHeaderLoomPanelView {
     }
 
     func initialRecord(_ state: ChatHeaderState) -> Value {
-        type(of: self).record(state, chatInteraction: chatInteraction)
+        stateRecord()
     }
 
     func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {}
@@ -266,7 +266,6 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         _ = document?.view.runtime.handle("groupCallModel", [.string(documentKey), .record(facts), .bool(animated)])
     }
 
-    override func initialRecord(_ state: ChatHeaderState) -> Value { stateRecord() }
     override func stateRecord() -> Value {
         let scale = Value.double(Double(System.backingScale))
         return facts.map { .record($0.merging(["textBackingScale": scale, "backingScale": scale])) } ?? .null

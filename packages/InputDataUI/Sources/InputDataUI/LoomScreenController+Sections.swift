@@ -215,10 +215,12 @@ extension LoomScreenController {
     private var sectionsValue: Value? { sectionsSlot.flatMap(slotValue) }
     private var sectionsSpec: LoomSectionsSpec? { LoomSectionsSpec.parse(sectionsValue) }
     var hostsSections: Bool { sectionsSlot != nil && (!sectionControllers.isEmpty || sectionControllerProvider != nil) }
-    var contentSectionsBar: LoomSectionsBar? { sectionsBar?.contentHeight == nil ? nil : sectionsBar }
+    var contentSectionsBar: LoomSectionsBar? { contentBarFrame(.zero) == nil ? nil : sectionsBar }
+    var sizingTab: LoomScreenController? { sectionControllerProvider == nil ? sections?.selected as? LoomScreenController : nil }
 
-    private func contentBarFrame(_ size: NSSize) -> NSRect? {
-        contentSectionsBar?.contentHeight.map { NSRect(x: 0, y: containerContentInsets.top, width: size.width, height: $0) }
+    func contentBarFrame(_ size: NSSize) -> NSRect? {
+        if let bar = sectionsBar, bar.content == nil { return navigationController?.hidesBarChrome(of: self) == true ? NSRect(x: 0, y: contentTopInset, width: size.width, height: bar.view.frame.height) : nil }
+        return sectionsBar?.contentHeight.map { NSRect(x: 0, y: containerContentInsets.top, width: size.width, height: $0) }
     }
 
     func sectionsSearchBandFrame(_ size: NSSize) -> NSRect? { contentBarFrame(size).flatMap { contentSectionsBar?.content?.searchBandFrame($0) } }
@@ -235,7 +237,8 @@ extension LoomScreenController {
         return contentSectionsBar?.content?.contentFrame(frame) ?? frame
     }
 
-    func layoutContentSectionsBar(_ size: NSSize) {
+    func layoutSections(_ size: NSSize) {
+        sections?.pager.view.frame = sectionsFrame(size)
         if let bar = contentSectionsBar, let frame = contentBarFrame(size), bar.view.frame != frame { bar.view.frame = frame }
     }
 
@@ -260,6 +263,7 @@ extension LoomScreenController {
         }
         state.ids = spec.ids
         sections = state
+        for case let page as LoomScreenController in items where contentSectionsBar != nil && sizingTab != nil { (page.isEmbeddedPage, page.onContentHeight) = (true, { [weak self] _ in self.map { $0.onContentHeight?($0.listHeight) } }) }
         state.updateInsets(sectionsContainerInsets)
         let container = state.pager
         container.view.update(context: environment.context)
@@ -268,7 +272,7 @@ extension LoomScreenController {
         container.view.autoresizingMask = [.width, .height]
         view.addSubview(container.view, positioned: .above, relativeTo: loomView)
         if let bar = contentSectionsBar {
-            layoutContentSectionsBar(view.bounds.size)
+            layoutSections(view.bounds.size)
             view.addSubview(bar.view, positioned: .above, relativeTo: container.view)
             bar.content?.attach(sections: container.view)
         }
@@ -296,7 +300,7 @@ extension LoomScreenController {
             bar.set(label: spec.label.map(localize))
         }
         sectionsBar = bar
-        return bar.contentHeight == nil ? bar.view : nil
+        return contentSectionsBar == nil ? bar.view : nil
     }
 
     func syncSections() {

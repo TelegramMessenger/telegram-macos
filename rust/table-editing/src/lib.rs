@@ -163,6 +163,15 @@ impl<Id: Clone + PartialEq, Block: Clone, Style: Clone + Default> Table<Id, Bloc
     }
 
     pub fn remove_rows(&mut self, first: i64, last: i64) {
+        if self.rows.iter().all(|row| row.cells.iter().all(|cell| cell.rowspan <= 1)) {
+            let mut index = 0;
+            self.rows.retain(|row| {
+                let keep = !(first..=last).contains(&index) || row.is_header();
+                index += 1;
+                keep
+            });
+            return;
+        }
         let is_victim = |row: &usize| (first..=last).contains(&(*row as i64)) && !self.rows[*row].is_header();
         let victims: Vec<usize> = (0..self.rows.len()).filter(is_victim).collect();
         for row in victims.into_iter().rev() {

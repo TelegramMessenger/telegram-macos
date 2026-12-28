@@ -89,7 +89,7 @@ if case == "normal":
 
 
 class TerminalExitTests(unittest.TestCase):
-    def run_survey(self, case, names=("sample",)):
+    def run_survey(self, case, names=("sample",), *flags):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             fixture = root / "Telegram.py"
@@ -106,7 +106,7 @@ class TerminalExitTests(unittest.TestCase):
             env = dict(os.environ, PAGE_TEST_CASE=case, PAGE_TEST_FIXTURE=str(fixture),
                        PAGE_TEST_STATUS=str(status), PAGE_TEST_RECEIPTS=str(receipts))
             command = [sys.executable, "-B", str(driver), str(SCRIPT), "--program", str(fixture),
-                       "--click", "--jobs", "1", "--limit", "2"]
+                       "--click", "--jobs", "1", "--limit", "2", *flags]
             result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
             statuses = {}
             for line in status.read_text(encoding="utf-8").splitlines():
@@ -114,6 +114,15 @@ class TerminalExitTests(unittest.TestCase):
                 self.assertEqual(statuses.setdefault(pid, code), code)
             finished = sorted(file.name for file in receipts.iterdir())
             return result, list(statuses.values()), finished
+
+    def test_page_crashes_can_fail_the_command_after_printing_the_table(self):
+        names = ("first", "second")
+        previous, _, _ = self.run_survey("page-crash", names)
+        result, _, _ = self.run_survey("page-crash", names, "--fail-on-crash-or-hang")
+        self.assertEqual(previous.returncode, 0, previous.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("second\t-\tcrashes", result.stdout)
+        self.assertEqual(result.stdout, previous.stdout)
 
     def test_normal_terminal_marker_waits_for_actual_exit(self):
         result, statuses, finished = self.run_survey("normal")

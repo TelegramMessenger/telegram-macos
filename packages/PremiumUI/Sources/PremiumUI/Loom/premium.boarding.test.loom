@@ -279,3 +279,10 @@ test "the screen closes by itself once the server accepts a gift code" {
     expectCall("ui.confetti", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "an ads switch that the server refuses says so" {
+    scenario("refused-ads")
+    handle("toggle", args: ["toggle_ads"])
+    expectCall("messages.setSponsoredEnabled", args: [true], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

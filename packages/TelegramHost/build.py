@@ -114,6 +114,8 @@ def bash(script, *arguments):
 def rust_library(script, name, sources, *arguments, inside="", build=True):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
+    if not build and not library.is_file():
+        return False
     built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
     if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
         return True
@@ -123,6 +125,12 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
     bash(script, *arguments)
     stamp.finish(folder, built)
     return True
+
+
+def speech_library(*, build=True):
+    source = ROOT / "third-party/speech-native"
+    output = ROOT / "core-xprojects/speech-native/build"
+    return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build)
 
 
 def window_library(jobs):
@@ -497,7 +505,14 @@ def place(file, output):
 
 def copy_plane(output):
     plane = Path("Assets.xcassets/PlaneLogoPlain.dataset")
-    shutil.copytree(ROOT / "Telegram-Mac" / plane, output / plane, dirs_exist_ok=True)
+    source, target = ROOT / "Telegram-Mac" / plane, output.resolve() / plane
+    if target.parent.is_symlink() or target.is_symlink() or target.resolve() != target:
+        raise OSError(f"Cannot stage {plane} through a linked directory")
+    if source.is_dir() and target.is_dir():
+        if target.samefile(source):
+            raise shutil.SameFileError(source, target)
+        shutil.rmtree(target)
+    shutil.copytree(source, target)
 
 
 def native_builds(engine):
@@ -539,7 +554,8 @@ def main():
     unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
     unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
-        requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
+        needs_patch = SYSTEM == "Linux" and shutil.which("patch") is None and not speech_library(build=False)
+        requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg, needs_patch=needs_patch)
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     target = os.environ.pop("CARGO_BUILD_TARGET", "")
@@ -570,7 +586,7 @@ def main():
     window_library(options.jobs)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
-        rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
+        speech_library()
     folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()

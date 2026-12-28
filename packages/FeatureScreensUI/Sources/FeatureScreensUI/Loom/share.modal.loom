@@ -121,13 +121,14 @@ func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func destinationScope() = inDestination() ? last(destinations).kind + ":" + last(destinations).peerId : ""
 func findRow(id) = paneScope() == destinationScope() ? first(listRows(), r => r.id == id) : nil
 func opening(row) = inDestination() && paneScope() != destinationScope() && row.peerId == last(destinations).peerId
-func firstActionableRow() = first(listRows(), r => r.kind != "separator")
+func keyboardRows() = paneScope() == destinationScope() && (inDestination() || (items.query ?? "") == usernames.searched(query)) ? listRows() : []
+func firstActionableRow() = first(keyboardRows(), r => r.kind != "separator")
 func pastSeparator(rows, index, delta, current) {
     let rest = delta > 0 ? slice(rows, index + 1, count(rows)) : reverse(slice(rows, 0, index))
     let distance = findIndex(rest, r => r.kind != "separator")
     return distance < 0 ? current : index + delta * (distance + 1)
 }
-func highlightedRow() = highlighted == "" ? nil : first(listRows(), r => r.id == highlighted)
+func highlightedRow() = highlighted == "" ? nil : first(keyboardRows(), r => r.id == highlighted)
 func countsForLimit(list) = count(filter(list, t => t.countsTowardLimit))
 func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
@@ -410,7 +411,7 @@ on key(name, modifiers, repeated) {
 }
 
 on moveHighlight(delta) {
-    let rows = listRows()
+    let rows = keyboardRows()
     let n = count(rows)
     if n > 0 {
         let i = highlighted == "" ? -1

@@ -144,6 +144,42 @@ class ContractCoverageTests(unittest.TestCase):
         }
         self.assertIn("Button", contracts["registry"](explicit_dot))
 
+    def test_quoted_nil_is_not_treated_as_missing_default(self):
+        contracts = runpy.run_path(str(root / "tools/skins/contracts.py"))
+        data = {
+            "contracts": {
+                "Label": {
+                    "parameters": ['tone: String = "nil"'],
+                    "allowedValues": {"tone": ["primary"]},
+                }
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "Label: invalid default tone nil"):
+            contracts["registry"](data)
+
+    def test_protected_rejects_integer_boolean_equivalents(self):
+        contracts = runpy.run_path(str(root / "tools/skins/contracts.py"))
+        data = {
+            "contracts": {
+                "Base": {"protected": True},
+                "Child": {"base": "Base", "protected": 1},
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "protected must be a boolean"):
+            contracts["registry"](data)
+
+    def test_invalid_base_allowed_values_is_rejected_in_any_order(self):
+        contracts = runpy.run_path(str(root / "tools/skins/contracts.py"))
+        base = {"allowedValues": None}
+        child = {"base": "Base", "variant": "primary"}
+        for order in (
+            {"Child": child, "Base": base},
+            {"Base": base, "Child": child},
+        ):
+            with self.subTest(first=next(iter(order))):
+                with self.assertRaisesRegex(ValueError, "Base: expected an allowedValues object"):
+                    contracts["registry"]({"contracts": order})
+
 
 if __name__ == "__main__":
     unittest.main()

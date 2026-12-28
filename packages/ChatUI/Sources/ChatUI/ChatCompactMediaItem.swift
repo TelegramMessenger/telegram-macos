@@ -656,6 +656,6 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         ([accessibility.spoken.value] + [visibilityTitle].compactMap { $0 }).joined(separator: "\n")
     }
 
-    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions() }
 
 }

@@ -538,10 +538,11 @@ on speakTap() {
         if data.canManageCall {
             calls.startVoiceChat()
         } else if !holdsScheduledStart() {
-            if !data.subscribedToScheduled {
-                ui.toast(l10n("VoiceChat.Tooltip.Subscribe"))
-            }
-            calls.toggleReminder(!data.subscribedToScheduled)
+            let subscribe = !data.subscribedToScheduled
+            try {
+                await calls.toggleReminder(subscribe)
+                if subscribe { ui.toast(l10n("VoiceChat.Tooltip.Subscribe")) }
+            } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
         }
     } else if data.isStream {
         ui.publish(["toggleWindowFullScreen"])

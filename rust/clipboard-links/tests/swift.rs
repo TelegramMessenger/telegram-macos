@@ -16,6 +16,14 @@ fn answers_of_swift() {
 }
 
 #[test]
+fn copied_files_do_not_change_directory_or_web_link_handling() {
+    let data = b"copy\nfile:///tmp/a%20b\nfile:///tmp/dir/\nfile:///tmp/b%2Fc\nhttps://example.org/a";
+    let links = telegram_clipboard_links::links(data, "x-special/gnome-copied-files");
+    assert_eq!(links.files, ["file:///tmp/a%20b", "file:///tmp/dir/"]);
+    assert_eq!(links.web, ["https://example.org/a"]);
+}
+
+#[test]
 fn long_lines_and_lists() {
     let marks = "\u{301}".repeat(1_000_000);
     for start in ["file:///", "http://h.io/", "http://", "http://\u{e9}", "file:///a%2f"] {
@@ -26,4 +34,15 @@ fn long_lines_and_lists() {
     let found = telegram_clipboard_links::links(list.as_bytes(), "text/uri-list");
     assert_eq!(found.files.len(), 200_000);
     assert_eq!(telegram_clipboard_links::contents(&found).len(), 2);
+}
+
+#[test]
+fn browser_titles_stay_out_of_the_list_but_must_be_valid_utf16() {
+    let source = "\u{feff}\u{feff}https://a.org/1\r\nНазвание 😀\nhttps://b.org/2\n\nhttps://c.org/3\0ignored";
+    let data: Vec<_> = source.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let read = |bytes| telegram_clipboard_links::links(bytes, "text/x-moz-url").web;
+    assert_eq!(read(&data), ["https://a.org/1", "https://b.org/2", "https://c.org/3"]);
+    let mut bytes: Vec<_> = "https://a.org/1\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    bytes.extend_from_slice(&0xd800u16.to_le_bytes());
+    assert!(read(&bytes).is_empty());
 }

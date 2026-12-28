@@ -292,6 +292,7 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `power.liquid_glass` | bool | Liquid glass |
 | `power.keys` | subset of `video`, `gif`, `stickers`, `emoji`, `emoji_effects`, `animations`, `blur`, `menu_animations` | The lite mode keys that are on, in that order |
 | `emoji.suggest`, `emoji.large`, `emoji.replace` | bool | Emoji suggestions, large emoji, text smileys replaced by emoji |
+| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`FastSettings.contactsSort`) |
 | `input.channel_hashtag_used` | bool | Whether a channel hashtag suggestion has already been used |
 | `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`FastSettings.suggestSwapEmoji`) |
 | `media.group_attachments`, `media.high_quality_stories`, `media.send_large_photos` | bool | |

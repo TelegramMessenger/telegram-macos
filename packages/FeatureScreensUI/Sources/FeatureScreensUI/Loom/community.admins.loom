@@ -51,7 +51,7 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if !info.loaded {
-            Label(l10n("CommunityAdmins.Loading"), role: "footnote").padding(leading: headerInset, top: 16, bottom: 14, trailing: 34)
+            Card { LoadingRow().accessibility(l10n("CommunityAdmins.Loading")).id("loading") }
         } else if count(admins) > 0 {
             let size = count(admins)
             Card(trailing: 0) {

@@ -30,11 +30,11 @@ ScrollView {
         CallClip(shape: "tile") {
             Surface(role: "track") {
                 if camera == "ready" {
-                    Media("camera").frame(width: 400, height: 300).scale(x: -1, y: 1).accessibility(l10n("InputAttach.Popover.Picture"), role: "image").id("picture")
+                    Media("camera").fillWidth().fillHeight().scale(x: -1, y: 1).accessibility(l10n("InputAttach.Popover.Picture"), role: "image").id("picture")
                 } else {
                     Label(text: message()).textAlign(.center).padding(h: infoInset).id("message")
                 }
-            }.frame(width: 400, height: 300)
+            }.fillWidth().aspect(4.0 / 3.0)
         }
         if canSwitch && camera == "ready" { TextButton(title: l10n("Story.CreationView.SwitchCamera")).id("switch").onTap { ui.publish("switch") } }
     }.padding(h: infoInset, v: 10).fillWidth()

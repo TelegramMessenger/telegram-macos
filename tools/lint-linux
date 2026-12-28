@@ -70,7 +70,8 @@ class Module:
 
     def files(self):
         excluded = [os.path.normpath(os.path.join(self.path, PLATFORM_FOLDERS.get(name, name))) for name in self.record.get("exclude") or []]
-        starts = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("sources") or ["."]]
+        raw_sources = self.record.get("sources")
+        starts = [os.path.normpath(os.path.join(self.path, name)) for name in (["."] if raw_sources is None else raw_sources)]
         found = set()
         for start in starts:
             if os.path.isfile(start):
@@ -143,7 +144,11 @@ def applies(condition):
 
 
 def view(source, system):
-    return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
+    def replace_line(line):
+        if re.match(r"^\s*#(?:else)?if\b", line):
+            return re.sub(r"\bos\(\s*(\w+)\s*\)", lambda match: "true" if match.group(1) == system else "false", line)
+        return line
+    return "".join(replace_line(line) for line in source.splitlines(keepends=True))
 
 
 def native_swift(tool: str) -> str | None:
@@ -323,7 +328,9 @@ class Toolchain:
 
     @staticmethod
     def newest(chosen, pattern):
-        found = [chosen] if chosen else sorted(glob.glob(pattern))
+        def version_key(path):
+            return tuple(int(part) for part in re.findall(r"\d+", os.path.basename(path))), path
+        found = [chosen] if chosen else sorted(glob.glob(pattern), key=version_key)
         if not found or not os.path.exists(found[-1]):
             raise RuntimeError(MISSING)
         return os.path.realpath(found[-1])

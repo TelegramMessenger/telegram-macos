@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import functools
 import glob
 import gzip
 import hashlib
@@ -194,7 +195,7 @@ def nearest_existing(path):
     return path
 
 
-def resolve(argument):
+def resolve(argument, get_targets=targets_of):
     path = os.path.join(ROOT, argument) if not os.path.isabs(argument) else argument
     if not os.path.exists(path) and argument.endswith(".swift") and os.path.dirname(argument):
         existing = nearest_existing(path)
@@ -205,7 +206,7 @@ def resolve(argument):
         if package is None:
             return None, "%s is not inside a Swift package (the app target can't be typechecked alone; build it)" % argument
         relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
-        targets = targets_of(package)
+        targets = get_targets(package)
         owning = [t for t in targets if relative == t["path"] or relative.startswith(t["path"].rstrip("/") + "/")]
         if not owning and os.path.isdir(path):
             owning = targets
@@ -214,11 +215,11 @@ def resolve(argument):
         return owning, None
     for package in (os.path.join(ROOT, "packages", argument), os.path.join(ROOT, DICTATOR_PACKAGES, argument)):
         if os.path.isfile(os.path.join(package, "Package.swift")):
-            targets = targets_of(package)
+            targets = get_targets(package)
             named = [t for t in targets if t["name"] == argument]
             return named or targets[:1], None
     for manifest in package_manifests():
-        for target in targets_of(os.path.dirname(manifest)):
+        for target in get_targets(os.path.dirname(manifest)):
             if target["name"] == argument:
                 return [target], None
     return None, "no package, target or file named %r" % argument
@@ -563,8 +564,9 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
 
 def check_1013(arguments, scratch):
     chosen = {}
+    get_targets = functools.cache(targets_of)
     for argument in arguments:
-        owning, problem = resolve(argument)
+        owning, problem = resolve(argument, get_targets)
         if problem:
             print(problem)
             return 2
@@ -664,6 +666,7 @@ def main(argv):
             return 0
     targets = {}
     status = 0
+    get_targets = functools.cache(targets_of)
     for argument in arguments:
         path = argument if os.path.isabs(argument) else os.path.join(ROOT, argument)
         try:
@@ -675,7 +678,7 @@ def main(argv):
         if relative.startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
             app = True
             continue
-        owning, problem = resolve(argument)
+        owning, problem = resolve(argument, get_targets)
         if problem:
             if not changed:
                 print(problem)

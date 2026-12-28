@@ -713,11 +713,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
+    private lazy var discardOwner = NSObject()
     private var pendingLeave: (() -> Void)?, isDiscarding = false
     public var asksWhenReplaced: Bool { !isFinishing && (leavingQuestion?(true) != nil || hasUnsavedInput) }
     public func asksBeforeLeaving(isReplaced: Bool = true, then leave: @escaping () -> Void) -> Bool {
         guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window,
-              let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, reply: $0) } : nil) else { return false }
+              let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, owner: self.discardOwner, reply: $0) } : nil) else { return false }
         let isAsking = pendingLeave != nil
         pendingLeave = leave
         guard !isAsking else { return true }
@@ -732,6 +733,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return true
     }
     public func finish(_ result: Value) {
+        if pendingLeave != nil {
+            pendingLeave = nil
+            LoomAlertsBackend.closeAsk(owner: discardOwner)
+        }
         hasUnsavedInput = false
         onResult?(result)
         if !isDispatchingRemoval { leave() }
@@ -1134,7 +1139,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var modalBottomInset: CGFloat = 0 { didSet { applyInsets() } }
     public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
     public var listHeight: CGFloat {
-        if let height = sizingSection?.listHeight { return height > 0 ? height + max(0, (contentSectionsBar?.contentHeight ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
+        if let height = (sizingSection ?? sizingTab)?.listHeight { return height > 0 ? height + max(0, (contentBarFrame(.zero)?.maxY ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { loomView?.runtime.value(of: $0) }
         guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return 0 }
         let content = scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
@@ -1145,8 +1150,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let slot = widthSlot { loomView?.runtime.set(slot, .int(Int(size.width))) }
         if let slot = heightSlot { loomView?.runtime.set(slot, .int(Int(size.height))) }
         loomView?.frame = NSRect(origin: .zero, size: size)
-        sections?.pager.view.frame = sectionsFrame(size)
-        layoutContentSectionsBar(size)
+        layoutSections(size)
         layoutSearchBand()
         applyPageClip()
     }
@@ -1212,10 +1216,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override func updateContainerContentInsets(_ insets: NSEdgeInsets) {
         super.updateContainerContentInsets(insets)
         sections?.updateInsets(sectionsContainerInsets)
-        if contentSectionsBar != nil, isLoaded() {
-            sections?.pager.view.frame = sectionsFrame(view.bounds.size)
-            layoutContentSectionsBar(view.bounds.size)
-        }
+        if contentSectionsBar != nil, isLoaded() { layoutSections(view.bounds.size) }
         bottomInset = insets.bottom
         if let slot = meta["containerBottomState"]?.asString {
             set(slot, .double(insets.bottom))

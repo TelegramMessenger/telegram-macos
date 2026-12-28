@@ -887,6 +887,7 @@ test "the shapes menu lists the five shapes with their icons and adds the picked
 }
 
 test "the fonts menu opens from the font button and lists every font in white" {
+    set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 0, "fonts": [0, 1, 2, 3, 4, 5, 6, 7]]])
     handle("openFontsMenu")
     expectCall("ui.publish", args: [["menu", "fontsMenu", "text-font"]], count: 1)
     handle("fontsMenu")
@@ -895,6 +896,14 @@ test "the fonts menu opens from the font button and lists every font in white" {
     expectCall("ui.menu", count: 1)
     handle("fontPicked", args: [3])
     expectCall("ui.publish", args: [["setTextFont", 3]], count: 1)
+}
+
+test "the fonts menu leaves out what the system can't draw, and every font keeps its number" {
+    set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 0, "fonts": [0, 3, 5]]])
+    handle("fontsMenu")
+    expectCall("ui.menu", args: ["fontPicked", [
+        fontMenuItem(["San Francisco", "semibold"], 0), fontMenuItem(["Courier New", "bold"], 3), fontMenuItem(["Georgia", "bold"], 5)
+    ]], count: 1)
 }
 
 test "a text entity's menu offers delete, edit, move forward and duplicate" {

@@ -112,7 +112,7 @@ extension ChatController {
         }
 
         chatInteraction.toggleSendAs = { updatedPeerId in
-            _ = context.engine.peers.updatePeerSendAsPeer(peerId: peerId, sendAs: updatedPeerId).start()
+            context.sayIfRefused(context.engine.peers.updatePeerSendAsPeer(peerId: peerId, sendAs: updatedPeerId))
         }
 
         chatInteraction.openSetPeerAvatar = {

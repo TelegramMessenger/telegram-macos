@@ -5,7 +5,6 @@ meta tableRowPointerActivation = true
 meta button = "Navigation.Close"
 meta cancelButton = "Contacts.AddContact"
 meta cancelAlign = "leading"
-meta rightButton = "sortButton"
 
 import app
 import chats
@@ -18,11 +17,11 @@ import time
 import ui
 import people from "telegram:people"
 import peers
+import settings
 
 state visible = false
 state openOnPress = false
-state byName = false
-state sortButton = sortButtonSpec(false)
+state byName = false from settings.get("contacts.by_name")
 state directory = nil from contacts.directory(visible || !data.ready)
 state colors = [] from theme.components(["grayText", "accent"])
 state data = ["ready": false, "items": []]
@@ -32,6 +31,7 @@ state selection = ""
 state pending = []
 state query = nil
 state cursor = ""
+state waitingForReturn = false
 state found = ["query": "", "complete": false, "peers": []] from peers.searchPublic(query ?? "")
 
 func contactName(peer) = people.readyTitle(peer)
@@ -45,23 +45,25 @@ func contactsInOrder(items, names) {
         : sortBy(sortBy(peers, p => parseInt(p.id)), p => contactRank(p.presence))
 }
 
-func sortButtonSpec(names) = ["image": names ? "td_contacts_online" : "td_contacts_alphabet", "label": "VoiceOver.Common.Sort"]
-
 func listed(contacts) = (query ?? "") == "" ? contacts :
     filter(contacts, c => contains(map(found.peers, "id"), c.id)) +
     filter(found.peers, p => contains(["user", "bot"], p.kind) && p.isSelf != true && find(contacts, c => c.id == p.id) == nil)
 
 func showDirectory() {
-    if directory != nil {
-        data = ["ready": true, "items": listed(contactsInOrder(directory.items, byName)), "now": directory.now, "timeDifference": directory.timeDifference]
+    if directory != nil && ((query ?? "") == "" || found.query == query) {
+        let rows = listed(contactsInOrder(directory.items, byName))
+        data = ["ready": true, "query": query, "items": rows, "now": directory.now, "timeDifference": directory.timeDifference]
+        if waitingForReturn && (count(rows) > 0 || found.complete) {
+            waitingForReturn = false
+            if count(rows) > 0 { emit("moveSelection", 0, false) }
+        }
     }
 }
-
-on rightButton() { byName = !byName }
 
 func cancelSelection() {
     time.cancelAwaits()
     pending = []
+    waitingForReturn = false
 }
 
 on willDisappear() { cancelSelection() }
@@ -69,8 +71,9 @@ on willDisappear() { cancelSelection() }
 on change(slot) {
     if slot == "directory" { showDirectory() }
     if slot == "query" {
+        cancelSelection()
         cursor = ""
-        if query == "" { showDirectory() }
+        showDirectory()
     }
     if slot == "found" && found.query == query { showDirectory() }
     if slot == "location" && !location.thread {
@@ -80,7 +83,7 @@ on change(slot) {
 }
 
 on open(id) {
-    if visible {
+    if visible && (query == nil || (data.query == query && find(data.items, row => row.id == id) != nil)) {
         cancelSelection()
         pending = [["id": id]]
         emit("validate", selection)
@@ -92,12 +95,16 @@ func step(ids, direction) = findIndex(ids, id => id == cursor) < 0 ? ids[0] :
 
 on moveSelection(direction, wraps) {
     if query != nil {
+        if data.query != query || (query != "" && count(data.items) == 0 && !found.complete) {
+            if direction == 0 && query != "" { waitingForReturn = true }
+            return
+        }
         let ids = map(data.items, "id")
         if direction != 0 && count(ids) > 0 {
             cursor = step(ids, direction)
             ui.revealMinimal(cursor, direction > 0 ? "top" : "bottom")
         }
-        let chosen = direction != 0 ? "" : cursor != "" ? cursor : query != "" && count(ids) > 0 ? ids[0] : ""
+        let chosen = direction != 0 ? "" : contains(ids, cursor) ? cursor : query != "" && count(ids) > 0 ? ids[0] : ""
         if chosen != "" {
             navigate.chat(chosen)
             ui.closeModals(true)
@@ -173,7 +180,6 @@ TrailingRuleScroll {
         }
     }
 }.fillHeight().onChange(of: byName) {
-    sortButton = sortButtonSpec(byName)
     showDirectory()
     if count(pending) > 0 && pending[0].id == nil {
         time.cancelAwaits()

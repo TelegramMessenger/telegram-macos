@@ -52,9 +52,8 @@ private func searchSponsoredRowMenu(_ adPeer: AdPeer, context: any AccountContex
             report { finished in (request |> afterDisposed(finished)).start() }
         case "adRemove":
             if context.isPremium {
-                _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
+                context.sayIfRefused(context.engine.accountData.updateAdMessagesEnabled(enabled: false)) { if $0 { LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window) } }
                 removeAd(adPeer, true)
-                LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
             } else {
                 context.showPremium(.no_ads, features: true)
             }
