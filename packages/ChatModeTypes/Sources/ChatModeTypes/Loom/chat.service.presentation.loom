@@ -81,7 +81,7 @@ func giftHeading(f) = f.own ? ownGiftTitle(f)
     : f.to != "" ? l10n("Chat.Service.StarGift.From", f.to) : ""
 
 func giftStarsText(f) {
-    let stars = l10nPlural("Star.List.Item.Count", f.stars)
+    let stars = amounts.starsLabel(f.stars)
     return f.incoming
         ? f.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Incoming")
             : f.converted ? l10n("Stars.StarGift.Text.Converted.Incoming", stars)

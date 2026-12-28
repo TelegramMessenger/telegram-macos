@@ -395,6 +395,13 @@ test "What a gift says under its name follows its state" {
     expect(output.info == "Bob can add this gift to their profile or convert it to 50 Stars.")
 }
 
+test "What a gift is worth is grouped, as on the page of the gift" {
+    handle("giftCard", args: [["author": "Eve", "incoming": true, "stars": 12750]])
+    expect(output.info == "You can keep this gift on your Profile or convert it to 12,750 Stars.")
+    handle("giftCard", args: [["author": "Eve", "peer": "Bob", "converted": true, "stars": 12750]])
+    expect(output.info == "Bob converted this gift to 12,750 Stars.")
+}
+
 test "The ribbon of a collectible says burned, sold or gift" {
     handle("uniqueGiftCard", args: [["burned": true, "crafted": true, "offer": true, "author": "Eve"]])
     expect(output.heading == "Burned Gift" && output.red && output.ribbon == "burned")
