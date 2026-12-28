@@ -34,8 +34,7 @@ extension DocumentEditor {
             target.anchor = min(anchor, target.documentSize)
             target.head = min(head, target.documentSize)
             target.registerUndo(snapshot: redo, anchor: redoAnchor, head: redoHead)
-            target.invalidateIntrinsicContentSize(); target.needsLayout = true
-            target.needsDisplay = true; target.notifySelectionChanged()
+            target.notifySelectionChanged()
         }
     }
 

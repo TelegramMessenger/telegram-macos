@@ -83,13 +83,11 @@ public final class RichTextEditorView {
             var blocks = newValue.blocks
             if blocks.isEmpty { blocks = [.paragraph(ParagraphBlock(id: BlockID.generate()))] }
             canvas.setBlocks(blocks, width: view.bounds.width)
-            view.needsLayout = true
         }
     }
 
     public func setOutgoingBlocks(_ blocks: [RichTextOutgoingBlock]) {
         canvas.setOutgoingBlocks(blocks, width: view.bounds.width)
-        view.needsLayout = true
     }
 
     public func setHostedTopClip(_ clip: CGFloat) {
