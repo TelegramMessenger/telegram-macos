@@ -265,6 +265,20 @@ test "join settings switched back are not sent again" {
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
 }
 
+test "copying switched back is not sent again" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": false, "copyProtected": false
+    ])
+    tap("forwarding")
+    tap("forwarding")
+    handle("open", args: ["everyone"])
+    handle("done")
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": "everyone", "approve": nil]], count: 1)
+}
+
 test "one username too many says to hide one first" {
     scenario("toggleFails")
     tap("username_old_loom")
