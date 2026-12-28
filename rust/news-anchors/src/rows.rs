@@ -57,6 +57,9 @@ impl Rows {
         if id == first {
             return index;
         }
+        if self.ids.len() <= 16 {
+            return self.ids.iter().rposition(|&item| item == id);
+        }
         let indices = self.indices.get_or_init(|| self.ids.iter().enumerate().map(|(i, &id)| (id, i)).collect());
         indices.get(&id).copied()
     }
