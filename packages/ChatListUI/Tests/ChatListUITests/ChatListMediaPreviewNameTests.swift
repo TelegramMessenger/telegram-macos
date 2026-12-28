@@ -105,6 +105,21 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         XCTAssertEqual(kept(), [true, false])
     }
 
+    func testReadTakesTheMentionOfAChatAndOfATopic() throws {
+        let context = DownloadsContext(), message = context.chats.open, friend = message.peers[message.id.peerId]!
+        defer { context.chats.close() }
+        let forum = try XCTUnwrap(ChatListLoomBench.sampleItems([friend], base: 1, mix: "topics")[0].renderedPeer.peer)._asPeer()
+        for (peer, thread) in [(friend, nil), (forum, 1)] as [(Peer, Int64?)] {
+            let key = MessageCounterKey(peerId: peer.id, threadId: thread, kind: .mention)
+            _ = try context.chats.value(context.account.postbox.transaction { $0.updatePeersInternal([peer]) { $1 }; $0.resetMessageCounter(key, holeUpperBound: 1, count: 1, confirmed: true, answerMessageIds: []) })
+            if let thread { ChatListRowItem.markTopicAsRead(context: context, peerId: peer.id, threadId: thread) } else {
+                ChatListRowItem(CGSize(width: 320, height: 70), context: context, stableId: .empty, mode: .chat, messages: [message], renderedPeer: .init(peer: .init(peer)), hasUnreadMentions: true).toggleUnread()
+            }
+            RunLoop.main.run(until: Date() + 0.5)
+            XCTAssertTrue(try context.chats.value(context.account.postbox.transaction { $0.getMessageCounterStats(key)?.count == 0 && $0.getCombinedPeerReadState(peer.id)?.isUnread != true }), thread == nil ? "chat" : "topic")
+        }
+    }
+
     func testThePreviewOfAProtectedPrivateChatIsProtected() throws {
         let chats = try PrivateChats()
         defer { chats.close() }
