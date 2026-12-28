@@ -2581,7 +2581,7 @@ private final class StoryCreationSession {
         let playback = suspendPreview()
         choosing = true
         publishState()
-        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.audioExts + ["aac", "aiff", "flac", "caf"], allowMultiple: false, for: window) { [weak self] paths in
+        FeatureFilePanelsHooks.filePanel(with: MediaFileKinds.soundExtensions, allowMultiple: false, for: window) { [weak self] paths in
             guard let self else { return }
             self.choosing = false
             guard !self.closing else { return }

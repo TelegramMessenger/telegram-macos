@@ -125,7 +125,7 @@ enum ChatInputAttachMenu {
             case "editMedia": action = { chatInteraction.updateEditingMessageMedia(nil, true) }
             case "editFile": action = { chatInteraction.updateEditingMessageMedia(nil, false) }
             case "editGalleryMedia": action = { chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.mediaExts, true) }
-            case "editAudio": action = { chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.audioExts, false) }
+            case "editAudio": action = { chatInteraction.updateEditingMessageMedia(MediaFileKinds.soundExtensions, false) }
             case "editCurrentPhoto":
                 guard let image = editState?.originalMedia as? TelegramMediaImage else { return nil }
                 action = { chatInteraction.editEditingMessagePhoto(image) }
