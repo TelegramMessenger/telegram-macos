@@ -119,7 +119,7 @@ extension ChatController {
                 case "mute":
                     _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: id).startStandalone()
                 case "close":
-                    if let thread { context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed)) }
+                    if let thread { context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed)) }
                 case "delete":
                     _ = ChatCore.removeChatInteractively(context: context, peerId: peerId, threadId: id, offerDeleteForAll: true).startStandalone()
                 default: break

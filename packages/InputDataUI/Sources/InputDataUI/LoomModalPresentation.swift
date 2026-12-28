@@ -47,8 +47,9 @@ public extension AccountContextProtocol {
             return .single(false)
         }
     }
-    func changeTopic(_ request: Signal<Never, EditForumChannelTopicError>) {
-        _ = (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window) })
+    @discardableResult
+    func sayIfRefused<T, E>(_ request: Signal<T, E>, answered: @escaping (Bool) -> Void = { _ in }) -> Disposable {
+        (request |> deliverOnMainQueue).start(error: { _ in LoomAppUI.info(translate(key: "UnknownError", []), for: self.window); answered(false) }, completed: { answered(true) })
     }
     func setDefaultRights(_ rights: TelegramChatBannedRights, in peerId: PeerId) -> Signal<Never, Void> {
         let missing = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> castError(Void.self) |> map { peer -> TelegramChatBannedRightsFlags in

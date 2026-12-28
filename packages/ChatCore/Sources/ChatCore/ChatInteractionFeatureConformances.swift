@@ -70,7 +70,7 @@ extension ChatInteraction {
 
 extension ChatInteraction: PollChatInteraction {
     public func sendPoll(_ media: Media, caption: ChatTextInputState, sent: @escaping () -> Void) { sendPaidMedias([media], caption, sent: sent) }
-    public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption) { addPollOption(messageId, option) }
+    public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void) { addPollOption(messageId, option, answered) }
 }
 
 extension ChatInteraction: LocationChatInteraction {

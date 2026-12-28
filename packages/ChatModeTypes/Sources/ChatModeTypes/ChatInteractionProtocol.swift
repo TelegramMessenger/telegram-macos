@@ -57,7 +57,7 @@ public protocol ChatPane: AnyObject {
 
 public protocol PollChatInteraction: ChatInteractionProtocol {
     func sendPoll(_ media: Media, caption: ChatTextInputState, sent: @escaping () -> Void)
-    func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption)
+    func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption, answered: @escaping (Bool) -> Void)
 }
 
 public protocol LocationChatInteraction: ChatInteractionProtocol {

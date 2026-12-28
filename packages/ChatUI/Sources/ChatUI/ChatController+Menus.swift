@@ -140,7 +140,7 @@ extension ChatController {
                     "general": .bool(threadId == 1),
                 ])
                 actions["toggleTopic"] = {
-                    context.changeTopic(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed))
+                    context.sayIfRefused(context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: threadId, isClosed: !threadData.isClosed))
                 }
                 actions["deleteTopic"] = {
                     _ = ChatCore.removeChatInteractively(context: context, peerId: peerId, threadId: threadId, offerDeleteForAll: true).start()
