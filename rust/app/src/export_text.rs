@@ -498,7 +498,7 @@ mod tests {
 
     fn bytes_of(answer: LoomBridgeAnswer) -> Option<Vec<u8>> {
         let text = format!("{answer:?}");
-        if !text.ends_with("state: 0 }") {
+        if answer.state != 0 {
             return None;
         }
         let id: u64 = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
@@ -508,7 +508,7 @@ mod tests {
 
     fn handle_of(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
-        if !text.ends_with("state: 0 }") {
+        if answer.state != 0 {
             return None;
         }
         text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()

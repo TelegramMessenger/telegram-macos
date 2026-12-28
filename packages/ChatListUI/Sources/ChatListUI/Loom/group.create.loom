@@ -25,7 +25,8 @@ state supergroup = false
 state name = ""
 state linkPrefix = "t.me/"
 state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from peers.publicChannels(requiresUsername)
-state suggestedMembers = nil from peers.names(count(initialPeers) < 5 ? initialPeers : [])
+state suggestedMembers = nil from peers.names(count(peerIds) < 5 ? peerIds : [])
+state suggestedTitle = ""
 state privacy = nil from account.privacyTimer()
 state limits = nil from account.limits()
 state members = [] from peers.get(peerIds)
@@ -64,8 +65,9 @@ on appear() {
 }
 
 on change(slot) {
-    if slot == "suggestedMembers" && name == "" && count(suggestedMembers) > 1 && suggestedMembers[0] != nil {
-        name = suggestedName(map(suggestedMembers, p => shortName(p)))
+    if slot == "suggestedMembers" && suggestedMembers != nil && name == suggestedTitle {
+        suggestedTitle = count(suggestedMembers) > 1 && suggestedMembers[0] != nil ? suggestedName(map(suggestedMembers, p => shortName(p))) : ""
+        name = suggestedTitle
         opened = name
     }
 }

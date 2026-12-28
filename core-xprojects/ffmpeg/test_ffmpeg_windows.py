@@ -242,6 +242,7 @@ class FFmpegWindowsTests(unittest.TestCase):
             output = Path(folder) / "output"
             self.ready_outputs(output)
             (output / windows.stamp.NAME).write_text("known")
+            self.licence_sources(output)
             with patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "arm64"]), \
                     patch.object(windows, "digests", return_value=("known",)), patch.object(windows, "visual_studio") as studio:
                 windows.main()
@@ -257,6 +258,8 @@ class FFmpegWindowsTests(unittest.TestCase):
                         stack, output, _, _, _, builds = self.toolchain(Path(folder), arch)
                         self.ready_outputs(output)
                         (output / windows.stamp.NAME).write_text("new")
+                        self.licence_sources(output)
+                        calls.publish_ffmpeg_licences(output, "new")
                         damaged = output / "lib" / name
                         damaged.unlink()
                         if damage == "empty":
@@ -271,12 +274,41 @@ class FFmpegWindowsTests(unittest.TestCase):
                         self.assertEqual(windows.stamp.saved(output), ["new"])
                         self.assertFalse((output / windows.stamp.UNFINISHED).exists())
 
+    def test_a_completed_cache_with_missing_or_wrong_licences_is_rebuilt(self):
+        for arch in ("x64", "arm64"):
+            for damage in ("missing", "stamp"):
+                with self.subTest(arch=arch, damage=damage), tempfile.TemporaryDirectory() as folder:
+                    stack, output, _, _, _, builds = self.toolchain(Path(folder), arch)
+                    self.ready_outputs(output)
+                    self.licence_sources(output)
+                    windows.stamp.finish(output, "new")
+                    calls.publish_ffmpeg_licences(output, "new")
+                    missing = output / "licenses" / calls.FFMPEG_LICENCES["ffmpeg"]
+                    if damage == "missing":
+                        missing.unlink()
+                    else:
+                        windows.stamp.finish(output / "licenses", "wrong")
+                    with self.assertRaises(SystemExit):
+                        calls.ffmpeg_licences(output, calls.FFMPEG)
+                    with stack:
+                        windows.main()
+                        self.assertEqual(len(builds), 5)
+                        self.assertEqual({name for name, *_ in builds}, set(windows.RECIPES))
+                        self.assertEqual(calls.ffmpeg_licences(output, calls.FFMPEG), {name: b"" for name in calls.FFMPEG})
+                        self.assertEqual(windows.stamp.saved(output / "licenses"), ["new"])
+                        self.assertFalse((output / windows.stamp.UNFINISHED).exists())
+                        builds.clear()
+                        windows.main()
+                        self.assertEqual(builds, [])
+
     def test_default_arch_accepts_both_arm64_and_aarch64(self):
         for machine, expected in (("ARM64", "arm64"), ("aarch64", "arm64"), ("AMD64", "x64")):
             with self.subTest(machine=machine), tempfile.TemporaryDirectory() as folder:
                 output = Path(folder) / "output"
                 self.ready_outputs(output)
                 (output / windows.stamp.NAME).write_text("known")
+                self.licence_sources(output)
+                calls.publish_ffmpeg_licences(output, "known")
                 with patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["ffmpeg_windows.py", str(output)]), \
                         patch.object(windows.platform, "machine", return_value=machine), \
                         patch.object(windows, "digests", return_value=("known",)) as digests, \

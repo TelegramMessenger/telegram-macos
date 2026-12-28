@@ -312,7 +312,7 @@ mod tests {
     fn id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
-        text.ends_with("state: 0 }").then_some(id)
+        (answer.state == 0).then_some(id)
     }
 
     fn pack(words: &[u64]) -> Vec<u8> {
@@ -352,6 +352,6 @@ mod tests {
         phrase_in.extend_from_slice(&30.0f64.to_le_bytes());
         phrase_in.extend_from_slice(&5u32.to_le_bytes());
         phrase_in.extend_from_slice(b"hello");
-        assert!(format!("{:?}", phrases(0, &phrase_in)).ends_with("state: 0 }"));
+        assert!(phrases(0, &phrase_in).state == 0);
     }
 }

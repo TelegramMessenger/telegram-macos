@@ -99,6 +99,6 @@ public enum StorageUsageLoomImages {
         images["icon.storageUsage.groups"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredGroup).precomposed(flipVertical: true))) }
         images["icon.storageUsage.channels"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredChannel).precomposed(flipVertical: true))) }
         images["icon.storageUsage.stories"] = { StorageUsageResources.storiesIcon }
-        return images.mapValues { make in var image: LoomPixelImage?; return { if image == nil { image = make() }; return image } }
+        return StorageUsageResources.cached(images)
     }
 }

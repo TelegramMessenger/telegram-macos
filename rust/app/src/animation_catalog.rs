@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn reads_animation_catalog_through_border() {
         let json = br#"{"version":1,"channelId":7,"username":"test","entries":[{"name":"Duck","remote":true,"messageId":3,"size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}]}"#;
-        assert!(format!("{:?}", catalog_read(0, json)).ends_with("state: 0 }"));
-        assert!(!format!("{:?}", catalog_read(0, b"bad")).ends_with("state: 0 }"));
+        assert!(catalog_read(0, json).state == 0);
+        assert!(catalog_read(0, b"bad").state != 0);
     }
 }
