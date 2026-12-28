@@ -114,17 +114,21 @@ def requires_bridge(name, prefix):
     return False
 
 
-def prepare_bridge():
+def prepare_bridge(prefix):
     if not (ROOT / "packages/Loom/rust/bridge/Cargo.toml").is_file():
         print("error: the Rust bridge needs Loom; run git submodule update --init -- packages/Loom", file=sys.stderr)
         return False
-    bash = bridge_bash()
-    if not bash:
-        print("error: " + missing_bash(), file=sys.stderr)
-        return False
+    if prefix:
+        command = [*prefix, "bash"]
+    else:
+        bash = bridge_bash()
+        if not bash:
+            print("error: " + missing_bash(), file=sys.stderr)
+            return False
+        command = [bash]
     print("Building the Rust bridge for whole packages", flush=True)
     try:
-        return subprocess.run([bash, str(ROOT / "rust/app/build.sh")], cwd=ROOT).returncode == 0
+        return subprocess.run([*command, str(ROOT / "rust/app/build.sh")], cwd=ROOT).returncode == 0
     except OSError as error:
         print(f"error: cannot build the Rust bridge: {error}", file=sys.stderr)
         return False
@@ -149,8 +153,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=f"Build whole packages on Linux or Windows, with every target of the manifest. The packages are listed in {LIST}; those under engine are built when TELEGRAM_ENGINE is set.")
     parser.add_argument("packages", nargs="*", help="only these packages; a package that isn't listed yet is allowed")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
+    if PLATFORM == "linux":
+        parser.add_argument("--bridge-in-prefix", action="store_true", help="build the Rust bridge in the --prefix environment too")
     parser.add_argument("--base", metavar="REF", help="also fail when the list at this commit has a package that the list here has lost")
     options = parser.parse_args(argv)
+    bridge_prefix = []
+    if PLATFORM == "linux" and options.bridge_in_prefix:
+        if not options.prefix:
+            parser.error("--bridge-in-prefix requires --prefix")
+        bridge_prefix = options.prefix
     listed = json.loads((ROOT / LIST).read_text(encoding="utf-8"))
     engine = bool(os.environ.get("TELEGRAM_ENGINE"))
     foreign = [name for name, platform in listed.get("only", {}).items() if platform != PLATFORM]
@@ -175,7 +186,7 @@ def main(argv=None):
         started = time.time()
         needs_bridge = bridge_ready is not True and requires_bridge(name, options.prefix)
         if needs_bridge and bridge_ready is None:
-            bridge_ready = prepare_bridge()
+            bridge_ready = prepare_bridge(bridge_prefix)
         if (needs_bridge and not bridge_ready) or build(name, options.prefix, refresh_manifest=name in listed.get("partial", {})):
             failed.append(name)
         lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built in part, the rest SKIPPED' if name in skips else 'built'} |")

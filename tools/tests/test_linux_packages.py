@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -300,6 +301,27 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build", "build"])
             (self.root / "calls").unlink()
         self.assertEqual(bash.call_count, 2)
+
+    @unittest.skipUnless(sys.platform == "linux", "the Linux bridge prefix")
+    def test_bridge_uses_requested_prefix_without_host_bash(self):
+        bash = shutil.which("bash")
+        env = shutil.which("env")
+        if not bash or not env:
+            self.skipTest("requires Bash and env")
+        manifest = self.root / "packages/Loom/rust/bridge/Cargo.toml"
+        manifest.parent.mkdir(parents=True)
+        manifest.touch()
+        script = self.root / "rust/app/build.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text('[ "$BRIDGE_PREFIX_TEST" = selected ]\n')
+        toolchain = self.root / "toolchain"
+        toolchain.mkdir()
+        (toolchain / "bash").symlink_to(bash)
+        tool.os.environ["PATH"] = str(self.root / "empty-path")
+        self.assertTrue(tool.prepare_bridge([env, f"PATH={toolchain}", "BRIDGE_PREFIX_TEST=selected"]))
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertFalse(tool.prepare_bridge([]))
+        self.assertIn(tool.missing_bash(), errors.getvalue())
 
     def test_libraries_and_foreign_paths_need_no_host_bridge(self):
         self.swift_product("First", {"library": ["automatic"]}, "TelegramRust")
