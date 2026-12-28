@@ -57,7 +57,7 @@ final class NotificationExceptions {
     private let context: any AccountContextProtocol, list = Promise<NotificationExceptionsList?>(nil), peerIds = ValuePromise<[PeerId]>([], ignoreRepeated: true)
     private let disposable = MetaDisposable()
     let inAppSounds = ValuePromise(FastSettings.inAppSounds, ignoreRepeated: true)
-    private var currentList: NotificationExceptionsList?, currentIds: [PeerId] = []
+    private var currentList: NotificationExceptionsList?, currentIds: [PeerId] = [], changes = 0, refused = false
 
     static func shared(_ context: any AccountContextProtocol) -> NotificationExceptions {
         if let current = open[context.peerId]?() { return current }
@@ -70,8 +70,7 @@ final class NotificationExceptions {
         self.context = context
         if let saved = Self.saved[context.peerId] { apply(saved.list, saved.peerIds) }
         disposable.set((context.engine.peers.notificationExceptionsList() |> deliverOnMainQueue).start(next: { [weak self] list in
-            guard let self else { return }
-            self.apply(list, Self.merged(self.currentIds, adding: list.settings.keys))
+            if let self { apply(list, Self.merged(currentIds, adding: list.settings.keys)) }
         }))
     }
 
@@ -114,10 +113,16 @@ final class NotificationExceptions {
     private var session: Signal<RecentAccountSession?, NoError> { context.activeSessionsContext.state |> map { $0.sessions.first(where: \.isCurrent) } |> distinctUntilChanged }
 
     func toggle(_ flag: AccountSessionFlags) {
-        _ = (session |> take(1)).start(next: { [sessions = context.activeSessionsContext] session in
+        _ = (session |> take(1)).start(next: { [self, sessions = context.activeSessionsContext] session in
             guard let session else { return }
-            let accepts = !session.flags.contains(flag)
-            _ = (flag == .acceptsSecretChats ? sessions.updateSessionAcceptsSecretChats(session, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(session, accepts: accepts)).start()
+            let accepts = !session.flags.contains(flag), answered = { [self] (error: Bool) in
+                (changes, refused) = (changes - 1, refused || error)
+                if changes == 0 && refused { sessions.loadMore() }
+                refused = refused && changes > 0
+                if error { LoomAppUI.info(L.unscoped.unknownError, for: context.window) }
+            }
+            changes += 1
+            _ = (flag == .acceptsSecretChats ? sessions.updateSessionAcceptsSecretChats(session, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(session, accepts: accepts)).start(error: { _ in answered(true) }, completed: { answered(false) })
         })
     }
 }
@@ -163,10 +168,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, f).start()
     }
     private func peerSettings(_ id: PeerId) -> Signal<TelegramPeerNotificationSettings, NoError> {
-        let key: PostboxViewKey = .peerNotificationSettings(peerIds: [id])
-        return context.account.postbox.combinedView(keys: [key]) |> map { view in
-            ((view.views[key] as? PeerNotificationSettingsView)?.notificationSettings[id] as? TelegramPeerNotificationSettings) ?? .defaultSettings
-        }
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)) |> map { $0._asNotificationSettings() }
     }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -335,16 +337,14 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
                         SettingsNotices.show("info", ["toneSize", .int(maxSize)], context: context)
                         return call.reply("")
                     }
-                    call.onCancel((engine.peers.uploadNotificationSound(title: (path as NSString).lastPathComponent, data: data) |> deliverOnMainQueue).start(next: { sound in
-                        call.reply(.string(NotificationTones.id(.cloud(fileId: sound.file.fileId.id))))
-                    }, error: { _ in call.fail("failed") }, completed: { call.reply() }).dispose)
+                    call.complete(engine.peers.uploadNotificationSound(title: (path as NSString).lastPathComponent, data: data), value: { .string(NotificationTones.id(.cloud(fileId: $0.file.fileId.id))) })
                 })
             }
         case let .removeNotificationTone(id):
-            call.onCancel((engine.peers.notificationSoundList() |> take(1) |> castError(UploadNotificationSoundError.self) |> mapToSignal { list -> Signal<Never, UploadNotificationSoundError> in
+            call.complete(engine.peers.notificationSoundList() |> take(1) |> castError(UploadNotificationSoundError.self) |> mapToSignal { list -> Signal<Never, UploadNotificationSoundError> in
                 guard let file = list?.sounds.first(where: { NotificationTones.id(.cloud(fileId: $0.file.fileId.id)) == id })?.file else { return .complete() }
                 return engine.peers.removeNotificationSound(file: .standalone(media: file))
-            } |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { call.reply() }).dispose)
+            })
         default: call.fail("unsupported")
         }
     }
@@ -365,9 +365,7 @@ extension NotificationPage {
         case .user: return "user"
         case .secretChat: return "secretChat"
         case .legacyGroup: return "legacyGroup"
-        case let .channel(channel):
-            if case .broadcast = channel.info { return "broadcast" }
-            return "supergroup"
+        case let .channel(channel): return channel.isChannel ? "broadcast" : "supergroup"
         case .community: return "community"
         }
     }
