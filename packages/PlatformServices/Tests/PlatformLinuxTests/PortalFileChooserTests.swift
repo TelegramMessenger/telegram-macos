@@ -1,6 +1,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortalFileChooserTests: XCTestCase {
@@ -20,9 +21,7 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(suggestion("a." + String(repeating: "x", count: 254)))
         XCTAssertEqual(suggestion("report/\u{301}01.txt"), .string("report_\u{301}01.txt"))
         #if os(Linux)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = temporaryFolder()
         for (option, expected) in [(suggestion(stem + "猫猫.png"), stem + ".png"),
                                    (suggestion("report/\u{301}01.txt", ["txt"]), "report_\u{301}01.txt")] {
             guard case let .string(name) = option else { return XCTFail() }

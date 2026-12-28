@@ -11,9 +11,7 @@ final class PortalFilePanelsTests: XCTestCase {
 
     #if !os(Windows)
     func testPhotoSelectionImportsOrderedMediaAndKeepsTheOnesPastTheLimit() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let sources = ["мой кадр.JPG", "clip.mov", "a.M4V", "b.mkv", "c.WebM", "d.avi", "e.3gp"].map { folder.appendingPathComponent($0) }
         for (index, url) in sources.enumerated() { try Data([UInt8(index)]).write(to: url) }
         let extra = folder.appendingPathComponent("extra.png")
@@ -47,8 +45,7 @@ final class PortalFilePanelsTests: XCTestCase {
     }
 
     func testALinkedPhotoCopiesItsFileAndAFolderIsRefused() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let named = folder.appendingPathComponent("folder.png")
         try FileManager.default.createDirectory(at: named, withIntermediateDirectories: true)
         let source = folder.appendingPathComponent("source.jpg"), link = folder.appendingPathComponent("link.jpg")

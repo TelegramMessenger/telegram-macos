@@ -17,8 +17,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
     }()
 
     func testPicturesOfAnEarlierRunAreDeleted() throws {
-        let cache = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? files.removeItem(at: cache) }
+        let cache = temporaryFolder()
         let folder = try XCTUnwrap(DesktopNotificationStore.startPictures(in: cache))
         let stale = folder.deletingLastPathComponent().appendingPathComponent(String(Int32.max))
         try files.createDirectory(at: stale, withIntermediateDirectories: false)

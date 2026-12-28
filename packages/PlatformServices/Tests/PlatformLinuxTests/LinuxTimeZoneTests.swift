@@ -5,17 +5,11 @@ import PlatformTestSupport
 import XCTest
 
 final class LinuxTimeZoneTests: XCTestCase {
-    private var directory: URL!
+    private lazy var directory = temporaryFolder("linux-time-zone-")
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("linux-time-zone-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for name in ["New_York", "Tokyo", "Moscow"] { try Data(name.utf8).write(to: directory.appendingPathComponent(name)) }
         try link("New_York")
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
     }
 
     private var localtime: String { directory.appendingPathComponent("localtime").path }

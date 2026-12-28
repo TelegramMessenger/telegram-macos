@@ -4,15 +4,15 @@ import WinSDK
 #endif
 
 public struct WindowsDownloadMark {
-    private static let content = Array("[ZoneTransfer]\r\nZoneId=3\r\n".utf8)
+    static let content = Array("[ZoneTransfer]\r\nZoneId=3\r\n".utf8)
 
     private let isAllowed: () -> Bool
     private let write: (_ content: [UInt8], _ stream: String, _ file: String) -> Void
 
-    private let read: (_ stream: String, _ limit: Int) -> [UInt8]?
+    private let read: (_ stream: String) -> Data?
 
     init(isAllowed: @escaping () -> Bool, write: @escaping (_ content: [UInt8], _ stream: String, _ file: String) -> Void,
-         read: @escaping (_ stream: String, _ limit: Int) -> [UInt8]? = { _, _ in nil }) {
+         read: @escaping (_ stream: String) -> Data? = { FileHandle(forReadingAtPath: $0)?.readData(ofLength: WindowsDownloadMark.content.count + 1) }) {
         (self.isAllowed, self.write, self.read) = (isAllowed, write, read)
     }
 
@@ -22,7 +22,7 @@ public struct WindowsDownloadMark {
     }
 
     func isMarked(_ file: URL) -> Bool {
-        Self.target(of: file).map { read($0 + ":Zone.Identifier", Self.content.count + 1) == Self.content } ?? false
+        Self.target(of: file).map { read($0 + ":Zone.Identifier") == Data(Self.content) } ?? false
     }
 
     private static func target(of file: URL) -> String? {
@@ -33,7 +33,7 @@ public struct WindowsDownloadMark {
 public extension WindowsDownloadMark {
     static var system: WindowsDownloadMark? {
         #if os(Windows)
-        return WindowsDownloadMark(isAllowed: isAllowedByPolicy, write: writeStream, read: readStream)
+        return WindowsDownloadMark(isAllowed: isAllowedByPolicy, write: writeStream)
         #else
         return nil
         #endif
@@ -54,14 +54,6 @@ extension WindowsDownloadMark {
     private static func open(_ path: String, access: DWORD, disposition: Int32) -> HANDLE? {
         let handle = CreateFileW(Array(path.utf16) + [0], access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(disposition), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
         return handle == INVALID_HANDLE_VALUE ? nil : handle
-    }
-
-    static func readStream(_ stream: String, _ limit: Int) -> [UInt8]? {
-        guard let mark = open(stream, access: GENERIC_READ, disposition: OPEN_EXISTING) else { return nil }
-        defer { CloseHandle(mark) }
-        var content = [UInt8](repeating: 0, count: limit)
-        var count: DWORD = 0
-        return ReadFile(mark, &content, DWORD(limit), &count, nil) ? Array(content.prefix(Int(count))) : nil
     }
 
     static func writeStream(_ content: [UInt8], _ stream: String, _ file: String) {

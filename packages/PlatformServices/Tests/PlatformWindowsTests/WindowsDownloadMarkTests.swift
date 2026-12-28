@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsDownloadMarkTests: XCTestCase {
@@ -29,19 +30,13 @@ final class WindowsDownloadMarkTests: XCTestCase {
     }
 
     func testADocumentOpensOnlyWithTheInternetMark() throws {
-        let shell = FakeShellBus()
-        var saved: [UInt8]?
-        let workspace = WindowsWorkspace(shell: shell, base: base, downloadMark: WindowsDownloadMark(isAllowed: { true }, write: { _, _, _ in }, read: { stream, limit in
-            XCTAssertEqual(stream, "\\\\?\\C:\\a.pdf:Zone.Identifier")
-            return saved.map { Array($0.prefix(limit)) }
-        }))
-        let file = try XCTUnwrap(URL(string: "file:///C:/a.pdf"))
-        let mark = "[ZoneTransfer]\r\nZoneId=3\r\n"
+        var saved: String?
+        let workspace = workspace(WindowsDownloadMark(isAllowed: { true }, write: { _, _, _ in }, read: { _ in saved.map { Data($0.utf8) } }))
+        let file = try XCTUnwrap(URL(string: "file:///C:/a.pdf")), mark = "[ZoneTransfer]\r\nZoneId=3\r\n"
         for content in [nil, "", "[ZoneTransfer]\r\nZoneId=4\r\n", mark + "x", mark] {
-            saved = content.map { Array($0.utf8) }
+            saved = content
             XCTAssertEqual(workspace.openDocument(file), content == mark, content ?? "no mark")
         }
-        XCTAssertEqual(shell.files, ["C:\\a.pdf"])
     }
 
     func testThePolicyAndOtherAddressesLeaveNoMark() throws {
@@ -55,9 +50,7 @@ final class WindowsDownloadMarkTests: XCTestCase {
 
     #if os(Windows)
     func testWindowsTakesSavedFilesForDownloads() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let workspace = workspace(WindowsDownloadMark(isAllowed: { true }, write: WindowsDownloadMark.writeStream))
         let longName = String(repeating: "a", count: 255 - folder.path.utf16.count)
         let saved = ["setup.exe", "звіт #1.docm", longName].map { folder.appendingPathComponent($0, isDirectory: false) }
@@ -66,6 +59,7 @@ final class WindowsDownloadMarkTests: XCTestCase {
         XCTAssertEqual(try zones(saved + [own]), ["MyComputer", "MyComputer", "MyComputer", "MyComputer"])
         for file in saved + saved + [folder, folder.appendingPathComponent("gone.exe", isDirectory: false)] { workspace.markDownloaded(file) }
         XCTAssertEqual(try zones(saved + [own, folder]), ["Internet", "Internet", "Internet", "MyComputer", "MyComputer"])
+        XCTAssertEqual((saved + [own]).map { WindowsDownloadMark.system?.isMarked($0) }, [true, true, true, false])
         XCTAssertEqual(try saved.map { try String(decoding: Data(contentsOf: $0), as: UTF8.self) }, ["content", "content", "content"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 4)
     }

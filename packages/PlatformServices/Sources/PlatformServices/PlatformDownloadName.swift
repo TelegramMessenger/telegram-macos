@@ -117,15 +117,9 @@ public struct PlatformDownloadName {
     }
 
     public static func isDocument(_ name: String) -> Bool {
-        var trimmed = Substring(name)
-        while trimmed.last == "." || trimmed.last == " " { trimmed.removeLast() }
-        guard let dot = trimmed.lastIndex(of: "."), dot != trimmed.startIndex, !trimmed.unicodeScalars.contains(where: {
-            isBidiControl($0) || $0.properties.generalCategory == .control || $0.properties.generalCategory == .format || $0 == ":"
-        }) else { return false }
-        return documentExtensions.contains(trimmed[trimmed.index(after: dot)...].lowercased())
+        let trimmed = String(name.reversed().drop { $0 == "." || $0 == " " }.reversed())
+        return !trimmed.unicodeScalars.contains(where: isBidiControl) && ["pdf", "txt", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub"].contains((trimmed as NSString).pathExtension.lowercased())
     }
-
-    private static let documentExtensions: Set<String> = ["pdf", "txt", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub"]
 
     public static func isRiskyForSystem(_ fileExtension: String) -> Bool {
         #if os(Windows)

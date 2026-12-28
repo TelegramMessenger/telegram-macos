@@ -158,10 +158,9 @@ public final class QuickLookPreview {
     }
 
     private func opensOutside(_ path: URL) -> Bool {
-        guard let message, message.id.peerId.namespace != Namespaces.Peer.SecretChat,
-              !HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.contains(message.id.peerId) else { return false }
-        return !needsPreviewWarning(file) && PlatformDownloadName.isDocument(file.fileName ?? "")
-            && fileContentMismatch(path: path.path, fileName: file.fileName, allowsExtension: { _ in false }) == nil
+        guard let peerId = message?.id.peerId, peerId.namespace != Namespaces.Peer.SecretChat else { return false }
+        return !HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.contains(peerId) && !needsPreviewWarning(file)
+            && PlatformDownloadName.isDocument(file.fileName ?? "") && fileContentMismatch(path: path.path, fileName: file.fileName, allowsExtension: { _ in false }) == nil
     }
 
     private static func explainUnsaved(_ file: TelegramMediaFile, for window: PlatformWindow) {

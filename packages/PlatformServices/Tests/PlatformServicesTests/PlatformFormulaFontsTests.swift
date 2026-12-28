@@ -1,3 +1,4 @@
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
@@ -38,9 +39,7 @@ final class PlatformFormulaFontsTests: XCTestCase {
     }
 
     func testAFileOverTheSizeLimitIsNotLoaded() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         for (size, loads) in [(1 << 20, true), ((1 << 20) + 1, false)] {
             let file = folder.appendingPathComponent("\(size).otf")
             try Data(bytes() + [UInt8](repeating: 0, count: size - bytes().count)).write(to: file)
