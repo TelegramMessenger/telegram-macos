@@ -772,7 +772,7 @@ class PublicSourcesTests(unittest.TestCase):
             "#elseif os(macOS)\n    sound = desktopSound", "Darwin.open(path)", "éopen(path) 🐝open(path) .open(path)",
             "stat()", "statfs()", "tm()", "stat(path)", "statfs(path)", "a: stat,", "b: statfs)", "c: tm = now",
             "__darwin_ino64_t", "truncate(self.partialPath, size)", *stage.POSIX_TYPES, *stage.POSIX_ALIASES, *stage.POSIX_VALUES,
-            *(name + "(fd)" for name in stage.POSIX_CALLS),
+            *(name + "(fd)" for name in stage.POSIX_CALLS), "getpid()", "getuid()",
         ]
         for source in samples:
             with self.subTest(source=source):
@@ -781,6 +781,11 @@ class PublicSourcesTests(unittest.TestCase):
                     expected = pattern.sub(replacement, expected)
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
+
+    def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
+        for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):
+            with self.subTest(source=source):
+                self.assertEqual(stage.renamed(source, stage.COMMON_RENAMES + stage.RENAMES), source)
 
     def test_open_files_are_listed_neither_by_the_pinned_nor_by_the_public_sources(self):
         for body in ("    for fd in 0 ..< maxFd {\n        errno = 0;\n    }\n", "    var fd: Int32 = 0\n    while fd < maxFd {\n        fd += 1\n    }\n"):
