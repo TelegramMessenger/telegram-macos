@@ -57,6 +57,10 @@ private func shareEnqueuePart(_ signal: Signal<[MessageId?], NoError>, expectedC
     shareFirstResult(signal |> map(Optional.some), or: nil) |> map { ShareDeliveryPart(expectedCount: expectedCount, result: $0) }
 }
 
+private func optionalCommentPart(_ signal: Signal<[MessageId?], NoError>?, fallback: ShareDeliveryPart? = nil) -> Signal<ShareDeliveryPart?, NoError> {
+    signal.map { shareEnqueuePart($0) |> map(Optional.some) } ?? .single(fallback)
+}
+
 private func shareDeliverBatch(context: any AccountContextProtocol, origin baseOrigin: AnalyticsContext, peerIds: [PeerId], canDeliver: Bool = true, deliver: (AnalyticsContext, PeerId) -> Signal<ShareRecipientDelivery, NoError>) -> Signal<[ShareRecipientDelivery], String> {
     var seen = Set<PeerId>()
     let uniquePeerIds = peerIds.filter { seen.insert($0).inserted }
@@ -140,7 +144,33 @@ public class SharefilterCallbackObject: ShareObject {
     }
 }
 
-public class ShareChatContextResult: ShareObject, ShareDeliveryProviding {
+public class ShareDeliveryObject: ShareObject, ShareDeliveryProviding {
+    var analyticsRestrictedPeerIds: [PeerId] { [] }
+    func outgoingMessageCount(comment: ChatTextInputState?) -> Int { messagesCount + (comment?.inputText.isEmpty == false ? 1 : 0) }
+    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited, restricting: analyticsRestrictedPeerIds) }
+
+    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
+    }
+
+    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+        .single([])
+    }
+
+    func deliverStoredPeers(to peerIds: [PeerId], threadId: Int64?, sendPaidMessageStars: [PeerId: StarsAmount], origin: AnalyticsContext, deliver: @escaping (PeerId, Int64?, EngineMessageReplySubject?, [MessageAttribute], StarsAmount?) -> Signal<ShareRecipientDelivery, NoError>) -> Signal<[ShareRecipientDelivery], String> {
+        let context = self.context, threadIds = self.threadIds
+        return shareDeliverBatch(context: context, origin: origin, peerIds: peerIds) { _, peerId in
+            let resolvedThreadId = threadIds[peerId] ?? threadId, stars = sendPaidMessageStars[peerId]
+            let attributes = self.attributes(peerId, sendPaidMessageStars: stars)
+            return context.engine.storedPeer(peerId) |> mapToSignal { peer in
+                let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer?.isMonoForum ?? false)
+                return deliver(peerId, resolvedThreadId, replyId, attributes, stars)
+            }
+        }
+    }
+}
+
+public class ShareChatContextResult: ShareDeliveryObject {
     private let preparedMessage: PreparedInlineMessage
     public init(_ context: any AccountContextProtocol, preparedMessage: PreparedInlineMessage) {
         self.preparedMessage = preparedMessage
@@ -154,14 +184,11 @@ public class ShareChatContextResult: ShareObject, ShareDeliveryProviding {
     public override var messagesCount: Int { 1 }
     public override var hasCaptionView: Bool { false }
     public override var multipleSelection: Bool { false }
-    func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 1 }
+    override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 1 }
     public override func possibilityPerformTo(_ peer: Peer) -> Bool { supportsPreparedResult(to: peer.id) && super.possibilityPerformTo(peer) }
-    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited, restricting: [preparedMessage.botId]) }
+    override var analyticsRestrictedPeerIds: [PeerId] { [preparedMessage.botId] }
 
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
-    }
-    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+    override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
         let threadIds = self.threadIds, silent = withoutSound, scheduleTime = scheduleDate.map { Int32($0.timeIntervalSince1970) }, repeatPeriod = scheduleRepeatPeriod
         return shareDeliverBatch(context: context, origin: sharingAnalyticsContext(analyticsContext), peerIds: peerIds) { _, peerId in
             let resolvedThreadId = threadIds[peerId] ?? threadId
@@ -178,7 +205,7 @@ public class ShareChatContextResult: ShareObject, ShareDeliveryProviding {
     }
 }
 
-public class ShareLinkObject: ShareObject, ShareDeliveryProviding {
+public class ShareLinkObject: ShareDeliveryObject {
     public let link: String, text: String?
     public init(_ context: any AccountContextProtocol, link: String, text: String? = nil, defaultSelectedIds: Set<PeerId> = []) {
         self.link = link
@@ -189,25 +216,18 @@ public class ShareLinkObject: ShareObject, ShareDeliveryProviding {
     public override var messagesCount: Int { 1 }
     public override var hasLink: Bool { true }
     public override func shareLink() { Platform.current.pasteboard.copy(link) }
-    func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 1 }
-    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited) }
+    override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { 1 }
 
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
-    }
-    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
-        let context = self.context, threadIds = self.threadIds, text = shareLinkText(link, comment: comment)
-        return shareDeliverBatch(context: context, origin: sharingAnalyticsContext(analyticsContext), peerIds: peerIds) { _, peerId in
-            let resolvedThreadId = threadIds[peerId] ?? threadId
-            let attributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
-            return shareEnqueuePart(context.engine.storedPeer(peerId) |> mapToSignal { peer in
-                enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: text, baseAttributes: attributes, replyTo: makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer?.isMonoForum ?? false)) ?? .single([nil])
-            }) |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) }
+    override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+        let context = self.context, text = shareLinkText(link, comment: comment)
+        return deliverStoredPeers(to: peerIds, threadId: threadId, sendPaidMessageStars: sendPaidMessageStars, origin: sharingAnalyticsContext(analyticsContext)) { peerId, resolvedThreadId, replyId, attributes, _ in
+            shareEnqueuePart(enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: text, baseAttributes: attributes, replyTo: replyId) ?? .single([nil]))
+            |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) }
         }
     }
 }
 
-public class ShareContactObject: ShareObject, ShareDeliveryProviding {
+public class ShareContactObject: ShareDeliveryObject {
     public let user: TelegramUser, media: Media
     public init(_ context: any AccountContextProtocol, user: TelegramUser) {
         self.user = user
@@ -217,22 +237,14 @@ public class ShareContactObject: ShareObject, ShareDeliveryProviding {
 
     public override var messagesCount: Int { 1 }
     public override func possibilityPerformTo(_ peer: Peer) -> Bool { !excludePeerIds.contains(peer.id) && peer.canSendMessage(media: media) }
-    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited, restricting: [user.id]) }
+    override var analyticsRestrictedPeerIds: [PeerId] { [user.id] }
 
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
-    }
-    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
-        let context = self.context, media = self.media, threadIds = self.threadIds
-        return shareDeliverBatch(context: context, origin: sharingAnalyticsContext(analyticsContext), peerIds: peerIds) { _, peerId in
-            let resolvedThreadId = threadIds[peerId] ?? threadId
-            let attributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
-            return context.engine.storedPeer(peerId) |> mapToSignal { peer in
-                let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer?.isMonoForum ?? false)
-                let commentResult: Signal<ShareDeliveryPart?, NoError> = enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: attributes, replyTo: replyId).map { shareEnqueuePart($0) |> map(Optional.some) } ?? .single(nil)
-                let contactResult = shareEnqueuePart(Sender.enqueue(messages: [makeEnqueueMessage(text: "", attributes: attributes, media: media, threadId: resolvedThreadId, replyTo: replyId)], context: context, peerId: peerId))
-                return combineLatest(commentResult, contactResult) |> take(1) |> map { ShareRecipientDelivery(peerId: peerId, comment: $0, content: $1) }
-            }
+    override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+        let context = self.context, media = self.media
+        return deliverStoredPeers(to: peerIds, threadId: threadId, sendPaidMessageStars: sendPaidMessageStars, origin: sharingAnalyticsContext(analyticsContext)) { peerId, resolvedThreadId, replyId, attributes, _ in
+            let commentResult = optionalCommentPart(enqueueShareComment(context: context, peerId: peerId, threadId: resolvedThreadId, comment: comment, baseAttributes: attributes, replyTo: replyId))
+            let contactResult = shareEnqueuePart(Sender.enqueue(messages: [makeEnqueueMessage(text: "", attributes: attributes, media: media, threadId: resolvedThreadId, replyTo: replyId)], context: context, peerId: peerId))
+            return combineLatest(commentResult, contactResult) |> take(1) |> map { ShareRecipientDelivery(peerId: peerId, comment: $0, content: $1) }
         }
     }
 }
@@ -271,7 +283,7 @@ public class ShareCallbackPeerTypesObject: ShareObject {
     }
 }
 
-public class ShareMessageObject: ShareObject, ShareDeliveryProviding {
+public class ShareMessageObject: ShareDeliveryObject {
     let messageIds: [MessageId]
     private let message: Message
     public let link: String?
@@ -298,13 +310,8 @@ public class ShareMessageObject: ShareObject, ShareDeliveryProviding {
     }
     deinit { exportLinkDisposable.dispose() }
 
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
-    }
-    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext {
-        shareAnalyticsContext(context, inherited: inherited, restricting: [message.id.peerId] + messageIds.map(\.peerId))
-    }
-    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+    override var analyticsRestrictedPeerIds: [PeerId] { [message.id.peerId] + messageIds.map(\.peerId) }
+    override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
         let context = self.context, messageIds = self.messageIds, date = self.scheduleDate, repeatPeriod = self.scheduleRepeatPeriod, withoutSound = self.withoutSound, threadIds = self.threadIds
         let hasComment = comment?.inputText.isEmpty == false
         return shareDeliverBatch(context: context, origin: sharingAnalyticsContext(analyticsContext), peerIds: peerIds, canDeliver: !messageIds.isEmpty) { origin, peerId in
@@ -315,8 +322,7 @@ public class ShareMessageObject: ShareObject, ShareDeliveryProviding {
                 let peerOrigin = origin.restricting(peerId: peer.id)
                 return peerOrigin.withPresentation {
                     let (forward, caption) = forwardWithOptionalComment(context: context, peer: peer, peerId: peerId, messageIds: messageIds, threadId: resolvedThreadId, withoutSound: withoutSound, date: date, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars[peerId], comment: comment, captionAttributes: captionAttributes)
-                    let commentResult: Signal<ShareDeliveryPart?, NoError> = caption.map { shareEnqueuePart($0) |> map(Optional.some) }
-                        ?? .single(hasComment ? ShareDeliveryPart(expectedCount: 1, result: [nil]) : nil)
+                    let commentResult = optionalCommentPart(caption, fallback: hasComment ? ShareDeliveryPart(expectedCount: 1, result: [nil]) : nil)
                     return peerOrigin.preservingPresentation(commentResult |> mapToSignal { commentPart in
                         shareEnqueuePart(forward, expectedCount: messageIds.count)
                         |> map { ShareRecipientDelivery(peerId: peerId, comment: commentPart, content: $0) }
@@ -332,7 +338,7 @@ public class ShareMessageObject: ShareObject, ShareDeliveryProviding {
     }
 }
 
-public final class ShareImageObject: ShareObject, ShareDeliveryProviding {
+public final class ShareImageObject: ShareDeliveryObject {
     private let image: Data?
     private let link: String?
     public let initialComment: String
@@ -371,35 +377,26 @@ public final class ShareImageObject: ShareObject, ShareDeliveryProviding {
         return Sender.textMessageCount(comment)
     }
 
-    func outgoingMessageCount(comment: ChatTextInputState?) -> Int { (image == nil ? 0 : 1) + separateTextCount(comment) }
-    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited) }
+    override func outgoingMessageCount(comment: ChatTextInputState?) -> Int { (image == nil ? 0 : 1) + separateTextCount(comment) }
 
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
-    }
-
-    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
+    override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
         guard !peerIds.isEmpty else { return .single([]) }
         let caption = comment ?? ChatTextInputState(), textCount = separateTextCount(comment), needsImage = image != nil
         guard needsImage || textCount > 0 else { return .fail(L.unscoped.unknownError) }
-        let context = self.context, threadIds = self.threadIds, silent = withoutSound, atDate = scheduleDate, repeatPeriod = scheduleRepeatPeriod
+        let context = self.context, silent = withoutSound, atDate = scheduleDate, repeatPeriod = scheduleRepeatPeriod
         let photo = image.map(Sender.prepareImage) ?? .single(nil), mediaCaption = link == nil ? caption : ChatTextInputState()
         let origin = sharingAnalyticsContext(analyticsContext)
         return photo |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { picture -> Signal<[ShareRecipientDelivery], String> in
             guard !needsImage || picture != nil else { return .fail(L.unscoped.unknownError) }
-            return shareDeliverBatch(context: context, origin: origin, peerIds: peerIds) { _, peerId in
-                let threadId = threadIds[peerId] ?? threadId, stars = sendPaidMessageStars[peerId]
-                return context.engine.storedPeer(peerId) |> mapToSignal { peer -> Signal<ShareRecipientDelivery, NoError> in
-                    let replyId = makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer?.isMonoForum ?? false)
-                    func sendText() -> Signal<ShareDeliveryPart, NoError> {
-                        shareEnqueuePart(Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars), expectedCount: textCount)
-                    }
-                    guard let picture else { return sendText() |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) } }
-                    let text: Signal<ShareDeliveryPart?, NoError> = textCount > 0 ? sendText() |> map(Optional.some) : .single(nil)
-                    return text |> mapToSignal { part in
-                        shareEnqueuePart(Sender.enqueue(media: [picture.store(in: context.engine)], caption: mediaCaption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars))
-                            |> map { ShareRecipientDelivery(peerId: peerId, comment: part, content: $0) }
-                    }
+            return self.deliverStoredPeers(to: peerIds, threadId: threadId, sendPaidMessageStars: sendPaidMessageStars, origin: origin) { peerId, resolvedThreadId, replyId, _, stars in
+                func sendText() -> Signal<ShareDeliveryPart, NoError> {
+                    shareEnqueuePart(Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars), expectedCount: textCount)
+                }
+                guard let picture else { return sendText() |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) } }
+                let text: Signal<ShareDeliveryPart?, NoError> = textCount > 0 ? sendText() |> map(Optional.some) : .single(nil)
+                return text |> mapToSignal { part in
+                    shareEnqueuePart(Sender.enqueue(media: [picture.store(in: context.engine)], caption: mediaCaption, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars))
+                        |> map { ShareRecipientDelivery(peerId: peerId, comment: part, content: $0) }
                 }
             }
         }
@@ -550,7 +547,7 @@ public final class ForwardMessagesObject: ShareObject {
                     }
                     let navigation = context.bindings.rootNavigation()
                     if peerId == context.peerId {
-                        let commentPart: Signal<ShareDeliveryPart?, NoError> = enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: nonEmptyComment).map { shareEnqueuePart($0) |> map(Optional.some) } ?? .single(nil)
+                        let commentPart = optionalCommentPart(enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: nonEmptyComment))
                         let forwardPart = shareEnqueuePart(Sender.forwardMessages(messageIds: resolvedIds, context: context, peerId: context.account.peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: false, atDate: nil, sendPaidMessageStars: nil), expectedCount: resolvedIds.count)
                         chosen?(true)
                         clearChatSelection(navigation)
