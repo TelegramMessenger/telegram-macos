@@ -154,7 +154,7 @@ extension LoomAppDataWrite: AppDataOperation {
             else if let text = LoomAppData.text(rawTitle, limit: 512), !text.isEmpty, text.utf16.count <= 128 { title = .string(text) }
             else { return nil }
             let icon: Value
-            if rawIcon == .null || rawIcon == "" { icon = .null }
+            if rawIcon == .null || rawIcon == "" { icon = rawIcon }
             else if let raw = LoomAppData.integer(rawIcon) { icon = .string(String(raw)) }
             else { return nil }
             let hidden: Value
