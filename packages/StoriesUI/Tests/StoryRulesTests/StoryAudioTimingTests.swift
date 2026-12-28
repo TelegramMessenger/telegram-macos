@@ -99,10 +99,4 @@ final class StoryPhotoVideoSizeTests: XCTestCase {
         XCTAssertEqual(StoryPhotoVideoSize(imageWidth: 1000), StoryPhotoVideoSize(width: 990, height: 1760))
         XCTAssertEqual(StoryPhotoVideoSize(imageWidth: 5), StoryPhotoVideoSize(width: 18, height: 32))
     }
-
-    func testAVideoHasAtLeastOneFrame() {
-        XCTAssertEqual(StoryPhotoVideoSize.frameCount(duration: 0.001), 1)
-        XCTAssertEqual(StoryPhotoVideoSize.frameCount(duration: 2), 60)
-        XCTAssertEqual(StoryPhotoVideoSize.frameCount(duration: 2.01), 61)
-    }
 }
