@@ -193,6 +193,13 @@ test "Escape after applying text waits for Discard and closes once" {
     expectCall("ui.done", count: 1)
 }
 
+test "Cancel after only rotating or cropping asks first" {
+    handle("canvasStatus", args: [["reframed": true]])
+    handle("key", args: ["escape", []])
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
 test "Applying another drawing after keeping the first still asks on Cancel" {
     handle("canvasStatus", args: [["paintingCount": 1, "entityCount": 0]])
     tap("controls-backdrop")

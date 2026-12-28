@@ -66,7 +66,7 @@ state session = [
     "canCancelRender": false,
     "pendingRenderSend": false,
     "captionLength": 0,
-    "captionDirty": false,
+    "hasChanges": false,
     "composerHeight": 40,
     "hasEmojiPicker": false,
     "peerTitle": "",
@@ -456,7 +456,7 @@ on boostConfirmed() {
 on close() {
     if sent || closing {
         ui.done()
-    } else if session.captionDirty {
+    } else if session.hasChanges {
         app.confirmDraftDiscard("discardConfirmed", l10n("MediaSender.DiscardChanges.Header"), l10n("MediaSender.DiscardChanges.Text"), l10n("MediaSender.DiscardChanges.OK"))
     } else {
         closing = true
@@ -477,7 +477,7 @@ on albumMove(from, to) { app.moveAttachment(from, to) }
 on edit(key) { app.editAttachment(key) }
 on paint(key) { app.paintAttachment(key) }
 on delete(key) {
-    if session.totalCount == 1 && session.captionDirty { emit("close") }
+    if session.totalCount == 1 && session.hasChanges { emit("close") }
     else { app.deleteAttachment(key) }
 }
 
