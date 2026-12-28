@@ -487,3 +487,12 @@ test "clearing channel or group appearance fields does not require boosts" {
     expectCall("selectColor.boost", count: 0)
     expectCall("selectColor.apply", count: 1)
 }
+
+test "a picked color counts as unsaved until it is put back or applied" {
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "5"], "saved": ["nameColor": "5"]])
+    expect(!hasDraft())
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    expect(hasDraft())
+    handle("done")
+    expect(!hasDraft())
+}
