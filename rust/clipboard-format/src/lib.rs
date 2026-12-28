@@ -171,7 +171,7 @@ pub fn pasteboard_type(format: &str) -> Option<String> {
         return decoded(&clusters(format).skip(PRIVATE_PREFIX.len()).collect::<String>());
     }
     let key = normalized(format);
-    let has = |entry: &&Entry| entry.written.iter().chain(entry.also_read).any(|name| normalized(name) == key);
+    let has = |entry: &&Entry| entry.written.iter().chain(entry.also_read).any(|name| name.eq_ignore_ascii_case(&key));
     ENTRIES.iter().find(has).map(|entry| entry.kind.into())
 }
 
@@ -189,13 +189,10 @@ fn private_format(kind: &str) -> String {
 
 pub fn offered<'a>(formats: &[&'a str], kind: &str) -> Vec<&'a str> {
     let keys: Vec<String> = formats.iter().map(|format| normalized(format)).collect();
-    let find = |wanted: &str| {
-        let wanted = normalized(wanted);
-        keys.iter().position(|key| *key == wanted).map(|place| formats[place])
-    };
+    let find = |wanted: &str| keys.iter().position(|key| key.eq_ignore_ascii_case(wanted)).map(|place| formats[place]);
     match entry_of(kind) {
         Some(entry) => entry.written.iter().chain(entry.also_read).filter_map(|name| find(name)).collect(),
-        None => find(&private_format(kind)).into_iter().collect(),
+        None => find(&normalized(&private_format(kind))).into_iter().collect(),
     }
 }
 
@@ -279,5 +276,22 @@ pub fn text(data: &[u8], format: &str) -> Option<String> {
             let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
             String::from_utf8(data.to_vec()).ok()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn built_in_formats_need_only_ascii_case_folding() {
+        for entry in ENTRIES {
+            for name in entry.written.iter().chain(entry.also_read) {
+                assert_eq!(normalized(name), name.to_ascii_lowercase());
+                assert_eq!(pasteboard_type(name).as_deref(), Some(entry.kind));
+            }
+        }
+        let formats = ["STRING", "Text/Plain; mode=flowed; charset=\"UTF8\"", "text/plain"];
+        assert_eq!(offered(&formats, STRING), [formats[1], formats[2], formats[0]]);
     }
 }
