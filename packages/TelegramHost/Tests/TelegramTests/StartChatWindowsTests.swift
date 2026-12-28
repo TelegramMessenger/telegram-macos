@@ -75,6 +75,12 @@ final class StartChatWindowsTests: XCTestCase {
 
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 
+        let draft = LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile("meta holdsInput = true\non close() {}\nRect()").encoded()), environment: main.loomUI))
+        XCTAssertTrue(LoomScreens.present(draft, for: window, style: .overlay.animated(false)))
+        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
+        XCTAssertNotNil(app.chats.context(peerId: Self.friend, accountId: id), "the box with the draft is closed as Escape closes it, and it stays to ask")
+        LoomModals.closeAll(in: window)
+
         window.close()
         XCTAssertFalse(presenter.shown.contains { $0 === window })
         XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
