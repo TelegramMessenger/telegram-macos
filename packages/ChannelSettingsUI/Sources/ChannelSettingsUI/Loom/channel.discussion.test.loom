@@ -25,6 +25,11 @@ test "the search finds any part of a title ignoring case" {
     expect(element("1").exists)
     expect(element("3").exists)
     expect(!element("2").exists)
+    key("down")
+    key("down")
+    key("return")
+    expectCall("ui.modal", count: 1)
+    expect(state("pendingGroup") == "3")
 
     handle("search", args: ["shop"])
     expect(element("1").exists)
@@ -35,7 +40,7 @@ test "the search finds any part of a title ignoring case" {
     handle("search", args: ["photo"])
     expect(element("4").exists)
     key("return")
-    expectCall("ui.modal", count: 1)
+    expectCall("ui.modal", count: 2)
     expect(state("pendingGroup") == "4")
 }
 

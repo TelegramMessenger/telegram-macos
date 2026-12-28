@@ -492,9 +492,13 @@ component InfoPillButton(p: InfoPill) {
         ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint, interactive: true).onTap { emit("button", p.id) }.id(p.id)
     }
 }
+func listMatches(items, query, match) {
+    let needle = lower(trim(str(query)))
+    return count(match) == 0 || needle == "" ? items : filter(items, it => any(match, f => contains(lower(str(it[f] ?? "")), needle)))
+}
 component ListPage(items, query, match = [], key = "id", placeholder = "", empty = "", emptyId = "empty", loading = false, limit = 200, separators = false, header = "", footer = "", top = sectionGap, ready = true, answered = true) {
     let needle = lower(trim(str(query)))
-    let shown = count(match) == 0 || needle == "" ? items : filter(items, it => any(match, f => contains(lower(str(it[f] ?? "")), needle)))
+    let shown = listMatches(items, query, match)
     Screen {
         if ready {
             Spacer().frame(height: top)

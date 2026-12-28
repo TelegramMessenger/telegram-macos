@@ -11,6 +11,7 @@ import language
 import navigate
 import ui
 import names from "telegram:names"
+import searchField from "telegram:searchfield"
 
 state data = ["current": "", "baseLanguage": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoredCodes": [], "translationLanguages": [], "rightToLeftLanguage": false, "rightToLeftInterface": true] from language.list()
 state packs = ["official": [], "saved": []]
@@ -22,13 +23,14 @@ state focus = ""
 state downloading = ""
 state applied = nil
 state removing = ""
+state mark = nil
 
 func matches(pack, typed) = names.fits(pack.title + "\n" + pack.localized, typed)
 func found(list) {
     let typed = names.typed(query)
     return filter(list, pack => matches(pack, typed))
 }
-func firstFound() = trim(query) == "" ? nil : first(found(packs.saved) + found(packs.official))
+func foundPacks() = (trim(query) == "" ? [] : found(packs.saved)) + found(packs.official)
 func findTranslationLanguage(code) {
     let exact = find(data.translationLanguages, language => contains(language.codes, code))
     let prefix = first(split(code, "-"))
@@ -100,14 +102,20 @@ on appear() {
         focus = ""
     }
 }
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "escape" && searchResponding {
         query = ""
         ui.unfocus()
-    } else if name == "return" && searchResponding && firstFound() != nil {
-        emit("apply", firstFound().code)
     } else {
-        ui.pass()
+        let hit = searchField.pressResult(name, modifiers, repeated, searchResponding ? unique(map(foundPacks(), "code")) : [], mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("apply", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal("pack." + mark.id, hit.edge)
+        }
     }
 }
 on select(id) {
@@ -168,20 +176,22 @@ on removeConfirmed(choice) {
 }
 
 component PackRow(pack, current, loading, layout, saved = false) {
-    ChoiceContentRow(id: "pack." + pack.code, height: layout.height ?? 48, on: current == pack.code, loading: loading == pack.code) {
-        if layout.nativeFirst == true {
-            Spacer().frame(width: layout.extraInset)
-            VStack(spacing: layout.skip, alignment: .leading) {
-                Label(text: pack.localized == "" ? pack.title : pack.localized, role: .title).lineLimit(1)
-                Label(text: pack.title, role: .rowValue).lineLimit(1)
+    Surface(role: searchField.marksResult(mark, query, pack.code) ? "selection" : "plain") {
+        ChoiceContentRow(id: "pack." + pack.code, height: layout.height ?? 48, on: current == pack.code, loading: loading == pack.code) {
+            if layout.nativeFirst == true {
+                Spacer().frame(width: layout.extraInset)
+                VStack(spacing: layout.skip, alignment: .leading) {
+                    Label(text: pack.localized == "" ? pack.title : pack.localized, role: .title).lineLimit(1)
+                    Label(text: pack.title, role: .rowValue).lineLimit(1)
+                }
+            } else {
+                RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
             }
-        } else {
-            RowTitleDesc(title: pack.title, desc: pack.localized, descColor: "secondary")
+        }.onTap {
+            if current != pack.code { emit("apply", pack.code) }
+        }.onMenu {
+            if saved { emit("packMenu", pack.code) }
         }
-    }.onTap {
-        if current != pack.code { emit("apply", pack.code) }
-    }.onMenu {
-        if saved { emit("packMenu", pack.code) }
     }
 }
 

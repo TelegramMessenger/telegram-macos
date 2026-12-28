@@ -99,3 +99,13 @@ test "return in the language search prefers a saved language and leaves other ro
     handle("key", args: ["return"])
     expectCall("language.apply", args: ["custom"], count: 1)
 }
+
+test "the arrows and return choose a language that was found" {
+    set(packs: ["saved": [], "official": [["code": "de", "title": "German", "localized": "Deutsch"], ["code": "ka", "title": "Georgian", "localized": "Georgian"], ["code": "fr", "title": "French", "localized": "Francais"]]])
+    focus("search")
+    type("search", "ge")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["ka"], count: 1)
+}

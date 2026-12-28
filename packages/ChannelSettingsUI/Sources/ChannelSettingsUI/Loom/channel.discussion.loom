@@ -7,6 +7,7 @@ meta rightButton = "bar"
 meta boxMenu = "bar"
 meta priority = "medium"
 
+import searchField from "telegram:searchfield"
 import navigate
 import peers
 import ui
@@ -29,6 +30,7 @@ state linking = ""
 state unlinkTarget = ""
 state pendingGroup = ""
 state retry = nil
+state mark = nil
 
 let compactDiscussion = accountInfoLayout == 1
 func canSearch() = isChannel && linked != nil && linked.id == "" && count(available) >= (compactDiscussion ? 10 : 5)
@@ -76,20 +78,22 @@ on rightButton() {
 
 on search(text) { query = text }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "search" && canSearch() {
         emit("rightButton")
     } else if name == "delete" && linked != nil && linked.id != "" && canUnlink() {
         emit("askUnlink")
-    } else if name == "return" && isChannel && linked != nil && linked.id == "" && searchQuery() != "" {
-        let results = candidates()
-        if count(results) == 1 && contains(available, results[0].id) {
-            emit("askLink", results[0].id)
-        } else {
-            ui.pass()
-        }
     } else {
-        ui.pass()
+        let ids = isChannel && linked != nil && linked.id == "" ? filter(map(candidates(), "id"), id => contains(available, id)) : []
+        let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, searchQuery())
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("askLink", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
     }
 }
 
@@ -242,7 +246,9 @@ InfoColumn(bottom: 20, ready: linked != nil, blocks: [
                                 if !hasGroups { Spacer().frame(height: 1) }
                             }
                             for group, i in rows key group.id {
-                                DiscussionPeer(peer: group, separator: i < count(rows) - 1, pending: linking == group.id)
+                                Surface(role: searchField.marksResult(mark, searchQuery(), group.id) ? "selection" : "plain") {
+                                    DiscussionPeer(peer: group, separator: i < count(rows) - 1, pending: linking == group.id)
+                                }
                             }
                         }.fillWidth()
                         }.clip().fillWidth()

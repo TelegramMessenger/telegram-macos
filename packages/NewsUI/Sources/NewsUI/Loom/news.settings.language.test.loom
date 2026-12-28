@@ -45,3 +45,17 @@ test "Arabic rows keep multiple selection open until Done" {
     tap("done")
     expectCall("ui.done", args: [["fr", "en"]], count: 1)
 }
+
+test "the arrows and return choose a language" {
+    set(selected: ["en"], multiple: false, excluded: [], query: "ger")
+    key("return")
+    expectCall("ui.done", args: [["de"]], count: 1)
+}
+
+test "the arrows mark languages one after another" {
+    set(selected: [], multiple: true, excluded: [], query: "")
+    key("down")
+    key("down")
+    key("return")
+    expect(selected == [rows()[1].code])
+}

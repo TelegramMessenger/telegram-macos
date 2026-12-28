@@ -91,3 +91,16 @@ test "return outside the recipient search asks nothing" {
     expectCall("ui.publish", count: 0)
     expectCall("ui.pass", count: 1)
 }
+
+test "the arrows and return choose a found person" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []])
+    focus("search")
+    type("search", "an")
+    set(search: ["query": "an", "complete": true, "peers": [
+        ["id": "3", "kind": "user", "title": "Ann"], ["id": "4", "kind": "group", "title": "Anglers"], ["id": "5", "kind": "user", "title": "Anna"]
+    ]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: ["5"], count: 1)
+}

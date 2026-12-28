@@ -24,6 +24,7 @@ import ui
 import scroll
 import navigate
 import names from "telegram:names"
+import searchField from "telegram:searchfield"
 import usernames from "telegram:usernames"
 import actions from "./sidebar.folder.actions.loom"
 import timer from "telegram:timer"
@@ -391,7 +392,7 @@ on fieldKey(name, id, send) {
 
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
-    let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
+    let step = searchField.resultStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
     if name == "return" && focusedField == "search" && showCaption() && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if name == "escape" && (query != "" || searchText != "" || tokenText != "") && count(modifiers ?? []) == 0 {
@@ -411,7 +412,7 @@ on moveHighlight(delta) {
         let i = highlighted == "" ? -1
             : rows[highlightIndex].id == highlighted && rows[highlightIndex].kind != "separator" ? highlightIndex
             : findIndex(rows, r => r.id == highlighted && r.kind != "separator")
-        let next = pickerIndex(i, delta, n)
+        let next = searchField.resultIndex(i, delta, n)
         let target = rows[next].kind == "separator" ? pastSeparator(rows, next, delta > 0 ? 1 : -1, i) : next
         if target >= 0 {
             highlightIndex = target
