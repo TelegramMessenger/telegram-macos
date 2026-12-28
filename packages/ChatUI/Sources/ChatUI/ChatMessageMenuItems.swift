@@ -220,7 +220,7 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
 }
 
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
-    layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
+    FastSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
 private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRange? = nil) {
@@ -1060,11 +1060,9 @@ private func buildChatMenuTranslationFacts(
                     actions["copySelected"] = { [weak textLayout] in
                         if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
                         if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
-                           let selectedText = textLayout.value.substring(range) {
-                            if !copyLayoutText(textLayout, range: range) {
-                                let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
-                                Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
-                            }
+                           let selectedText = textLayout.value.substring(range), !copyLayoutText(textLayout, range: range) {
+                            let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
+                            Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
                         }
                     }
                 }
