@@ -123,8 +123,11 @@ impl<'a> Entry<'a> {
     }
 
     pub fn covered(&self, terms: &[Term<'_>]) -> Result<bool, Refusal> {
+        if !self.covers.is_empty() && terms.iter().any(|t| t.phrase && !t.text.is_ascii()) {
+            return Err(Refusal::TextComparison);
+        }
         for phrase in self.covers {
-            if phrase.iter().any(|w| !w.is_ascii()) || terms.iter().any(|t| t.phrase && !t.text.is_ascii()) {
+            if phrase.iter().any(|w| !w.is_ascii()) {
                 return Err(Refusal::TextComparison);
             }
             if !phrase.is_empty() && phrase.iter().all(|w| terms.iter().any(|t| t.phrase && t.text == *w)) {
