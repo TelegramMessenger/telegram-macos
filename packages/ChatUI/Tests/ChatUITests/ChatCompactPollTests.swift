@@ -367,3 +367,16 @@ extension ChatHistoryMediaModeTests {
         }
     }
 }
+
+extension ChatHistoryMediaModeTests {
+    func testAChecklistRowIsReadWithItsTasks() throws {
+        try cardContext { _, peer, interaction in
+            let todo = TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1), .init(text: "Pack Bob", entities: [.init(range: 5 ..< 8, type: .Spoiler)], id: 2)],
+                                         completions: [.init(id: 1, date: 1_800_000_000, completedBy: peer.id)])
+            let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [todo])), interaction: interaction, presentation: theme))
+            XCTAssertNotNil(item.accessibilityLabel)
+            for part in ["Trip", "1 of 2 completed", "Book, Done. Pack Spoiler, Not done"] { XCTAssertTrue(item.accessibilityValue?.contains(part) == true, item.accessibilityValue ?? "no value") }
+            XCTAssertEqual(item.accessibilityCustomActions?.map(\.name), ["Uncheck: Book", "Check: Pack Spoiler"])
+        }
+    }
+}
