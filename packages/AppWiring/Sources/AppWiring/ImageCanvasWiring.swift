@@ -11,6 +11,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramTheme
 import TelegramUtils
 
 func installImageCanvasActions() {
@@ -28,7 +29,7 @@ private final class ImageCanvasEntertainment {
     private init(context: any AccountContextProtocol) {
         self.context = context
         self.chatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
-        self.entertainment = EntertainmentPanel.screen(context: context)
+        self.entertainment = EntertainmentPanel.screen(context: context, presentation: darkAppearance)
         EntertainmentPanel.binding(self.entertainment)?.update(with: chatInteraction)
     }
 
