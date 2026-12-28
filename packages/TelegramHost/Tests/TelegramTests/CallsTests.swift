@@ -35,6 +35,7 @@ private final class CallStage: ShownWindows {
         installCalls()
         calls = IncomingCalls(shared) { [loading] _ in loading.get() }
         self.context = context
+        super.init()
         LoomPresentedWindow.presenter = self
     }
 
