@@ -1,3 +1,4 @@
+import io
 import os
 import platform
 import re
@@ -148,16 +149,16 @@ def linux_problems(tools, libraries):
 def windows_link_problems(root):
     if not (root / ".git").exists():
         return []
-    def git(*args):
+    def git(*args, data=None):
         try:
-            result = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+            result = subprocess.run(["git", "-C", str(root), *args], input=data, capture_output=True)
             return result.stdout if result.returncode == 0 else None
         except OSError:
             return None
     entries = git("ls-files", "--stage", "-z", "--", "packages")
     if entries is None:
         return []
-    broken = []
+    candidates = []
     for entry in entries.split(b"\0"):
         if not entry.startswith(b"120000 "):
             continue
@@ -170,8 +171,23 @@ def windows_link_problems(root):
         try:
             if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
                 continue
-            target = git("cat-file", "blob", oid.decode("ascii"))
-            if target and path.stat().st_size == len(target) and path.read_bytes() == target:
+            candidates.append((name, oid))
+        except OSError:
+            continue
+    if not candidates:
+        return []
+    request = b"".join(oid + b"\n" for _, oid in candidates)
+    objects = io.BytesIO(git("cat-file", "--batch", data=request) or b"")
+    broken = []
+    for name, oid in candidates:
+        header = objects.readline().split()
+        if len(header) != 3:
+            continue
+        target = objects.read(int(header[2]))
+        objects.read(1)
+        path = root / name
+        try:
+            if header[:2] == [oid, b"blob"] and target and path.stat().st_size == len(target) and path.read_bytes() == target:
                 broken.append(name)
         except OSError:
             continue
