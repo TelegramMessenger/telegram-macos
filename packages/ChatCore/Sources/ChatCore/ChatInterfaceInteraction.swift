@@ -67,6 +67,71 @@ public struct ChatPresentationUpdate: Equatable {
     public let animated: Bool
 }
 
+public final class ChatFilePicks {
+    private final class Pick {
+        let work = MetaDisposable(), cancelled: () -> Void, deliver: ([PickedFile?]) -> Void
+        var files: [PickedFile?]?, isLate = false
+
+        init(cancelled: @escaping () -> Void, deliver: @escaping ([PickedFile?]) -> Void) { (self.cancelled, self.deliver) = (cancelled, deliver) }
+    }
+
+    public static var patience = 2.0
+    private var picks: [Pick] = []
+
+    public init() {}
+
+    deinit { cancel() }
+
+    public func add(_ urls: [URL], for window: PlatformWindow, cancelled: @escaping () -> Void, deliver: @escaping ([PickedFile?]) -> Void) {
+        let pick = Pick(cancelled: cancelled, deliver: deliver)
+        picks.append(pick)
+        let checked = pickedFiles(urls) |> deliverOnMainQueue |> beforeNext { pick.files = $0 } |> afterDisposed { [weak self] in
+            if pick.files == nil { self?.cancel() }
+        }
+        pick.work.set(pendingToast(checked, for: window, delay: 0.3, shouldPresent: { [weak self] in self?.picks.first === pick }).start(next: { [weak self] _ in self?.deliver() }))
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self] in
+            pick.isLate = true
+            self?.deliver()
+        }
+    }
+
+    @discardableResult
+    public func cancel() -> Bool {
+        let stopped = picks
+        picks.removeAll()
+        for pick in stopped {
+            pick.work.dispose()
+            pick.cancelled()
+        }
+        return !stopped.isEmpty
+    }
+
+    private func deliver() {
+        while let index = picks.firstIndex(where: { $0.files != nil }), picks[..<index].allSatisfy(\.isLate), let files = picks[index].files {
+            picks.remove(at: index).deliver(files)
+        }
+    }
+}
+
+public extension ChatInteraction {
+    func pickFiles(_ urls: [URL], journey: AnalyticsMediaJourney? = nil, then: @escaping ([URL]) -> Void) {
+        guard !urls.isEmpty else {
+            journey?.fail(.emptySelection)
+            return
+        }
+        filePicks.add(urls, for: context.window, cancelled: { journey?.discard() }) { [context] files in
+            let read = files.compactMap { $0 }.filter { !$0.isEmpty }, refused = zip(urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
+            let large = read.filter { AppActions.perform(.featureFileSizeLimitExceed, context, $0.size) == false }
+            let fits = read.filter { !large.contains($0) }.map(\.url)
+            let blocker: AnalyticsMediaJourney.Spec.LastBlocker = large.isEmpty ? .fileUnavailable : .sizeLimit
+            if fits.isEmpty { journey?.fail(blocker) } else if fits.count < urls.count { journey?.blocked(blocker) }
+            then(fits)
+            for text in refusedFilesTexts(refused) { LoomAppUI.infoAbove(text, for: context.window) }
+            if let large = large.last { AppActions.perform(.featureShowFileLimit, context, large.size) }
+        }
+    }
+}
+
 public final class ChatInteraction {
 
     public var hidesCustomHeaderActions = false
@@ -168,6 +233,7 @@ public final class ChatInteraction {
     private var mediaEditSubmissionId: UUID?
     private var deferredSendRevision = UUID()
     private var documentPasteRevision = UUID()
+    public let filePicks = ChatFilePicks()
     private let composerAnalyticsScopes = Atomic(value: ComposerAnalyticsScopeState())
     private let forwardSelection = ChatForwardSelection()
     private let composerForwardPreparation = ChatForwardSendPreparation()
@@ -495,6 +561,7 @@ public final class ChatInteraction {
             mediaReplacementId = nil
             mediaEditJourney?.endEditing()
             mediaEditJourney = nil
+            filePicks.cancel()
         }
         let value = presentation
         if oldValue != value {
@@ -658,30 +725,30 @@ public final class ChatInteraction {
     public var switchInlinePeer:(PeerId, ChatInitialAction)->Void = {_,_  in}
     public var presentPreviewSender:([URL], Bool, Updated_ChatTextInputState?, AnalyticsContext)->Void = {_,_,_,_ in}
     public var presentPreviewSenderWithJourney: (([URL], Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?) -> Void)?
-    public func showPreviewSender(_ urls: [URL], _ asMedia: Bool, _ caption: Updated_ChatTextInputState?, analyticsContext: AnalyticsContext? = nil, journey: AnalyticsMediaJourney? = nil) {
+    public func showPreviewSender(_ urls: [URL], _ asMedia: Bool, _ caption: Updated_ChatTextInputState?, analyticsContext: AnalyticsContext? = nil, journey: AnalyticsMediaJourney? = nil, taken: (([URL]) -> Bool)? = nil) {
         let origin = captureAnalyticsContext(inherited: analyticsContext ?? captureAnalyticsContext())
         journey?.restrict(to: origin)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        if let presentPreviewSenderWithJourney = presentPreviewSenderWithJourney {
-            presentPreviewSenderWithJourney(urls, asMedia, caption, origin, journey)
-        } else {
-            journey?.discard()
-            presentPreviewSender(urls, asMedia, caption, origin)
+        pickFiles(urls, journey: journey) { [weak self] files in
+            guard let self else { return }
+            let presentation = origin.beginPresentation()
+            defer { presentation.end() }
+            if files.isEmpty {
+                if let caption { self.appendText(caption) }
+            } else if taken?(files) != true {
+                if let present = self.presentPreviewSenderWithJourney { return present(files, asMedia, caption, origin, journey) }
+                journey?.discard()
+                self.presentPreviewSender(files, asMedia, caption, origin)
+            }
         }
     }
-    public func showSelectedFiles(_ result: [String], asMedia: Bool, analyticsContext: AnalyticsContext, journey: AnalyticsMediaJourney?) {
-        guard !result.isEmpty else { journey?.fail(.emptySelection); return }
-        var rejectedSize: Int64?
-        let paths = sendableFiles(readableFiles(result.map { URL(fileURLWithPath: $0) }) { [context] in LoomAppUI.infoAbove($0, for: context.window) }, context: context) { rejectedSize = $0 }.map(\.path)
-        let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedSize == nil ? .fileUnavailable : .sizeLimit
-        if paths.isEmpty {
-            journey?.fail(blocker)
-        } else {
-            if paths.count < result.count { journey?.blocked(blocker) }
-            showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
-        }
-        if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
+    public func showPreviewSender(of made: Signal<[URL], NoError>, _ asMedia: Bool, _ caption: Updated_ChatTextInputState? = nil, analyticsContext: AnalyticsContext?, journey: AnalyticsMediaJourney?) {
+        journey?.preparing()
+        let action = captureDeferredSendAction()
+        _ = (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(made |> deliverOnMainQueue).start(next: { [weak self] urls in
+            guard !urls.isEmpty else { journey?.fail(.preparation); return }
+            guard action.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
+            self?.showPreviewSender(urls, asMedia, caption, analyticsContext: analyticsContext, journey: journey)
+        })
     }
     public var setChatMessageAutoremoveTimeout:(Int32?)->Void = {_ in}
     public var toggleNotifications:(Bool?)->Void = { _ in }
@@ -1625,6 +1692,7 @@ public final class ChatInteraction {
         cancelMessageWaits()
         composerUpdates.dispose()
         savesComposer = false
+        filePicks.cancel()
         invalidateDeferredSendActions()
         forwardSelection.reset()
         quickForwardAction.reset()
@@ -1762,13 +1830,4 @@ public func sendMessageMenuFacts(chatInteraction: ChatInteraction, analyticsCont
         },
     ]
     return ChatSendMenuFacts(facts: facts, actions: actions)
-}
-
-public func sendableFiles(_ urls: [URL], context: any AccountContextProtocol, tooLarge: (Int64) -> Void) -> [URL] {
-    urls.filter { url in
-        guard let size = fileSize(url.path) else { return false }
-        let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-        if !accepted { tooLarge(size) }
-        return accepted
-    }
 }

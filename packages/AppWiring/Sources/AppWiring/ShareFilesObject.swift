@@ -35,18 +35,8 @@ public final class ShareFilesObject: ShareObject {
 
     public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
         guard let peerId = peerIds.first else { return .complete() }
-        let context = self.context
-        let sizes = urls.compactMap { url in (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber).map { (url.path, $0.int64Value) } }
-        guard let largest = sizes.map(\.1).max() else {
-            return .fail(translate(key: "AIAssistant.ChatContents.CouldNotReadFile", [urls.map(\.lastPathComponent).joined(separator: ", ")]))
-        }
-        return Signal { subscriber in
-            let fits = sizes.filter { AppActions.perform(.featureFileSizeLimitExceed, context, $0.1) ?? true }.map(\.0)
-            if fits.isEmpty {
-                AppActions.perform(.featureShowPremiumLimit, context, (.uploadFile(Int(largest)), nil))
-            } else {
-                context.openChat(.peer(peerId), action: .files(list: fits, behavior: .automatic))
-            }
+        return Signal { [context, urls] subscriber in
+            context.openChat(.peer(peerId), action: .files(list: urls.map(\.path), behavior: .automatic))
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.mainQueue())

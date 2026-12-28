@@ -14,10 +14,10 @@ extension ChatHistoryMediaModeTests {
             let controller = try XCTUnwrap(ChatController<MediaModeTestContext>.binding(page))
             defer { withExtendedLifetime(page) {} }
             let window = UITestBootstrap.window(size: CGSize(width: 200, height: 200))
-            page.storedWindow = window
+            (page.storedWindow, context.playbackWindow) = (window, window)
             let present = FeatureFilePanelsHooks.presentFilePanel
             defer {
-                FeatureFilePanelsHooks.presentFilePanel = present
+                (FeatureFilePanelsHooks.presentFilePanel, context.playbackWindow) = (present, nil)
                 window.close()
             }
             let interaction = controller.chatInteraction
@@ -26,7 +26,7 @@ extension ChatHistoryMediaModeTests {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try Data([0]).write(to: file)
             defer { try? FileManager.default.removeItem(at: file) }
-            var previews: [Bool] = []
+            var previews: [Bool] = [], expected = 0
             interaction.presentPreviewSenderWithJourney = { urls, asMedia, _, _, _ in
                 XCTAssertEqual(urls, [file])
                 previews.append(asMedia)
@@ -52,6 +52,8 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(extensions, types)
                 let finish = try XCTUnwrap(complete)
                 finish([file.path])
+                expected += 1
+                runMain { previews.count == expected }
                 XCTAssertEqual(previews.last, asMedia)
                 finish([file.path])
             }
@@ -66,7 +68,8 @@ extension ChatHistoryMediaModeTests {
             try Data([0, 0]).write(to: large)
             AppActions.register(.featureFileSizeLimitExceed) { _, size in size < 2 }; AppActions.register(.featureShowFileLimit) { limits.append($1) }
             defer { AppActions.unregister(.featureFileSizeLimitExceed); AppActions.unregister(.featureShowFileLimit); try? FileManager.default.removeItem(at: large) }
-            interaction.showSelectedFiles([file.path, large.path], asMedia: false, analyticsContext: interaction.captureAnalyticsContext(), journey: nil)
+            interaction.showPreviewSender([file, large], false, nil)
+            runMain { !limits.isEmpty }
             XCTAssertEqual(limits, [2]); XCTAssertEqual(previews.count, routes.count + 1)
 
             let platform = Platform.current

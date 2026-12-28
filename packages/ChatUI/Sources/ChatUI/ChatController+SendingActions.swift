@@ -1146,57 +1146,42 @@ extension ChatController {
         chatInteraction.presentPreviewSender = { [weak self] in self?.chatInteraction.presentPreviewSenderWithJourney?($0, $1, $2, $3, nil) }
 
         chatInteraction.presentPreviewSenderWithJourney = { [weak self] urls, asMedia, caption, analyticsContext, journey in
-            if let `self` = self {
-                let analyticsContext = self.chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
-                journey?.restrict(to: analyticsContext)
+            guard let self else {
+                journey?.discard()
+                return
+            }
+            let analyticsContext = self.chatInteraction.captureAnalyticsContext(inherited: analyticsContext)
+            journey?.restrict(to: analyticsContext)
+            let analyticsPresentation = analyticsContext.beginPresentation()
+            defer { analyticsPresentation.end() }
+            if self.chatInteraction.presentation.interfaceState.editState == nil, let slowMode = self.chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
+                journey?.fail(.slowMode)
+                self.genericView.inputView.showAttachmentTooltip(errorText)
+                if !slowMode.sendingIds.isEmpty {
+                    self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
+                }
+            } else if let contents = self.mode.customChatContents, contents.acceptsStagedFiles {
+                journey?.discard()
+                contents.stageFiles(urls)
+                if let caption, caption.length > 0 {
+                    self.chatInteraction.appendText(caption)
+                }
+                _ = self.context.window.makeFirstResponder(self.genericView.inputView.textView.responder)
+            } else if let editState = self.chatInteraction.presentation.interfaceState.editState {
+                let analyticsContext = analyticsContext.restricting(peerId: editState.message.id.peerId)
                 let analyticsPresentation = analyticsContext.beginPresentation()
                 defer { analyticsPresentation.end() }
-                if let slowMode = self.chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
-                    journey?.fail(.slowMode)
-                    self.genericView.inputView.showAttachmentTooltip(errorText)
-                    if !slowMode.sendingIds.isEmpty {
-                        self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
-                    }
-                } else {
-                    let updated = pickedFiles(urls) { LoomAppUI.infoAbove($0, for: context.window) }
-                    if !updated.isEmpty, let contents = self.mode.customChatContents, contents.acceptsStagedFiles {
-                        journey?.discard()
-                        contents.stageFiles(updated)
-                        if let caption, caption.length > 0 {
-                            self.chatInteraction.appendText(caption)
-                        }
-                        _ = self.context.window.makeFirstResponder(self.genericView.inputView.textView.responder)
-                    } else if !updated.isEmpty {
-                        if let editState = self.chatInteraction.presentation.interfaceState.editState {
-                            let analyticsContext = analyticsContext.restricting(peerId: editState.message.id.peerId)
-                            let analyticsPresentation = analyticsContext.beginPresentation()
-                            defer { analyticsPresentation.end() }
-                            journey?.discard()
-                            if editState.message.media.isEmpty, updated.count == 1 {
-                                if let media = updated.first {
-                                    let replacement = self.chatInteraction.beginMediaReplacement(entry: .attachment, mode: .media, context: analyticsContext)
-                                    self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: media.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                                        self?.chatInteraction.applyMediaReplacement(media, request: replacement)
-                                    }))
-                                }
-                            } else {
-                                ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context)
-                            }
-                        } else {
-                            if updated.count < urls.count {
-                                journey?.blocked(.missingFiles)
-                            }
-                            journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
-                            ChatUIHooks.showPreviewSender(updated, self.chatInteraction, asMedia, caption, analyticsContext, journey, { [weak self, location = self.chatInteraction.chatLocation] in
-                                self?.chatInteraction.chatLocation == location
-                            }, { [weak self] in self?.genericView.inputView.attachMorphRegion })
-                        }
-                    } else {
-                        journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles)
-                    }
-                }
-            } else {
                 journey?.discard()
+                guard urls.count == 1, editState.message.media.isEmpty || editState.canEditMedia else { return ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context) }
+                let replacement = self.chatInteraction.beginMediaReplacement(entry: .attachment, mode: .media, context: analyticsContext)
+                self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: urls[0].path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
+                    self?.chatInteraction.applyMediaReplacement(media, request: replacement)
+                }))
+            } else {
+                journey?.selected(count: urls.count, mode: asMedia ? .media : .file)
+                ChatUIHooks.showPreviewSender(urls, self.chatInteraction, asMedia, caption, analyticsContext, journey, { [weak self, location = self.chatInteraction.chatLocation] in
+                    self?.chatInteraction.chatLocation == location
+                }, { [weak self] in self?.genericView.inputView.attachMorphRegion })
             }
         }
 

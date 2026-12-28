@@ -20,20 +20,17 @@ final class ShareFilesTests: WiringTestCase {
         try super.setUpWithError()
         folderOfFiles = try folder()
         AppActions.register(.chatOpen) { [unowned self] _, opening in openings.append(opening) }
-        AppActions.unregister(.featureFileSizeLimitExceed)
         watch("share.modal")
     }
 
     override func tearDownWithError() throws {
         AppActions.unregister(.chatOpen)
-        AppActions.unregister(.featureFileSizeLimitExceed)
-        AppActions.unregister(.featureShowPremiumLimit)
         try super.tearDownWithError()
     }
 
-    private func file(_ name: String, bytes: Int = 4) throws -> URL {
+    private func file(_ name: String) throws -> URL {
         let url = folderOfFiles.appendingPathComponent(name)
-        try Data(repeating: 1, count: bytes).write(to: url)
+        try Data(repeating: 1, count: 4).write(to: url)
         return url
     }
 
@@ -63,7 +60,7 @@ final class ShareFilesTests: WiringTestCase {
     }
 
     func testChoosingAChatOpensItWithTheFilesWaitingForTheSendButton() throws {
-        let files = [try file("a.txt"), try file("b.png")]
+        let files = [try file("a.txt"), folderOfFiles.appendingPathComponent("gone.png")]
         let share = try shareWindow(files)
         var finished = false
         _ = share.perform(to: [chat, PeerId(7)], threadId: nil).start(completed: { finished = true })
@@ -71,39 +68,6 @@ final class ShareFilesTests: WiringTestCase {
         XCTAssertEqual(openings[0].location, .peer(chat))
         XCTAssertEqual(openings[0].action, .files(list: files.map(\.path), behavior: .automatic))
         XCTAssertEqual(sent.count, 0)
-    }
-
-    func testAFileOverTheLimitIsLeftOutAndWhenNoneFitsNoChatOpens() throws {
-        AppActions.register(.featureFileSizeLimitExceed) { _, size in size <= 10 }
-        var limits: [PremiumLimitKind] = []
-        AppActions.register(.featureShowPremiumLimit) { _, input in limits.append(input.0) }
-        let small = try file("small.txt"), large = try file("large.bin", bytes: 100)
-
-        _ = try shareWindow([small, large]).perform(to: [chat], threadId: nil).start()
-        waitUntil("The chat opens") { openings.count == 1 }
-        XCTAssertEqual(openings[0].action, .files(list: [small.path], behavior: .automatic))
-        XCTAssertEqual(limits, [])
-
-        _ = try shareWindow([large]).perform(to: [chat], threadId: nil).start()
-        waitUntil("The limit is shown") { !limits.isEmpty }
-        XCTAssertEqual(limits, [.uploadFile(100)])
-        XCTAssertEqual(openings.count, 1)
-    }
-
-    func testAFileThatIsGoneByTheTimeOfTheChoiceIsNotOffered() throws {
-        let gone = try file("gone.txt"), kept = try file("kept.txt")
-        let share = try shareWindow([gone, kept])
-        try FileManager.default.removeItem(at: gone)
-        _ = share.perform(to: [chat], threadId: nil).start()
-        waitUntil("The chat opens") { openings.count == 1 }
-        XCTAssertEqual(openings[0].action, .files(list: [kept.path], behavior: .automatic))
-
-        try FileManager.default.removeItem(at: kept)
-        var problem: String?
-        _ = share.perform(to: [chat], threadId: nil).start(error: { problem = $0 }, completed: { XCTFail("The window closes") })
-        settle()
-        XCTAssertEqual(problem, "Couldn't read gone.txt, kept.txt, so it wasn't sent.")
-        XCTAssertEqual(openings.count, 1)
     }
 
     func testOnlyChatsThatTakeFilesAreOffered() throws {

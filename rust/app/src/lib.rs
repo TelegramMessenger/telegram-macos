@@ -55,6 +55,7 @@ mod rich_text_copy;
 mod text_paste;
 
 mod draft_edits;
+mod file_check;
 mod host_names;
 mod picture_compression;
 mod source_diff;

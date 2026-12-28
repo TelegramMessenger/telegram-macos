@@ -37,7 +37,7 @@ public func resolvedMIMEType(for container: MediaSenderContainer) -> String {
 }
 
 public func possibleSendingRights(forFile path: String) -> [TelegramChatBannedRightsFlags] {
-    let mimeType = MIMEType(path)
+    let mimeType = MIMEType((path as NSString).pathExtension, isExt: true)
     if mimeType.hasPrefix("audio/") { return [.banSendMusic] }
     if mimeType == "application/x-tgsticker" { return [.banSendStickers, .banSendFiles] }
     if mimeType == "image/gif" { return [.banSendGifs, .banSendFiles] }
