@@ -298,6 +298,28 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    func testDoneOnAFolderLinkKeepsWhatAnotherDeviceChanged() throws {
+        let server = PendingPageServer("ExportedInvite"), context = try account(server: server)
+        let groups = (1 ... 4).map { TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value($0)), title: "Group", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) }
+        _ = context.account.postbox.transaction { $0.updatePeersInternal(groups) { $1 } }.start()
+        var included = ChatListFilterIncludePeers(), replies: [Value?] = []
+        included.setPeers(groups.map(\.id))
+        let filter = ChatListFilter.filter(id: 2, title: ChatFolderTitle(text: "Team", entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: true, hasSharedLinks: true, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [], color: nil))
+        let link = ExportedChatFolderLink(title: "Friends", link: "https://t.me/addlist/team", peerIds: groups.prefix(2).map(\.id), isRevoked: false), updated: (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void = { _, _ in }
+        let page = try XCTUnwrap(FolderLinkBinding(LoomScreenArguments(account: context, native: ["filter": filter, "link": link, "updated": updated])))
+        func done(_ invites: [Api.ExportedChatlistInvite]) throws {
+            page.write(try XCTUnwrap(LoomWriteRequest(.editLink, ["Friends", .list([0, 2].map { .peerKey(groups[$0].id) })])), call: try call(from: context, token: LoomCallToken { replies.append(try? $0.get()) }))
+            waitUntil("The current link is asked for") { server.requestCount == 1 }
+            try server.reply { Api.chatlists.ExportedInvites.exportedInvites(.init(invites: invites, chats: [], users: [])).serialize($0, true) }
+        }
+        try done([.exportedChatlistInvite(.init(flags: 0, title: "Work", url: link.link, peers: [1, 2, 4].map { .peerChat(.init(chatId: $0)) }))])
+        let expected = Api.functions.chatlists.editExportedInvite(flags: 4, chatlist: .inputChatlistDialogFilter(.init(filterId: 2)), slug: "team", title: nil, peers: [1, 4, 3].map { .inputPeerChat(.init(chatId: $0)) }).1.makeData()
+        waitUntil("Only the own changes are laid over it") { server.pending.with { $0.map(\.payload) } == [expected] }
+        server.refuse("INVITE_SLUG_EXPIRED")
+        try done([])
+        waitUntil("A refusal and a link that is gone are told") { replies == [nil, nil] && server.requestCount == 0 }
+    }
+
     func testEmptyPageSurvivesSwitchingToHiddenChats() throws {
         for hidden in [false, true] {
             let page = try LoomScreenController(.screen(id: "widget.emptychat", bundled: "Rect()"), environment: environment, state: ["hiddenSpace": .bool(hidden)])
