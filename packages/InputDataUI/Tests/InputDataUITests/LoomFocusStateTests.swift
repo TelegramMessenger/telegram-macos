@@ -37,6 +37,24 @@ final class LoomFocusStateTests: XCTestCase {
         XCTAssertTrue(window.focusTarget === field)
     }
 
+    func testAClickBesideTheFieldsKeepsTheKeyboardInTheLastField() throws {
+        let window = UITestBootstrap.window(300, 200, titled: true)
+        defer { window.close() }
+        let screen = try screen(fields.replacingOccurrences(of: "TextField(\"Second\"", with: "if first == \"\" { TextField(\"Second\"") + "\n}", in: window)
+        screen.viewWillAppear(false)
+        screen.viewDidAppear(false)
+        let loom = try XCTUnwrap(screen.loomView)
+        loom.updateNow()
+        func typingField() -> String? { XCTAssertTrue(window.makeFirstResponder(loom) && window.makeFirstResponder(screen.firstResponder())); return loom.focusedFieldId }
+        XCTAssertEqual(typingField(), "first")
+        XCTAssertTrue(loom.focusField(id: "second"))
+        window.sendEvent(UITestBootstrap.event(.mouseDown, in: window))
+        XCTAssertEqual(typingField(), "second")
+        loom.runtime.set("first", .string("x"))
+        loom.updateNow()
+        XCTAssertEqual(typingField(), "first")
+    }
+
     func testFocusStateFollowsTheFocusedFieldWhileTheScreenIsVisible() throws {
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }

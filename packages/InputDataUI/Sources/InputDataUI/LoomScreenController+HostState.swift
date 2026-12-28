@@ -5,6 +5,7 @@ import PlatformServices; import Colors
 final class LoomHostState {
     static let longestOpening: CFTimeInterval = 1
     var focus: PlatformObservation?
+    var field: String?
     weak var pressWindow: HandlerWindow?
     var stopOpening: (() -> Void)?
     var opening: (started: CFTimeInterval, ends: CFTimeInterval)?
@@ -68,14 +69,13 @@ extension LoomScreenController {
     }
 
     func followFocus() {
-        guard focusSlot != nil || pressFocusSlot != nil, let window = view.window as? HandlerWindow else { return }
+        guard let window = view.window as? HandlerWindow else { return }
         if focusSlot != nil {
             hostState.focus = window.observeFocus { [weak self] in
                 DispatchQueue.main.async { self?.syncFocusState() }
             }
             syncFocusState()
         }
-        guard pressFocusSlot != nil else { return }
         hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = window
         window.set(.mouseDown, with: hostState, priority: .supreme) { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }
@@ -83,8 +83,15 @@ extension LoomScreenController {
     }
 
     func pressFocus(in window: PlatformWindow?) {
-        guard let slot = pressFocusSlot, let loomView else { return }
-        writeHostState(slot, .string(window === loomView.window ? loomView.focusedFieldId ?? "" : ""))
+        guard let loomView else { return }
+        let focused = window === loomView.window ? loomView.focusedFieldId : nil
+        hostState.field = focused ?? hostState.field
+        if let slot = pressFocusSlot { writeHostState(slot, .string(focused ?? "")) }
+    }
+
+    var keptField: LoomPlatformResponder? {
+        guard let id = hostState.field, let loomView, LoomInputLookup.element(id: id, in: loomView.runtime.root)?.style.disabled == false else { return nil }
+        return loomView.textInputResponder(id: id)
     }
 
     func releaseFocus() {
@@ -93,7 +100,6 @@ extension LoomScreenController {
     }
 
     func stopFollowingFocus() {
-        guard focusSlot != nil || pressFocusSlot != nil else { return }
         hostState.focus = nil
         hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = nil
