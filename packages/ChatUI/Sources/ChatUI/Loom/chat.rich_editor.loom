@@ -4,6 +4,7 @@ meta width = 560
 meta height = 500
 meta widthState = "modalWidth"
 meta acceptsFocus = false
+meta holdsInput = isEditing
 meta analytics = "chat.rich_editor"
 requires account
 
