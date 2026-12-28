@@ -45,6 +45,27 @@ final class LinkHandoverTests: XCTestCase {
         withExtendedLifetime(copy) {}
     }
 
+    func testTheTokenOfASecondStartArrivesApartFromTheLinks() throws {
+        var tokens: [String] = []
+        let copy = try XCTUnwrap(LinkHandover(folder: root, received: { [unowned self] in arrived.append($0) }, receivedToken: { tokens.append($0) }))
+        for token in ["host;1_TIME7", "", "a\nb", String(repeating: "a", count: 1025), nil] {
+            let isTaken = expectation(description: "taken")
+            DispatchQueue.global().async { [root] in
+                if LinkHandover.send(["tg://a"], to: root, token: token, within: 10) { isTaken.fulfill() }
+            }
+            wait(for: [isTaken], timeout: 15)
+        }
+        XCTAssertEqual(tokens, ["host;1_TIME7"])
+        XCTAssertEqual(arrived, Array(repeating: ["tg://a"], count: 5))
+        withExtendedLifetime(copy) {}
+    }
+
+    func testTheStartupTokenComesFromEitherVariable() {
+        XCTAssertEqual(LinkHandover.startupToken(["XDG_ACTIVATION_TOKEN": "w", "DESKTOP_STARTUP_ID": "x"]), "w")
+        XCTAssertEqual(LinkHandover.startupToken(["XDG_ACTIVATION_TOKEN": "", "DESKTOP_STARTUP_ID": "x"]), "x")
+        XCTAssertNil(LinkHandover.startupToken([:]))
+    }
+
     func testManySendersAtOnce() throws {
         let copy = try listen(), links = (0 ..< 40).map { ["tg://\($0)"] }
         wait(for: links.map { send($0) }, timeout: 20)
