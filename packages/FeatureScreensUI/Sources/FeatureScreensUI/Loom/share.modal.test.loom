@@ -286,6 +286,21 @@ test "a comment that came with the link, was sent or stays behind a forum closes
     expectCall("ui.confirm", count: 0)
 }
 
+test "up and down move between lines of a comment and still pick chats on one line" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    type("comment", "First line\nSecond")
+    focus("comment")
+    handle("key", args: ["up"])
+    handle("key", args: ["down"])
+    set(comment: "A long comment that wraps onto the next line without a line break in the text")
+    handle("key", args: ["up"])
+    expectCall("ui.pass", count: 3)
+    expect(highlighted == "")
+    set(comment: "Short")
+    handle("key", args: ["down"])
+    expect(highlighted == "peer:100")
+}
+
 test "return in the comment sends to the recipient picked with the keyboard" {
     handle("moveHighlight", args: [1])
     handle("moveHighlight", args: [1])
