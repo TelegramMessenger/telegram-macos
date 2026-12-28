@@ -2,6 +2,7 @@ import ChatModeTypes
 import FeatureNavigation
 import FoundationUtils
 import ImageDecodeXPC
+import InAppSettings
 import InputDataUI
 import Localization
 import LoomCore
@@ -47,9 +48,13 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
         if editing { ids.forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) } }
         let peers = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init)))
         let data = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.CachedData.init)))
-        let previews = editing ? .single([:]) : combineLatest(ids.map { id in
-            combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
-                |> map { CommunityViewPreview(messages: $0, readCounters: $1, unseen: $2) }
+        let defaults = context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map(PeerMuteRules.Defaults.init)
+        let previews: Signal<[PeerId: CommunityViewPreview], NoError> = editing ? .single([:]) : combineLatest(ids.map { id -> Signal<CommunityViewPreview, NoError> in
+            let muted = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)), defaults) |> map { chat, defaults in
+                PeerMuteRules.isMuted(PeerMuteRules.state(chat.1.muteState), inherited: defaults.isMuted(chat.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
+            }
+            return combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
+                |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
         return combineLatest(peers, data, previews) |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { communityMemberCount($0) }, $2) }
     }
@@ -260,7 +265,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                 } ?? .null,
                 "timestamp": .optionalInt(timestamp), "date": .optionalString(date),
                 "unread": .optionalInt(preview?.readCounters.count), "markedUnread": preview.map { .bool($0.readCounters.markedUnread) } ?? .null,
-                "muted": preview.map { .bool($0.readCounters.isMuted) } ?? .null,
+                "muted": preview.map { .bool($0.isMuted) } ?? .null,
             ]
         }
         return LoomAppDataUpdate([
