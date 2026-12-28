@@ -31,7 +31,7 @@ SCALARS = {
 KEYWORDS = {
     "as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "deinit", "do",
     "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if", "import",
-    "in", "init", "inout", "internal", "is", "let", "nil", "operator", "private", "protocol", "public", "repeat",
+    "in", "init", "inout", "internal", "is", "let", "nil", "operator", "precedencegroup", "private", "protocol", "public", "repeat",
     "rethrows", "return", "self", "Self", "static", "struct", "subscript", "super", "switch", "throw", "throws",
     "true", "try", "typealias", "var", "where", "while", "Type", "Protocol",
 }
@@ -108,20 +108,31 @@ def render(libraries, used=None):
         if used is not None:
             methods = [(method, f) for method, f in methods if method in used.get(name, set())]
         selected.append((name, methods))
-    needs_postbox = any("peerId" in t for _, methods in selected for _, f in methods for t in f.get("parameterTypes", []))
+    rendered = []
+    for name, methods in selected:
+        seen = {}
+        lines = []
+        for method, function in methods:
+            line = render_function(name, function, method)
+            if not line:
+                continue
+            signature = line.split("{", 1)[0].strip()
+            if signature in seen:
+                raise ValueError(f"Duplicate generated binding signature in {name}: {seen[signature]} and {function['name']}")
+            seen[signature] = function["name"]
+            lines.append(line)
+        rendered.append((name, lines))
+    needs_postbox = any("PeerId" in line for _, lines in rendered for line in lines)
     out = ["import LoomCore\n", "import LoomTelegram\n"]
     if needs_postbox:
         out.append("import Postbox\n")
     out.append("\nextension LoomBind {\n")
-    for index, (name, methods) in enumerate(selected):
+    for index, (name, lines) in enumerate(rendered):
         if index:
             out.append("\n")
         out.append(f"    var {swift_name(name)}: {library_type(name)} {{ {library_type(name)}(libraries: libraries) }}\n\n")
         out.append(f"    struct {library_type(name)} {{\n        let libraries: LoomLibraries\n\n")
-        for method, function in methods:
-            line = render_function(name, function, method)
-            if line:
-                out.append(line)
+        out.extend(lines)
         out.append("    }\n")
     out.append("}\n")
     return "".join(out)

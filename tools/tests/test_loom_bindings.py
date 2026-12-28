@@ -377,6 +377,33 @@ class LoomBindingsTests(unittest.TestCase):
             self.assertIn("UTF-8 — 🚀", decoded)
             self.assertIn('"parameterTypes":["string"]', decoded)
 
+    def test_render_escapes_precedencegroup_keyword(self):
+        out = bindings.render([{"name": "demo", "functions": [{"name": "precedencegroup"}]}])
+        self.assertIn("func `precedencegroup`<R: LoomValueConvertible>(", out)
+
+    def test_render_rejects_async_suffix_signature_collision(self):
+        library = {
+            "name": "demo",
+            "functions": [
+                {"name": "go", "kind": "action"},
+                {"name": "go", "kind": "async"},
+                {"name": "goAsync", "kind": "action"},
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "Duplicate generated binding signature"):
+            bindings.render([library])
+
+    def test_raw_arity_fallback_does_not_import_postbox(self):
+        library = {
+            "name": "demo",
+            "functions": [
+                {"name": "send", "parameters": list("abcde"), "parameterTypes": ["peerId"] * 5},
+            ],
+        }
+        out = bindings.render([library])
+        self.assertNotIn("import Postbox", out)
+        self.assertNotIn("PeerId", out)
+
 
 if __name__ == "__main__":
     unittest.main()
