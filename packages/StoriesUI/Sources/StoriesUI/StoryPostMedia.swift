@@ -55,6 +55,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     private let request = MetaDisposable(), posting = MetaDisposable()
     private var emojiPopover: (any StoryEmojiPopoverHost)?, images: (any LoomPeerAvatarSource)?
     private lazy var blocked = BlockedPeersContext(account: context.account, subject: .stories)
+    private var hiddenFrom: Set<PeerId> = []
 
     public init(context: any AccountContextProtocol, presentation: TelegramPresentationTheme, reason: StoryPrivacyReason) {
         self.context = context
@@ -228,17 +229,24 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                 return .null
             })
         case .blockedAudience:
-            call.complete(blocked.state |> deliverOnMainQueue |> filter { [blocked] state in
-                if !state.isLoadingMore, state.canLoadMore { blocked.loadMore() }
-                return !state.isLoadingMore && !state.canLoadMore
-            } |> take(1) |> castError(Void.self) |> mapToSignal { state -> Signal<Value, Void> in
-                state.totalCount == state.peers.count ? .single(idList(state.peers.map(\.peerId))) : .fail(())
-            }, value: { $0 })
+            call.complete(currentBlocked() |> beforeNext { [weak self] in self?.hiddenFrom = Set($0) }, value: idList)
         case let .saveAudience(list, ids):
-            let ids = peerIds(ids)
-            if list == "friends" { call.complete(engine.privacy.updateCloseFriends(peerIds: ids)) } else { call.complete(blocked.updatePeerIds(ids)) }
+            let ids = peerIds(ids), added = ids.filter { !hiddenFrom.contains($0) }, removed = hiddenFrom.subtracting(ids)
+            if list == "friends" { return call.complete(engine.privacy.updateCloseFriends(peerIds: ids)) }
+            if added.isEmpty, removed.isEmpty { return call.reply(.null) }
+            call.waiveTimeout()
+            _ = (currentBlocked() |> mapToSignal { [blocked] in blocked.updatePeerIds($0.filter { !removed.contains($0) } + added) |> mapError { _ in } } |> deliverOnMainQueue)
+                .startStandalone(error: { call.fail("failed") }, completed: { call.reply(.null) })
         default: call.fail("unsupported")
         }
+    }
+
+    private func currentBlocked() -> Signal<[PeerId], Void> {
+        let list = BlockedPeersContext(account: context.account, subject: .stories)
+        return list.state |> deliverOnMainQueue |> filter { state in
+            if !state.isLoadingMore, state.canLoadMore { list.loadMore() }
+            return !state.isLoadingMore && !state.canLoadMore
+        } |> take(1) |> castError(Void.self) |> mapToSignal { $0.totalCount == $0.peers.count ? .single($0.peers.map(\.peerId)) : .fail(()) }
     }
 
     private func answer(_ event: String, _ call: LoomCall, _ signal: Signal<[Value], NoError>, fallback: [Value]) {
