@@ -536,7 +536,7 @@ SettingsPage(sections: [
         } else if sec.id == "scale" {
             CardStack(clip: false) {
                 InterfaceScaleRows(chosen: chosenScale, manual: manualScale, preview: previewScale, avatar: me.avatar ?? "")
-            }.fillWidth().margin(h: pageInset)
+            }.fillWidth().margin(h: pageInset).id("scale")
         } else if sec.id == "text" {
             CardStack(clip: false) {
                 SettingsSectionRowFrame {
