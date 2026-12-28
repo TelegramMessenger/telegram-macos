@@ -56,6 +56,8 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
+        let send = update
+        update = { send?($0); _ = runtime.flush() }
         return runtime
     }
 
@@ -75,7 +77,6 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
     func testTheRegionsCountryIsPickedAfterTheStepWaitedForItsData() throws {
         let runtime = try makeRuntime(.record(["ready": .bool(false)]))
         update?(state(countries: [gb, us], region: "GB"))
-        _ = runtime.flush()
         XCTAssertEqual(country(runtime), "GB")
         XCTAssertEqual(typed(runtime), "+44|")
         XCTAssertEqual(runtime.value(of: "edited"), .bool(false))
@@ -87,7 +88,6 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         try type(runtime, "phoneCode", "+447700900123")
         XCTAssertNil(country(runtime))
         update?(state(countries: [gb, us]))
-        _ = runtime.flush()
         XCTAssertEqual(country(runtime), "GB")
         XCTAssertEqual(typed(runtime), "+44|7700 900123")
     }
@@ -183,10 +183,8 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         let runtime = try makeRuntime(state(countries: [us, gb], region: "GB", entry: entry))
         XCTAssertEqual(typed(runtime), "+1|555 010 0123")
         update?(state(countries: [us, gb], region: "GB", entry: entry, external: "+447700900123"))
-        _ = runtime.flush()
         XCTAssertEqual(typed(runtime), "+44|7700 900123")
         update?(state(countries: [us, gb], region: "GB", entry: ["code": 1, "number": "5"], external: "+15550100123"))
-        _ = runtime.flush()
         XCTAssertEqual(typed(runtime), "+44|7700 900123")
     }
 
@@ -196,7 +194,6 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         try choose(runtime, "CA")
         XCTAssertEqual(typed(runtime), "+1|")
         update?(state(countries: [gb, ca, us], entry: ["code": 44, "number": ""]))
-        _ = runtime.flush()
         XCTAssertEqual(country(runtime), "CA")
         try type(runtime, "phoneNumber", "2125550142")
         XCTAssertEqual(country(runtime), "CA")
@@ -217,6 +214,10 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         for id in ["next", "phoneCode", "phoneNumber"] { XCTAssertTrue(try XCTUnwrap(find(runtime, id)).style.disabled, id) }
         try tap(runtime, "next")
         XCTAssertEqual(calls, [])
+        func spinner(_ element: Element) -> Element? { element.kind == .infiniteProgress ? element : element.children.lazy.compactMap(spinner).first }
+        XCTAssertEqual(spinner(try XCTUnwrap(find(runtime, "next")))?.style.accessibilityLabel, "VoiceOver.Common.Loading")
+        update?(state())
+        XCTAssertNil(spinner(try XCTUnwrap(find(runtime, "next"))))
     }
 
     func testQrReplacesNextUntilSomethingIsTyped() throws {
@@ -226,7 +227,6 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         try tap(runtime, "qr")
         XCTAssertEqual(calls, ["qr"])
         update?(state(qr: true, countries: [us]))
-        _ = runtime.flush()
         try type(runtime, "phoneNumber", "5")
         XCTAssertNil(find(runtime, "qr"))
         XCTAssertNotNil(find(runtime, "next"))
@@ -270,7 +270,6 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         try tap(runtime, "country")
         XCTAssertEqual(menu, [["id": "GB", "title": "🇬🇧 United Kingdom +44"]])
         update?(state(countries: [gb, us, country("CP", "Canada VoIP", "1", hidden: true)], region: "GB"))
-        _ = runtime.flush()
         try choose(runtime, "US")
         XCTAssertEqual(menu, [["id": "GB", "title": "🇬🇧 United Kingdom +44"], ["id": "US", "title": "🇺🇸 United States +1"]])
         XCTAssertTrue(texts(runtime).contains("🇺🇸 United States"))

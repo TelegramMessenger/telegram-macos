@@ -272,10 +272,3 @@ test "Next accepts a full international number without a country list" {
     key("return")
     expectCall("auth.submitPhone", args: ["+4930123456"])
 }
-
-test "Next shows that it is working while the number is sent" {
-    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": []])
-    expect(!element("busy").exists)
-    set(data: ["ready": true, "locked": true, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": []])
-    expect(element("busy").exists)
-}
