@@ -978,6 +978,19 @@ class ProgramLookupTests(unittest.TestCase):
             with self.subTest(system=system):
                 self.survey(program, system=system)
 
+    def test_refused_page_looks_up_host_arguments_once_across_themes(self):
+        calls = []
+
+        class RecordingCode(Code):
+            def natives(self, header, source):
+                calls.append((header, source))
+                return ["peer"]
+
+        refused = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        report = pages.table({"a": {"id": "a"}}, {"a": "meta host = \"Demo.Host\""}, {"day": {"a": refused}, "night": {"a": refused}}, {}, RecordingCode())
+        self.assertEqual(len(calls), 1)
+        self.assertIn("| `a` | no: needs `peer` from its caller |", report)
+
 
 if __name__ == "__main__":
     unittest.main()

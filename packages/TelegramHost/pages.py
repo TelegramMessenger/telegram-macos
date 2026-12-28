@@ -324,7 +324,7 @@ class Program:
                 return opened
 
 
-def reason(page, header, source, code):
+def reason(page, header, source, code, needed=None):
     log = page["log"]
     if page["end"] == "hangs":
         return "hangs"
@@ -337,8 +337,8 @@ def reason(page, header, source, code):
             return "no: `" + bound.split("is bound to ")[1].split(",")[0] + "` is not in the program"
         sample = request({"id": ""} | header, source)
         absent = [name for name in header.get("requires", []) if name != "account" and name not in sample["state"]]
-        needed = absent or code.natives(header, source)
-        return "no: needs " + names(needed) + " from its caller" if needed else "no: its library refuses the sample account"
+        missing = absent or (needed() if needed else code.natives(header, source))
+        return "no: needs " + names(missing) + " from its caller" if missing else "no: its library refuses the sample account"
     return "yes"
 
 
@@ -392,11 +392,11 @@ def merge_results(results, incoming):
         results[name] = page
 
 
-def row(page, header, source, code, locate=None):
+def row(page, header, source, code, locate=None, needed=None):
     actions, errors = diagnostics(page)
     places = {name: (locate or code.place)(name)[0] for name in missing_functions(page)}
     given = sorted(name for name, place in places.items() if place == "caller")
-    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(actions), sorted(errors)
+    return reason(page, header, source, code, needed), shows(page), sorted(set(places) - set(given)), given, sorted(actions), sorted(errors)
 
 
 def cell(text):
@@ -423,7 +423,9 @@ def table(pages, sources, runs, facts, code):
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
     separate, mac = False, defaultdict(set)
     for name, header in pages.items():
-        rows = {theme: row(results[name], header, sources.get(name, ""), code, locate) for theme, results in runs.items()}
+        source = sources.get(name, "")
+        needed = cache(lambda header=header, source=source: code.natives(header, source))
+        rows = {theme: row(results[name], header, source, code, locate, needed) for theme, results in runs.items()}
         for text in {text for results in runs.values() for text in mac_texts(results[name])}:
             mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
