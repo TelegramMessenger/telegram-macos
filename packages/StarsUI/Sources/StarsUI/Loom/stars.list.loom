@@ -344,7 +344,7 @@ component TransactionTabs() {
     HStack(spacing: 0) {
         ViewThatFits {
             TransactionSegments(tabs: tabs, id: "tx-tabs")
-            ScrollView(.horizontal) {
+            ScrollView(.horizontal, wheel: "pass") {
                 TransactionSegments(tabs: tabs, id: "tx-tabs.scroll")
             }
         }

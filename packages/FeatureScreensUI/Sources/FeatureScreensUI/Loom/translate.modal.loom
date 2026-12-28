@@ -546,7 +546,7 @@ component StyleStrip(styles, selectedId) {
     let itemW = max(floor(visibleW / totalSlots), 60)
     let selectedIndex = findIndex(styles, s => s.id == selectedId)
     ZStack(alignment: .bottomLeading) {
-        ScrollView(.horizontal, reveal: selectedId != "" ? "style." + selectedId : "") {
+        ScrollView(.horizontal, reveal: selectedId != "" ? "style." + selectedId : "", wheel: "pass") {
             ZStack(alignment: .topLeading) {
                 if selectedIndex >= 0 {
                     EditorSelection(index: selectedIndex, itemW: itemW, isTab: false)

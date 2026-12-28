@@ -491,7 +491,7 @@ component CardCardLayer(l) {
             }
         }.frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
     } else if l.t == "strip" {
-        ScrollView(.horizontal) {
+        ScrollView(.horizontal, wheel: "pass") {
             ZStack(alignment: .topLeading) {
                 for i, pos in l.items key pos {
                     CardCardLeaf(l: i)
