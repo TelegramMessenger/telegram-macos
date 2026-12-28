@@ -44,7 +44,7 @@ FillScreen(bottom: 0) {
                         AvatarStack(images: avatars, size: 35, step: 15, cut: 15).id("avatars")
                     }.padding(bottom: 20)
                 }
-                Label(text: joinedText(participantNames())).markdown("medium").padding(h: infoInset, bottom: 20)
+                Label(text: joinedText(participantNames())).markdown("medium").textAlign(.center).padding(h: infoInset, bottom: 20).fillWidth().id("joined")
             }.fillWidth().pixelCenter("round")
             CallPanel(kind: "glassButton") {
                 ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true)
