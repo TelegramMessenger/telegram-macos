@@ -1,6 +1,6 @@
 import InputDataUI
 import LoomCore
-import Postbox
+import TelegramCore
 import TelegramTheme
 
 enum PeerInfoModerationPolicy {
@@ -21,9 +21,11 @@ struct PeerInfoVerificationPresentation {
     let hasDescriptionField: Bool
 }
 
-func peerInfoVerificationLabels(_ peer: Peer, removing: Bool) -> PeerInfoVerificationPresentation {
+func peerInfoVerificationLabels(_ peer: EnginePeer, removing: Bool) -> PeerInfoVerificationPresentation {
+    let isBot = if case let .user(user) = peer { user.botInfo != nil } else { false }
+    let isBroadcast: Bool? = if case let .channel(channel) = peer { if case .broadcast = channel.info { true } else { false } } else { nil }
     let presentation = PeerInfoModerationPolicy.record("verification", [
-        "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel), "supergroup": .bool(peer.isSupergroup),
+        "bot": .bool(isBot), "channel": .bool(isBroadcast == true), "supergroup": .bool(isBroadcast == false),
         "removing": .bool(removing),
     ])
     return PeerInfoVerificationPresentation(title: presentation["title"]?.asString ?? "", info: presentation["info"]?.asString ?? "",

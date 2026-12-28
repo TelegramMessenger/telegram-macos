@@ -1033,7 +1033,7 @@ extension PeerInfoLoomPage {
         }
         if refreshed {
             cardImages.update(all.map(\.item))
-            cardAvatars?.update(all.compactMap(\.item.avatarPeer))
+            cardAvatars?.update(all.compactMap { $0.item.avatarPeer?._asPeer() })
         }
         return refreshed
     }

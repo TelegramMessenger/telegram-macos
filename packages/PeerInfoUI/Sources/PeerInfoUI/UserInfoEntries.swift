@@ -264,7 +264,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     let limit = context.appConfiguration.getGeneralValue("bot_verification_description_length_limit", orElse: 70)
                     let removing = currentVerification?.botId == botId
                     var draft = ("", Value.list([]))
-                    let labels = peerInfoVerificationLabels(peer._asPeer(), removing: removing)
+                    let labels = peerInfoVerificationLabels(peer, removing: removing)
                     var data = ModalAlertData(title: labels.title, info: labels.info, description: nil, ok: labels.ok,
                                               options: [], mode: .confirm(text: L.modal.cancel, isThird: false),
                                               footer: PeerInfoVerifyLoom.footer(context: context, peer: peer, fileId: verification.iconFileId))

@@ -1,22 +1,21 @@
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils; import FeatureNavigation
 
 final class CommunityInfoRowItem: PeerInfoButtonRowItem {
 
-    let communityId: PeerId
+    let communityId: EnginePeer.Id
 
-    private(set) var peer: Peer?
+    private(set) var peer: EnginePeer?
     private(set) var chatCount: Int32 = 0
 
     private(set) var hiddenLink = false
     private let disposable = MetaDisposable()
     var onUpdate: (() -> Void)?
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), peerId: PeerId, communityId: PeerId, viewType: PeerInfoViewType) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), peerId: EnginePeer.Id, communityId: EnginePeer.Id, viewType: PeerInfoViewType) {
         self.communityId = communityId
 
         super.init(initialSize, stableId: stableId, viewType: viewType, action: { AppActions.perform(.featureShowCommunityView, context, communityId) })
@@ -28,7 +27,7 @@ final class CommunityInfoRowItem: PeerInfoButtonRowItem {
 
         disposable.set((combineLatest(peerSignal, cachedSignal) |> deliverOnMainQueue).start(next: { [weak self] enginePeer, cachedData in
             guard let self else { return }
-            self.peer = enginePeer?._asPeer()
+            self.peer = enginePeer
             let links = (cachedData as? CachedCommunityData)?.linkedPeers ?? []
             self.chatCount = Int32(links.count)
             self.hiddenLink = links.contains { $0.peerId == peerId && $0.visible == false }

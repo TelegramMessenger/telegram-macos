@@ -75,7 +75,7 @@
  "packages/NewsUI:tests": 5,
  "packages/OnDeviceSpeech": 3,
  "packages/OnDeviceSpeech:tests": 2,
- "packages/PeerInfoUI": 27,
+ "packages/PeerInfoUI": 24,
  "packages/PeerInfoUI:tests": 1,
  "packages/PeerMediaUI": 11,
  "packages/PeerMediaUI:tests": 5,
