@@ -132,3 +132,4 @@ telegram-language-model = { path = "../language-model" }
 telegram-update-feed = { path = "../update-feed" }
 telegram-news-reader-plan = { path = "../news-reader-plan" }
 telegram-h264-units = { path = "../h264-units" }
+telegram-password-key = { path = "../password-key" }
