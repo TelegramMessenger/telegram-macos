@@ -36,6 +36,7 @@ test "group boost actions keep their targets" {
     ], peerId: "-1001")
     expect(element("boost-track").frame.height == 30)
     expect(element("boost-fill").frame.width == 200)
+    expect(element("boost").frame.height > 44)
     tap("boost")
     expectCall("navigate.boost", args: ["-1001", false])
     tap("giveaway")
