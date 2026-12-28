@@ -41,6 +41,18 @@ test "a channel needs more than spaces and at most 128 letters" {
     expectCall("peers.createChannel", count: 0)
 }
 
+test "the channel counter counts the name Next accepts" {
+    scenario("empty")
+    set(name: "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefg")
+    expect(element("nameCounter").text == "1")
+    set(name: " " + name + "👩‍🚀 ")
+    expect(!element("nameCounter").exists)
+    set(name: trim(name) + "x")
+    expect(element("nameCounter").text == "-1")
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 1)
+}
+
 test "a channel's name loses the spaces around it" {
     set(name: " abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh ", about: "")
     handle("done")
