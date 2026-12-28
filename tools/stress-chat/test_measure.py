@@ -123,6 +123,18 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(numbers["intervals"], 1)
         self.assertEqual(numbers["dropped_120hz"], 1)
 
+    def test_each_fling_needs_a_fresh_interval(self):
+        good = self.window_group(step=0.01)
+        stalled = self.window_group(step=0.1)
+        for sample in stalled["samples"][1:]:
+            sample[6] = 1
+        for groups in ([good, stalled], [stalled, good]):
+            with self.subTest(stalled_first=groups[0] is stalled), self.assertRaisesRegex(ValueError, "fresh"):
+                measure.summarize(groups)
+        stalled["samples"][-1][6] = 0
+        numbers = measure.summarize([good, stalled])
+        self.assertEqual((numbers["intervals"], numbers["p95_ms"]), (3, 200))
+
     def test_rust_draws(self):
         result = measure.rust_draws(["9.rows,chromeHover,ix\tscroll\t1.0\t2.0", "1.data,pane\tupdate\t1.0\t5",
                                      "9.rows,chromeHover,ix\tmotion\t1.0\t1.7"])
