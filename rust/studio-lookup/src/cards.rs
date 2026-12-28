@@ -79,6 +79,12 @@ pub fn first_sentences(text: &str, count: usize) -> Result<String, Refusal> {
     if !text.is_ascii() {
         return Err(Refusal::TextComparison);
     }
+    if count == 1 {
+        let end = text.as_bytes().windows(2)
+            .position(|pair| pair[1] == b' ' && matches!(pair[0], b'.' | b'!' | b'?'))
+            .map_or(text.len(), |at| at + 1);
+        return Ok(text[..end].trim_matches([' ', '\t']).to_owned());
+    }
     let mut out = Vec::new();
     let mut start = 0;
     for (i, pair) in text.as_bytes().windows(2).enumerate() {

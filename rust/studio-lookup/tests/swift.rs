@@ -70,6 +70,16 @@ fn section_indexes_fields_and_uses_the_first_known_shape() {
 }
 
 #[test]
+fn an_excerpt_ends_at_punctuation_followed_by_a_space() {
+    let text = "  At 1.5 points!  Why? Next.";
+    assert_eq!(first_sentences(text, 0).unwrap(), "");
+    assert_eq!(first_sentences(text, 1).unwrap(), "At 1.5 points!");
+    assert_eq!(first_sentences(text, 2).unwrap(), "At 1.5 points! Why?");
+    assert_eq!(first_sentences("\tYes?\tNo. ", 1).unwrap(), "Yes?\tNo.");
+    assert_eq!(first_sentences("A. é", 1), Err(Refusal::TextComparison));
+}
+
+#[test]
 fn parameters_and_examples() {
     let mut needs = Ids::default();
     needs.require("peerId", true, false);
