@@ -132,7 +132,28 @@ case ${1-} in
             # Узнаём только такую же оболочку пакета и сохраняем чужие программы.
             runnable "$here/Telegram.bin" && cmp -s -- "$listed" "$here/Telegram" || exit 0
             if runnable "${listed%/*}/Telegram.bin"; then exit 0; fi
-        fi ;;
+        fi
+        [ -r "$here/@ENTRY@" ] || exit 1
+        cr=$(printf '\r')
+        updated=$(
+            section=
+            while IFS= read -r line || [ -n "$line" ]; do
+                key=${line%"$cr"}
+                ending=${line#"$key"}
+                case $key in '['*) section=$key ;; esac
+                if [ "$section" = '[Desktop Entry]' ]; then
+                    case $key in
+                        Exec=*) key=$(printf 'Exec=%s"%s/Telegram" %%u' "$prefix" "$argument") ;;
+                        TryExec=*) key=TryExec=$icon/Telegram ;;
+                        Icon=*) key=Icon=$icon/@ICON@ ;;
+                    esac
+                fi
+                printf '%s%s\n' "$key" "$ending"
+            done < "$entry"
+        )
+        printf '%s\n' "$updated" > "$entry"
+        echo "Added $entry"
+        exit 0 ;;
 esac
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"
