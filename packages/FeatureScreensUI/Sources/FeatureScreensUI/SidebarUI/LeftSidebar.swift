@@ -108,7 +108,7 @@ func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter
         guard let data else { return }
         environment.pickFolderPeers(data, context: context) { update in
             context.engine.peers.updateChatListFiltersInteractively { filters in
-                filters.map { stored in stored.sidebarId == filter.sidebarId ? stored.data.map { stored.withUpdatedData(update($0)) } ?? stored : stored }
+                FolderEditor.storing(filter.withUpdatedData(update(data)), replacing: filter, in: filters)
             } |> ignoreValues
         }
     case .markRead: readAllInFilter(filter, context: context, environment: environment)
