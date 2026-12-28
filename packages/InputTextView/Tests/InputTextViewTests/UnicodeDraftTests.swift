@@ -35,6 +35,7 @@ final class UnicodeDraftTests: XCTestCase {
         control.view.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
         control.update(initial, theme: .light, animated: false)
         let view = try XCTUnwrap(control.focusTarget.flatMap(ChatInputTextView.owner(of:))?.textView)
+        view.history.undo()
         XCTAssertEqual(Array(view.string.utf16), Array(composed.utf16))
         control.update(try field(decomposed), theme: .light, animated: false)
         XCTAssertEqual(Array(view.string.utf16), Array(decomposed.utf16))
@@ -45,5 +46,7 @@ final class UnicodeDraftTests: XCTestCase {
         XCTAssertEqual(updates.count, 1)
         guard case let .record(record)? = updates.last else { return XCTFail() }
         XCTAssertEqual(Array(try XCTUnwrap(record["text"]?.asString).utf16), Array(composed.utf16))
+        while view.history.canUndo { view.history.undo() }
+        XCTAssertEqual(Array(view.string.utf16), Array(composed.utf16))
     }
 }

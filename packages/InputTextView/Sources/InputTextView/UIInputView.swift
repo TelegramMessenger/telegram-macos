@@ -264,8 +264,6 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
 
     }
     
-    public func chatInputTextViewDidBeginEditing() {}
-    public func chatInputTextViewDidFinishEditing() {}
     public func chatInputTextView(shouldChangeTextIn _: NSRange, replacementText text: String) -> Bool { allowsInput(text) }
     public func inputTextCanTransform() -> Bool { interactions.canTransform }
     public func inputTextSimpleTransform() -> Bool { interactions.simpleTransform }
@@ -549,15 +547,15 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
     
     
-    public func set(_ input: ChatTextInputState, correcting: Bool = false) {
+    public func set(_ input: ChatTextInputState, correcting: Bool = false, startsHistory: Bool = false) {
         if passNext {
             if correcting { correction = input }
             return
         }
-        let inputState = input.textInputState()
-        if self.interactions.presentation != inputState {
-            self.interactions.setPresentation(inputState)
-        }
+        let input = input.textInputState()
+        guard interactions.presentation != input else { return }
+        interactions.setPresentation(input)
+        if startsHistory, !inputView.isApplyingHistory { view.removeAllUndoActions() }
     }
     
     private enum InputUpdateReason {

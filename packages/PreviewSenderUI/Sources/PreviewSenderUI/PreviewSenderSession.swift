@@ -689,12 +689,12 @@ private final class PreviewSenderSession {
         }
 
         if let caption {
-            textView.set(caption)
+            textView.set(caption, startsHistory: true)
         } else {
             let input = chat.presentation.interfaceState.inputState
             temporaryInputState = input
             setMessageEffect(chat.presentation.interfaceState.messageEffect)
-            textView.set(input)
+            textView.set(input, startsHistory: true)
             chat.setSendWindowText { [weak draft] in draft?.presentation.effectiveInput }
             chat.update {
                 $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState()).withUpdatedMessageEffect(nil) }
