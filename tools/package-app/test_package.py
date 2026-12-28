@@ -609,7 +609,10 @@ class TelegramPackageTests(unittest.TestCase):
             package.copy_data(root, "en.lproj/Localizable.strings", output)
             self.assertEqual(strings.read_bytes(), text)
             data = (output / source.name / strings.name).read_bytes()
-            self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"Window": "Window"})
+            if package.SYSTEM == "Darwin":
+                self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"Window": "Window"})
+            else:
+                self.assertEqual(data, text)
 
     @unittest.skipUnless(package.SYSTEM == "Linux", "WebKitGTK runs on Linux")
     def test_webkit_is_packed_as_an_executable_beside_telegram(self):

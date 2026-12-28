@@ -365,7 +365,10 @@ def copy_data(tree, pattern, output):
         if folder != output and folder.is_symlink():
             folder.unlink()
         folder.mkdir(exist_ok=True)
-        if source.parent.name == "en.lproj" and source.name == "Localizable.strings":
+        # Apple platforms use binary property lists for the English strings
+        # bundle. Linux and Windows ship the UTF-16 strings file directly so
+        # packaging never depends on Apple's `plutil`.
+        if SYSTEM == "Darwin" and source.parent.name == "en.lproj" and source.name == "Localizable.strings":
             run("plutil", "-convert", "binary1", "-o", folder / source.name, source)
         elif source.is_dir():
             shutil.copytree(source, folder / source.name)
