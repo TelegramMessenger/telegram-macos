@@ -148,14 +148,9 @@ func repostLayout(r, w) {
         "textOn": r.textVisible, "textSpans": body.spans]
 }
 
-func endsLeft(spans, width, more) {
-    let second = text.lines(join(map(spans, s => s.text), ""), 13, width)[1]
-    return second != nil && text.frames(second.text, 13, max(1, width - more), 1)[0].rtl == true
-}
-
 on setCaption(f, w) {
     let h = f.on ? min(f.textH + 20, 228) : 0
-    let left = f.more != nil ? endsLeft(f.text, w - 20, f.more.w) : f.revealed == true && f.spoken == cap.spoken && cap.endsLeft == true
+    let left = f.more != nil ? f.more.rtl == true : f.revealed == true && f.spoken == cap.spoken && cap.endsLeft == true
     cap = [...f, "endsLeft": left, "appear": f.appear == true && f.spoken != cap.spoken, "h": h, "repost": f.repost == nil ? ["on": false] : repostLayout(f.repost, w)]
 }
 
