@@ -343,7 +343,10 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertFalse(share.possibilityPerformTo(person(bot: true)))
         XCTAssertEqual(replies, [])
         _ = share.perform(to: [friend], threadId: nil).start()
-        waitUntil("The page hears that the timer is applied to the chosen chat") { replies == [true] && server.pending.with { $0.map(\.payload) } == [Api.functions.messages.setHistoryTTL(peer: .inputPeerUser(.init(userId: 42, accessHash: 1)), period: 86400).1.makeData()] }
+        waitUntil("The chosen chat is asked for") { server.pending.with { $0.map(\.payload) } == [Api.functions.messages.setHistoryTTL(peer: .inputPeerUser(.init(userId: 42, accessHash: 1)), period: 86400).1.makeData()] }
+        XCTAssertEqual(replies, [])
+        server.refuse("CHAT_ADMIN_REQUIRED")
+        waitUntil("A timer that was refused is not applied") { replies == [false] && notices == 1 && share.successText.isEmpty }
     }
 
     func testASimilarBotHasItsNameAndItsUsers() throws {
