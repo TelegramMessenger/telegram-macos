@@ -1,6 +1,7 @@
-use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK};
+use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK, Stats};
 use super::film::{Film, PixelBox};
 use super::pixels::{Color, Covers, byte, cover, lay, share};
+use super::region::Rect;
 use super::shade::Shade;
 use super::texture::TexturePixels;
 use super::words::Blend;
@@ -108,6 +109,7 @@ impl Sheet {
 pub struct Canvas {
     pub budget: Budget,
     pub window: Area,
+    pub is_probe: bool,
     width: usize,
     height: usize,
     room: Point,
@@ -131,6 +133,7 @@ impl Canvas {
         Ok(Self {
             budget: Budget::new(limits),
             window: Area::ALL,
+            is_probe: false,
             width,
             height,
             room: size,
@@ -144,26 +147,64 @@ impl Canvas {
         })
     }
 
-    pub(super) fn open_tile(&mut self, size: [usize; 2]) -> Option<Self> {
+    pub fn new_probe(size: [f64; 2], limits: Limits) -> Result<Self, Error> {
+        let [width, height] = size.map(f64::ceil);
+        let fits = |side: f64| (1.0..=LONGEST_SIDE).contains(&side);
+        if !(fits(width) && fits(height) && width * height <= MOST_PIXELS) {
+            return Err(Error::Refused);
+        }
+        let (width, height) = (width as usize, height as usize);
+        Ok(Self {
+            budget: Budget::new(limits),
+            window: Area::ALL,
+            is_probe: true,
+            width,
+            height,
+            room: size,
+            coverage: Coverage::new(1, 1),
+            top: Sheet { depth: 4, values: Vec::new(), area: Area::NONE, window: Area::ALL, number: 0, hold: None },
+            layers: Vec::new(),
+            spare: Vec::new(),
+            made: 0,
+            veils: 0,
+            colors: Vec::new(),
+        })
+    }
+
+    pub(super) fn open_tile(&mut self, size: [usize; 2]) -> Option<Box<Self>> {
         let count = size[0].checked_mul(size[1])?;
         if !self.budget.allows(1 + count / PIXELS_PER_WORK) {
             return None;
         }
         let hold = self.budget.hold(count * 4)?;
-        let mut tile = Self::new(size.map(|side| side as f64), Limits { work: 0, bytes: 0 }).ok()?;
+        let raw = if self.is_probe {
+            Self::new_probe(size.map(|side| side as f64), Limits { work: 0, bytes: 0 }).ok()?
+        } else {
+            Self::new(size.map(|side| side as f64), Limits { work: 0, bytes: 0 }).ok()?
+        };
+        let mut tile = Box::new(raw);
         tile.top.hold = Some(hold);
         std::mem::swap(&mut self.budget, &mut tile.budget);
         Some(tile)
     }
 
-    pub(super) fn finish_tile(&mut self, mut tile: Self, drawn: bool) -> Option<TexturePixels> {
+    pub(super) fn finish_tile(&mut self, mut tile: Box<Self>, drawn: bool) -> Option<TexturePixels> {
         std::mem::swap(&mut self.budget, &mut tile.budget);
         if !drawn || !self.budget.allows(1 + tile.width * tile.height / PIXELS_PER_WORK) {
             return None;
         }
+        if self.is_probe {
+            return Some(TexturePixels { size: [1, 1], bytes: vec![0; 4], _hold: tile.top.hold? });
+        }
         let room_for_texture = self.budget.hold(tile.top.values.len())?;
         drop(room_for_texture);
         Some(TexturePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top.hold? })
+    }
+
+    pub(super) fn finish_probe_film(&mut self, mut canvas: Box<Self>) -> bool {
+        std::mem::swap(&mut self.budget, &mut canvas.budget);
+        let bytes = canvas.width.saturating_mul(canvas.height).saturating_mul(8);
+        !self.budget.is_full() && self.budget.has_room(bytes)
     }
 
     pub(super) fn corners(&self) -> [Point; 4] {
@@ -171,7 +212,7 @@ impl Canvas {
         [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]]
     }
 
-    pub(super) fn finish_film(&mut self, mut canvas: Self, offset: [i32; 2]) -> Option<Film> {
+    pub(super) fn finish_film(&mut self, mut canvas: Box<Self>, offset: [i32; 2]) -> Option<Film> {
         std::mem::swap(&mut self.budget, &mut canvas.budget);
         let sheet = canvas.top;
         let area = PixelBox::from_ranges(sheet.area.columns(), sheet.area.rows());
@@ -179,22 +220,48 @@ impl Canvas {
     }
 
     pub fn image(self) -> Result<Image, Error> {
+        self.finish().map(|(image, _)| image)
+    }
+
+    pub fn finish(self) -> Result<(Image, Stats), Error> {
+        let stats = self.budget.stats();
         if self.budget.leaves_out() {
             Err(Error::LeftOut)
         } else if self.budget.is_full() {
             Err(Error::Refused)
         } else {
-            Ok(Image { width: self.width, height: self.height, pixels: self.top.values })
+            Ok((Image { width: self.width, height: self.height, pixels: self.top.values }, stats))
         }
     }
 
     pub fn paint(&mut self, polygons: &Contours, rule: Rule, shade: &Shade, veil: Option<&Sheet>) {
-        if !shade.is_visible() || self.budget.is_full() {
+        if self.is_probe || !shade.is_visible() || self.budget.is_full() {
             return;
         }
         let lines = self.coverage.take(polygons, rule);
         if !self.budget.allows_lines(lines) {
             return;
+        }
+        if matches!(shade, Shade::Texture(_)) {
+            let mut points = polygons.iter().flatten().copied();
+            let area = if let Some(first) = points.next() {
+                let mut low = first;
+                let mut high = first;
+                for point in points {
+                    low = [low[0].min(point[0]), low[1].min(point[1])];
+                    high = [high[0].max(point[0]), high[1].max(point[1])];
+                }
+                PixelBox::from(Rect { low: low.map(|v| v - 1.0), high: high.map(|v| v + 1.0) })
+                    .clamped(PixelBox::from_ranges(0..self.width, 0..self.height))
+            } else {
+                PixelBox::EMPTY
+            };
+            let need =
+                area.axis(1).len() as u128 * 2 + area.count() as u128 * shade.cost() as u128 / PIXELS_PER_WORK as u128;
+            if need >= self.budget.left() {
+                self.budget.refuse();
+                return;
+            }
         }
         let ink = if let Shade::Solid(color) = shade { Some(Ink::new(*color)) } else { None };
         let repeat = shade.same_on_each_row();
@@ -236,6 +303,9 @@ impl Canvas {
     }
 
     pub fn begin(&mut self) -> bool {
+        if self.is_probe {
+            return true;
+        }
         let Some(sheet) = self.sheet(4) else {
             return false;
         };
@@ -274,7 +344,7 @@ impl Canvas {
     }
 
     pub fn end(&mut self, opacity: f32, veil: Option<&Sheet>, blend: Blend, is_extra: bool) {
-        if self.budget.is_full() {
+        if self.is_probe || self.budget.is_full() {
             return;
         }
         let Some(sheet) = self.close() else {
@@ -326,7 +396,7 @@ impl Canvas {
     }
 
     pub fn end_as_veil(&mut self, is_alpha: bool, veil: Option<&Sheet>) -> Option<Sheet> {
-        if self.budget.is_full() {
+        if self.is_probe || self.budget.is_full() {
             return None;
         }
         let sheet = self.close()?;
