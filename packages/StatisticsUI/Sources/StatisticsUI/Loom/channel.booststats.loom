@@ -207,7 +207,7 @@ FillScreen(bottom: 0) {
                             }.onTap { navigate.giveaway(peerId, prize.id, isGroup) }
                         }
                     }
-                    Header(text: l10n("Channel.BoostsStats.Prepaid.Info"))
+                    Footer(text: l10n("Channel.BoostsStats.Prepaid.Info"))
                 }
                 if data.boosterCount != nil && (count(data.boosters) > 0 || data.loadingMore != true) {
                     SectionGap()
