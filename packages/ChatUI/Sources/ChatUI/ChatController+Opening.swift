@@ -17,6 +17,7 @@ extension ChatController {
         guard !reuse(chat) else { return }
         func show<C: AccountContextProtocol>(_ context: C) { ChatController<C>.navigate(chat, in: context) }
         let owner: any AccountContextProtocol = (AppActions.perform(.featureExternalContext, context, chat.location.peerId) ?? nil) ?? context
+        if owner !== context, LoomModals.controllers(in: owner.window).contains(where: { $0.modal?.isClosing == false }) { return owner.window.makeKeyAndOrderFront(nil) }
         show(owner)
     }
 
@@ -80,7 +81,6 @@ extension ChatController {
         defer { presentation?.end() }
         let navigation = context.isExternal ? context.bindings.rootNavigation() : chat.navigation
         context.window.makeKeyAndOrderFront(nil)
-        if context.isExternal, LoomModals.controllers(in: context.window).contains(where: { $0.holdsInput }) { return }
         let visit = NewsRecommendationVisit(attribution: chat.news.recommendation, translation: chat.news.translation)
         var hold: LoomTypingHold? = holdTyping()
         let open = { [weak navigation] in

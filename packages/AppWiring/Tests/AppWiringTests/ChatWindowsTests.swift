@@ -191,13 +191,13 @@ final class ChatWindowsTests: WiringTestCase {
         wait(for: [ended], timeout: 5)
     }
 
-    func testAChosenChatDoesNotReplaceTheOneUnderAnUnsentSheetInItsWindow() throws {
+    func testAChosenChatDoesNotReplaceTheOneUnderASheetInItsWindow() throws {
         try open(accounts: 1)
         AppActions.register(.chatOpen) { ChatController<WiredAccount>.open($1, in: $0 as! WiredAccount) }
         defer { AppActions.unregister(.chatOpen) }
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         request(friend)
-        let sheet = LoomScreenModal(try LoomScreenController(.source("meta holdsInput = true\nRect()"), environment: environment))
+        let sheet = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
         XCTAssertTrue(LoomScreens.present(sheet, for: made[0], style: .overlay.animated(false)))
         defer { LoomModals.closeAll(in: made[0]) }
         var opened: [PeerId] = []
