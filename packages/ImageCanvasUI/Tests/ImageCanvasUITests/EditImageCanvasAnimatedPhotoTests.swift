@@ -20,7 +20,7 @@ final class EditImageCanvasAnimatedPhotoTests: XCTestCase {
             _ = asked.modify { $0 + [Double(index) / 30] }
             let colors: [[UInt8]] = [[0, 0, 255, 255], [0, 255, 0, 255], [255, 0, 0, 255], [moves ? UInt8(index % 200) : 0, 255, 255, 255]]
             let rows = [0, 2].map { line in (0 ..< 2).flatMap { side in Array(repeating: colors[line + side], count: Int(width) / 2).joined() } }
-            for y in 0 ..< Int(height) { pixels.withUnsafeMutableBytes { $0[(y * Int(bytesPerRow))...].copyBytes(from: rows[y * 2 / Int(height)]) } }
+            for y in 0 ..< Int(height) { pixels.replaceSubrange((y * Int(bytesPerRow)) ..< (y * Int(bytesPerRow) + Int(width) / 2 * 8), with: rows[y * 2 / Int(height)]) }
             return true
         }
     }
