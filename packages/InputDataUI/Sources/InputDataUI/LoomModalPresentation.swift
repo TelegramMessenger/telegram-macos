@@ -202,6 +202,9 @@ public enum LoomModals {
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
         LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }
+    public static func holds(_ window: PlatformWindow) -> Bool {
+        window.hasSheet || Platform.current.filePanels.isOpen(over: window) || controllers(in: window).contains { $0.modal?.isClosing == false }
+    }
     public static func hasDialog(in window: PlatformWindow) -> Bool { presented(in: window).contains { ($0.content as? ModalPresentable)?.redirectMouseAfterClosing != true } }
     public static func find<T: AnyObject>(_ type: T.Type, above controller: AnyObject? = nil) -> T? {
         let stack = LoomDocumentModal.presented.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0

@@ -101,3 +101,11 @@ open class StandInServices {
     public var compositor: PlatformCompositor { base.compositor }
     public func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
 }
+
+public func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String = { _ in "chosen" }) -> String {
+    switch result {
+    case let .chosen(chosen): return value(chosen)
+    case .cancelled: return "cancelled"
+    case .failed: return "failed"
+    }
+}
