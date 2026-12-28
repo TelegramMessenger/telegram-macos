@@ -497,3 +497,20 @@ test "dragging the controls after a resize starts from the restored position" {
     expect(element("controlsPanel").frame.x == controlsX() - 20)
     expect(element("controlsPanel").frame.y == controlsY() - 10)
 }
+
+test "a premium account turns ads off from the countdown once the server agrees" {
+    scenario("countdown")
+    tap("adClose")
+    expectCall("messages.setSponsoredEnabled", args: [false], count: 1)
+    expectCall("ui.publish", args: [["hideAd"]], count: 1)
+    expectCall("ui.toast", args: ["You will no longer see ads from Telegram."], count: 1)
+}
+
+test "an ad that the server refuses to turn off stays and says so" {
+    scenario("countdownRefused")
+    tap("adClose")
+    expectCall("messages.setSponsoredEnabled", args: [false], count: 1)
+    expectCall("ui.publish", args: [["hideAd"]], count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
