@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import codecs
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 
 ENGLISH_CATALOG = Path("Telegram-Mac/en.lproj/Localizable.strings")
-TRIVIA = re.compile(r"(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)*")
+TRIVIA = re.compile(r"(?:\s+|//[^\r\n]*|/\*[\s\S]*?\*/)*")
+LINE_BREAK = re.compile(r"\r\n|\r|\n")
 QUOTED = re.compile(r'"(?:[^"\\]|\\[\s\S])*"')
 ESCAPE = re.compile(r"\\(?:U[\da-fA-F]{4}|[0-7]{1,3}|[\s\S])")
 BARE_KEY = re.compile(r"[A-Za-z0-9_$/:.\-]+")
@@ -84,7 +86,13 @@ def quoted_entry(source, start, bare_keys=False):
 
 def read_catalog(path, bare_keys=False):
     try:
-        source = path.read_bytes().decode("utf-16") if bare_keys else path.read_text(encoding="utf-16")
+        if bare_keys:
+            raw_bytes = path.read_bytes()
+            if not raw_bytes.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+                raise CatalogError(f"{path}:1: expected a UTF-16 localization catalog with a BOM")
+            source = raw_bytes.decode("utf-16")
+        else:
+            source = path.read_text(encoding="utf-16")
     except UnicodeError as error:
         raise CatalogError(f"{path}:1: expected a UTF-16 localization catalog with a BOM") from error
     result = {}
@@ -92,7 +100,7 @@ def read_catalog(path, bare_keys=False):
     line = 1
     while offset < len(source):
         trivia = TRIVIA.match(source, offset)
-        line += trivia.group().count("\n")
+        line += len(LINE_BREAK.findall(trivia.group()))
         offset = trivia.end()
         if offset == len(source):
             break
@@ -108,7 +116,7 @@ def read_catalog(path, bare_keys=False):
         if key in result:
             raise CatalogError(f"{path}:{line}: duplicate localization key {key!r} already defined on line {result[key].line}")
         result[key] = RawEntry(key, value, line, annotations)
-        line += source.count("\n", offset, end)
+        line += len(LINE_BREAK.findall(source, offset, end))
         offset = end
     return result
 
@@ -181,7 +189,7 @@ def typed_name(raw):
     prefix, dot, suffix = key.partition(".")
     namespace, member = (swift_name(prefix), swift_name(suffix)) if dot else ("unscoped", swift_name(prefix))
     member = raw.annotations.get("accessor", member)
-    if not IDENTIFIER.fullmatch(namespace) or not IDENTIFIER.fullmatch(member):
+    if not IDENTIFIER.fullmatch(namespace) or not IDENTIFIER.fullmatch(member) or member == "_":
         raise CatalogError(f"invalid Swift accessor name for {raw.key!r}")
     return f"{escaped(namespace)}.{escaped(member)}"
 
