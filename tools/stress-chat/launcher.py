@@ -78,11 +78,20 @@ def stop():
                 raise ValueError("fw is running a different app")
             subprocess.run(["fw", "app", "stop"], check=True)
         else:
-            os.kill(pid, signal.SIGTERM)
-            for _ in range(60):
-                if marker not in process_command(pid):
+            for force in (False, True):
+                if force:
+                    print(f"Stress chat process {pid} ignored SIGTERM, killing it", file=sys.stderr, flush=True)
+                try:
+                    os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM) if force else signal.SIGTERM)
+                except ProcessLookupError:
                     break
-                time.sleep(0.1)
+                for _ in range(60):
+                    if marker not in process_command(pid):
+                        break
+                    time.sleep(0.1)
+                else:
+                    continue
+                break
             else:
                 raise ValueError(f"Stress chat process {pid} did not stop")
     home = CACHE / "sessions" / info["session"]

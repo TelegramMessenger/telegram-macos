@@ -1,5 +1,6 @@
 import json
 import os
+import signal
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,4 +76,25 @@ class LauncherTests(unittest.TestCase):
             with patch.object(launcher, "STATE", state), patch.object(launcher, "process_command", return_value="Telegram"), patch.object(os, "kill") as kill:
                 launcher.stop()
                 kill.assert_not_called()
+                self.assertFalse(state.exists())
+
+    def test_stop_kills_its_app_that_ignores_sigterm(self):
+        for exits_after in (1, 2, None):
+            with self.subTest(exits_after=exits_after), tempfile.TemporaryDirectory() as folder:
+                state = Path(folder) / "running.json"
+                session = "stress-0123456789"
+                state.write_text(json.dumps(dict(pid=123, marker=session, session=session)))
+                sent = []
+
+                def kill(pid, sig):
+                    sent.append(sig)
+                    if exits_after is None:
+                        raise ProcessLookupError
+
+                with patch.multiple(launcher, FARM=None, CACHE=Path(folder), STATE=state), \
+                     patch.object(launcher, "process_command", side_effect=lambda pid: "" if len(sent) == exits_after else session), \
+                     patch.object(os, "kill", side_effect=kill), patch.object(launcher.time, "sleep"), patch("sys.stderr"):
+                    launcher.stop()
+                forced = getattr(signal, "SIGKILL", signal.SIGTERM)
+                self.assertEqual(sent, [signal.SIGTERM, forced] if exits_after == 2 else [signal.SIGTERM])
                 self.assertFalse(state.exists())

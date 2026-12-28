@@ -1,5 +1,12 @@
+import subprocess
+import sys
+import tempfile
+import threading
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
+import glitches
 from glitches import Detector, Frame, Row
 
 
@@ -210,3 +217,32 @@ class ReplayTests(unittest.TestCase):
             resized["groups"] = [("resize", samples)]
             glitches.analyze(folder, resized)
             self.assertEqual(json.loads(report.read_text())["gestures"], {"resize": 8})
+
+
+class DecodeTests(unittest.TestCase):
+    def test_error_between_frames_is_raised_and_the_decoder_stops(self):
+        start = subprocess.Popen
+        decoders, hung = [], []
+
+        def echo(command, **kwargs):
+            # Stands in for ffmpeg: one large output frame for each large input frame.
+            decoder = start([sys.executable, "-c", "import shutil, sys; shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)"], **kwargs)
+            decoders.append(decoder)
+            return decoder
+
+        def stop_hung_decoder():
+            hung.append(True)
+            decoders[0].kill()
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "frame.jpg").write_bytes(bytes(glitches.WIDTH * glitches.HEIGHT))
+            sample = [0, 0, 0, 0, [], [], 0, 1, {"image": "frame.jpg", "rows": []}]  # no "bounds"
+            watchdog = threading.Timer(10, stop_hung_decoder)
+            watchdog.start()
+            try:
+                with patch.object(glitches.subprocess, "Popen", side_effect=echo), self.assertRaises(KeyError):
+                    list(glitches.decode([sample] * 40, Path(folder), []))
+            finally:
+                watchdog.cancel()
+        self.assertFalse(hung, "decode waited for a writer that could not finish")
+        self.assertIsNotNone(decoders[0].poll())

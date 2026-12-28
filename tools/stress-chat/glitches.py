@@ -206,25 +206,30 @@ def decode(samples, folder, plan):
                     proc.stdin.write((folder / sample[8]["image"]).read_bytes())
         with ThreadPoolExecutor(max_workers=1) as pool:
             writer = pool.submit(feed)
-            for sample in samples:
-                pixels = proc.stdout.read(WIDTH * HEIGHT)
-                if len(pixels) != WIDTH * HEIGHT:
-                    raise ValueError("ffmpeg did not decode every captured frame")
-                meta = sample[8]
-                rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],
-                                    patch(pixels, meta["bounds"], row), x=row[3], width=row[5]) for row in meta["rows"]}
-                pins = {key: (n, y, anchor) for key, n, y, anchor in meta.get("pins", [])}
-                tiles = {}
-                for row in meta.get("tiles", []):
-                    if row[7] or min(row[5:7]) < 36:
-                        continue
-                    message = row[0]
-                    recipe = plan[(message - 1) % len(plan)]
-                    key = (message, sum(n == message for n, _ in tiles))
-                    tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
-                                     patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
-                yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta, pixels, tuple(meta["bounds"]))
-            writer.result()
+            try:
+                for sample in samples:
+                    pixels = proc.stdout.read(WIDTH * HEIGHT)
+                    if len(pixels) != WIDTH * HEIGHT:
+                        raise ValueError("ffmpeg did not decode every captured frame")
+                    meta = sample[8]
+                    rows = {row[0]: Row(row[0], plan[(row[0] - 1) % len(plan)]["kind"], row[1], row[2],
+                                        patch(pixels, meta["bounds"], row), x=row[3], width=row[5]) for row in meta["rows"]}
+                    pins = {key: (n, y, anchor) for key, n, y, anchor in meta.get("pins", [])}
+                    tiles = {}
+                    for row in meta.get("tiles", []):
+                        if row[7] or min(row[5:7]) < 36:
+                            continue
+                        message = row[0]
+                        recipe = plan[(message - 1) % len(plan)]
+                        key = (message, sum(n == message for n, _ in tiles))
+                        tiles[key] = Row(message, recipe["kind"], row[1] + row[4], row[6],
+                                         patch(pixels, meta["bounds"], row, tile=True), recipe.get("video", False))
+                    yield Frame(sample[0], meta["image"], rows, pins, meta["bounds"][3], tiles, "inputTime" not in meta, pixels, tuple(meta["bounds"]))
+                writer.result()
+            except BaseException:
+                # The writer can block on a pipe that nobody drains, and the pool would wait for it.
+                proc.kill()
+                raise
         if proc.wait() != 0:
             raise ValueError("Frame decoder failed")
 
