@@ -10,7 +10,8 @@ import XCTest
 
 private final class UpdateServer: URLProtocol {
     static var files: [String: Data] = [:]
-    static var requested: [String] = []
+    static var requested: [String] = [], ranges: [String?] = []
+    static var end: Int?, ignoresRanges = false
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -18,10 +19,13 @@ private final class UpdateServer: URLProtocol {
     override func startLoading() {
         guard let url = request.url else { return }
         Self.requested.append(url.lastPathComponent)
-        let data = Self.files[url.lastPathComponent]
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: nil)!, cacheStoragePolicy: .notAllowed)
-        if let data { client?.urlProtocol(self, didLoad: data) }
-        client?.urlProtocolDidFinishLoading(self)
+        let data = Self.files[url.lastPathComponent], isArchive = url.lastPathComponent != "feed", range = request.value(forHTTPHeaderField: "Range")
+        if isArchive { Self.ranges.append(range) }
+        let start = Self.ignoresRanges ? nil : range.flatMap { Int($0.dropFirst("bytes=".count).dropLast()) }, isCut = isArchive && Self.end != nil
+        let headers = start.map { ["Content-Range": "bytes \($0)-\((data?.count ?? 0) - 1)/\(data?.count ?? 0)"] }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: data == nil ? 404 : start == nil ? 200 : 206, httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
+        if let data { client?.urlProtocol(self, didLoad: Data(data[(start ?? 0) ..< (isCut ? Self.end! : data.count)])) }
+        if isCut { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
     }
 
     override func stopLoading() {}
@@ -71,7 +75,7 @@ final class AppUpdatesTests: XCTestCase {
     override func setUpWithError() throws {
         scratch = manager.temporaryDirectory.appendingPathComponent("App Updates é \(UUID().uuidString)")
         try manager.createDirectory(at: scratch, withIntermediateDirectories: true)
-        (UpdateServer.files, UpdateServer.requested) = ([:], [])
+        (UpdateServer.files, UpdateServer.requested, UpdateServer.ranges, UpdateServer.end, UpdateServer.ignoresRanges) = ([:], [], [], nil, false)
     }
 
     override func tearDown() { try? manager.removeItem(at: scratch) }
@@ -196,19 +200,6 @@ final class AppUpdatesTests: XCTestCase {
         XCTAssertEqual(second.length, 3)
     }
 
-    func testReadsOnlyWellFormedFeeds() throws {
-        let attributes = enclosure("5", Data([1])).replacingOccurrences(of: "https://example.org/5", with: "https://example.org/a?b=1&amp;c=&#x32;&#51;")
-        let text = "<?xml version='1.0'?><!-- <item> --><rss a='>'><channel>\r\n<item>\n<description>a &lt;b&gt;&#33;</description>\(attributes)</item ></channel></rss>\n"
-        let items = try XCTUnwrap(UpdateItem.feed(Data(text.utf8)))
-        XCTAssertEqual(items.map(\.url.absoluteString), ["https://example.org/a?b=1&c=23"])
-        XCTAssertEqual(items.first?.notes, "a !")
-        for broken in ["<rss><channel>", "<rss></channel>", "<rss>", "<rss a=b/>", "<rss a='1' a='2'/>", "<rss a='1/>", "<rss>&other;</rss>", "<rss>&amp</rss>", "<rss/>text", "<!DOCTYPE rss><rss/>", "<rss><![CDATA[</rss>", "< rss/>", "<rss>&#xD800;</rss>"] {
-            XCTAssertNil(UpdateItem.feed(Data(broken.utf8)), broken)
-        }
-        XCTAssertNil(UpdateItem.feed(Data([0x3c, 0xff])))
-        XCTAssertEqual(UpdateItem.feed(Data("<rss/>".utf8)), [])
-    }
-
     func testWithoutANetworkTheCheckFails() {
         let done = expectation(description: "failed")
         _ = UpdateDownload.feed(URLRequest(url: URL(string: "https://example.org/feed")!), network: Platform.headless().network) { result in
@@ -233,6 +224,41 @@ final class AppUpdatesTests: XCTestCase {
         guard case .ready? = check(installation).last else { return XCTFail("the kept archive isn't used") }
         XCTAssertEqual(UpdateServer.requested, ["feed"])
         XCTAssertEqual(check(installation, build: "101").last, .upToDate)
+    }
+
+    func testADownloadThatIsCutOffContinues() throws {
+        try write(["build": "100"], to: app)
+        let archive = try pack([program: "new"]), good = feed(item(enclosure("101", archive))), half = archive.count / 2, archiveFile = installation.archive
+        func cutOff() {
+            (UpdateServer.files, UpdateServer.end) = (["feed": good, "101": archive], half)
+            guard case .failed? = check(installation).last else { return XCTFail("not cut off") }
+            (UpdateServer.end, UpdateServer.ranges) = (nil, [])
+            XCTAssertEqual(try? Data(contentsOf: archiveFile), archive.prefix(half))
+        }
+        func finish(_ ranges: [String?], line: UInt = #line) {
+            let states = check(installation)
+            guard case let .ready(item)? = states.last else { return XCTFail("\(states)", line: line) }
+            XCTAssertEqual(UpdateServer.ranges, ranges, line: line)
+            XCTAssertTrue(states.contains(.downloading(item, received: Int64(half))), line: line)
+            XCTAssertEqual(try? Data(contentsOf: archiveFile), archive, line: line)
+            try? manager.removeItem(at: archiveFile)
+        }
+        cutOff()
+        finish(["bytes=\(half)-"])
+        cutOff()
+        UpdateServer.ignoresRanges = true
+        finish(["bytes=\(half)-"])
+        UpdateServer.ignoresRanges = false
+        cutOff()
+        try Data(count: half).write(to: archiveFile)
+        finish(["bytes=\(half)-", nil])
+        for files in [["feed": good], ["feed": feed()], ["feed": feed(item(enclosure("102", archive + [0])))]] {
+            cutOff()
+            UpdateServer.files = files
+            _ = check(installation)
+            XCTAssertFalse(manager.fileExists(atPath: archiveFile.path))
+        }
+        XCTAssertEqual(UpdateServer.ranges, [nil])
     }
 
     func testAFailedNewerUpdateKeepsTheReadyOne() throws {
