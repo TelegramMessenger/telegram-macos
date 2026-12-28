@@ -14,7 +14,7 @@ import XCTest
 
 final class DraftTests: XCTestCase {
     private static var usedLater: (start: TelegramStart, logger: Logger)?
-    private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
+    private let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
 
     private func read<T>(_ signal: Signal<T, NoError>) -> T? {
         var result: T?

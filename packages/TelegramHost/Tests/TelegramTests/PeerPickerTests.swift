@@ -1,9 +1,9 @@
 import HiddenChats
-import Postbox
+import TelegramCore
 import XCTest
 
 final class PeerPickerTests: XCTestCase {
-    private let hidden = PeerId(1), open = PeerId(2)
+    private let hidden = EnginePeer.Id(1), open = EnginePeer.Id(2)
 
     func testThePickerLeavesOutHiddenChats() {
         let picker = HiddenChatsVisibility(hiddenPeerIds: [hidden], privatePeerIds: nil)
