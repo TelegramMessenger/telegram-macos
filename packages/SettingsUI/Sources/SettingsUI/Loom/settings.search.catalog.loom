@@ -113,7 +113,8 @@ func dataEntries() {
         entry("data", 4, "DataAndStorage.NetworkUsage", "Data.NetworkUsage", [section], page("settings.network_usage")),
         entry("data", 7, "DataAndStorage.AutomaticDownload.Reset", "Data.AutoDownloadReset", [section], spot(screen, "reset")),
         entry("data", 8, "DataAndStorage.Autoplay.GIFs", "Data.AutoplayGifs", autoplay, spot(screen, "autoplayGifs")),
-        entry("data", 9, "DataAndStorage.Autoplay.Videos", "Data.AutoplayVideos", autoplay, spot(screen, "autoplayVideos"))
+        entry("data", 9, "DataAndStorage.Autoplay.Videos", "Data.AutoplayVideos", autoplay, spot(screen, "autoplayVideos")),
+        entry("data", 10, "DataAndStorage.DownloadFolder", nil, [section], spot(screen, "folder"))
     ]
 }
 
@@ -135,9 +136,19 @@ func appearanceEntries() {
         entry("appearance", 2, "GeneralSettings.ChatBackground", "Appearance.ChatBackground", root, ["kind": "chatBackground"]),
         entry("appearance", 5, "Appearance.Settings.AutoNight", "Appearance.AutoNightTheme", root, page("settings.autonight")),
         entry("appearance", 8, "AppearanceSettings.ColorTheme.Header", "Appearance.ColorTheme", root, spot(screen, "theme_accent_list")),
-        entry("appearance", 7, "AppearanceSettings.ChatView.Header", "Appearance.ChatMode", root, spot(screen, "theme_chat_mode"))
+        entry("appearance", 7, "AppearanceSettings.ChatView.Header", "Appearance.ChatMode", root, spot(screen, "theme_chat_mode")),
+        entry("appearance", 9, "Appearance.Settings.DarkMode", nil, root, spot(screen, "theme_night_mode")),
+        entry("appearance", 10, "Appearance.Settings.InterfaceScale.Default", nil, root, spot(screen, "scale"))
     ]
 }
+
+// Rows of General, each opened at its own place. Their numbers are stored with recent searches: add at the end only.
+let generalRows = [
+    ["spellWhileTyping", "GeneralSettings.Spelling.CheckWhileTyping"], ["spellAuto", "GeneralSettings.Spelling.CheckSpellingAutomatically"],
+    ["smartQuotes", "hQb-2v-fYv.title"], ["emojiReplacements", "GeneralSettings.EmojiReplacements"], ["bigEmoji", "GeneralSettings.BigEmoji"],
+    ["statusBar", "GeneralSettings.StatusBarItem"], ["previewChats", "GeneralSettings.PreviewChats.Text"], ["rtf", "GeneralSettings.CopyRTF"],
+    ["largePhotos", "GeneralSettings.SendLargePhotos"], ["sendEnter", "GeneralSettings.SendByEnter"], ["profileId", "GeneralSettings.ShowProfileId.Text"]
+]
 
 func generalEntries() {
     let root = ["AccountSettings.General"]
@@ -149,7 +160,7 @@ func generalEntries() {
         entry("general", 6, "GeneralSettings.Shortcuts", nil, root, page("settings.shortcuts")),
         [...entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), "alternate": texts(["AccountSettings.SpeakersAndCamera"])],
         [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"]
-    ]
+    ] + map(generalRows, (row, i) => entry("general", 9 + i, row[1], nil, root, spot("settings.general", row[0])))
 }
 
 func languageEntries(languages) =
