@@ -11,6 +11,15 @@ import requirements
 
 @unittest.skipUnless(sys.platform == "linux" and shutil.which("pkg-config"), "requires Linux and pkg-config")
 class LinuxRequirementsTests(unittest.TestCase):
+    def test_preflight_requires_nm_only_on_linux_with_prebuilt_libraries(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"PATH": folder}):
+            for system in ("Linux", "Windows", "Darwin"):
+                with self.subTest(system=system):
+                    with self.assertRaises(SystemExit) as error:
+                        requirements.check(Path(folder), system, None, (), ())
+                    missing = [line for line in str(error.exception).splitlines() if line.startswith("- missing programs:")]
+                    self.assertEqual(missing, ["- missing programs: cc, nm"] if system == "Linux" else [])
+
     def test_pkg_config_checks_available_libraries_together(self):
         libraries = {"a": ("liba", "a"), "b": ("libb", "b")}
         with patch.object(requirements.shutil, "which", return_value="/bin/tool"), \
