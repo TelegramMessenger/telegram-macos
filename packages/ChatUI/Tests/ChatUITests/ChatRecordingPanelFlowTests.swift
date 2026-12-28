@@ -149,46 +149,46 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func notices(_ run: () throws -> Void) rethrows -> [String] {
+    private func recordingNotice(sent: Int, _ run: (Stage) throws -> Void) throws -> String {
         let provider = LoomAsk.presentProvider
         defer { LoomAsk.presentProvider = provider }
         var texts: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
             if case let .record(prompt) = spec { texts.append(prompt["text"]?.asString ?? "") }
         }
-        try run()
-        return texts
+        try recording { stage, counts in
+            let windows = [stage.window, UITestBootstrap.window(size: stage.window.frame.size)]
+            defer { windows.forEach { LoomModals.closeAll(in: $0) }; windows[1].close() }
+            windows.forEach { XCTAssertTrue(LoomScreens.present(LoomScreenModal(UITestBootstrap.page()), for: $0, style: .overlay.animated(false))) }
+            try run(stage)
+            XCTAssertEqual(counts().sent, sent)
+            XCTAssertEqual(counts().cleared, 1)
+            XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
+        }
+        XCTAssertEqual(texts.count, 1)
+        return try XCTUnwrap(texts.first)
     }
 
     func testWithoutAMicrophoneTheRecorderClosesAndSaysWhy() throws {
-        let texts = try notices {
-            try recording { stage, counts in
-                stage.recorder.statuses.set(.interrupted(.microphone, duration: 0))
-                stage.settle()
-                XCTAssertTrue(stage.recorder.isCancelled)
-                XCTAssertEqual(counts().cleared, 1)
-                XCTAssertEqual(counts().sent, 0)
-            }
+        let text = try recordingNotice(sent: 0) { stage in
+            stage.recorder.statuses.set(.interrupted(.microphone, duration: 0))
+            stage.settle()
+            XCTAssertTrue(stage.recorder.isCancelled)
         }
-        XCTAssertEqual(texts.count, 1)
-        XCTAssertTrue(texts.first?.contains("microphone") == true || texts.first == "Chat.Input.Dictation.Error.NoInput", "\(texts)")
+        XCTAssertTrue(text.contains("microphone") || text == "Chat.Input.Dictation.Error.NoInput", text)
     }
 
     func testAMicrophoneThatGoesAwayPausesAndKeepsTheRecordingUntilItIsSent() throws {
-        let texts = try notices {
-            try recording { stage, counts in
-                try stage.point(at: 160)
-                stage.recorder.statuses.set(.interrupted(.microphone, duration: 10))
-                stage.settle()
-                XCTAssertTrue(stage.panel.isPaused)
-                try stage.release()
-                XCTAssertFalse(stage.recorder.isCancelled, "letting go of the button doesn't throw away what was said")
-                XCTAssertEqual(stage.panel.trimRange, 0 ..< 10)
-                stage.recorder.send(from: stage.panel, via: .release)
-                XCTAssertEqual(counts().sent, 1)
-            }
+        _ = try recordingNotice(sent: 1) { stage in
+            try stage.point(at: 160)
+            stage.recorder.statuses.set(.interrupted(.microphone, duration: 10))
+            stage.settle()
+            XCTAssertTrue(stage.panel.isPaused)
+            try stage.release()
+            XCTAssertFalse(stage.recorder.isCancelled, "letting go of the button doesn't throw away what was said")
+            XCTAssertEqual(stage.panel.trimRange, 0 ..< 10)
+            stage.recorder.send(from: stage.panel.chatInteraction, via: .release)
         }
-        XCTAssertEqual(texts.count, 1)
     }
 
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {
