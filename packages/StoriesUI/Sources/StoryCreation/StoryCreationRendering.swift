@@ -497,15 +497,11 @@ package enum StoryCreationRendering {
     package static func renderCaptureZoom(_ file: StoryDraftFile, zoom: StoryCaptureZoom) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             guard zoom.needsRendering else {
-                subscriber.putNext(file)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(file, to: subscriber)
             }
             guard let media = Platform.current.mediaEditing,
                   let info = media.inspect(url: file.url), info.hasVideo else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             let videoStart = info.videoStart
             let composition = media.makePictureComposition(of: .url(file.url), renderSize: nil, frameDuration: nil, renderer: nil) {
@@ -518,21 +514,23 @@ package enum StoryCreationRendering {
     package static func joinCameraSegments(_ segments: [StoryRecordedSegment]) -> Signal<StoryDraftFile?, NoError> {
         return Signal { subscriber in
             guard let composition = cameraSegmentComposition(segments) else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             return runExport(.composition(composition), fileType: .mov, timeRange: nil, optimizeForNetwork: false, retaining: segments, subscriber: subscriber) { $0 }
         } |> runOn(queue)
+    }
+
+    private static func answer<Output>(_ value: Output?, to subscriber: Subscriber<Output?, NoError>) -> Disposable {
+        subscriber.putNext(value)
+        subscriber.putCompletion()
+        return EmptyDisposable
     }
 
     private static func runExport<Output>(_ source: PlatformMediaSource, fileType: PlatformMediaExportFileType,
                                           timeRange: PlatformMediaRange?, optimizeForNetwork: Bool, retaining sources: Any,
                                           subscriber: Subscriber<Output?, NoError>, output: @escaping (StoryDraftFile) -> Output?) -> Disposable {
         guard let media = Platform.current.mediaEditing else {
-            subscriber.putNext(nil)
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return answer(nil, to: subscriber)
         }
         let suffix = fileType == .mov ? "mov" : "mp4"
         let file = StoryDraftFile.temporary(suffix)
@@ -742,9 +740,7 @@ package enum StoryCreationRendering {
                       soundtrack: StoryCreationAudioTrack? = nil, photoFrames: ((Double) -> PlatformImage?)? = nil) -> Signal<StoryCreationMedia?, NoError> {
         return Signal { subscriber in
             guard let media = Platform.current.mediaEditing else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             let source: PlatformMediaSource = .url(file.url)
             let sourceDuration = collage?.duration ?? media.inspect(url: file.url)?.duration ?? 0
@@ -753,18 +749,14 @@ package enum StoryCreationRendering {
             let assembled = assembleVideo(source: source, range: range, adjustments: adjustments, canvas: canvas, note: note,
                                           collage: collage, soundtrack: soundtrack, photoFrames: photoFrames)
             guard duration > 0, (note == nil && collage == nil && soundtrack == nil) || assembled != nil else {
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-                return EmptyDisposable
+                return answer(nil, to: subscriber)
             }
             let exportComposition: PlatformVideoComposition
             if let assembled {
                 exportComposition = assembled.applyingAudioVolumes(muted: adjustments.muted == true)
             } else {
                 guard let simple = videoComposition(source: source, adjustments: adjustments, canvas: canvas) else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return EmptyDisposable
+                    return answer(nil, to: subscriber)
                 }
                 exportComposition = adjustments.muted == true ? simple.withAudioVolumes(muted: true, trackVolumes: [:]) : simple
             }
