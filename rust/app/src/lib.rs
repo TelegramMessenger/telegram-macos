@@ -64,6 +64,7 @@ mod mini_app;
 mod message_search;
 
 mod text_runs;
+mod caption_offsets;
 mod agent_markup;
 mod linux_mime;
 mod canvas_strokes;
@@ -340,6 +341,7 @@ loom_bridge::border! {
 
     fill telegram_text_runs = text_runs::runs;
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
+    fill telegram_caption_offsets = caption_offsets::map;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
     fill telegram_message_preview_conceal = message_preview::conceal;
