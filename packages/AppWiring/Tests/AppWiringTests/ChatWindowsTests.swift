@@ -111,7 +111,8 @@ final class ChatWindowsTests: WiringTestCase {
         ChatLoomScreens.register()
         let context = parents[0], message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: friend, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Sent", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         var asked = 0, ui = LoomUIContext(theme: .light, localize: { $0 })
-        ui.libraries = LoomTelegramLibraries.registry()
+        ui.libraries = libraries
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in made.last }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         ui.libraries.implementAction("ui.confirm") { _, _ in asked += 1 }
         for changed in [false, true] {
             request(friend)
