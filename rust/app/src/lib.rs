@@ -64,6 +64,7 @@ mod mini_app;
 mod message_search;
 
 mod text_runs;
+mod clipboard_latin;
 mod agent_markup;
 mod linux_mime;
 mod canvas_strokes;
@@ -363,6 +364,7 @@ loom_bridge::border! {
     answer telegram_sticker_key_paths = sticker::key_paths;
     answer telegram_formula_font = formulas::font;
     answer telegram_formula_draw = formulas::draw;
+    answer telegram_clipboard_latin1 = clipboard_latin::decode;
 }
 
 mod design_review;

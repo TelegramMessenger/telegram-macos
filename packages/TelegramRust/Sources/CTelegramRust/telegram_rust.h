@@ -433,6 +433,7 @@ TELEGRAM_RUST_ANSWER(telegram_chart_columns_read);
 TELEGRAM_RUST_FILL(telegram_gift_background_render);
 TELEGRAM_RUST_ANSWER(telegram_formula_font);
 TELEGRAM_RUST_ANSWER(telegram_formula_draw);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_latin1);
 TELEGRAM_RUST_ANSWER(telegram_design_review);
 TELEGRAM_RUST_ANSWER(telegram_screen_examples_scan);
 TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_new);

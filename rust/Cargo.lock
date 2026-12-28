@@ -1039,6 +1039,7 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
+ "telegram-clipboard-format",
  "telegram-clipboard-pictures",
  "telegram-currency-format",
  "telegram-design-review",
