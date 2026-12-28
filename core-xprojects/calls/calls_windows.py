@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, copy, digests, finish, own_files, pinned, run, unpack
+from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, add_jobs_argument, copy, digests, finish, own_files, pinned, run, unpack
 import stamp
 
 WINDOWS = HERE / "windows"
@@ -322,7 +322,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--arch", choices=("x64", "arm64"), default="x64")
     parser.add_argument("--msvc-version", default="", help="ARM64 only: select an installed Visual Studio toolset version")
-    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    add_jobs_argument(parser)
     options = parser.parse_args()
     if options.msvc_version and options.arch != "arm64":
         parser.error("--msvc-version requires --arch arm64")

@@ -300,11 +300,21 @@ def finish(output, arch, started, built):
     print(f"{sums}{arch} is ready after {time.monotonic() - started:.0f} s")
 
 
+def add_jobs_argument(parser: argparse.ArgumentParser) -> None:
+    def positive_jobs(value: str) -> int:
+        jobs = int(value)
+        if jobs < 1:
+            raise argparse.ArgumentTypeError("must be a positive integer")
+        return jobs
+
+    parser.add_argument("--jobs", type=positive_jobs, default=os.cpu_count() or 1)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build WebRTC and tgcalls for Linux")
     parser.add_argument("output", type=Path)
     parser.add_argument("--arch", choices=MACHINES, default=next(filter(native, MACHINES), "x64"))
-    parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    add_jobs_argument(parser)
     parser.add_argument("--ffmpeg", action="store_true", help="build only FFmpeg and the codecs it uses, for packages/MediaDecodeXPC")
     options = parser.parse_args()
     if sys.platform != "linux":
