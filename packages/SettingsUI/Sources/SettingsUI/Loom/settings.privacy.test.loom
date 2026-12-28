@@ -122,3 +122,10 @@ test "allowing mini apps is shown in the gifts privacy summary" {
     expect(privacyText(["mode": "nobody", "allowed": [2], "premium": false, "bots": true]) == "Mini-Apps (+2)")
     expect(privacyText(["mode": "contacts", "allowed": [], "denied": [], "premium": false, "bots": true]) == "My contacts & Mini-Apps")
 }
+
+test "a refused sensitive content switch says so and stays off" {
+    scenario("refused")
+    handle("toggle", args: ["sensitive"])
+    expect(!sensitiveOn())
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

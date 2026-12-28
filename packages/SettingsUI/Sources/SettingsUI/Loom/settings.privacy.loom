@@ -137,13 +137,15 @@ func showArchive() = archiveAvailable == true || premium || archiveOn() || archi
 func setSensitive(on) {
     let outcome = await dataStorage.setSensitive(on, false)
     if outcome.kind == "done" { sensitiveChoice = on }
+    else if outcome.kind == "refused" { ui.info(l10n("UnknownError")) }
     else if outcome.kind == "verifyAgain" { ui.toast(l10n("DataAndStorage.VerifyAgain.Error", dates.mediumDate(outcome.until, outcome.now, outcome.dates ?? locale.dates))) }
     else if outcome.kind == "verify" { ui.open("account.verifyage", ["country": outcome.country ?? ""], "modal") }
     else if outcome.kind == "confirm" {
         let confirmed = await ui.confirm(l10n("DataAndStorage.SensitiveContent.Confirm.Header"), l10n("DataAndStorage.SensitiveContent.Confirm.Text"), l10n("DataAndStorage.SensitiveContent.Confirm.Ok"))
         if confirmed {
-            await dataStorage.setSensitive(true, true)
-            sensitiveChoice = true
+            let sent = await dataStorage.setSensitive(true, true)
+            if sent.kind == "done" { sensitiveChoice = true }
+            else { ui.info(l10n("UnknownError")) }
         }
     }
 }
