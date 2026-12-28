@@ -15,3 +15,15 @@ test "close dismisses once" {
     tap("dismiss")
     expectCall("ui.done", count: 1)
 }
+
+test "Return turns the mode on once" {
+    key("return")
+    key("return")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "Return does nothing while the mode cools down" {
+    scenario("cooldown")
+    key("return")
+    expectCall("ui.done", count: 0)
+}

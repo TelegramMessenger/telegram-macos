@@ -1,3 +1,10 @@
 test "the mini app description shows its link as text without marks" {
     expect(element("examples").text == "Buy additional content and services in Telegram mini apps. See Examples >")
 }
+
+test "Return presses OK" {
+    key("pageDown")
+    expectCall("ui.done", count: 0)
+    key("return")
+    expectCall("ui.done", count: 1)
+}
