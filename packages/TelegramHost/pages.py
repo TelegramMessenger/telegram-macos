@@ -218,12 +218,13 @@ class Program:
         self.results, self.facts, self.folder = {}, {}, ""
 
     def run(self):
-        waiting = list(self.pages)
-        while waiting:
-            done = self.start(waiting[:PRESSES] if "click" in waiting[0] else waiting)
+        index = 0
+        while index < len(self.pages):
+            batch = self.pages[index:index + PRESSES] if "click" in self.pages[index] else self.pages[index:]
+            done = self.start(batch)
             if done == 0:
-                sys.exit(f"The program made no page progress before {waiting[0]['id']}.")
-            waiting = waiting[done:]
+                sys.exit(f"The program made no page progress before {self.pages[index]['id']}.")
+            index += done
         return self
 
     def start(self, pages):
@@ -547,10 +548,11 @@ def main():
     program = (options.program or default_program()).resolve()
     pages = registry(program.parent)
     if options.only:
-        unknown = sorted(set(options.only) - pages.keys())
+        selected = set(options.only)
+        unknown = sorted(selected - pages.keys())
         if unknown:
             parser.error(f"unknown page: {', '.join(unknown)}")
-        pages = {name: page for name, page in pages.items() if name in options.only}
+        pages = {name: page for name, page in pages.items() if name in selected}
     if not pages:
         sys.exit("There are no pages beside the program")
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
