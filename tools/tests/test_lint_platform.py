@@ -407,6 +407,19 @@ let fifth = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in }
         self.assertEqual(code, 0)
         self.assertIn("platform ok", output)
 
+    def test_capture_permissions_accepts_multiline_member_access(self):
+        path = "packages/Feature/Sources/Feature/Capture.swift"
+        self.write(path, "AVCaptureDevice\n    .requestAccess(for: .video)\n")
+        self.assertEqual(lint.counts_of(lint.scan(self.root))[path], {"capture-permissions": 1})
+
+    def test_multiline_read_selection_signature_is_exempt(self):
+        path = "packages/LoomNative/Sources/LoomNative/Paste.swift"
+        self.write(path, (
+            "override func readSelection(\n"
+            "    from p: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool { true }\n"
+        ))
+        self.assertNotIn(path, lint.counts_of(lint.scan(self.root)))
+
 
 if __name__ == "__main__":
     unittest.main()
