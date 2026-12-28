@@ -24,6 +24,7 @@ ROOT = PACKAGES.parent
 USER, GROUP, CHANNEL = 7770002, (1 << 32) + 7770100, (2 << 32) + 7770200
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
 GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("channel", "boost", "stats", "postsuggestion")
+GROUP_INVITES = {"invite.links", "invite.edit", "invite.details", "invitelinks.joinrequests"}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -154,13 +155,19 @@ def swift(folder):
 
 
 def request(page, source):
-    slots = set(re.findall(r"^\s*state\s+(\w+)", source, re.M)) | set(page.get("requires", []))
-    first = page["id"].split(".")[0]
-    chat = GROUP if first.startswith(GROUPS) else CHANNEL if first.startswith(CHANNELS) else USER
+    screen = page["id"]
+    slots = set(re.findall(r"^\s*state\s+(\w+)", source, re.M))
+    if screen == "invite.links":
+        slots.discard("adminId")
+    slots.update(page.get("requires", []))
+    if screen.startswith(GROUPS) or screen in GROUP_INVITES:
+        chat = GROUP
+    else:
+        chat = CHANNEL if screen.startswith(CHANNELS) else USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
-    return {"id": page["id"], "state": given} | ({"peer": chat} if "peer" in slots else {})
+    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})
 
 
 def clean(line):
