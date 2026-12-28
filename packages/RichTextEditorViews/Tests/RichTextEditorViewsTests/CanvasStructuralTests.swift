@@ -6,10 +6,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasStructuralTests: AppKitTestCase {
     func makeCanvas(_ paragraphs: [ParagraphBlock]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs(paragraphs, width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 300); v.layoutSubtreeIfNeeded()
-        return v
+        RichTextEditorViewsTests.makeCanvas(paragraphs.map { .paragraph($0) }, width: 300, height: 300)
     }
 
     func test_backspaceAtBlockStart_mergesIntoPrevious() {
