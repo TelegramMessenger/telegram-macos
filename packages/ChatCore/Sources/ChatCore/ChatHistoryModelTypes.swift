@@ -44,6 +44,10 @@ public func chatHistoryCanSelect(_ message: Message) -> Bool {
     return !message.hasVanishingMedia
 }
 
+public func chatHistoryDragTakes(_ message: Message, selecting: Bool) -> Bool {
+    !selecting || !(message.media.first is TelegramMediaAction) || chatHistoryCanSelect(message)
+}
+
 public func chatHistoryKeepsReadState(peer: Peer?, chatLocation: ChatLocation) -> Bool {
     if case .thread = chatLocation {
         return true
