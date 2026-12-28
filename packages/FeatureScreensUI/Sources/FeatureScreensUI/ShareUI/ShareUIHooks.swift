@@ -1,15 +1,11 @@
 import AppAnalytics
 import ChatModeTypes
-import Foundation
-import LoomCore
 import InputView
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
 import TelegramTheme
-import TelegramUtils
 
 public protocol ShareCommentAssistant: AnyObject {
     func showEmoji(in view: LoomView, field: String, anchor: String)
