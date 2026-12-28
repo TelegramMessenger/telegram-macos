@@ -15,11 +15,11 @@ extension PlatformFormulaDrawing {
 
 extension OpenTypeFormulaFont {
     func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage? {
-        var canvas = FormulaCanvas(width: width, height: height, scale: scale)
+        var canvas = FormulaCanvas(width: width, height: height, scale: scale, color: color)
         do {
             for mark in drawing.marks { try canvas.draw(mark, font: self) }
         } catch { return nil }
-        guard let pixels = canvas.pixels(color) else { return nil }
+        guard let pixels = canvas.pixels() else { return nil }
         return PlatformImage(width: width, height: height, scale: scale, pixels: pixels)
     }
 }
@@ -29,12 +29,13 @@ private struct FormulaCanvas {
     private static let tolerance = 0.1
     private let height: Int, width: Int
     private let scale: CGFloat
+    private let color: PlatformColor
     private var shapes: [[PathPoint]] = [], letters: [PlatformTextMask] = []
     private var fontSteps = 0, remainingWork = 1 << 23
 
-    init(width: Int, height: Int, scale: CGFloat) { (self.width, self.height, self.scale) = (width, height, scale) }
+    init(width: Int, height: Int, scale: CGFloat, color: PlatformColor) { (self.width, self.height, self.scale, self.color) = (width, height, scale, color) }
 
-    func pixels(_ color: PlatformColor) -> PlatformPixels? {
+    func pixels() -> PlatformPixels? {
         let c = color.components.map(Float.init), ink = SIMD4(c[0], c[1], c[2], 1) * c[3] * 255
         var coverage = PathCoverage(width: width, height: height, lines: 4)
         guard coverage.take(shapes, isEvenOdd: false) <= remainingWork / 16 else { return nil }
@@ -48,9 +49,14 @@ private struct FormulaCanvas {
         for mask in letters {
             for row in max(0, mask.y)..<max(0, mask.y, min(height, mask.y + mask.height)) {
                 for column in max(0, mask.x)..<max(0, mask.x, min(width, mask.x + mask.width)) {
-                    let cover = Float(mask.bytes[(row - mask.y) * mask.width + column - mask.x]) / 255, place = (row * width + column) * 4
+                    let index = (row - mask.y) * mask.width + column - mask.x, place = (row * width + column) * 4
+                    let cover = Float(mask.bytes[mask.isRGBA ? index * 4 + 3 : index]) / 255
                     guard cover > 0 else { continue }
-                    for channel in 0..<4 { bytes[place + channel] = UInt8(ink[channel] * cover + Float(bytes[place + channel]) * (1 - c[3] * cover) + 0.5) }
+                    let remaining = 1 - (mask.isRGBA ? cover : c[3] * cover)
+                    for channel in 0..<4 {
+                        let source = mask.isRGBA ? Float(mask.bytes[index * 4 + channel]) : ink[channel] * cover
+                        bytes[place + channel] = UInt8(min(255, source + Float(bytes[place + channel]) * remaining + 0.5))
+                    }
                 }
             }
         }
@@ -96,11 +102,11 @@ private struct FormulaCanvas {
 
     private mutating func paint(_ text: String, with system: PlatformFormulaText, origin: CGPoint, size: CGFloat) throws -> CGFloat {
         guard let baseline = Int32(exactly: try device(origin).y.rounded()).map(Int.init) else { throw Failure.invalid }
-        if let mask = system.mask(of: text, size: size, scale: scale, x: origin.x) {
-            guard mask.bytes.count == mask.width * mask.height else { throw Failure.invalid }
+        if let mask = system.mask(of: text, size: size, scale: scale, x: origin.x, color: color) {
+            guard mask.bytes.count == mask.width * mask.height * (mask.isRGBA ? 4 : 1) else { throw Failure.invalid }
             remainingWork -= mask.bytes.count / 8
             guard remainingWork >= 0 else { throw Failure.tooComplex }
-            letters.append(PlatformTextMask(x: mask.x, y: baseline + mask.y, width: mask.width, height: mask.height, bytes: mask.bytes))
+            letters.append(PlatformTextMask(x: mask.x, y: baseline + mask.y, width: mask.width, height: mask.height, bytes: mask.bytes, isRGBA: mask.isRGBA))
         }
         return system.width(of: text, size: size)
     }

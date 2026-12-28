@@ -181,3 +181,19 @@ fn texts_keep_the_ranges_of_their_letters() {
     let single: Vec<_> = letters.into_iter().zip(0..).map(|(text, at)| (text, at..at + 1)).collect();
     assert_eq!(ranges("(\\text{ab}),x"), expected(&single));
 }
+
+#[test]
+fn wide_accents_use_visible_variants_and_stretch_over_long_bases() {
+    for (latex, expected, advance) in [
+        (r"\widehat{i}", 1560, 644.0),
+        (r"\widehat{ABC}", 1620, 1896.0),
+        (r"\widetilde{123456}", 1622, 1915.0),
+    ] {
+        let layout = laid_out(latex, 20.0);
+        let drawing = layout.drawing.unwrap();
+        assert_eq!(layout.pieces.len(), 1);
+        assert_eq!(layout.pieces[0].glyph, expected, "{latex}");
+        assert!(drawing.shapes.iter().any(|shape| matches!(shape, Shape::Sign { stretch, .. }
+            if (stretch * advance / 50.0 - drawing.width).abs() < 0.00001)));
+    }
+}

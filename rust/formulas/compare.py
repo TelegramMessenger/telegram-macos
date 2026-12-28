@@ -418,6 +418,19 @@ def build_swift(out, revision):
         if path.endswith("/MTFont.swift"):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
+        if path.endswith("/MTTypesetter.swift"):
+            text = replaced(text, "if case .vector = accent.kind, metrics.advance == 0,",
+                            "if needsAdvance, metrics.advance == 0,")
+            text = replaced(text, "func variant(_ glyph: UInt16, fitting width: CGFloat)",
+                            "func variant(_ glyph: UInt16, fitting width: CGFloat, needsAdvance: Bool = false)")
+            text = replaced(text, "fitting: 1).display", "fitting: 1, needsAdvance: true).display")
+            text = replaced(text, "variant(accentFont.typeface.glyph(named: name), fitting: width)",
+                            "variant(glyph, fitting: width, needsAdvance: true)")
+            text = replaced(text, "func stretched(_ name: String,", "func stretched(_ glyph: UInt16,")
+            text = replaced(text, "stretched(name, fitting: base.width * 1.1", "stretched(accentFont.typeface.glyph(named: name), fitting: base.width * 1.1")
+            text = replaced(text, "if mark.width < base.width {", "if mark.width < base.width || (padding == 0 && base.width > 0) {")
+            text = replaced(text, "stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10",
+                            "stretched(accentFont.typeface.glyph(for: accent.nucleus.last!), fitting: base.width, padding: 0")
         if path.endswith("/MTTypesetter+Line.swift"):
             text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
             text = replaced(text, "text: String(character),", "text: word,")

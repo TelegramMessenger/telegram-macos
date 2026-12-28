@@ -5,16 +5,18 @@ public struct PlatformTextMask {
     public let y: Int
     public let width: Int
     public let height: Int
+    public let isRGBA: Bool
     public let bytes: [UInt8]
 
-    public init(x: Int, y: Int, width: Int, height: Int, bytes: [UInt8]) {
+    public init(x: Int, y: Int, width: Int, height: Int, bytes: [UInt8], isRGBA: Bool = false) {
+        self.isRGBA = isRGBA
         (self.x, self.y, self.width, self.height, self.bytes) = (x, y, width, height, bytes)
     }
 }
 
 public protocol PlatformFormulaText: AnyObject {
     func width(of text: String, size: CGFloat) -> CGFloat
-    func mask(of text: String, size: CGFloat, scale: CGFloat, x: CGFloat) -> PlatformTextMask?
+    func mask(of text: String, size: CGFloat, scale: CGFloat, x: CGFloat, color: PlatformColor) -> PlatformTextMask?
     func readsRightToLeft(_ text: String) -> Bool
 }
 
@@ -66,7 +68,7 @@ extension OpenTypeFormulaFont {
 
     private func metrics(ofForeign text: String, size: CGFloat, with letters: PlatformFormulaText) -> PlatformGlyphMetrics {
         let scale = min(8, max(0.5, Self.finestPixels / size)), width = letters.width(of: text, size: size)
-        guard let mask = letters.mask(of: text, size: size, scale: scale, x: 0) else { return PlatformGlyphMetrics(advance: width, bounds: CGRect()) }
+        guard let mask = letters.mask(of: text, size: size, scale: scale, x: 0, color: PlatformColor(red: 0, green: 0, blue: 0)) else { return PlatformGlyphMetrics(advance: width, bounds: CGRect()) }
         return PlatformGlyphMetrics(advance: width, bounds: NSMakeRect(CGFloat(mask.x) / scale, -CGFloat(mask.y + mask.height) / scale, CGFloat(mask.width) / scale, CGFloat(mask.height) / scale))
     }
 }
