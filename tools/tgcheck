@@ -35,11 +35,11 @@ DICTATOR = "tools/agent-harness"
 DICTATOR_PACKAGES = DICTATOR + "/Packages"
 FLAVOURS = {"debug": ["DEBUG"], "beta": ["BETA"], "stable": ["STABLE"], "appstore": ["APP_STORE"], "alpha": ["ALPHA"], "harness": ["BETA", "HARNESS"]}
 FLAVOUR_GROUPS = {"release": ["beta", "stable", "appstore"], "all": ["debug", "beta", "stable", "appstore", "alpha", "harness"]}
-DIAGNOSTIC = re.compile(r"^(?:[^\s|`][^:]*:\d+:\d+: |<unknown>:\d+: )?(error|warning): ")
+DIAGNOSTIC = re.compile(r"^(?:[^\s|`][^:]*:\d+:\d+: |<unknown>:(?:\d+:)? )?(error|warning): ")
 CHANNEL_DEFINES = {"DEBUG", "BETA", "STABLE", "APP_STORE", "ALPHA", "HARNESS", "PRODUCTION"}
 APP_DROPPED_WITH_VALUE = {"-output-file-map", "-emit-module-path", "-index-store-path", "-emit-objc-header-path", "-ivfsstatcache",
                           "-dependency-scan-serialize-diagnostics-path", "-const-gather-protocols-list", "-clang-scanner-module-cache-path",
-                          "-sdk-module-cache-path", "-clang-build-session-file", "-working-directory"}
+                          "-sdk-module-cache-path", "-clang-build-session-file", "-working-directory", "-j"}
 APP_DROPPED = {"-c", "-incremental", "-enable-batch-mode", "-save-temps", "-explicit-module-build", "-emit-dependencies", "-emit-module",
                "-serialize-diagnostics", "-emit-const-values", "-emit-objc-header", "-validate-clang-modules-once", "-g",
                "-no-color-diagnostics", "-parseable-output", "-use-frontend-parseable-output", "-experimental-emit-module-separately"}
@@ -411,6 +411,9 @@ def app_arguments(recorded, flavour, scratch):
             continue
         if argument in APP_DROPPED or argument.startswith("-j") or argument.startswith("-fmodules-prune"):
             index += 1
+            continue
+        if argument == "-D" and index + 1 < len(recorded) and recorded[index + 1] in CHANNEL_DEFINES:
+            index += 2
             continue
         if argument.startswith("-D") and argument[2:] in CHANNEL_DEFINES:
             index += 1
