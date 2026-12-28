@@ -239,10 +239,28 @@ test "folder tabs preserve custom emoji, the animation setting and plain titles"
     expect(folderId == 3)
 }
 
+test "Return in a new folder opens its first chat even when the previous mark is in both lists" {
+    set(isForward: true, multipleSelection: false, selectTopics: false, hasFolders: true,
+        foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    key("end")
+    expect(highlighted == "peer:400")
+    tap("tab.folders.1")
+    handle("change", args: ["items"])
+    handle("returnPressed")
+    expectCall("share.selectRecipient", args: ["recipientDone", "100", "", "", [], "returnKey"], count: 1)
+}
+
 test "the first available folder replaces a stale selection" {
-    set(folderId: 42, foldersData: ["ready": true, "folders": [["id": 3], ["id": 7]]])
+    handle("togglePeer", args: ["300", "Ada", true, ""])
+    key("end")
+    set(folderId: 42, shownFolder: 42, foldersData: ["ready": true, "folders": [["id": 3], ["id": 7]]])
     handle("change", args: ["foldersData"])
     expect(folderId == 3)
+    handle("change", args: ["items"])
+    expect(highlighted == "" && count(tokens) == 1 && tokens[0].id == "300")
+    key("down")
+    handle("change", args: ["items"])
+    expect(highlighted == "peer:100")
     set(folderId: 7)
     handle("change", args: ["foldersData"])
     expect(folderId == 7)
