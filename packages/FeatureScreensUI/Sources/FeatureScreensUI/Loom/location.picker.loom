@@ -56,7 +56,7 @@ func storyRows() = !expanded() && choices.exact != nil && sameSpot(pickedLocatio
 func storyList() = choices.city != nil ? [choices.city, choices.exact] : [choices.exact]
 
 func hasVenues() = count(venueRows) > 0 || venues.query != ""
-func hasExpand() = isStory() || (destination == "chat" && (venues.loading || hasVenues()) && !(!expanded() && pickKind() == "custom"))
+func hasExpand() = isStory() || (destination == "chat" && (venues.loading || venues.failed == true || hasVenues()) && !(!expanded() && pickKind() == "custom"))
 func barHeight() = hasExpand() ? 50 : 0
 func expandedRowsHeight() = 110 + (count(venueRows) > 0 ? count(venueRows) * 60 : height)
 func normalRowsHeight() = storyRows() ? count(storyList()) * 60 : 60
@@ -437,6 +437,10 @@ Surface(role: .card) {
                     ZStack {
                         BusyIndicator(variant: .tinted, ink: "accent").frame(width: 24, height: 24)
                     }.frame(height: max(0, listHeight() - 110)).fillWidth().id("loading")
+                } else if venues.failed == true {
+                    ZStack {
+                        Label(text: l10n("UnknownError"), role: .secondary).textAlign(.center)
+                    }.frame(height: max(0, listHeight() - 110)).fillWidth().id("failed")
                 } else {
                     ZStack { SearchEmpty(query: venues.query) }.frame(height: max(0, listHeight() - 110)).fillWidth().id("empty")
                 }
@@ -459,7 +463,7 @@ Surface(role: .card) {
     }
 
     if hasExpand() {
-        LocationNearbyBar(busy: !isStory() && (venues.loading || !hasVenues()), title: barTitle())
+        LocationNearbyBar(busy: !isStory() && (venues.loading || (venues.failed != true && !hasVenues())), title: barTitle())
             .id("nearby")
             .accessibility(barTitle(), role: "button")
             .onTap { emit("toggleNearby") }
