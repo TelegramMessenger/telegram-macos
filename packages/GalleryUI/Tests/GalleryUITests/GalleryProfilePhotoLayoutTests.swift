@@ -2,6 +2,7 @@
 import AppKit
 #endif
 import FoundationUtils
+import GalleryRecognition
 import InputDataUI
 import LoomCore
 import LoomSignalBridge
@@ -125,6 +126,18 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         XCTAssertEqual(page.magnify, 1)
     }
     #endif
+
+    func testTheRecognitionLayerStaysOnAPhotoThatChangesItsShape() {
+        let page = GMagnifyView(LoomHostView(frame: .zero), contentSize: CGSize(width: 400, height: 200), progressContext: nil, navigation: nil, fillFrame: { [pageFrame] _ in pageFrame })
+        page.recognition = GalleryRecognition(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, postbox: nil, photo: .never(), magnify: .never(), isVisible: .never(), loaded: .never(),
+                                              allowsTranslation: { _ in false }, translate: { _, _, _ in .never() })
+        page.view.frame = pageFrame
+        page.view.layoutSubtreeIfNeeded()
+        for (size, photo) in [(CGSize(width: 400, height: 200), CGRect(x: 100, y: 100, width: 400, height: 200)), (CGSize(width: 200, height: 400), CGRect(x: 200, y: 0, width: 200, height: 400))] {
+            page.contentSize = size
+            XCTAssertEqual(page.recognition?.view.frame, photo, "\(size)")
+        }
+    }
 
     func testPinchRedrawKeepsPhotoSizeAndAnchor() {
         let base = CGSize(width: 750, height: 928)
