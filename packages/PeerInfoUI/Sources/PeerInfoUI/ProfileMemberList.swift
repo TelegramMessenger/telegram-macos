@@ -263,7 +263,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             var member = Member(
                 peer: peer, presence: view.peerPresences[peer.id] as? TelegramUserPresence,
                 activity: Self.memberActivity(for: peer, activities[peer.id]), story: stories[peer.id],
-                basicParticipant: participant
+                rank: participant.rank, basicParticipant: participant
             )
             switch participant {
             case .creator:
