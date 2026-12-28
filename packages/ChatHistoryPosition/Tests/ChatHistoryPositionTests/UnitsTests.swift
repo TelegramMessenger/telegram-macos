@@ -16,12 +16,6 @@ final class UnitsTests: XCTestCase {
             XCTAssertEqual(lines.visiblePx(screenTop: top, screenBottom: bottom), visible)
             XCTAssertEqual(lines.isVisible(screenTop: top, screenBottom: bottom), visible > 0)
         }
-        for (top, bottom, full): (Px, Px, Bool) in [
-            (200, 1_800, true), (200, 201, true), (1_799, 1_800, true),
-            (199, 1_800, false), (200, 1_801, false), (199, 300, false), (1_700, 1_801, false),
-        ] {
-            XCTAssertEqual(lines.isFullyVisible(screenTop: top, screenBottom: bottom), full)
-        }
         for (top, bottom, expected): (Px, Px, Px) in [(200, 1_800, 1_000), (1, 4, 2), (-3, 0, -2), (-3, -2, -3), (-4, 0, -2), (0, 1, 0)] {
             XCTAssertEqual(Lines(viewportPx: 100, topPx: top, bottomPx: bottom, scale: .two).midPx, expected)
         }

@@ -110,6 +110,6 @@ final class WindowsToastPictureTests: XCTestCase {
     }
 }
 
-private final class Unreadable: PlatformImageStorage {
+final class Unreadable: PlatformImageStorage {
     func pixels() -> PlatformPixels? { nil }
 }

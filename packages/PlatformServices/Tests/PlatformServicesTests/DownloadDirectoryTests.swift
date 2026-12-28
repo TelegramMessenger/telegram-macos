@@ -1,13 +1,10 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DownloadDirectoryTests: XCTestCase {
-    private let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
-    override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: home.path) { try FileManager.default.removeItem(at: home) }
-    }
+    private lazy var home = temporaryFolder()
 
     private func write(_ text: String, in directory: String = ".config") throws {
         let root = home.appendingPathComponent(directory)

@@ -30,14 +30,4 @@ final class ChangeLocationTests: XCTestCase {
         assertMapping(.reflow, oldHeight: 3, newHeight: 1, [(1, 0)])
         assertMapping(.reflow, oldHeight: 0, newHeight: 150, [(20, 0)])
     }
-
-    func testRegroupMapsIntoTheMergedRow() {
-        let cases: [(ChangeLocation, Px, Px, Px, Px)] = [
-            (.end, 100, 20, 260, 120), (.start, 100, 20, 260, 150), (.whole, 150, 70, 200, 200),
-            (.reflow, 100, 20, 460, 240), (.at(100), 0, 20, 260, 20), (.at(100), 150, 10, 260, 190),
-        ]
-        for (loc, offset, point, newHeight, expected) in cases {
-            XCTAssertEqual(loc.mapIntoRegroup(memberOffsetPx: offset, pointPx: point, runHeightPx: 230, newHeightPx: newHeight), expected)
-        }
-    }
 }

@@ -108,10 +108,6 @@ public struct Lines: Hashable, Codable {
     public func isVisible(screenTop: Px, screenBottom: Px) -> Bool {
         visiblePx(screenTop: screenTop, screenBottom: screenBottom) > 0
     }
-
-    public func isFullyVisible(screenTop: Px, screenBottom: Px) -> Bool {
-        screenTop >= topPx && screenBottom <= bottomPx
-    }
 }
 
 @inline(__always)
