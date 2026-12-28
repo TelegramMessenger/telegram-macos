@@ -14,7 +14,6 @@ import typedName from "telegram:typedName"
 import ui
 import scroll
 
-state labeledFields = accountInfoLayout == 1
 state requiresUsername = false
 state linkPrefix = "t.me/"
 state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from peers.publicChannels(requiresUsername)
@@ -33,6 +32,7 @@ state visible = true
 state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
+func labeledFields() = accountInfoLayout == 1
 func hasDraft() = !created && name + username + about + photo != ""
 func needsSlot() = options.requiresUsername && !revoked && count(options.channels) > 0
 func revocableChannels() = sortRevocableChannels(options.channels, linkPrefix)
@@ -139,10 +139,10 @@ on link(url) {
 }
 
 SettingsPage(ready: options.ready, sections: [
-    ["gap": sectionGap, "header": labeledFields ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
+    ["gap": sectionGap, "header": labeledFields() ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
-    ["header": labeledFields ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
+    ["header": labeledFields() ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
         ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true, "multiline": true]]]
 ]) {
     slot row(r) {
