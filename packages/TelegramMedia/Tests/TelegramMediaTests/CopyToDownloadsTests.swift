@@ -91,36 +91,43 @@ final class CopyToDownloadsTests: XCTestCase {
 
     func testDownloadIsNotSavedWhereItCanNotBe() throws {
         try withPostbox { postbox, root in
-            let missing = root.appendingPathComponent("missing/Files"), locked = root.appendingPathComponent("locked")
+            try checkTemporaryCopy(postbox, in: root.appendingPathComponent("missing/Files"), automatic: true)
+            XCTAssertFalse(manager.fileExists(atPath: root.appendingPathComponent("missing").path))
+        }
+    }
+
+    func testOpeningAFileInAReadOnlyFolderUsesOneTemporaryCopy() throws {
+        try withPostbox { postbox, root in
+            let locked = root.appendingPathComponent("locked")
             #if os(Windows)
             try manager.createDirectory(at: locked, withIntermediateDirectories: false)
-            let lockedPath = locked.path.replacingOccurrences(of: "/", with: "\\")
-            let unlock = try denyDirectoryWrites(at: lockedPath)
+            let unlock = try denyDirectoryWrites(at: locked.path.replacingOccurrences(of: "/", with: "\\"))
             defer { unlock() }
+            let probe = locked.appendingPathComponent(".write-probe")
+            if (try? Data().write(to: probe)) != nil {
+                try? manager.removeItem(at: probe)
+                throw XCTSkip("host allows writes into denied directory")
+            }
             #else
             try manager.createDirectory(at: locked, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o500])
             defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+            if manager.isWritableFile(atPath: locked.path) { throw XCTSkip("root may write everywhere") }
             #endif
-            for (index, folder) in [missing, locked].enumerated() {
-                if folder == locked {
-                    #if os(Windows)
-                    let probe = locked.appendingPathComponent(".write-probe")
-                    if (try? Data().write(to: probe)) != nil {
-                        try? manager.removeItem(at: probe)
-                        throw XCTSkip("host allows writes into denied directory")
-                    }
-                    #else
-                    if manager.isWritableFile(atPath: locked.path) { throw XCTSkip("root may write everywhere") }
-                    #endif
-                }
-                try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
-                let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: "report.pdf")])
-                postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
-                XCTAssertNil(try read(copyToDownloads(file, postbox: postbox, automatic: index == 0)))
-            }
-            XCTAssertFalse(manager.fileExists(atPath: missing.deletingLastPathComponent().path))
+            try checkTemporaryCopy(postbox, in: locked, automatic: false)
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: locked.path), [])
         }
+    }
+
+    private func checkTemporaryCopy(_ postbox: Postbox, in folder: URL, automatic: Bool) throws {
+        try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
+        let name = UUID().uuidString + ".pdf"
+        let file = makeTestFile(id: 1, attributes: [.FileName(fileName: name)])
+        postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
+        XCTAssertNil(try read(copyToDownloads(file, postbox: postbox, saveAnyway: !automatic, automatic: automatic)))
+        let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(file, postbox: postbox))))
+        XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "report")
+        let files = try manager.subpathsOfDirectory(atPath: copy.deletingLastPathComponent().deletingLastPathComponent().path)
+        XCTAssertEqual(files.filter { $0.hasSuffix(name) }.count, 1)
     }
 
     #if os(Windows)
