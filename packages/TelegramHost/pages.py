@@ -28,6 +28,7 @@ GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("c
 GROUP_PAGES = {
     "peer.permissions", "peer.restricted", "peerinfo.reactions", "peerinfo.prehistory",
     "invite.links", "invite.edit", "invite.details", "invitelinks.joinrequests",
+    "calls.displayas", "calls.joinvoicechat", "calls.rtmpstart",
     "statistics.groups",
 }
 CHANNEL_PAGES = {
