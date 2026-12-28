@@ -165,3 +165,29 @@ extension RemoteWidgetRenderer {
         self.init(channels: channels, host: Platform.current.makeRemoteWidgetHost(width: width)!, theme: theme, width: width, selectsTextByDefault: selectsTextByDefault)
     }
 }
+
+class RemoteWidgetTestCase: XCTestCase {
+    var rig: WidgetHelperRig!
+    var service: WidgetRenderService!
+    var window: NSWindow!
+
+    override class func setUp() {
+        super.setUp()
+        QuickJSBackend.useNovaEverywhere()
+    }
+
+    override func setUpWithError() throws {
+        service = WidgetRenderService()
+        service.requiresSandbox = false
+        rig = WidgetHelperRig(service)
+        RemoteWidgetRenderer.channels = rig.channels
+        window = makeTestWindow()
+    }
+
+    override func tearDownWithError() throws {
+        window.orderOut(nil)
+        window.close()
+        RemoteWidgetRenderer.channels = nil
+        rig = nil
+    }
+}

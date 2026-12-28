@@ -49,6 +49,22 @@ final class StoryInteractionTests: XCTestCase {
         XCTAssertFalse(canReply())
     }
 
+    func testAnUnsentReplyIsThereWhenTheViewerIsOpenedAgain() {
+        func open() -> StoryInteraction {
+            let viewer = StoryInteraction()
+            viewer.update { $0.entryId = author(102).id }
+            return viewer
+        }
+        let first = open()
+        _ = first.appendText(.init(string: "hello"))
+        first.update { $0.closed = true }
+        let second = open()
+        XCTAssertEqual(second.presentation.input.inputText, "hello")
+        second.clearInput()
+        second.update { $0.closed = true }
+        XCTAssertEqual(open().presentation.input.inputText, "")
+    }
+
     func testNestedInteractionUpdatePublishesBothSnapshotsInOrder() {
         let interaction = StoryInteraction()
         var updates: [StoryInteraction.Update] = []

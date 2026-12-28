@@ -147,11 +147,15 @@ final class StoryInteraction {
         presentationPromise.get() |> filter { [weak self] update in self?.presentation == update.value }
     }
     private let replyActions: StoryReplyActionGate
+    private static var keptReplies: [AccountRecordId?: [PeerId: ChatTextInputState]] = [:]
+    private let account: AccountRecordId?
 
-    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted)) {
+    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted), account: AccountRecordId? = nil) {
+        self.account = account
         self.presentation = presentation
+        self.presentation.inputs = Self.keptReplies[account] ?? [:]
         self.replyActions = StoryReplyActionGate(closed: presentation.closed)
-        self.presentationPromise = ValuePromise(.init(value: presentation, animated: false))
+        self.presentationPromise = ValuePromise(.init(value: self.presentation, animated: false))
     }
 
     func captureReplyValidity() -> () -> Bool { replyActions.captureValidity() }
@@ -166,6 +170,7 @@ final class StoryInteraction {
         let cancelled = oldScope != newScope ? updated.inputRecording : nil
         if cancelled != nil { updated.inputRecording = nil }
         presentation = updated
+        if updated.closed, !oldValue.closed { Self.keptReplies[account] = updated.inputs.filter { !$0.value.inputText.isEmpty } }
         replyActions.update(from: oldScope, to: newScope)
         cancelled?.analyticsRecordingJourney?.cancel()
         cancelled?.cancel()
@@ -553,7 +558,7 @@ public enum StoryViewerLoomLibrary {
             self.stories = stories
             self.initialId = initialId
             self.analyticsOrigin = origin
-            self.interactions = StoryInteraction()
+            self.interactions = StoryInteraction(account: context.account.id)
             self.chatSession = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
             self.chatSession.inheritedAnalyticsContext = origin
             self.inputContext = InputContextHelper(chatInteraction: chatSession)
