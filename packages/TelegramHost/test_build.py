@@ -45,7 +45,38 @@ def window_fixture(root):
     lock = window / "Cargo.lock"
     if not lock.exists():
         lock.write_bytes(b"fixture window lock")
+    zoneinfo = window.with_name("desktop") / "zoneinfo"
+    zoneinfo.mkdir(parents=True, exist_ok=True)
+    for name in ("zoneinfo64.res", "metaZones.res", "timezoneTypes.res", "windowsZones.res"):
+        if not (zoneinfo / name).exists():
+            (zoneinfo / name).write_bytes(b"fixture zone data")
     return {"WINDOW": window, "WINDOW_WITH_APP": manifest}
+
+
+def cargo_outputs(folder, run=lambda *_, **__: None):
+    def command(*args, **options):
+        result = run(*args, **options)
+        if args[:2] == ("cargo", "-vV"):
+            return "host: x86_64-unknown-linux-gnu\n"
+        if args[:2] == ("cargo", "build") and "--target" in args and options["cwd"].name == "webkit":
+            target = args[args.index("--target") + 1]
+            program = options["cwd"] / "target" / target / "release" / "loom-webkit"
+            program.parent.mkdir(parents=True, exist_ok=True)
+            program.touch()
+            program.chmod(0o755)
+        if "--message-format=json-render-diagnostics" not in args:
+            return result
+        if args[:2] == ("cargo", "build"):
+            manifest, name = options["cwd"] / "Cargo.toml", "libclient_native.a"
+        elif args[:2] == ("cargo", "rustc"):
+            manifest, name = args[args.index("--manifest-path") + 1], "libloom_gpui.so"
+        else:
+            raise AssertionError(args)
+        folder.mkdir(parents=True, exist_ok=True)
+        library = folder / name
+        library.touch(exist_ok=True)
+        return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(library)]})
+    return command
 
 
 class BuildTests(unittest.TestCase):
@@ -491,7 +522,7 @@ class BuildTests(unittest.TestCase):
             record = self.ready.parent / "last-build.json"
             record.write_text("{}")
             with patch.object(sys, "argv", arguments), patch.object(build, "check_helpers", wraps=build.check_helpers) as check, \
-                    patch.multiple(build, run=run, call_engine=Mock(side_effect=engine), build_app=launch, inputs=lambda *_: "inputs",
+                    patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=Mock(side_effect=engine), build_app=launch, inputs=lambda *_: "inputs",
                                    app_information=lambda *_: {"SOURCE": "DEBUG"}, LIBRARY=self.root / "lib", windows_resource=lambda *_: "resource",
                                    place_helpers=Mock()), patch.object(build.unchanged, "finish") as finish:
                 with self.assertRaisesRegex(SystemExit, expected) as stopped:
@@ -599,7 +630,7 @@ class BuildTests(unittest.TestCase):
                 self.built.append("cargo")
 
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
-                patch.multiple(build, run=run, call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
+                patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
                                build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
                                build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
@@ -1115,7 +1146,7 @@ class ResourceStagingTests(unittest.TestCase):
         arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent), *options]
         with patch.object(sys, "argv", arguments), patch.multiple(build, ROOT=root, PACKAGE=root / "packages/TelegramHost", **window_fixture(root),
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
-                LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
+                LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=cargo_outputs(self.output.parent, run), products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
                 app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, HELPERS={}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
@@ -1323,7 +1354,7 @@ class CallPreflightTests(unittest.TestCase):
         self.jobs, self.checked, self.began = 4, [], []
         changed = {**window_fixture(self.root), "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
-                   "run": lambda *_, **__: None, "products": lambda *_, **__: self.output,
+                   "run": cargo_outputs(self.output), "products": lambda *_, **__: self.output,
                    "app_information": lambda *_, **__: {"SOURCE": "DEBUG"}, "build_helpers": lambda *_, **__: None}
         for name, value in changed.items():
             patcher = patch.object(build, name, value)
@@ -1484,7 +1515,7 @@ class FfmpegPreflightTests(unittest.TestCase):
             self.write(path)
         changed = {"ROOT": self.root, **window_fixture(self.root), "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
-                   "run": self.run_command, "products": lambda *_, **__: self.output, "app_information": lambda *_, **__: {"SOURCE": "DEBUG"},
+                   "run": cargo_outputs(self.output, self.run_command), "products": lambda *_, **__: self.output, "app_information": lambda *_, **__: {"SOURCE": "DEBUG"},
                    "build_helpers": lambda *_, **__: None, "check_helpers": self.check_helpers, "build_ffmpeg": self.build_ffmpeg}
         for name, value in changed.items():
             patcher = patch.object(build, name, value)
@@ -1657,7 +1688,7 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def test_linux_ffmpeg_header_of_another_architecture_needs_tools(self):
         self.machine = "x86_64"
-        self.present.update(("rustup", "cc", "pkg-config"))
+        self.present.update(("rustup", "cc", "nm", "pkg-config"))
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
         self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
         self.telegram_ios()
@@ -1669,7 +1700,7 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def test_linux_interrupted_ffmpeg_arm64_header_needs_tools(self):
         self.machine = "aarch64"
-        self.present.update(("rustup", "cc", "pkg-config"))
+        self.present.update(("rustup", "cc", "nm", "pkg-config"))
         self.write("core-xprojects/calls/build/arm64/lib/libcall_engine.so")
         self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
         (self.root / "core-xprojects/ffmpeg/build/arm64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
@@ -1683,7 +1714,7 @@ class FfmpegPreflightTests(unittest.TestCase):
 
     def test_linux_matching_ffmpeg_header_ignores_other_architecture_marker(self):
         self.machine = "x86_64"
-        self.present.update(("rustup", "cc", "pkg-config", "patch"))
+        self.present.update(("rustup", "cc", "nm", "pkg-config", "patch"))
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
         self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
         (self.root / "core-xprojects/ffmpeg/build/x64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
@@ -1774,10 +1805,10 @@ class ChannelTests(unittest.TestCase):
             scripts.append(script)
             return True
 
-        with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(shutil, "copyfile"), \
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), patch.object(shutil, "copyfile"), \
                 patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
                                windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([])), \
-                patch.object(build, "inputs", return_value=None), patch.object(build, "run"), \
+                patch.object(build, "inputs", return_value=None), patch.object(build, "run", cargo_outputs(Path(temporary))), \
                 patch.object(build, "build_app", side_effect=InterruptedError) as swift, self.assertRaises(InterruptedError):
             build.main()
         command = swift.call_args.args
