@@ -129,9 +129,12 @@ def linux_problems(tools, libraries):
                     missing.append(name)
                 else:
                     result.check_returncode()
-            except (OSError, subprocess.CalledProcessError) as error:
+            except OSError as error:
                 problems.append(f"pkg-config could not check {name}: {error}")
                 break
+            except subprocess.CalledProcessError as error:
+                problems.append(f"pkg-config could not check {name}: {error}")
+                continue
         if missing:
             problems.append(f"missing development files: {', '.join(missing)}")
     packages += [libraries[name] for name in missing]
@@ -238,8 +241,10 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
         else:
             match = re.search(r'^let servicesPackage = "([^"]+)"$', manifest, re.MULTILINE)
             services = Path(match[1]) if match else None
+            if services and not services.is_absolute():
+                services = engine / services
             expected = (root / "packages/PlatformServices").resolve()
-            if services and services.is_absolute() and services.resolve() != expected:
+            if services and services.resolve() != expected:
                 problems.append(f"the engine uses {services} but this checkout uses {expected}. "
                                 "Run tools/engine/stage.py from this checkout and pass its output folder to --engine")
     if not engine_staged and sys.version_info < PYTHON:
@@ -262,7 +267,7 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
             problems.append(f"put {', '.join(missing)} on PATH, see {guides}")
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
     if system in ("Linux", "Windows"):
-        problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
+        problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls] if " " in str(folder)]
     problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)
     if unfinished:
         python, folder = ("python", f'"{engine}"') if system == "Windows" else ("python3", shlex.quote(str(engine)))

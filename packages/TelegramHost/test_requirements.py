@@ -156,3 +156,36 @@ class WindowsSDKTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckDiagnosticsTests(unittest.TestCase):
+    def test_pkg_config_error_on_one_library_continues_checking_others(self):
+        libraries = {"broken": ("libbroken", "broken"), "missing": ("libmissing", "missing")}
+        results = [subprocess.CompletedProcess([], 1), subprocess.CompletedProcess([], 2), subprocess.CompletedProcess([], 1)]
+        with patch.object(requirements.shutil, "which", return_value="/bin/tool"), patch.object(requirements, "distribution", return_value={}), patch.object(requirements.subprocess, "run", side_effect=results):
+            problems = requirements.linux_problems([], libraries)
+        self.assertTrue(any("pkg-config could not check broken" in p for p in problems), problems)
+        self.assertIn("missing development files: missing", problems)
+
+    def test_relative_services_package_mismatch_is_reported(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "repo"
+            (root / "packages/PlatformServices").mkdir(parents=True)
+            engine = root / "engine"
+            (engine / "native").mkdir(parents=True)
+            (engine / "native/Cargo.toml").touch()
+            (engine / "Package.swift").write_text('let servicesPackage = "../other/PlatformServices"\n', encoding="utf-8")
+            with patch.object(requirements.shutil, "which", return_value="/bin/tool"), patch.object(requirements, "check_version"), patch.object(requirements, "checkout_problems", return_value=[]):
+                with self.assertRaises(SystemExit) as ctx:
+                    requirements.check(root, "Darwin", engine, [], [])
+        self.assertIn("the engine uses", str(ctx.exception))
+
+    def test_spaces_in_later_unbuilt_folder_are_reported(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            clean_ffmpeg = root / "ffmpeg"
+            spaced_calls = root / "my calls"
+            with patch.object(requirements.shutil, "which", return_value="/bin/tool"), patch.object(requirements, "check_version"), patch.object(requirements, "linux_problems", return_value=[]), patch.object(requirements, "checkout_problems", return_value=[]):
+                with self.assertRaises(SystemExit) as ctx:
+                    requirements.check(root, "Linux", None, [spaced_calls], [clean_ffmpeg])
+        self.assertIn(f"{spaced_calls} has a space in it", str(ctx.exception))
