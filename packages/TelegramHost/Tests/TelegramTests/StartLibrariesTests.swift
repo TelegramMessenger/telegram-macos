@@ -15,6 +15,14 @@ import TelegramUtils
 import XCTest
 @testable import TelegramStart
 
+func libraryEnvironment(_ libraries: LoomLibraries, theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) -> LoomUIEnvironment {
+    LoomUIEnvironment {
+        var context = LoomUIContext(theme: theme, localize: localize)
+        context.libraries = libraries
+        return context
+    }
+}
+
 final class StartLibrariesTests: XCTestCase {
     private let libraries = StartLibraries.registry { _, _ in nil }
 
@@ -79,11 +87,7 @@ final class StartLibrariesTests: XCTestCase {
         for palette in [dayClassicPalette, dayClassicPalette.withAccentColor(yellow), monochromePalette, monochromeDarkPalette] {
             telegramUpdateTheme(theme.withUpdatedColors(palette), animated: false)
             let page = LoomTheme.telegram(theme.colors, nextIcon: nil)
-            let environment = LoomUIEnvironment { [libraries] in
-                var context = LoomUIContext(theme: page, localize: { $0 })
-                context.libraries = libraries
-                return context
-            }
+            let environment = libraryEnvironment(libraries, theme: page)
             let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal)
             let window = ModalChromeState.context(controller: form, interactions: nil).theme
             for name in ["accent", "accentText"] {
@@ -100,11 +104,7 @@ final class StartLibrariesTests: XCTestCase {
 
     func testAWindowGetsTheThemeItAsksFor() {
         StartTheme.install()
-        let app = LoomUIEnvironment { [libraries] in
-            var context = LoomUIContext(theme: .light, localize: { $0 + "!" })
-            context.libraries = libraries
-            return context
-        }
+        let app = libraryEnvironment(libraries) { $0 + "!" }
         XCTAssertFalse(theme.colors.isDark)
         XCTAssertTrue(StartTheme.environment(for: theme, app: app) === app)
 
@@ -119,11 +119,7 @@ final class StartLibrariesTests: XCTestCase {
 
     func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
         StartTheme.install()
-        let environment = LoomUIEnvironment { [libraries] in
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = libraries
-            return context
-        }
+        let environment = libraryEnvironment(libraries)
         let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal).screen
         _ = form.view
         XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)

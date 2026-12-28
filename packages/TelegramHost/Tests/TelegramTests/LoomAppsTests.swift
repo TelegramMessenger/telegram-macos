@@ -19,15 +19,6 @@ import ThemeTestSupport
 import XCTest
 
 final class LoomAppsTests: XCTestCase {
-    private final class Slot: HiddenChatsSpaceSlot {
-        let index = 0, directory = LoomAppsTests.folder
-        private var files: [String: Data] = [:]
-
-        func readPaddedSealedFile(name: String, label: String) -> Data? { files[name] }
-        func writePaddedSealedFile(_ data: Data, name: String, label: String) throws { files[name] = data }
-        func scrubFile(name: String) throws { files[name] = nil }
-    }
-
     private typealias Words = AppWiring.L
 
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
@@ -217,7 +208,7 @@ final class LoomAppsTests: XCTestCase {
         XCTAssertTrue(isVisible(Self.friend))
         XCTAssertFalse(isVisible(TelegramReadPeerID(namespace: Namespaces.Peer.SecretChat._internalGetInt32Value(), id: 5)))
 
-        hidden.enterPrivate(slot: Slot())
+        hidden.enterPrivate(slot: HiddenSpace(directory: Self.folder))
         finish(hidden.hide([friend]))
         XCTAssertFalse(isVisible(Self.friend))
         XCTAssertFalse(isVisible(Self.stranger))
