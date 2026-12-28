@@ -12,17 +12,6 @@ import TelegramContext
 import TelegramScreenBackend
 import TelegramUtils
 
-extension AddGroupMemberError {
-    var channelError: AddChannelMemberError {
-        switch self {
-        case .generic, .groupFull: return .generic
-        case let .privacy(result): return .restricted(result?.forbiddenPeers.first)
-        case .notMutualContact: return .notMutualContact
-        case .tooManyChannels: return .tooMuchJoined
-        }
-    }
-}
-
 public func selectForumMembers<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> Disposable {
     performForumAction(context: context, peerId: peerId, view: nil, action: "invite")
 }
