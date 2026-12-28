@@ -17,6 +17,7 @@ test "channel toggles text, media, gifs and completes gif-related flags" {
 
     tap("perm.33554432")
     expect(effectiveFlags() == 33554560)
+    expect(!hasDraft())
     expectCall("peers.setDefaultRights", args: ["42", 33554560])
     expect(element("perm.4").text == "Send Media 9/10")
 
@@ -202,12 +203,52 @@ test "a refused switch goes back alone and says so" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "only pending changes on the page with Save need a discard question" {
+    set(deferChanges: true)
+    tap("perm.32768")
+    expectCall("ui.unsaved", args: [true])
+    tap("perm.32768")
+    expect(!hasDraft())
+    tap("perm.4")
+    expect(!hasDraft())
+    tap("perm.524288")
+    expect(hasDraft())
+    tap("perm.524288")
+    expect(!hasDraft())
+    handle("select", args: ["slowMode", 2])
+    expect(hasDraft())
+    handle("select", args: ["slowMode", 3])
+    expect(!hasDraft())
+    tap("restrictBoosters")
+    expect(hasDraft())
+    tap("restrictBoosters")
+    expect(!hasDraft())
+    tap("chargeStars")
+    expect(hasDraft())
+    tap("chargeStars")
+    expect(!hasDraft())
+}
+
+test "another admin's changes are not a draft and do not clear my pending choice" {
+    set(deferChanges: true, chat: mergeRecord(state("chat"), ["defaultFlags": 32768, "price": 20, "boosters": 2]))
+    handle("change", args: ["chat"])
+    expect(!hasDraft())
+    tap("perm.32768")
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768 + 67108864]))
+    handle("change", args: ["chat"])
+    expect(hasDraft() && effectiveFlags() == 67108864)
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 67108864]))
+    handle("change", args: ["chat"])
+    expect(!hasDraft())
+}
+
 test "a refused Save keeps the page and the draft" {
     scenario("refused")
     set(deferChanges: true)
     tap("perm.33554432")
     handle("primary")
     expect(!slowBusy && effectiveFlags() == 33554560)
+    expect(hasDraft())
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("navigate.back", count: 0)
 }
@@ -219,6 +260,7 @@ test "draft permissions wait for Save and commit only once" {
     handle("primary")
     handle("primary")
     expectCall("peers.setDefaultRights", args: ["42", 33554560], count: 1)
+    expect(!hasDraft())
     expectCall("navigate.back", count: 1)
 }
 
