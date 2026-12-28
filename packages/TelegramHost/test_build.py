@@ -1895,5 +1895,33 @@ class UnchangedTests(unittest.TestCase):
             self.assertTrue(self.is_built())
 
 
+class LinkedSourcesTests(unittest.TestCase):
+    def test_of_resolves_the_root_package_once_for_linked_targets(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        described = {
+            "name": "Demo",
+            "products": [{"name": "App", "targets": ["App"]}],
+            "targets": [
+                {"name": "App", "path": "Sources/App", "sources": ["main.swift"], "target_dependencies": ["Core"], "product_dependencies": []},
+                {"name": "Core", "path": "Sources/Core", "sources": ["core.swift"], "target_dependencies": [], "product_dependencies": []},
+            ],
+            "dependencies": [],
+        }
+        resolve = Path.resolve
+        calls = []
+
+        def record(path, *args, **kwargs):
+            calls.append(path)
+            return resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", record):
+            manifests, folders, resources = LinkedSources(describe=lambda _: described).of(root, "App")
+        self.assertEqual(calls, [root])
+        self.assertEqual(manifests, [root.resolve() / "Package.swift"])
+        self.assertEqual(folders, {root.resolve() / "Sources/App": frozenset({"main.swift"}), root.resolve() / "Sources/Core": frozenset({"core.swift"})})
+        self.assertEqual(resources, set())
+
+
 if __name__ == "__main__":
     unittest.main()

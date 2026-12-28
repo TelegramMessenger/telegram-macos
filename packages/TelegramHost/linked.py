@@ -17,27 +17,32 @@ class LinkedSources:
         answer = subprocess.run(["swift", "package", "--manifest-cache", "none", "describe", "--type", "json"], cwd=folder, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
         return json.loads(answer)
 
-    def package(self, folder):
-        folder = Path(folder).resolve()
+    def _package(self, folder):
         with self.locks.setdefault(folder, Lock()):
             if folder not in self.packages:
                 self.packages[folder] = self.describe(folder)
             return self.packages[folder]
 
-    def provider(self, folder, product):
-        dependencies = self.package(folder)["dependencies"]
+    def package(self, folder):
+        return self._package(Path(folder).resolve())
+
+    def _provider(self, folder, product):
+        dependencies = self._package(folder)["dependencies"]
         for dependency in sorted(dependencies, key=lambda one: one["identity"].lower() != product.lower()):
             if dependency["type"] != "fileSystem":
                 raise LookupError(f"{dependency['identity']} is not a folder")
             other = Path(dependency["path"]).resolve()
-            for made in self.package(other)["products"]:
+            for made in self._package(other)["products"]:
                 if made["name"] == product:
                     return other, made["targets"]
         raise LookupError(f"Nobody makes {product} for {folder}")
 
+    def provider(self, folder, product):
+        return self._provider(Path(folder).resolve(), product)
+
     def of(self, folder, product):
         folder = Path(folder).resolve()
-        roots = next((made["targets"] for made in self.package(folder)["products"] if made["name"] == product), [product])
+        roots = next((made["targets"] for made in self._package(folder)["products"] if made["name"] == product), [product])
         wanted, seen = [(folder, name) for name in roots], set()
         targets = []
         while wanted:
@@ -46,21 +51,21 @@ class LinkedSources:
                 continue
             seen.add(place)
             here, name = place
-            target = next((target for target in self.package(here)["targets"] if target["name"] == name), None)
+            target = next((target for target in self._package(here)["targets"] if target["name"] == name), None)
             if target is None:
                 raise LookupError(f"{here} has no target {name}")
             targets.append((here, target))
             wanted += [(here, other) for other in target.get("target_dependencies", [])]
             for other in target.get("product_dependencies", []):
-                where, names = self.provider(here, other)
+                where, names = self._provider(here, other)
                 wanted += [(where, name) for name in names]
         manifests = {here / "Package.swift" for here, _ in seen}
         if self.bundles is not None:
             plugins = {target["name"] for _, target in targets if target.get("type") == "plugin"}
-            plugins.update(product["name"] for here in {here for here, _ in targets} for product in self.package(here)["products"] if "plugin" in product.get("type", {}))
+            plugins.update(product["name"] for here in {here for here, _ in targets} for product in self._package(here)["products"] if "plugin" in product.get("type", {}))
             for here, target in targets:
                 if target.get("resources") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])]):
-                    self.bundles.add(self.package(here)["name"] + "_" + target["name"])
+                    self.bundles.add(self._package(here)["name"] + "_" + target["name"])
         folders = {}
         for here, target in targets:
             sources = folders.setdefault(here / target["path"], set())
