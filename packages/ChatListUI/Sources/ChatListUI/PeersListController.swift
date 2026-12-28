@@ -899,6 +899,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public func viewDidAppear(_ animated: Bool) {
+        pane.cameIntoSight()
         leaveChat(animated)
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             guard let self, let window = self.window else { return .rejected }

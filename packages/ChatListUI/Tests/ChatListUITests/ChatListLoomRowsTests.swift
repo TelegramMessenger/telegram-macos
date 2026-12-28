@@ -14,10 +14,9 @@ import InputDataUI
 import ChatModeTypes
 @testable import ChatListUI
 
-final class ChatListLoomRowsTests: XCTestCase {
+final class ChatListLoomRowsTests: ChatListTestCase {
     override func setUp() {
         super.setUp()
-        TestTheme.scaledOnce
         installChatListActions()
     }
 

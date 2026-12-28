@@ -5,12 +5,7 @@ import LoomUI
 import XCTest
 @testable import ChatListUI
 
-final class SearchControllerEntriesTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        TestTheme.scaledOnce
-    }
-
+final class SearchControllerEntriesTests: ChatListTestCase {
     func testSearchResultsBindTheirRowContentToTheScreen() {
         XCTAssertTrue((ChatListSearchLoomResults.self as Any.Type) is LoomScreenLibrary.Type)
     }

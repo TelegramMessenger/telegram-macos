@@ -29,11 +29,6 @@ struct ChatListSearchPayloadBuilder {
     var adsById: [String: AdPeer] = [:]
     var topicsByKey: [String: EngineChatList.Item] = [:]
 
-    init(target: SearchControllerTarget, accountPeerId: PeerId) {
-        self.target = target
-        self.accountPeerId = accountPeerId
-    }
-
     mutating func record(_ peer: Peer, rendered: RenderedPeer? = nil) {
         allPeers.append(peer)
         peersById[peer.id.toInt64()] = peer

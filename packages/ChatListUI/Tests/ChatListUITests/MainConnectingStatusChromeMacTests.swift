@@ -5,9 +5,8 @@ import LoomUI
 import XCTest
 @testable import ChatListUI
 
-final class MainConnectionPillMacTests: XCTestCase {
+final class MainConnectionPillMacTests: ChatListTestCase {
     func testSpinnerAnimatesInsideThePillWheneverItIsShown() throws {
-        TestTheme.scaledOnce
         let environment = LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { $0 })
         }

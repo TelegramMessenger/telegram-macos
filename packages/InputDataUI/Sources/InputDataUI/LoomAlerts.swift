@@ -242,8 +242,8 @@ public enum LoomAppUI {
         _ = top.modalWhenReady { info(text, plain: true, for: window) }
     }
     @discardableResult
-    public static func toast(_ text: String, title: String? = nil, button: String? = nil, forceDark: Bool = false, for window: PlatformWindow, callback: ((String) -> Void)? = nil) -> (() -> Void)? {
-        LoomToast.present(ToastRequest(text: text, title: title, button: button, forceDark: forceDark, callback: callback), for: window)
+    public static func toast(_ text: String, title: String? = nil, button: String? = nil, seconds: Double? = nil, forceDark: Bool = false, for window: PlatformWindow, callback: ((String) -> Void)? = nil) -> (() -> Void)? {
+        LoomToast.present(ToastRequest(text: text, title: title, button: button, seconds: seconds, forceDark: forceDark, callback: callback), for: window)
     }
     public static func success(for window: PlatformWindow, seconds: Double = 1.0) { _ = LoomToast.presentSuccess(for: window, icon: theme.icons[.successModalProgress], seconds: seconds) }
     public static func ask(_ text: String, title: String? = "Telegram", ok: String? = nil, cancel: String? = nil, third: String? = nil, option: String? = nil, checked: Bool = false, destructive: Bool = false, single: Bool = false, plain: Bool = false, palette: String? = nil, disclaimer: String? = nil, fullHeader: Bool = false, transfer: ModalAlertData.Header.OwnershipTransferPeers? = nil, header: ModalAlertData.Header? = nil, for window: PlatformWindow, closed: (() -> Void)? = nil, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) {

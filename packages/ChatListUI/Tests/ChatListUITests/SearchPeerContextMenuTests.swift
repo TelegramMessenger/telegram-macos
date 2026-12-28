@@ -6,10 +6,9 @@ import TelegramCore
 import TelegramUtils
 @testable import ChatListUI
 
-final class SearchPeerContextMenuTests: XCTestCase {
+final class SearchPeerContextMenuTests: ChatListTestCase {
     override func setUp() {
         super.setUp()
-        TestTheme.scaledOnce
         applyMacEnglishStrings()
     }
 
