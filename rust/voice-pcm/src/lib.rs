@@ -99,7 +99,21 @@ impl LinearResampler {
         let expected = (input.len() as u64).saturating_mul(output_rate as u64) / input_rate as u64;
         let mut output = Vec::with_capacity(expected.min(1 << 24) as usize + 1);
         let mut phase = self.phase;
-        for &to in &input[usize::from(self.previous.is_none())..] {
+        let rest = &input[usize::from(self.previous.is_none())..];
+        if input_rate % output_rate == 0 {
+            for &to in rest {
+                if phase == 0 {
+                    output.push(from);
+                    phase = input_rate;
+                }
+                phase -= output_rate;
+                from = to;
+            }
+            self.phase = phase;
+            self.previous = Some(from);
+            return output;
+        }
+        for &to in rest {
             while phase < output_rate {
                 let value = i64::from(from) * (output_rate - phase) + i64::from(to) * phase;
                 // Rounded half away from zero. Microphone rates keep this in 32 bits, where division is cheaper.

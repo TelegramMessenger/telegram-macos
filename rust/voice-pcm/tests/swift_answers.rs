@@ -48,3 +48,18 @@ fn encoder_packet_takes_only_what_is_missing() {
     assert!(fill_encoder_packet(&mut packet, &[7, 8, 9], &mut offset));
     assert_eq!((offset, packet.last()), (2, Some(&8)));
 }
+
+#[test]
+fn aligned_samples_keep_the_same_delay_at_every_packet_boundary() {
+    let source = [i16::MIN, 3, -9, i16::MAX, 0, -21, 17, 81, -2, 1, 0];
+    for step in [1, 2, 3, 6] {
+        let expected: Vec<_> = source[..source.len() - 1].iter().step_by(step).copied().collect();
+        for split in 0..=source.len() {
+            let mut converter = LinearResampler::new(8000 * step as i64, 8000);
+            let mut got = converter.resample(&source[..split]);
+            got.extend(converter.resample(&[]));
+            got.extend(converter.resample(&source[split..]));
+            assert_eq!(got, expected, "{step} {split}");
+        }
+    }
+}
