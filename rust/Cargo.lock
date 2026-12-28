@@ -1062,6 +1062,7 @@ dependencies = [
  "telegram-export-archive",
  "telegram-export-text",
  "telegram-folder-badges",
+ "telegram-formula-raster",
  "telegram-formulas",
  "telegram-frame-pixels",
  "telegram-frost-mask",

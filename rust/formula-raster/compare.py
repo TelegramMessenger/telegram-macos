@@ -43,22 +43,28 @@ def run(args, **kw):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--reference", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--reference", type=Path)
     parser.add_argument("--path-raster", type=Path, default=Path(__file__).resolve().parent.parent/"path-raster")
     parser.add_argument("--swiftc", default="swiftc")
     parser.add_argument("--rustc", default="rustc")
     a=parser.parse_args()
-    source=a.reference/"packages/PlatformServices/Sources/PlatformServices/PlatformFormulaRaster.swift"
-    coverage=a.reference/"packages/PlatformServices/Sources/PathRaster/PathRaster.swift"
-    assert sha(source.read_bytes())==FORMULA and sha(coverage.read_bytes())==COVERAGE
-    original=source.read_text()
+    root=Path(__file__).resolve().parents[2]
+    revision="3e1b50169ec15662c1c4951030ade8192da9988b"
+    def reference(path):
+        if a.reference is not None:
+            return (a.reference/path).read_bytes()
+        return subprocess.check_output(["git","show",revision+":"+path],cwd=root)
+    source=reference("packages/PlatformServices/Sources/PlatformServices/PlatformFormulaRaster.swift")
+    coverage=reference("packages/PlatformServices/Sources/PathRaster/PathRaster.swift")
+    assert sha(source)==FORMULA and sha(coverage)==COVERAGE
+    original=source.decode("utf-8")
     body=original[original.index("    func pixels()"):original.index("    mutating func draw(")]
     crate=Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as d:
         d=Path(d)
         (d/"Canvas.swift").write_text('import Foundation\nstruct PlatformColor {\n let components: [Double]\n let space = 0\n}\nstruct PlatformTextMask {\n let x:Int,y:Int,width:Int,height:Int\n let isRGBA:Bool\n let bytes:[UInt8]\n}\nstruct PlatformPixels {\n let premultipliedRGBA: Data\n let colorSpace: Int\n}\nstruct FormulaCanvas {\n let height:Int,width:Int\n let color:PlatformColor\n let shapes:[[PathPoint]]\n let letters:[PlatformTextMask]\n let remainingWork:Int\n'+body+"}\n")
         (d/"main.swift").write_text('import Foundation\nwhile let line=readLine() {\n var tokens=line.split(separator:" ").makeIterator()\n func value()->Int { Int(tokens.next()!)! }\n let w=value(),h=value(),colors=(0..<4).map {_ in Double(value())/255},work=value()\n let count=value()\n var shapes:[[PathPoint]]=[]\n for _ in 0..<count {\n   let n=value(); var p:[PathPoint]=[]\n   for _ in 0..<n {p.append(PathPoint(Double(value())/8,Double(value())/8))}\n   shapes.append(p)\n }\n var masks:[PlatformTextMask]=[]\n let m=value()\n for _ in 0..<m {\n  let x=value(),y=value(),mw=value(),mh=value(),rgba=value()==1\n  let bytes=(0..<mw*mh*(rgba ? 4 : 1)).map{_ in UInt8(value())}\n  masks.append(PlatformTextMask(x:x,y:y,width:mw,height:mh,isRGBA:rgba,bytes:bytes))\n }\n let c=FormulaCanvas(height:h,width:w,color:PlatformColor(components:colors),shapes:shapes,letters:masks,remainingWork:work)\n guard let result=c.pixels() else {print("none");continue}\n let hex=Array("0123456789abcdef".utf8)\n var out=[UInt8]();out.reserveCapacity(result.premultipliedRGBA.count*2)\n for b in result.premultipliedRGBA {out.append(hex[Int(b>>4)]);out.append(hex[Int(b&15)])}\n print(String(decoding:out,as:UTF8.self))\n}\n')
-        (d/"PathRaster.swift").write_bytes(coverage.read_bytes())
+        (d/"PathRaster.swift").write_bytes(coverage)
         corpus(d/"cases.txt")
         assert sha((d/"cases.txt").read_bytes())==EXPECTED_CASES
         suffix=".exe" if __import__("os").name=="nt" else ""
