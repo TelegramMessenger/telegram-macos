@@ -345,12 +345,13 @@ class LicenceTests(unittest.TestCase):
             path.touch()
         self.assertEqual(package.pacman_spdx_files("GPL2", common), [gpl])
         self.assertEqual(package.pacman_spdx_files("LGPL3", common), [lgpl])
+        self.assertEqual(package.pacman_spdx_files("GPL2 AND LGPL3", common), [gpl, lgpl])
         self.assertEqual(package.pacman_spdx_files("GPL-2.0-or-later WITH Linux-syscall-note", common), [gpl, exception])
-        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown", "GPL2 AND LGPL3"):
+        for invalid in ("MIT", "GPL-2.0-or-later WITH Missing", "GPL-2.0-or-later WITH ../unknown"):
             with self.subTest(identifier=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
 
-    def test_pacman_requires_every_text_of_spdx_alternatives(self):
+    def test_pacman_requires_every_text_of_spdx_expressions(self):
         common = self.root / "spdx"
         exception = common / "exceptions/Linux-syscall-note.txt"
         exception.parent.mkdir(parents=True)
@@ -362,8 +363,11 @@ class LicenceTests(unittest.TestCase):
         self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only OR MPL-1.1", common), [lgpl, mpl])
         self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only OR GPL-2.0-or-later WITH Linux-syscall-note", common),
                          [lgpl, gpl, exception])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND GPL-2.0-or-later WITH Linux-syscall-note OR MPL-1.1", common),
+                         [lgpl, gpl, exception, mpl])
         for invalid in ("LGPL-2.1-only OR Missing", "LGPL-2.1-only OR ", "LGPL-2.1-only OR ../MPL-1.1",
-                        "LGPL-2.1-only OR (MPL-1.1 AND MPL-2.0)"):
+                        "LGPL-2.1-only AND Missing", "LGPL-2.1-only AND ", "LGPL-2.1-only AND (MPL-1.1)",
+                        "LGPL-2.1-only AND GPL-2.0-or-later WITH Missing", "LGPL-2.1-only OR (MPL-1.1 AND MPL-2.0)"):
             with self.subTest(expression=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
 
