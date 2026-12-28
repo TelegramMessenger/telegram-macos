@@ -122,8 +122,7 @@ final class ChatWindowsTests: WiringTestCase {
             session.handleAppear()
             if changed { session.editor.canvas.insert(" more", replacing: NSRange(location: NSNotFound, length: 0)) }
             own.close()
-            XCTAssertEqual(own.isVisible, changed, "Only the changes to a sent message are asked about")
-            XCTAssertEqual(asked, changed ? 1 : 0)
+            XCTAssertTrue(own.isVisible == changed && asked == (changed ? 1 : 0), "Only the changes to a sent message are asked about")
         }
     }
 
