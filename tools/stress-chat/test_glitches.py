@@ -287,6 +287,18 @@ class ReplayTests(unittest.TestCase):
         hit, = replay(frames)
         self.assertEqual((hit["gesture"], hit["fault"]), ("turn-down", "blank history"))
 
+        for blank in ((2,), (2, 3, 4, 5), (3,)):
+            with self.subTest(blank=blank):
+                frames = [sample(j) for j in range(6)]
+                for frame in frames[3:]:
+                    frame.time += 2
+                for j in blank:
+                    frames[j].rows.clear()
+                hit, = replay(frames, ("drag", "fling-up"))
+                self.assertEqual(hit["fault"], "blank history")
+                self.assertEqual(hit["gesture"], "drag" if blank[0] == 2 else "fling-up")
+                self.assertEqual(hit["images"], [f"{i}.jpg" for i in range(blank[0] - 1, blank[0] + 2)])
+
     def test_replay(self):
         import json
         import shutil
