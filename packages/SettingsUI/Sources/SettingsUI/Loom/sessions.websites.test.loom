@@ -19,3 +19,8 @@ test "a failed Disconnect gives the button back with the error" {
     expect(pending == [])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "the list of websites is as wide as the card above it" {
+    expect(element("session-1").frame.x == element("logoutAll").frame.x)
+    expect(element("session-1").frame.width == element("logoutAll").frame.width)
+}
