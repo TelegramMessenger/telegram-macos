@@ -380,7 +380,6 @@ public final class GalleryPageController: PageStripSource {
 
     public func enqueueTransitions() -> Bool {
         guard !lockedTransition else { return false }
-        let wasInited = !controller.arrangedObjects.isEmpty
         let currentItem = selectedItem
         var items = controller.arrangedObjects as! [MGalleryItem]
         if reversed { items.reverse() }
@@ -418,10 +417,11 @@ public final class GalleryPageController: PageStripSource {
             if let currentItem, let index = items.firstIndex(where: { $0.identifier == currentItem.identifier }), controller.selectedIndex != index {
                 controller.selectedIndex = index
             }
-            if wasInited {
+            if currentItem != nil {
                 items[controller.selectedIndex].request(immediately: false)
                 if currentItem !== selectedItem {
-                    appearSelectedItem(for: selectedMagnifyView?.view)
+                    finishTransition(force: true)
+                    currentPage = selectedMagnifyView
                 }
             }
         }
