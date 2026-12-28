@@ -364,13 +364,15 @@ func editNameLine(text) = contains(text, "\n") ? join(map(split(text, "\n"), par
 component ManageTitle(field, text, id, saving) {
     DesktopFormField(focused: focusedField == id, placeholder: l10n(field.peerKind == "channel" ? "PeerInfo.Manage.ChannelName" : "PeerInfo.Manage.GroupName"), filled: text != "") {
         slot input(fill, hint) {
-            HStack(spacing: 10) {
+            HStack(spacing: 10, alignment: .top) {
                 PlainTextInput(text: text, placeholder: hint, fill: fill)
                     .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 24, maxHeight: 160).margin(bottom: -4)
                     .limit(editTextLimit(field)).id(id).fillWidth().disabled(saving == true)
                     .onChange { text = editNameLine(text); emit("input", field.id, text) }.onTap { emit("submit", field.id) }
-                ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
-                    .frame(width: 24, height: 24)
+                ZStack {
+                    ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
+                        .frame(width: 40, height: 40).margin(leading: -8, top: -8, bottom: -8, trailing: -8)
+                }.frame(width: 24, height: 24).margin(top: 3, bottom: -3)
                     .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
                     .onTap { ui.insertEmoji(id, id + "Emoji") }.id(id + "Emoji").disabled(saving == true)
             }.fillWidth()
