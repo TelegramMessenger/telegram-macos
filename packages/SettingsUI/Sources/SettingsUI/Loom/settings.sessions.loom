@@ -37,7 +37,7 @@ func ttlText(days) =
     days >= 1 ? l10nPlural("Timer.Days", days) :
     l10nPlural("Timer.Seconds", days * 86400)
 
-on appear() { if focus != "" { ui.reveal(focus) } }
+on appeared() { if focus != "" { ui.reveal(focus) } }
 
 func stopTitleTimer() { if titleTimer != nil { titleTimer.cancel(); titleTimer = nil } }
 

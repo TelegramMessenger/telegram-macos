@@ -90,3 +90,10 @@ test "without other sessions there is nothing to terminate" {
     expect(element("1").exists)
     expect(!element("terminateOthers").exists)
 }
+
+test "a link reveals its row when the page is on screen" {
+    set(focus: "ttl")
+    expectCall("ui.reveal", count: 0)
+    handle("appeared")
+    expectCall("ui.reveal", args: ["ttl"], count: 1)
+}
