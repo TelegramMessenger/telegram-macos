@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 LOOM = Path(__file__).resolve().parents[1] / "loom"
-TOOLS = ("bash", "sh", "git", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "python3")
+TOOLS = ("bash", "sh", "git", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "cp", "python3")
 
 
 def write_script(path, body):
@@ -38,13 +38,23 @@ class WrapperToolsTests(unittest.TestCase):
         write_script(path / "loomc-telegram", 'echo "ran $*"\n')
         return root, path
 
+    def prepare_cargo(self, root, path):
+        output = root / "compiler"
+        (output / "release").mkdir(parents=True)
+        write_script(path / "cargo", '''
+set -eu
+echo "cargo $*" >&2
+while [ "$1" != --target-dir ]; do shift; done
+mkdir -p "$2"
+cp -R "$HOME/compiler/." "$2"
+''')
+        return output
+
     def test_rust_is_the_default_for_compile_and_check(self):
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
             target = root / "target"
-            (target / "release").mkdir(parents=True)
-            write_script(path / "cargo", 'echo "cargo $*" >&2\n')
-            write_script(target / "release/loomc", 'echo "rust $*"\n')
+            write_script(self.prepare_cargo(root, path) / "release/loomc", 'echo "rust $*"\n')
             write_script(path / "loomc-telegram", '''
 if [ "$1" = export-profile ]; then
     mkdir -p "$2" && echo '{}' > "$2/profile.json"
@@ -66,12 +76,11 @@ fi
             root, path = self.prepare_wrapper(folder)
             target = root / "rust output"
             host = "x86_64-unknown-linux-gnu"
-            (target / host / "release").mkdir(parents=True)
-            (target / "release").mkdir()
+            output = self.prepare_cargo(root, path)
+            (output / host / "release").mkdir(parents=True)
             write_script(path / "rustc", f"echo {host}")
-            write_script(path / "cargo", "exit 0")
-            write_script(target / "release/loomc", 'echo default')
-            write_script(target / host / "release/loomc", 'echo native')
+            write_script(output / "release/loomc", 'echo default')
+            write_script(output / host / "release/loomc", 'echo native')
             env = dict(PATH=str(path), HOME=str(root), CARGO_TARGET_DIR=str(target))
             cli = [str(root / "tools/loom/loom"), "page.loom"]
             for options, wanted in [({}, "default"), ({"CARGO_BUILD_TARGET": host}, "native")]:
@@ -80,13 +89,24 @@ fi
                                             capture_output=True, text=True, check=True)
                     self.assertEqual(result.stdout.strip(), wanted)
 
+    def test_checkouts_sharing_a_target_keep_their_own_compilers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("A", "B"):
+                root, path = self.prepare_wrapper(Path(folder) / name)
+                write_script(self.prepare_cargo(root, path) / "release/loomc", f"echo {name}")
+            for name, cached in [("A", "0"), ("B", "0"), ("A", "1"), ("A", "0"), ("B", "1")]:
+                root = Path(folder).resolve() / name
+                env = dict(PATH=str(root / "bin"), HOME=str(root), CARGO_TARGET_DIR="../shared target", LOOM_CLI_NO_BUILD=cached)
+                result = subprocess.run([root / "tools/loom/loom", "page.loom"], cwd=root, env=env,
+                                        capture_output=True, text=True, check=True)
+                self.assertEqual(result.stdout.strip(), name)
+            self.assertEqual(len(list((Path(folder) / "shared target").rglob("loomc"))), 2)
+
     def test_portable_language_server_and_fuzzer_use_rust(self):
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
             target = root / "target"
-            (target / "release").mkdir(parents=True)
-            write_script(path / "cargo", "exit 0")
-            write_script(target / "release/loomc", 'echo "rust $*"')
+            write_script(self.prepare_cargo(root, path) / "release/loomc", 'echo "rust $*"')
             write_script(path / "loomc-telegram", 'mkdir -p "$2" && echo {} > "$2/profile.json"')
             env = dict(PATH=str(path), HOME=str(root), OSTYPE="linux-gnu", CARGO_TARGET_DIR=str(target))
             for args in [("lsp",), ("fuzz-input", "json", "7", "0", "1")]:
