@@ -100,7 +100,7 @@ let screens: [Target] = [
         name: "GalleryUITests",
         dependencies: [
             "GalleryPlayer",
-            "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "TelegramContext", package: "TelegramContext"),
+            "GalleryUI", "GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "UITestSupport", package: "TelegramUtils"),
             .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "LockdownMode", package: "LockdownMode"),

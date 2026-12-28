@@ -22,10 +22,7 @@ final class ListRenderingTests: AppKitTestCase {
     }
 
     private func canvas(_ blocks: [ParagraphBlock]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs(blocks, width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 300); v.layoutSubtreeIfNeeded()
-        return v
+        makeCanvas(blocks.map { .paragraph($0) }, width: 300, height: 300)
     }
 
     func test_listOrdinals_matchCoreNumbering() {

@@ -7,10 +7,9 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class GapCursorTests: AppKitTestCase {
     private func canvas() -> DocumentCanvasSession {
-        let v = makeCanvas([
+        makeCanvas([
             .core(para("a", "Above")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")]))
         ], width: 300, height: 300)
-        return v
     }
 
     func testCustomEmojiAtMediaGapCreatesParagraphBeforeTheCaptionedMedia() throws {

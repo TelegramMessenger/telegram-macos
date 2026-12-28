@@ -29,7 +29,7 @@ public final class GalleryRecognition {
     private var result: AnyObject?
     private var translation: AnyObject?
     private var codes: [Any] = []
-    private var selectedTextValue: String?
+    public private(set) var selectedText: String?
     private var subjectShown: (() -> Void)?
     private let images = LoomPickedImages(limit: 1)
     private let screen: LoomEmbeddedScreen
@@ -69,7 +69,7 @@ public final class GalleryRecognition {
     private func handle(_ name: String, _ arguments: [Value]) {
         switch name {
         case "selection":
-            selectedTextValue = arguments.first?.asString
+            selectedText = arguments.first?.asString
         case "openBarcode":
             if let barcode = barcode(arguments.first) {
                 open(barcode)
@@ -113,10 +113,7 @@ public final class GalleryRecognition {
     }
 
     deinit {
-        disposable.dispose()
-        translateDisposable.dispose()
-        subjectDisposable.dispose()
-        loadedDisposable.dispose()
+        [disposable, translateDisposable, subjectDisposable, loadedDisposable].forEach { $0.dispose() }
     }
     
     @available(macOS 10.15, *)
@@ -142,16 +139,13 @@ public final class GalleryRecognition {
     }
 
     public var canLiftSubject: Bool {
-        if #available(macOS 14.0, *) {
-            return isFullImageLoaded
-        } else {
-            return false
-        }
+        if #available(macOS 14.0, *) { return isFullImageLoaded }
+        return false
     }
     
     @available(macOS 14.0, *)
     private func liftSubject(at windowPoint: CGPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
-        let point = windowPoint.flatMap { normalizedPoint(fromWindow: $0) }
+        let point = windowPoint.flatMap { RecognitionOverlay.normalizedPoint(view.convert($0, from: nil), in: view.bounds, flipped: view.isFlipped) }
         let signal = photo
         |> take(1)
         |> mapToSignal { value -> Signal<TextRecognizing.Subject?, NoError> in
@@ -262,10 +256,6 @@ public final class GalleryRecognition {
         }
     }
     
-    private func normalizedPoint(fromWindow windowPoint: CGPoint) -> CGPoint? {
-        RecognitionOverlay.normalizedPoint(view.convert(windowPoint, from: nil), in: view.bounds, flipped: view.isFlipped)
-    }
-
     public func hitsControl(at windowPoint: CGPoint) -> Bool {
         return screen.view.interactiveElement(at: screen.view.convert(windowPoint, from: nil)) != nil
     }
@@ -275,7 +265,7 @@ public final class GalleryRecognition {
     }
 
     public var hasSelectedText: Bool {
-        return selectedTextValue != nil
+        return selectedText != nil
     }
 
     public func cancelSelection() {
@@ -283,15 +273,11 @@ public final class GalleryRecognition {
     }
 
     public func copySelectedText() -> Bool {
-        guard let selectedText = selectedTextValue else {
+        guard let selectedText else {
             return false
         }
         Platform.current.pasteboard.copy(selectedText)
         return true
-    }
-
-    public var selectedText: String? {
-        return selectedTextValue
     }
 }
 

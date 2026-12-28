@@ -68,7 +68,7 @@ open class ChatMediaLayoutParameters : Equatable {
         if music != nil {
             return APChatMusicController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: MessageIndex(message), volume: FastSettings.volumeRate)
         }
-        return APChatVoiceController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: MessageIndex(message), volume: FastSettings.volumeRate)
+        return APChatController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: MessageIndex(message), volume: FastSettings.volumeRate, voice: true)
     }
 
     public var getUpdatingMediaProgress:(MessageId)->Signal<Float?, NoError> = { _ in return .single(nil) }

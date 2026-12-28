@@ -30,6 +30,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func fields() = [label, actionKind, trim(actionText), profileId, style]
 func hasDraft() = opened != nil && fields() != opened
+func hasActionText() = actionKind == "url" || actionKind == "copyText"
 func actionTitleKey() = actionKind == "url" ? "RichTextEditor.WindowController.ActionURL" : (actionKind == "copyText" ? "RichTextEditor.WindowController.ActionCopyText" : (actionKind == "userProfile" ? "RichTextEditor.WindowController.ActionUserProfile" : "RichTextEditor.ButtonActionNotEditable"))
 func displayProfileName() {
     if pickedProfileName != "" { return pickedProfileName }
@@ -129,16 +130,12 @@ on primary() {
 
 FormPage(sections: [
     ["id": "preview"],
-    ["hidden": actionKind != "url" && actionKind != "copyText", "header": l10n("RichTextEditor.ButtonSectionContent"), "trailing": 0, "rows": [
+    ["header": l10n("RichTextEditor.ButtonSectionContent"), "footerId": "actionNote", "plain": true,
+     "footer": hasActionText() || actionKind == "userProfile" ? nil : l10n(actionKind == "disabled" ? "RichTextEditor.ButtonActionDisabled" : "RichTextEditor.ButtonActionNotEditable"), "rows": [
         ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("RichTextEditor.ButtonLabelPlaceholder"), "limit": 64, "counter": true],
-        ["kind": "input", "id": "url", "value": $actionText, "placeholder": l10n(actionKind == "url" ? "RichTextEditor.ButtonURLPlaceholder" : "RichTextEditor.WindowController.CopyTextPlaceholder"), "limit": actionKind == "url" ? 1024 : 4096, "counter": true]]],
-    ["hidden": actionKind != "userProfile", "header": l10n("RichTextEditor.ButtonSectionContent"), "rows": [
-        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("RichTextEditor.ButtonLabelPlaceholder"), "limit": 64, "counter": true],
-        ["kind": "action", "id": "user", "title": displayProfileName() != "" ? displayProfileName() : l10n("RichTextEditor.WindowController.ChooseUser"), "color": "text", "arrow": true]]],
-    ["hidden": actionKind == "url" || actionKind == "copyText" || actionKind == "userProfile", "header": l10n("RichTextEditor.ButtonSectionContent"), "trailing": 0,
-     "footer": l10n(actionKind == "disabled" ? "RichTextEditor.ButtonActionDisabled" : "RichTextEditor.ButtonActionNotEditable"), "plain": true, "rows": [
-        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("RichTextEditor.ButtonLabelPlaceholder"), "limit": 64, "counter": true]]],
-    ["gap": 0, "rows": [["kind": "selector", "id": "action", "title": l10n("RichTextEditor.WindowController.Action"), "value": l10n(actionTitleKey())]]],
+        ["hidden": !hasActionText(), "kind": "input", "id": "url", "value": $actionText, "placeholder": l10n(actionKind == "url" ? "RichTextEditor.ButtonURLPlaceholder" : "RichTextEditor.WindowController.CopyTextPlaceholder"), "limit": actionKind == "url" ? 1024 : 4096, "counter": true],
+        ["hidden": actionKind != "userProfile", "kind": "action", "id": "user", "title": displayProfileName() != "" ? displayProfileName() : l10n("RichTextEditor.WindowController.ChooseUser"), "color": "text", "arrow": true],
+        ["kind": "selector", "id": "action", "title": l10n("RichTextEditor.WindowController.Action"), "value": l10n(actionTitleKey())]]],
     ["header": l10n("RichTextEditor.ButtonSectionStyle"), "rows": [
         ["kind": "check", "id": "style.none", "title": l10n("RichTextEditor.ButtonStyleDefault"), "on": style == "none"],
         ["kind": "check", "id": "style.primary", "title": l10n("RichTextEditor.ButtonStylePrimary"), "on": style == "primary"],

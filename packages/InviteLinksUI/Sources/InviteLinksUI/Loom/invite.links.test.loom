@@ -99,3 +99,7 @@ test "another admin without a permanent link has no card that loads forever" {
     set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "publicURL": nil, "joined": [], "active": [["url": "https://t.me/+A", "revoked": false, "permanent": false, "approval": false, "joined": 1]], "revoked": [], "creators": [], "peer": data.peer])
     expect(!element("primary").exists)
 }
+
+test "delete all stands above the card of the revoked links, not beyond its edge" {
+    expect(element("delete_all").frame.x + element("delete_all").frame.width == element("revoked_header").frame.x + element("revoked_header").frame.width - 34)
+}

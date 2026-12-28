@@ -29,7 +29,7 @@ final class APPlayerAdapter {
         subscriptions?.add((player.timebase |> deliverOnMainQueue).start(next: timebase))
         subscriptions?.add((player.status |> deliverOnMainQueue).start(next: { send(.status($0)) }))
         if !streamable {
-            subscriptions?.add(item.pullResource().start(next: { send($0.complete ? .fetched : .fetching($0.progress)) }))
+            subscriptions?.add(item.pullResource().start(next: send))
         }
     }
 

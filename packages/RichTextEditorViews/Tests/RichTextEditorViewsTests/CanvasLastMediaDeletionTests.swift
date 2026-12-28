@@ -53,6 +53,21 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
         XCTAssertEqual(canvas.head, head, file: file, line: line)
     }
 
+    func test_replacingAllRemovesTheTableButASelectionInsideCellsKeepsIt() throws {
+        let table = TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: [Row(id: BlockID("r"), cells: [cell("a", "A"), cell("b", "B")])])
+        let whole = canvas([.core(.table(table))])
+        whole.selectAllText()
+        try assertRemovalRoundTrip(whole) { $0.cut() }
+        let typed = canvas([.core(.table(table))])
+        typed.selectAllText(); typed.commitText("Hi")
+        XCTAssertEqual(typed.boxes.map { ($0 as? BlockBox)?.currentParagraph().text }, ["Hi"])
+        let cells = canvas([.core(.table(table))])
+        cells.anchor = cells.allLeafRegions()[0].globalStart; cells.head = cells.allLeafRegions()[1].globalStart + 1
+        cells.cut()
+        XCTAssertTrue(cells.boxes.first is TableBlockBox)
+        XCTAssertEqual(cells.text(inGlobalRange: 0, cells.documentSize), "")
+    }
+
     func test_removeLastHostedMedia_leavesEditableParagraphAndUndoes() throws {
         for kind: RichTextEditorViews.MediaKind in [.image, .video, .file, .audio, .map] {
             let canvas = canvas([.media(MediaBlock(id: BlockID("m"), kind: kind, mediaID: "asset",

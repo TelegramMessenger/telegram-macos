@@ -88,8 +88,8 @@ def parse_baseline(text, where):
     data = json.loads(text)
     files = data.get("files") if isinstance(data, dict) else None
     if not isinstance(files, dict) or not all(
-            isinstance(found, dict) and isinstance(found.get("lines"), int) and set(found) <= set(KEYS)
-            and all(isinstance(n, int) and n >= 0 for n in found.values()) for found in files.values()):
+            isinstance(found, dict) and type(found.get("lines")) is int and set(found) <= set(KEYS)
+            and all(type(n) is int and n >= 0 for n in found.values()) for found in files.values()):
         raise ValueError(f"{where}: \"files\" must map a library path to {{\"lines\": n, <pattern>: n}} with patterns {', '.join(NAMES)}")
     return files
 
@@ -190,7 +190,13 @@ def load_allowlist(root):
             problems.append(f"{where}: needs exactly a path and a reason")
         elif not isinstance(entry["path"], str) or not library(entry["path"]):
             problems.append(f"{where}: path must be a screen library (*LoomLibrary*.swift under {', '.join(SWIFT_ROOTS)})")
-        elif not isinstance(entry["reason"], str) or not entry["reason"].strip() or "\n" in entry["reason"] or len(entry["reason"]) > 200:
+        elif (
+            not isinstance(entry["reason"], str)
+            or not entry["reason"].strip()
+            or "\n" in entry["reason"]
+            or "\r" in entry["reason"]
+            or len(entry["reason"]) > 200
+        ):
             problems.append(f"{where}: needs a one-line reason (at most 200 characters)")
         elif entry["path"] in allowed:
             problems.append(f"{where}: {entry['path']} is listed twice")

@@ -77,3 +77,8 @@ test "the link cannot be typed into while the sticker set is saved" {
     type("packLink", "NEW")
     expect(input == picked.shortName && picked.id == "2")
 }
+
+test "the button that clears the link stands in the middle of its field" {
+    set(peerId: "42", initial: ["ready": true, "pack": nil])
+    expect(element("clearLink").frame.y * 2 + element("clearLink").frame.height == element("packLink").frame.y * 2 + element("packLink").frame.height)
+}

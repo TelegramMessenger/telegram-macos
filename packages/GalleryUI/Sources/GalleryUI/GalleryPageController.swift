@@ -123,6 +123,7 @@ final class GMagnifyView: HostedPage {
         set {
             view.contentSize = newValue
             if view.frame.origin != .zero { view.frame = fillFrame(self) }
+            viewDidLayout()
         }
     }
 

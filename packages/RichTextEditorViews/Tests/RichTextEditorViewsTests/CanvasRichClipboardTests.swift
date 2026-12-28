@@ -6,8 +6,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasRichClipboardTests: AppKitTestCase {
     private func canvas(_ blocks: [Block]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setBlocks(blocks, width: 400)
+        let v = makeCanvas(blocks, width: 400, height: 400)
         _ = hostInWindow(v); v.frame = CGRect(x: 0, y: 0, width: 400, height: 400); v.layoutSubtreeIfNeeded()
         return v
     }

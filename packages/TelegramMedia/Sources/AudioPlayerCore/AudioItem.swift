@@ -69,11 +69,6 @@ public enum APState: Equatable {
     case fetching(Float)
 }
 
-struct APResource {
-    let complete: Bool
-    let progress: Float
-}
-
 func apItemProgress(timestamp: Double, duration: Double) -> TimeInterval {
     guard duration.isFinite, duration > 0, timestamp.isFinite, (timestamp / duration).isFinite else { return 0 }
     return min(1, max(0, timestamp / duration))
@@ -90,7 +85,7 @@ extension MediaPlayerStatus {
     }
 }
 
-public class APItem: ValueEquatable {
+public class APItem {
     public internal(set) var status = MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: 0, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused)
     public internal(set) var state: APState = .waiting {
         didSet { changes.set(.single(state)) }
@@ -105,8 +100,6 @@ public class APItem: ValueEquatable {
         self.entry = entry
         self.account = account
     }
-
-    public func isValueEqual(to rhs: APItem) -> Bool { stableId == rhs.stableId }
 
     public func setProgress(_ progress: TimeInterval) {
         guard progress.isFinite, status.duration.isFinite, status.duration > 0 else { return }
@@ -198,35 +191,22 @@ public final class APSongItem: APItem {
         return .other
     }
 
-    func pullResource() -> Signal<APResource, NoError> {
-        let mediaBox = self.account.postbox.mediaBox
-        let resource = self.resource
-        let reference = self.reference
-        let userLocation = self.userLocation
+    func pullResource() -> Signal<APPlayback.Event, NoError> {
+        let mediaBox = account.postbox.mediaBox, resource = resource
+        let request = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: .audio, reference: reference)
         return Signal { subscriber in
             let disposables = DisposableSet()
-            disposables.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: .audio, reference: reference).start())
-            let status = mediaBox.resourceStatus(resource)
-            |> deliverOnMainQueue
-            |> mapToSignal { status -> Signal<APResource, NoError> in
+            disposables.add(request.start())
+            disposables.add((mediaBox.resourceStatus(resource) |> deliverOnMainQueue |> mapToSignal { status -> Signal<APPlayback.Event, NoError> in
                 switch status {
-                case .Local:
-                    return mediaBox.resourceData(resource)
-                    |> filter { $0.complete }
-                    |> map { data -> APResource in
-                        return APResource(complete: data.complete, progress: 1)
-                    }
-                case .Remote:
-                    return .complete()
-                case let .Fetching(_, progress), let .Paused(progress):
-                    return .single(APResource(complete: false, progress: progress))
+                case .Local: return mediaBox.resourceData(resource) |> filter { $0.complete } |> map { _ in .fetched }
+                case .Remote: return .complete()
+                case let .Fetching(_, progress), let .Paused(progress): return .single(.fetching(progress))
                 }
-            }
-            disposables.add((status |> deliverOnMainQueue).start(next: subscriber.putNext, completed: subscriber.putCompletion))
+            } |> deliverOnMainQueue).start(next: subscriber.putNext, completed: subscriber.putCompletion))
             return disposables
         }
     }
-
 }
 
 public enum APEntry: ValueComparable, ValueEquatable {

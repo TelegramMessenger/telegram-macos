@@ -12,14 +12,9 @@ public enum BusinessCustomChats {
         LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["mode": mode, "action": action as Any], presentation: .push)
     }
 
-    public static func acceptsQuickReplyShortcut(_ shortcut: String) -> Bool {
-        !shortcut.isEmpty && shortcut.count <= 40
-    }
+    public static func acceptsQuickReplyShortcut(_ shortcut: String) -> Bool { !shortcut.isEmpty && shortcut.count <= 40 }
 
-    public static func openQuickReply(context: any AccountContextProtocol, shortcut: String, id: Int32?) {
-        openEditor(context, .quickReplyMessageInput(shortcut: shortcut), shortcut: shortcut, id: id)
-    }
-
+    public static func openQuickReply(context: any AccountContextProtocol, shortcut: String, id: Int32?) { openEditor(context, .quickReplyMessageInput(shortcut: shortcut), shortcut: shortcut, id: id) }
     public static func openMessage(context: any AccountContextProtocol, away: Bool, shortcutId: Int32?) {
         openEditor(context, away ? .awayMessageInput : .greetingMessageInput, shortcut: away ? "away" : "hello", id: shortcutId)
     }

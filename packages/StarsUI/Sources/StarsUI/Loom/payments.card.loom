@@ -233,7 +233,7 @@ component CardNumber(text, image) {
             PlainTextInput(text: text, placeholder: "1234 5678 1234 5678").id("number").fillWidth()
                 .onChange { emit("input", "number", newValue) }.onTap { emit("submit", "number") }
         }.padding(leading: 40, top: 12, bottom: 11).fillWidth()
-        VStack(spacing: 0) { Picture(name: image).frame(width: 32, height: 21) }.padding(top: 7)
+        VStack(spacing: 0) { Picture(name: image).frame(width: 32, height: 21).id("cardImage") }.padding(top: 15)
     }.padding(h: rowInset).fillWidth()
 }
 

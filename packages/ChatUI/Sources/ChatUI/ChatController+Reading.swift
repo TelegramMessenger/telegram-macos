@@ -13,9 +13,7 @@ import TelegramUtils
 import InputDataUI
 
 func chatHasCoveringModal(_ context: any AccountContextProtocol) -> Bool {
-    let window = context.window
-    guard LoomModals.has(in: window) else { return false }
-    return LoomModals.controllers(in: window).contains { modal in
+    LoomModals.controllers(in: context.window).contains { modal in
         modal.isFullScreen || modal.isVisualEffectBackground || modal.background.alphaComponent > 0
     }
 }

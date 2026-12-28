@@ -90,6 +90,13 @@ test "recording privacy and system permission feedback use the matching prompt" 
     expect(state("output") == ["title": nil, "text": "Telegram needs access to your microphone and camera to record video messages.", "ok": "OK", "third": "Settings"])
 }
 
+test "Discard in an article opened from the composer gives the draft back" {
+    handle("format", args: [["kind": "editorSeed", "paste": false, "editing": false, "draft": false]])
+    expect(state("output") == ["source": "text", "merge": false, "clear": true, "restore": true])
+    handle("format", args: [["kind": "editorSeed", "paste": false, "editing": true, "draft": false]])
+    expect(state("output") == ["source": "edit", "merge": false, "clear": false, "restore": false])
+}
+
 test "paste preserves an existing draft and merges text around the selection when editing" {
     handle("format", args: [["kind": "editorSeed", "paste": true, "editing": false, "draft": true]])
     expect(state("output") == ["source": "paste", "merge": false, "clear": false, "restore": false])

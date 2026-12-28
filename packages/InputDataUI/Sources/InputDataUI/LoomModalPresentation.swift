@@ -198,6 +198,7 @@ public enum LoomModals {
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
         LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }
+    public static func hasDialog(in window: PlatformWindow) -> Bool { presented(in: window).contains { ($0.content as? ModalPresentable)?.redirectMouseAfterClosing != true } }
     public static func find<T: AnyObject>(_ type: T.Type, above controller: AnyObject? = nil) -> T? {
         let stack = LoomDocumentModal.presented.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0
         return stack[first...].first { ObjectIdentifier(Swift.type(of: $0)) == ObjectIdentifier(type) } as? T
@@ -265,7 +266,6 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     var chromePlacement: Value? { get }
     var redirectMouseAfterClosing: Bool { get }
     var dynamicSize: Bool { get }
-    var handleEvents: Bool { get }
     var handleAllEvents: Bool { get }
     func becomeFirstResponder() -> Bool?
     func escapeKeyAction() -> KeyHandlerResult
@@ -459,7 +459,6 @@ public extension ModalPresentable {
     var isFullScreen: Bool { false }
     var chromePlacement: Value? { nil }
     var redirectMouseAfterClosing: Bool { false }
-    var handleEvents: Bool { true }
     var handleAllEvents: Bool { true }
     var containerBackground: PlatformColor { presentation.colors.background }
     var modalCornerRadius: CGFloat { cornerRadius }
@@ -477,7 +476,7 @@ public extension ModalPresentable {
     var modalTraits: LoomDocumentModal.Traits {
         let interactions = (modal?.hostState as? ModalChromeRecord)?.interactions
         var traits = LoomDocumentModal.Traits()
-        (traits.handlesEvents, traits.handlesAllEvents, traits.redirectsMouse) = (handleEvents, handleAllEvents, redirectMouseAfterClosing)
+        (traits.handlesAllEvents, traits.redirectsMouse) = (handleAllEvents, redirectMouseAfterClosing)
         (traits.closable, traits.fullScreen, traits.contentBelow, traits.dynamicSize) = (closable, isFullScreen, contentBelowBackground, dynamicSize)
         traits.placed = chromePlacement != nil
         traits.visualEffect = isVisualEffectBackground

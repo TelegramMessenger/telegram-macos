@@ -79,7 +79,7 @@ ScrollPage(role: inProfile || profilePalette != nil ? "plain" : "page") {
                 ProfileSurface(fill: palette == nil ? "card" : palette.background, shape: plain ? "rectangle" : "card") {
                 ZStack(alignment: .bottom) {
                     Spacer().frame(height: 0).fillWidth()
-                    TintedLabel(text: l10n("Channel.Similar.Premium", premiumLimit ?? 0), font: "body", ink: palette == nil ? "text" : palette.text).markdown(premiumOfferMarkdown(palette.accent))
+                    TintedLabel(text: l10n("PeerMedia.SimilarBots.Premium", premiumLimit ?? 0), font: "body", ink: palette == nil ? "text" : palette.text).markdown(premiumOfferMarkdown(palette.accent))
 
                         .onLink { ui.publish("premium") }.padding(h: rowInset, v: 12).id("premium")
                     if plain {

@@ -46,8 +46,8 @@ func makeCanvas(_ blocks: [CanvasModelBlock], width: CGFloat = 320, height: CGFl
 }
 
 @available(macOS 12, *)
-func canvas(_ texts: [String]) -> DocumentCanvasSession {
-    makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: 300)
+func canvas(_ texts: [String], height: CGFloat = 300) -> DocumentCanvasSession {
+    makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: height)
 }
 
 func tableBlock(_ rows: [Cell]..., header: Bool = false) -> Block {

@@ -263,13 +263,9 @@ public enum LoomAppData {
 
     static func peerIds(_ value: Value, limit: Int) -> [String]? {
         guard let list = value.asList, list.count <= limit else { return nil }
+        let ids = list.compactMap(peerId)
         var seen = Set<String>()
-        var ids: [String] = []
-        for item in list {
-            guard let id = peerId(item) else { return nil }
-            if seen.insert(id).inserted { ids.append(id) }
-        }
-        return ids
+        return ids.count == list.count ? ids.filter { seen.insert($0).inserted } : nil
     }
 
     public static let businessCategoryNames = ["existingChats", "newChats", "contacts", "nonContacts"]
@@ -283,17 +279,8 @@ public enum LoomAppData {
 
     public static func businessRecipients(_ value: Value) -> Value? {
         guard let list = value.asList, list.count <= 500 else { return nil }
-        var ids: [Value] = []
-        for item in list {
-            if let name = item.asString, businessCategoryNames.contains(name) {
-                ids.append(.string(name))
-            } else if let id = peerId(item) {
-                ids.append(.string(id))
-            } else {
-                return nil
-            }
-        }
-        return .list(ids)
+        let ids = list.compactMap { item in businessCategoryNames.first { .string($0) == item } ?? peerId(item) }
+        return ids.count == list.count ? .list(ids.map(Value.string)) : nil
     }
 
     static func businessMessageKind(_ value: Value) -> String? {
@@ -476,13 +463,12 @@ public enum LoomAppData {
     public static func businessHours(_ value: Value) -> Value? {
         guard case let .record(fields) = value, case let .string(timezone)? = fields["timezone"], !timezone.isEmpty, timezone.utf8.count <= 128,
               case let .list(items)? = fields["intervals"], items.count <= 7 * 24 else { return nil }
-        var intervals: [Value] = []
-        for item in items {
+        let intervals = items.compactMap { item -> Value? in
             guard case let .list(pair) = item, pair.count == 2, let start = integer(pair[0]), let end = integer(pair[1]),
                   start >= 0, start < end, end <= 2 * 7 * 24 * 60 else { return nil }
-            intervals.append(.list([.int(start), .int(end)]))
+            return .list([.int(start), .int(end)])
         }
-        return .record(["timezone": .string(timezone), "intervals": .list(intervals)])
+        return intervals.count == items.count ? .record(["timezone": .string(timezone), "intervals": .list(intervals)]) : nil
     }
 
     public static func proxyServer(_ value: Value) -> Value? {

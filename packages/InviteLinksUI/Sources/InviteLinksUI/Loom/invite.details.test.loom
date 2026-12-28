@@ -473,3 +473,10 @@ test "revoking one link of a channel speaks of the channel" {
     handle("linkAction", args: ["revoke"])
     expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
 }
+
+test "a paid link shows the whole line about the income" {
+    scenario("pricing")
+    expect(element("pricing").frame.height > 50)
+    set(details: [...details, "joinedCount": 0])
+    expect(element("pricing").frame.height == 50)
+}

@@ -30,6 +30,22 @@ final class BusinessPageTests: XCTestCase {
         XCTAssertNil(BusinessPage.connectedBot(["exclude": false]))
     }
 
+    func testWhatAnotherDeviceChangedStays() {
+        let other = PeerId(8), third = PeerId(9)
+        func chats(_ peers: PeerId..., exclude: Bool = true) -> BusinessPage.Recipients { .init(categories: [], additionalPeers: Set(peers), excludePeers: [], exclude: exclude) }
+        func away(_ chats: BusinessPage.Recipients, offline: Bool = false) -> TelegramBusinessAwayMessage { .init(shortcutId: 5, recipients: chats, schedule: .always, sendWhenOffline: offline) }
+        func bot(_ id: PeerId, _ rights: TelegramBusinessBotRights, _ chats: BusinessPage.Recipients) -> TelegramAccountConnectedBot { .init(id: id, recipients: chats, rights: rights) }
+        func stays(_ mine: TelegramBusinessAwayMessage) -> TelegramBusinessAwayMessage? { BusinessPage.merged(.init(mine: mine, seen: away(chats(friend, other)), now: away(chats(friend, other, third)))) }
+        XCTAssertEqual(stays(away(chats(friend, other), offline: true)), away(chats(friend, other, third), offline: true))
+        XCTAssertEqual(stays(away(chats(friend))), away(chats(friend, third)))
+        XCTAssertEqual(stays(away(chats(friend, exclude: false))), away(chats(friend, exclude: false)))
+        let one = chats(other, exclude: false), two = chats(other, third, exclude: false)
+        func connects(_ mine: PeerId, now: PeerId) -> TelegramAccountConnectedBot? { BusinessPage.merged(.init(mine: bot(mine, [.reply, .readMessages], one), seen: bot(friend, .reply, one), now: bot(now, [], two))) }
+        XCTAssertEqual(connects(friend, now: friend), bot(friend, .readMessages, two))
+        XCTAssertEqual(connects(other, now: friend), bot(other, [.reply, .readMessages], two))
+        XCTAssertNil(connects(friend, now: third))
+    }
+
     func testHoursAndPlaceAreHandedOver() {
         let schedule: LoomRecord = ["timezone": "Asia/Dubai", "intervals": [[60, 120], [1440, 1500]]]
         XCTAssertEqual(BusinessPage.hours(BusinessPage.hours(schedule)), .record(schedule.merging(["enabled": true])))
@@ -44,10 +60,10 @@ final class BusinessPageTests: XCTestCase {
     }
 
     func testASettingIsSavedOnlyWhenTheServerKeepsIt() {
-        func save(_ value: String, server: String, cancels: Bool = false) -> (answer: String?, sent: [String], local: String) {
+        func save(_ value: String?, server: String, cancels: Bool = false) -> (answer: String?, sent: [String], local: String) {
             var local = "old", sent: [String] = [], answer: String?
             let token = LoomCallToken { answer = (try? $0.get()) == nil ? "refused" : "saved" }
-            BusinessPage.save(value, over: Signal { $0.putNext(local); $0.putCompletion(); return EmptyDisposable }, refresh: Signal { subscriber in
+            BusinessPage.save({ _ in value }, over: Signal { $0.putNext(local); $0.putCompletion(); return EmptyDisposable }, refresh: Signal { subscriber in
                 if !cancels { local = server; subscriber.putCompletion() }
                 return EmptyDisposable
             }, LoomCall(token: token) { _, _ in }) { value in
@@ -60,5 +76,6 @@ final class BusinessPageTests: XCTestCase {
         XCTAssertEqual(save("new ", server: "new").answer, "saved")
         XCTAssertEqual(save("new", server: "old").answer, "refused")
         XCTAssert(save("new", server: "new", cancels: true) == (nil, ["new", "old"], "old"))
+        XCTAssert(save(nil, server: "new") == ("refused", [], "old"))
     }
 }

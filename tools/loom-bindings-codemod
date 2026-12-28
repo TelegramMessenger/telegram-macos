@@ -51,7 +51,6 @@ def normalize(body):
     body = re.sub(LOCAL_START + r"args\.count\s*>\s*(\d)\s*\?\s*args\[\1\]\.(asInt|asDouble|asString)\s*:\s*nil", r"args[\1].\2", body)
     body = GUARDS[0].sub("", body)
     body = GUARDS[1].sub("guard ", body)
-    body = GUARDS[2].sub("", body)
     return body
 
 
@@ -286,33 +285,70 @@ def follow(text):
 
 def write_types(types):
     raw = CATALOG.read_text(encoding="utf-8")
-    lines = raw.split("\n")
     libraries = json.loads(raw)
     owners = {}
     for library in libraries:
         for function in library["functions"]:
             full = function["name"] if function["name"].startswith(library["name"] + ".") else library["name"] + "." + function["name"]
             owners[(full, function.get("kind", "pure"))] = (library["name"], function)
-    current = None
-    for number, line in enumerate(lines):
-        m = re.match(r'\s*"name"\s*:\s*"([^"]+)"\s*,\s*$', line)
-        if m:
-            current = m.group(1)
-            continue
-        fm = re.search(r'"name"\s*:\s*"([^"]+)"', line)
-        km = re.search(r'"kind"\s*:\s*"([^"]+)"', line)
-        if not (current and fm and km) or "parameterTypes" in line:
-            continue
-        full = fm.group(1) if fm.group(1).startswith(current + ".") else current + "." + fm.group(1)
-        declared = types.get((full, km.group(1)))
-        if not declared or all(t == "any" for t in declared):
-            continue
-        pm = re.search(r'("parameters"\s*:\s*\[[^\]]*\])', line)
-        if not pm:
-            continue
-        encoded = "[" + ",".join(json.dumps(t) for t in declared) + "]"
-        lines[number] = line[:pm.end()] + ',"parameterTypes":' + encoded + line[pm.end():]
-    text = "\n".join(lines)
+    edits = []
+    lib_pattern = re.compile(r'"name"\s*:\s*"([^"]+)"\s*,\s*"functions"\s*:\s*\[')
+    for lib_match in lib_pattern.finditer(raw):
+        current = lib_match.group(1)
+        pos = lib_match.end()
+        depth = 1
+        while pos < len(raw) and depth > 0:
+            ch = raw[pos]
+            if ch == '"':
+                pos += 1
+                while pos < len(raw) and raw[pos] != '"':
+                    pos += 2 if raw[pos] == "\\" else 1
+                pos += 1
+                continue
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+            elif ch == "{" and depth == 1:
+                obj_start = pos
+                obj_depth = 1
+                pos += 1
+                while pos < len(raw) and obj_depth > 0:
+                    och = raw[pos]
+                    if och == '"':
+                        pos += 1
+                        while pos < len(raw) and raw[pos] != '"':
+                            pos += 2 if raw[pos] == "\\" else 1
+                        pos += 1
+                        continue
+                    if och == "{":
+                        obj_depth += 1
+                    elif och == "}":
+                        obj_depth -= 1
+                    pos += 1
+                obj_text = raw[obj_start:pos]
+                if '"parameterTypes"' in obj_text:
+                    continue
+                fm = re.search(r'"name"\s*:\s*"([^"]+)"', obj_text)
+                if not fm:
+                    continue
+                km = re.search(r'"kind"\s*:\s*"([^"]+)"', obj_text)
+                kind = km.group(1) if km else "pure"
+                full = fm.group(1) if fm.group(1).startswith(current + ".") else current + "." + fm.group(1)
+                declared = types.get((full, kind))
+                if not declared or all(t == "any" for t in declared):
+                    continue
+                pm = re.search(r'("parameters"\s*:\s*\[[^\]]*\])', obj_text)
+                if not pm:
+                    continue
+                encoded = "[" + ",".join(json.dumps(t) for t in declared) + "]"
+                insert_at = obj_start + pm.end()
+                edits.append((insert_at, ',"parameterTypes":' + encoded))
+                continue
+            pos += 1
+    text = raw
+    for insert_at, insertion in sorted(edits, reverse=True):
+        text = text[:insert_at] + insertion + text[insert_at:]
     json.loads(text)
     with open(CATALOG, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
