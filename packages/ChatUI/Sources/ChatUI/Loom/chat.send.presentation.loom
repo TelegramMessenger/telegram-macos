@@ -31,7 +31,7 @@ on format(input) {
     if input.kind == "editorSeed" {
         let merge = input.paste && (input.editing || !input.draft)
         let source = input.paste ? "paste" : input.editing ? "edit" : input.draft ? "draft" : "text"
-        output = ["source": source, "merge": merge, "clear": source == "text" || (merge && !input.editing), "restore": merge && !input.editing]
+        output = ["source": source, "merge": merge, "clear": source == "text" || (merge && !input.editing), "restore": source == "text" || (merge && !input.editing)]
     } else if input.kind == "editorSend" {
         if !input.content { output = input.editing ? "delete" : "empty" }
         else if input.rich && input.secret { output = input.fallback ? "secretFallback" : "secretEmpty" }
