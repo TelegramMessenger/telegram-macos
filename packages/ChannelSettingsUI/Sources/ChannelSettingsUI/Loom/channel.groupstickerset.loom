@@ -108,7 +108,7 @@ FillScreen(bottom: 0) {
         let currentPack = shownPack()
         Card(trailing: 0) {
             ZStack(alignment: .bottomLeading) {
-                ZStack(alignment: .topTrailing) {
+                ZStack(alignment: .trailing) {
                     HStack(spacing: 0) {
                         PlainTextInput(text: $input).limit(utf16(stickerLink(urlPrefix())) + 64).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
                             .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
@@ -116,7 +116,7 @@ FillScreen(bottom: 0) {
                             .onTap { emit("submit", "packLink") }
                     }.padding(leading: 14, top: 12, bottom: 12, trailing: 40).fillWidth()
                     ImageButton(image: "icon.recentDismiss", width: 24, height: 24).id("clearLink")
-                        .margin(top: 8, trailing: 14)
+                        .margin(trailing: 14)
                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
                         .onTap { if input != "" { emit("editLink", "") } }
                 }.fillWidth()
@@ -132,14 +132,11 @@ FillScreen(bottom: 0) {
                 }
             }
         }
-        Label(text: mentionLinks(l10n("GroupStickers.CreateDescription")), role: .secondary)
-            .markdown("links").onLink { emit("link", url) }
-            .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
+        Footer(text: mentionLinks(l10n("GroupStickers.CreateDescription")), bold: false)
     }
     SectionGap()
     groupPack.PackSection {
-        Label(text: l10n("GroupStickers.ChooseHeader"), role: .secondary).id("installedHeader")
-            .padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset)
+        Header(text: l10n("GroupStickers.ChooseHeader")).id("installedHeader")
         let total = count(installed)
         let selection = selectedId()
         List(spacing: 0) {
