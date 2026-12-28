@@ -54,7 +54,41 @@ def target_of(path):
 @functools.lru_cache(maxsize=None)
 def leaves_out_portable(root, package):
     with open(os.path.join(root, "packages", package, "Package.swift"), encoding="utf-8") as handle:
-        return '"Portable"' in handle.read()
+        text = handle.read()
+    cleaned = []
+    index = 0
+    in_string = False
+    while index < len(text):
+        ch = text[index]
+        if in_string:
+            cleaned.append(ch)
+            if ch == "\\" and index + 1 < len(text):
+                cleaned.append(text[index + 1])
+                index += 2
+                continue
+            if ch == '"':
+                in_string = False
+            index += 1
+        elif ch == '"':
+            in_string = True
+            cleaned.append(ch)
+            index += 1
+        elif ch == "/" and index + 1 < len(text) and text[index + 1] == "*":
+            end = text.find("*/", index + 2)
+            if end < 0:
+                break
+            cleaned.append(" ")
+            index = end + 2
+        elif ch == "/" and index + 1 < len(text) and text[index + 1] == "/":
+            end = text.find("\n", index + 2)
+            if end < 0:
+                break
+            index = end
+        else:
+            cleaned.append(ch)
+            index += 1
+    code = "".join(cleaned)
+    return any(re.search(r'"Portable"', match.group(1)) for match in re.finditer(r'\bexclude\s*:\s*\[([^\]]*)\]', code, re.S))
 
 
 def inspect(masked):
@@ -135,7 +169,7 @@ def scan(root):
         places = {}
         for gated, place in entries:
             places.setdefault(place, []).append(gated)
-        if len(entries) > 1 and all(gated for gated, _ in entries):
+        if sum(gated for gated, _ in entries) >= 2:
             duplicates.add(f"{package}/{name}")
         for (target, _), gates in places.items():
             if len(gates) > 1 and any(gates):
