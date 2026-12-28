@@ -671,7 +671,6 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         case "enter": loomSearch.onStage = true
         case "top": loomSearch.scrollToTop()
         case "leave":
-            isLoading.set(.single(false))
             loomSearch.onStage = false
             pendingReturn = false
             searchMenu.set(nil)
