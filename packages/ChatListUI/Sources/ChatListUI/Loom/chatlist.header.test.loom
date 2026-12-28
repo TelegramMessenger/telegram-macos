@@ -368,7 +368,7 @@ test "archive actions keep search and help separate from the default menu" {
     expect(composeItems(["kind": "archiveMenu"])[0].id == ["archiveSearch"])
     expect(composeItems(["kind": "archiveMenu"])[1].separator)
     expect(composeItems(["kind": "archiveMenu"])[2].id == ["archiveSettings"])
-    expect(composeItems(["kind": "archiveMenu"])[3].id == ["archiveGuide"])
+    expect(composeItems(["kind": "archiveMenu"])[3].id == ["archiveGuide"] && composeItems(["kind": "archiveMenu"])[3].icon == "menu_show_info")
     expect(count(composeItems(["kind": "archive"])) == 1)
 }
 

@@ -57,7 +57,7 @@ on rightButton() {
     if hasRequests() {
         ui.menu("pickAction", [
             ["id": "search", "title": l10n("Context.Menu.Search"), "icon": "menu_search"],
-            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_link"],
+            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_copy_link"],
             ["id": "approveAll", "title": l10n("RequestJoin.List.Approve.All"), "icon": "menu_add"],
             ["id": "dismissAll", "title": l10n("RequestJoin.List.Dismiss.All"), "icon": "menu_clear_history"]
         ])
