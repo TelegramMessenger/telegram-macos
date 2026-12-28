@@ -34,17 +34,17 @@ test "language search keeps distinct saved packs first and prefers official pack
 
 test "the catalog lists every settings destination with its stored id and route" {
     handle("catalog", args: [["canAddAccount": true, "accountCount": 2, "proxyKinds": ["mtp", "socks5"], "languages": [["code": "de", "title": "German", "localized": "Deutsch"]]]])
-    expect(count(state("entries")) == 104)
+    expect(count(state("entries")) == 122)
     expect(state("entries")[0] == ["id": "4294967296", "icon": "profile", "title": ["key": "EditAccount.Title"], "alternate": [["key": "SettingsSearch.Synonyms.EditProfile.Title"]], "breadcrumbs": [], "route": ["kind": "account", "focus": ""]])
     expect(state("entries")[2].route == ["kind": "modal", "screen": "settings.phone.intro"])
     expect(state("entries")[4].route == ["kind": "addAccount"])
-    expect(state("entries")[28] == ["id": "25769803836", "icon": "notifications", "title": ["key": "NotificationSettings.Stories"], "alternate": [], "breadcrumbs": [["key": "AccountSettings.Notifications"], ["key": "NotificationSettings.MessageNotifications"]], "route": ["kind": "category", "category": "stories", "focus": ""]])
-    expect(state("entries")[101] == ["id": "42949672961", "icon": "language", "title": ["text": "Deutsch"], "alternate": [["text": "German"]], "breadcrumbs": [["key": "AccountSettings.Language"]], "route": ["kind": "language", "code": "de"]])
+    expect(state("entries")[30] == ["id": "25769803836", "icon": "notifications", "title": ["key": "NotificationSettings.Stories"], "alternate": [], "breadcrumbs": [["key": "AccountSettings.Notifications"], ["key": "NotificationSettings.MessageNotifications"]], "route": ["kind": "category", "category": "stories", "focus": ""]])
+    expect(state("entries")[119] == ["id": "42949672961", "icon": "language", "title": ["text": "Deutsch"], "alternate": [["text": "German"]], "breadcrumbs": [["key": "AccountSettings.Language"]], "route": ["kind": "language", "code": "de"]])
     expect(generalEntries()[0].id == "68719476741" && generalEntries()[0].route == page("settings.general") && generalEntries()[6].route == page("settings.shortcuts") && generalEntries()[7].route == page("calls.settings"))
     expect(generalEntries()[8] == ["id": "68719476744", "icon": "filters", "title": ["key": "AccountSettings.Filters"], "alternate": [], "breadcrumbs": [], "route": ["kind": "screen", "screen": "settings.folders"]])
     expect(last(state("entries")).id == "64424509440" && last(state("entries")).route == ["kind": "faq"])
     handle("catalog", args: [["canAddAccount": false, "accountCount": 3, "proxyKinds": ["mtp"], "languages": []]])
-    expect(count(state("entries")) == 101 && count(proxyEntries([])) == 2 && state("entries")[4].route == ["kind": "modal", "screen": "settings.logout"])
+    expect(count(state("entries")) == 119 && count(proxyEntries([])) == 2 && state("entries")[4].route == ["kind": "modal", "screen": "settings.logout"])
 }
 
 test "single rows of General, Data and Appearance are found and open at the row" {
@@ -54,6 +54,41 @@ test "single rows of General, Data and Appearance are found and open at the row"
     expect(filterEq(entries, "id", entryId("data", 10))[0].route == spot("settings.data_storage", "folder"))
     expect(filterEq(entries, "id", entryId("appearance", 9))[0].route == spot("settings.appearance", "theme_night_mode"))
     expect(filterEq(entries, "id", entryId("appearance", 10))[0].route == spot("settings.appearance", "scale"))
+}
+
+test "the other rows of Privacy and Security lead to their page or row" {
+    expect(count(privacyEntries()) == 22 && privacyEntries()[13].id == "30064771088" && last(privacyEntries()).id == "30064771096")
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 16))[0].route == ["kind": "selective", "rule": "phoneNumber"])
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 17))[0].route == ["kind": "selective", "rule": "birthday"])
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 18))[0].route == ["kind": "selective", "rule": "bio"])
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 19))[0].route == ["kind": "selective", "rule": "gifts"])
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 20))[0].route == ["kind": "selective", "rule": "savedMusic"])
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 21))[0].route == ["kind": "selective", "rule": "voiceMessages"])
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 22))[0].route == spot("settings.privacy", "messages"))
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 23))[0].route == page("settings.autoremove"))
+    expect(filterEq(privacyEntries(), "id", entryId("privacy", 24))[0].route == page("settings.lockdown"))
+}
+
+test "single rows of Edit Profile, Notifications, Data and Language are found and open at the row" {
+    handle("catalog", args: [["canAddAccount": false, "accountCount": 1, "proxyKinds": [], "languages": []]])
+    expect(filterEq(entries, "id", entryId("profile", 6))[0].route == ["kind": "account", "focus": "birthday"])
+    expect(filterEq(entries, "id", entryId("profile", 7))[0].route == ["kind": "account", "focus": "name_color"])
+    expect(filterEq(entries, "id", entryId("notifications", 18))[0].route == spot("settings.notifications", "includeGroups"))
+    expect(filterEq(entries, "id", entryId("notifications", 25))[0].route == spot("settings.notifications", "bounce"))
+    expect(filterEq(entries, "id", entryId("notifications", 26))[0].route == spot("settings.notifications", "messageEffect"))
+    expect(filterEq(entries, "id", entryId("data", 11))[0].route == spot("settings.data_storage", "autoDownload"))
+    expect(filterEq(entries, "id", entryId("data", 12))[0].route == spot("settings.data_storage", "export"))
+    expect(filterEq(entries, "id", entryId("general", 100))[0] == ["id": "68719476836", "icon": "language", "title": ["key": "Language.TranslateMessages.DoNotTranslate"], "alternate": [], "breadcrumbs": [["key": "AccountSettings.Language"], ["key": "Language.TranslateMessages.Header"]], "route": spot("settings.language", "doNotTranslate")])
+    expect(filterEq(entries, "id", entryId("general", 101))[0].route == spot("settings.language", "translateChats"))
+}
+
+test "a page is found by the other names it has and by what stands on it" {
+    expect(contains(indexedText(profileEntries(false)[2]), "Phone Number"))
+    expect(contains(indexedText(profileEntries(false)[5]), "Date of Birth") && contains(indexedText(privacyEntries()[14]), "Date of Birth"))
+    expect(contains(indexedText(privacyEntries()[9]), "devices"))
+    expect(contains(indexedText(appearanceEntries()[0]), "Chat Settings"))
+    expect(contains(indexedText(generalEntries()[1]), "Battery and Animations"))
+    expect(contains(indexedText(generalEntries()[7]), "Speakers and Camera") && contains(lower(indexedText(generalEntries()[7])), "microphone"))
 }
 
 test "All Accounts is searchable only when the notifications switch is visible" {
