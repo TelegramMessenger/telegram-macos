@@ -29,6 +29,9 @@ def info_path():
 def send(payload, timeout):
     with open(info_path()) as f:
         info = json.load(f)
+    expected = os.environ.get("TGDEV_EXPECT_PID")
+    if expected is not None and str(info.get("pid")) != expected:
+        sys.exit("tgdev: inspector process changed")
     payload = dict(payload, token=info["token"])
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.settimeout(timeout)

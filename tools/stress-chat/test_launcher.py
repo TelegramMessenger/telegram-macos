@@ -197,6 +197,37 @@ class LauncherTests(unittest.TestCase):
             self.assertFalse(state.exists())
             self.assertNotIn(replacement["marker"], launcher.process_command(replacement["pid"]))
 
+    def test_managed_commands_cannot_follow_a_replacement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder) / "running.json"
+            replacement = dict(session="stress-1234567890", pid=42, native=False)
+            with patch.multiple(launcher, CACHE=Path(folder), STATE=state), patch.object(launcher, "_launch", return_value=42):
+                with self.assertRaisesRegex(ValueError, "stopped or replaced"):
+                    with launcher.session(None, 10):
+                        state.write_text(json.dumps(replacement))
+                        launcher.dev("fling")
+                self.assertEqual(json.loads(state.read_text()), replacement)
+                with self.assertRaisesRegex(ValueError, "Mac Xcode Debug"):
+                    launcher.dev("fling")
+
+    def test_inspector_replaced_after_reading_the_session(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state, inspector = cache / "running.json", cache / "inspector.json"
+            inspector.write_text(json.dumps(dict(pid=43, socket=str(cache / "unused"), token="test")))
+
+            def opened(args, rate, profile):
+                state.write_text(json.dumps(dict(session=profile, pid=42, native=True, inspector=str(inspector))))
+                return 42
+
+            with patch.multiple(launcher, CACHE=cache, STATE=state, FARM=None, _launch=opened):
+                with launcher.session(None, 10):
+                    try:
+                        with self.assertRaisesRegex(ValueError, "inspector process changed"):
+                            launcher.dev("fling")
+                    finally:
+                        state.unlink()
+
     def test_live_commands_leave_current_session_when_their_launch_fails(self):
         import check_history
         import glitches
