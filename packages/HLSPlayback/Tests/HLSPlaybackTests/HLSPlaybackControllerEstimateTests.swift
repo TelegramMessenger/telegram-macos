@@ -59,6 +59,22 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
         h.environment.assertInvariants()
     }
 
+    func testAbandonAfterNetworkChangeDoesNotReplaceNewClassEstimate() {
+        let h = ControllerHarness(networkClass: self.wifi)
+        h.start(bandwidth: 1_000_000.0)
+        h.environment.advance(by: 0.5)
+        XCTAssertEqual(h.environment.loads.count, 1)
+
+        let seeded = h.store.sample(durationMs: 500.0, bytes: 1_000_000, networkClass: self.cellular, defaultEstimate: 500_000.0, now: h.environment.now).estimate
+        h.controller.setNetworkClass(self.cellular)
+        h.environment.bandwidth = 10_000.0
+        h.environment.advance(by: 1.0)
+
+        XCTAssertEqual(h.store.estimator(for: self.cellular)?.estimate, seeded)
+        XCTAssertEqual(h.controller.abandonCount, 0)
+        h.environment.assertInvariants()
+    }
+
     // A stopped player's load leaves the link: the next player's first load is charged from its own start.
     func testAStoppedControllerReleasesItsLinkShare() throws {
         let store = HLSBandwidthStore()

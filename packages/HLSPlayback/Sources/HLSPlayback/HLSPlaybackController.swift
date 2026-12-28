@@ -1067,7 +1067,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
     // hls.js's abandon rule (`_abandonRulesCheck`), in Auto only. D6: the replacement is a lower level cached at that position when
     // one is, else the rule's level.
     private func checkAbandon(_ load: SegmentLoad) -> Bool {
-        guard self.manualLevel == nil else { return false }
+        guard self.manualLevel == nil, load.networkClass == self.networkClass else { return false }
         let input = HLSAbandonInput(
             fragmentLevel: load.level,
             fragmentDuration: load.duration,
