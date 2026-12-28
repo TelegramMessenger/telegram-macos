@@ -185,6 +185,7 @@ extension ChatController {
         cancel(.selection)
         cancel(.selectedMessages)
         if let selectionState = value.selectionState {
+            selectManager.removeAll()
             var seen = Set<MessageId>()
             run(.selectedMessages, (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: selectionState.selectedIds)) |> deliverOnMainQueue).start(next: { [weak self] found in
                 let gone = seen.subtracting(found.keys)
