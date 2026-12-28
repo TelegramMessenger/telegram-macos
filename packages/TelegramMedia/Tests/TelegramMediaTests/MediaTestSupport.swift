@@ -4,7 +4,6 @@ import CoreVideo
 import Foundation
 import ImageDecodeServer
 import ImageDecodeXPC
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest

@@ -1,4 +1,4 @@
-import Postbox
+import TelegramCore
 
 public final class ChunkMediaPlayerPart {
     public enum Id: Hashable {
@@ -6,10 +6,10 @@ public final class ChunkMediaPlayerPart {
     }
 
     public final class TempFile {
-        public let file: TempBoxFile
+        public let file: EngineTempBoxFile
         public let ignoreAudioEditList: Bool
 
-        public init(file: TempBoxFile, ignoreAudioEditList: Bool = false) { (self.file, self.ignoreAudioEditList) = (file, ignoreAudioEditList) }
+        public init(file: EngineTempBoxFile, ignoreAudioEditList: Bool = false) { (self.file, self.ignoreAudioEditList) = (file, ignoreAudioEditList) }
     }
 
     public let startTime: Double
