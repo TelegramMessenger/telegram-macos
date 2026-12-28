@@ -54,3 +54,14 @@ test "in a short window the picker gets shorter so that Set stays inside" {
     handle("windowSize", args: [640, 400])
     expect(state("modalSize") == [350, 350])
 }
+
+test "Return sets the typed colour and closes" {
+    handle("dataChanged")
+    set(hexText: "#")
+    type("colors.hex", "1E9E50")
+    expect(state("hexText") == "#1E9E50")
+    expectCall("ui.done", count: 0)
+    key("return")
+    advance(200)
+    expectCall("ui.done", count: 1)
+}

@@ -476,3 +476,18 @@ fn every_answer_equals_the_one_of_swift() {
     assert!(different.is_empty(), "{different:#?}");
     assert_eq!(swift.lines().count(), rust.lines().count());
 }
+
+#[test]
+fn display_waveform_buckets_and_peak() {
+    let source: Vec<_> = (0..37).map(|i| ((i * 977) % 9000) as i16).collect();
+    let ten = waveform(&source, 10).unwrap();
+    assert_eq!(ten.samples, [1954, 5862, 8793, 3701, 7609, 8586, 5448, 8379, 4264, 8172]);
+    assert_eq!(ten.peak, 11298);
+    let all = waveform(&source, 400).unwrap();
+    assert_eq!(all.samples.len(), 37);
+    assert_eq!(all.peak, 8011);
+    assert_eq!(&all.samples[..5], &[0, 977, 1954, 2931, 3908]);
+    assert!(waveform(&[], 10).is_none());
+    assert!(waveform(&[0, 0], 10).is_none());
+    assert!(waveform(&[100], 0).is_none());
+}

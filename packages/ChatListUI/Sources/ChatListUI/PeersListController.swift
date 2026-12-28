@@ -610,18 +610,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
         guard !isContacts else { return }
         let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }
         if previousLocation != location || previousAIChat != aiChat {
-            let oldLocation = previousLocation
-            let oldAIChat = previousAIChat
             previousLocation = location
             previousAIChat = aiChat
-            if let location {
-                listChangeSelection(selection(location, aiChat: aiChat))
-            } else if let oldLocation {
-                let oldSelection = selection(oldLocation, aiChat: oldAIChat)
-                listChangeSelection(listContains(oldSelection) ? oldSelection : nil)
-            } else {
-                listChangeSelection(nil)
-            }
+            listChangeSelection(location.map { selection($0, aiChat: aiChat) })
         }
         if location == nil { installKeyboardSelectionHandlers() }
         updateHighlight(globalForumId ?? (location?.threadId != nil ? location?.peerId : nil))
@@ -908,6 +899,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public func viewDidAppear(_ animated: Bool) {
+        pane.cameIntoSight()
         leaveChat(animated)
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             guard let self, let window = self.window else { return .rejected }

@@ -36,6 +36,17 @@ final class AdminRightsTests: XCTestCase {
         XCTAssertEqual(AddChannelMemberError.kicked.code, "kicked")
     }
 
+    func testABasicGroupsRefusalKeepsItsReason() {
+        let reasons: [(AddGroupMemberError, String)] = [
+            (.generic, "generic"), (.privacy(nil), "restricted"), (.notMutualContact, "notMutualContact"), (.groupFull, "limitExceeded"), (.tooManyChannels, "tooMuchJoined"),
+        ]
+        for (error, code) in reasons {
+            XCTAssertEqual(error.channelError.code, code)
+            XCTAssertEqual(AddGroupAdminError.addMemberError(error).code, code)
+        }
+        XCTAssertEqual(AddGroupAdminError.adminsTooMuch.code, "generic")
+    }
+
     func testTheRightsAnOwnerHoldsAreAllOfThemExceptStayingAnonymous() {
         let all = AdminRight.allFlags.subtracting(.canBeAnonymous)
         XCTAssertEqual(AdminRight.held(by: PickerPeers.channel(1, "A", flags: [.isCreator])), all)

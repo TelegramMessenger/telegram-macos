@@ -87,6 +87,38 @@ def check_version(tool, pattern, least, install, problems, hints):
         hints.append(f"{tool} is {'.'.join(found.groups())}, the build is made for {wanted} or newer: {install}")
 
 
+def swift_linker_problem():
+    swift = shutil.which("swift")
+    if swift is None:
+        return None
+    try:
+        # SwiftPM can choose a different linker search path than a standalone swiftc.
+        with tempfile.TemporaryDirectory(prefix="telegram-lld-") as directory:
+            probe = Path(directory)
+            (probe / "Package.swift").write_text(
+                '// swift-tools-version: 6.0\nimport PackageDescription\n'
+                'let package = Package(name: "Probe", targets: [.executableTarget(name: "Probe", path: ".")])\n',
+                encoding="utf-8",
+            )
+            (probe / "main.swift").write_text("", encoding="utf-8")
+            command = [swift, "build", "--package-path", probe, "--manifest-cache", "none",
+                       "--cache-path", probe / ".cache", "--config-path", probe / ".config",
+                       "--security-path", probe / ".security", "--jobs", "1",
+                       "--configuration", "release", "-Xswiftc", "-use-ld=lld"]
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    except OSError as error:
+        return f"Swift linker check could not run: {error}"
+    if result.returncode:
+        lines = (result.stdout + result.stderr).splitlines()
+        linker = next((line.split("clang: error:", 1)[1].strip()
+                       for line in lines if "clang: error:" in line and "-fuse-ld=lld" in line), None)
+        if linker:
+            return f"Swift could not link with -use-ld=lld ({linker}): make ld.lld available to the Swift toolchain"
+        detail = next((line for line in reversed(lines) if "error:" in line), f"exit status {result.returncode}")
+        return f"Swift linker check failed: {detail}"
+    return None
+
+
 def distribution():
     try:
         return platform.freedesktop_os_release()
@@ -205,6 +237,10 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     if calls_needed:
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
+    # SwiftPM compiles CallsMediaIsolation audio directly on macOS, even without a call_engine build.
+    if (system == "Darwin" or calls_needed) and "submodules/tg_owt" not in missing:
+        if not (root / "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h").is_file():
+            missing.append("submodules/tg_owt")
     problems = [f"not checked out: {', '.join(missing)}. No SSH key is needed with: {SSH_FREE} {' '.join(missing)}"] if missing else []
     ios = root / "submodules/telegram-ios"
     engine = ios / "third-party/mtproto-engine"

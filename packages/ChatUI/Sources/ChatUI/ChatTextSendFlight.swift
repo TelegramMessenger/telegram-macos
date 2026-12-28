@@ -32,13 +32,11 @@ final class ChatTextSendFlight {
     }
 
     func launchChip(_ source: ChatTextSendFlightSource) {
-        finishAll()
         guard let view, view.window != nil, allowsLaunch(from: view) else { return }
         launch(from: view, snapshot: source.contents, field: source.fieldRect, text: source.textRect, baseline: source.baseline)
     }
 
     func launch(compactSource: Bool = false) {
-        finishAll()
         guard let view, view.window != nil, allowsLaunch(from: view) else { return }
         let textView = view.inputView.textView
         let scrollView = textView.scrollView
@@ -65,6 +63,6 @@ final class ChatTextSendFlight {
         guard let window = view.view.window else { return }
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.text)
         LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.text, frame: field, snapshot: snapshot, snapshotFrame: text,
-                                            anchors: ["baseline": baseline], timeout: ChatSendFlightIds.handOverTimeout), in: window)
+                                            anchors: ["baseline": baseline], timeout: ChatSendFlightIds.handOverTimeout), in: window, keepingLandings: true)
     }
 }

@@ -87,10 +87,20 @@ final class PageWiringTests: WiringTestCase {
         let server = PendingPageServer("channels.restrictSponsoredMessages"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
         let context = try channelAccount(id, server: server)
         let backend = context.loomAppData
-        backend.setStatisticsAdsRestricted(true, for: id)
+        backend.setStatisticsAdsRestricted(true, for: id) {}
         waitUntil("The first ads request reached the server") { server.requestCount == 1 }
-        backend.setStatisticsAdsRestricted(false, for: id)
+        backend.setStatisticsAdsRestricted(false, for: id) {}
         waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
+    }
+
+    func testARefusedAdsSwitchIsReported() throws {
+        let server = PendingPageServer("channels.restrictSponsoredMessages"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let context = try channelAccount(id, server: server)
+        var refused = false
+        context.loomAppData.setStatisticsAdsRestricted(true, for: id) { refused = true }
+        waitUntil("The ads request reached the server") { server.requestCount == 1 }
+        server.refuse("CHAT_ADMIN_REQUIRED")
+        waitUntil("The refusal is reported") { refused }
     }
 
     func testPrivacyChangesAreLaidOverWhatTheServerHas() throws {
@@ -204,8 +214,9 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testARefusedSettingOfAGroupIsNotShownAsSaved() throws {
-        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "editChatDefaultBannedRights", "setHistoryTTL"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
+        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "toggleNoForwards", "editChatDefaultBannedRights", "setHistoryTTL"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
         for (name, screen, write, args, reason) in [("approve new members", "channel.visibility", .setVisibility, [key, ["approve": true]], "generic"), ("who can send", "channel.visibility", .setVisibility, [key, ["joinToSend": "members"]], "generic"),
+                                                    ("copying", "channel.visibility", .setVisibility, [key, ["forwarding": false]], "generic"),
                                                     ("the auto-delete timer", "settings.chatautodelete", .setAutoremove, [key, 86400], "failed"),
                                                     ("a permission", "peer.permissions", .setDefaultRights, [key, 2], "failed")] as [(String, String, LoomAppDataWrite, [Value], Value)] {
             let page = LoomScreens.configuration(screen, account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend

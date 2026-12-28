@@ -53,17 +53,6 @@ final class PluginSourceDiffTests: XCTestCase {
         XCTAssertEqual(LoomPluginSourceDiff.edits(old, new), [.removed("x"), .added("z"), .same("caf\u{e9}"), .removed("y"), .added("w")])
     }
 
-    func testDistantChangesGiveSeparateHunks() {
-        let old = (1 ... 30).map { "line \($0)" }
-        var new = old
-        new[4] = "changed 5"
-        new.remove(at: 24)
-        let hunks = LoomPluginSourceDiff.hunks(old, new)
-        XCTAssertEqual(hunks.filter { $0.hasPrefix("@@") }, ["@@ -2,7 +2,7 @@", "@@ -22,7 +22,6 @@"])
-        XCTAssertEqual(hunks.filter { !$0.hasPrefix(" ") && !$0.hasPrefix("@@") }, ["-line 5", "+changed 5", "-line 25"])
-        XCTAssertEqual(LoomPluginSourceDiff.hunks(old, old), [])
-    }
-
     func testAVeryLargeRewriteIsReplacedAsAWhole() {
         let old = (0 ..< 1001).map { "old \($0)" }, new = (0 ..< 1000).map { "new \($0)" }
         XCTAssertEqual(LoomPluginSourceDiff.edits(old, new), old.map { .removed($0) } + new.map { .added($0) })

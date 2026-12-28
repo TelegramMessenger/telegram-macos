@@ -46,14 +46,18 @@ final class WalletLoomScreensTests: WalletUITestCase {
         let document = try XCTUnwrap(LoomScreenRegistry.entry("wallet.words")).source.bundledDocument()
         let libraries = LoomLibraries.secretTexts(["abandon", "ability"], prefix: "wallet.word.")
         var context = LoomUIContext(theme: .light, localize: { $0 })
-        context.libraries = libraries
+        context.libraries = LoomTelegramLibraries.registry().merged(with: libraries)
         let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 600), trust: .app)
         view.updateNow()
         func word(_ index: Int) -> Element? {
             view.elements(where: { $0.style.secretText == "wallet.word.\(index)" }).first
         }
         func shown(_ index: Int) -> String? {
-            (word(index)?.textLayout as? TextBox).map { $0.string as String }
+            #if os(macOS) && !LOOM_PORTABLE
+            return word(index).flatMap(view.textBox).map { $0.string as String }
+            #else
+            return (word(index)?.textLayout as? TextBox).map { $0.string as String }
+            #endif
         }
         XCTAssertEqual(view.runtime.value(of: "wordCount"), .int(2))
         XCTAssertEqual(shown(0), "abandon")
@@ -75,11 +79,11 @@ final class WalletLoomScreensTests: WalletUITestCase {
         let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 168), trust: .app)
         view.runtime.set("touchId", .bool(true))
         view.updateNow()
-        let next = try XCTUnwrap(view.elements(where: { $0.style.id == "next" }).first)
-        let touch = try XCTUnwrap(view.elements(where: { $0.style.id == "useTouchId" }).first)
-        XCTAssertEqual(next.frame.minY, 25, accuracy: 0.5)
-        XCTAssertEqual(touch.frame.minY, 5, accuracy: 0.5)
-        XCTAssertEqual(next.frame.height, 26, accuracy: 0.5)
+        let next = try XCTUnwrap(view.pageRect(id: "next")), touch = try XCTUnwrap(view.pageRect(id: "useTouchId"))
+        let rows = view.elements(where: { $0.kind == .hstack }).map(view.rect)
+        XCTAssertEqual(next.minY - (try XCTUnwrap(rows.last { $0.contains(next) })).minY, 25, accuracy: 0.5)
+        XCTAssertEqual(touch.minY - (try XCTUnwrap(rows.last { $0.contains(touch) })).minY, 5, accuracy: 0.5)
+        XCTAssertEqual(next.height, 26, accuracy: 0.5)
     }
 
     @available(macOS 10.15, *)

@@ -14,7 +14,7 @@ sys.path.insert(0, str(HOST))
 import requirements
 
 VERSIONS = {"swift": "Swift version 6.4.4 (swift-6.4.4-RELEASE)", "cargo": "cargo 1.96.1"}
-CHECKOUT = ["packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat", "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls/Call.h",
+CHECKOUT = ["packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat", "submodules/tg_owt/CMakeLists.txt", "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls/Call.h",
             "submodules/telegram-ios/submodules/README.md", "submodules/telegram-ios/third-party/mtproto-engine/Cargo.toml", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt",
             "engine/Package.swift", "engine/native/Cargo.toml"]
 

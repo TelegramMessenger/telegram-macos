@@ -709,7 +709,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var unsavedInput: () -> Bool = { false }
-    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue } } }
+    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; LoomAlertsBackend.closeAsk(owner: discardOwner) } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private final class DiscardOwner {}; private lazy var discardOwner = DiscardOwner()
@@ -732,10 +732,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return true
     }
     public func finish(_ result: Value) {
-        if pendingLeave != nil {
-            pendingLeave = nil
-            LoomAlertsBackend.closeAsk(owner: discardOwner)
-        }
         hasUnsavedInput = false
         onResult?(result)
         if !isDispatchingRemoval { leave() }
@@ -1172,13 +1168,14 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if view.value(of: slot) != value { view.set(slot, value) }
     }
     private func syncScrollAfterUpdate() {
-        guard scrollSlot != nil || scrollEndDistance != nil, let scroll = loomView?.firstScroll() else { return }
+        guard scrollSlot != nil || scrollEndDistance != nil || pagesAtScrollEnd, let scroll = loomView?.firstScroll() else { return }
         syncScrollState(scroll)
-        guard let distance = scrollEndDistance, scroll.contentSize.height != endCheckedHeight else { return }
+        guard scroll.contentSize.height != endCheckedHeight else { return }
         endCheckedHeight = scroll.contentSize.height
-        if reachesEnd(scroll, distance: distance) { _ = handle("scrollEnd") }
+        if reachesEnd(scroll, distance: scrollEndDistance ?? 1) { _ = handle("scrollEnd") }
     }
     private var endCheckedHeight: CGFloat = -1
+    private var pagesAtScrollEnd: Bool { document.handlers.contains { $0.name == "scrollEnd" } }
     private func reachesEnd(_ scroll: any LoomScrollMetrics, distance: CGFloat) -> Bool { scroll.scrollOffset.y + scroll.frame.height > scroll.contentSize.height - scroll.contentInsetBottom - distance }
     private func checkScrollEnd(_ scroll: any LoomScrollMetrics) {
         let y = scroll.scrollOffset.y

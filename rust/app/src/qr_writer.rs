@@ -43,6 +43,28 @@ fn write_bytes(level: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+fn mesh_background(height: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let (words, []) = input.as_chunks::<8>() else { return false };
+    let Ok(words) = <&[_; 45]>::try_from(words) else { return false };
+    let values = words.map(f64::from_ne_bytes);
+    let (colors, points) = values.split_at(27);
+    let (Ok(colors), Ok(points), Ok(height)) = (
+        colors.as_chunks::<3>().0.try_into(),
+        points.as_chunks::<2>().0.try_into(),
+        usize::try_from(height),
+    ) else { return false };
+    let Some(pixels) = telegram_qr_writer::mesh_background(colors, points, height) else { return false };
+    if pixels.len() != output.len() {
+        return false;
+    }
+    output.copy_from_slice(&pixels);
+    true
+}
+
+loom_bridge::border! {
+    fill telegram_qr_mesh_background = mesh_background;
+}
+
 loom_bridge::border! {
     answer telegram_qr_write_text = write_text;
     answer telegram_qr_write_bytes = write_bytes;
@@ -56,6 +78,18 @@ mod tests {
         let text = format!("{answer:?}");
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok();
         id.filter(|_| text.ends_with("state: 0 }"))
+    }
+
+    #[test]
+    fn mesh_checks_dimensions_and_samples() {
+        let mut out = [0; 79 * 2 * 4];
+        assert!(mesh_background(2, &[0; 360], &mut out));
+        assert_eq!(out, [0, 0, 0, 255].repeat(158).as_slice());
+        assert!(!mesh_background(2, &[0; 360], &mut out[1..]));
+        assert!(!mesh_background(2, &[0; 359], &mut out));
+        assert!(!mesh_background(2, &[0; 361], &mut out));
+        assert!(!mesh_background(u64::MAX, &[0; 360], &mut out));
+        assert!(!mesh_background(2, &f64::NAN.to_ne_bytes().repeat(45), &mut out));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 import ChatHistoryModel
 import PlatformServices
+import SwiftSignalKit
 import ColorPalette
 import Foundation; import FoundationUtils
 import Postbox
@@ -9,6 +10,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
+import Localization
 import LoomCore
 import LoomUI
 
@@ -468,11 +470,22 @@ public final class PeerListPane: LoomScreenLibrary {
     private var pendingRemovalUndo: (toast: PendingChatRemovalToast, context: any AccountContextProtocol, undo: () -> Void)?
     private var pendingDownloads: (state: DownloadsSummary.State, context: any AccountContextProtocol, open: () -> Void)?
     private var downloadsChanged = false
+    private static var closeRemovalNotice: (() -> Void)?
+    private static weak var listInView: PeerListPane?
     private var undoChanged = false
+
+    private var inSight: Bool { page?.loomView?.hostWindow != nil }
+
+    func cameIntoSight() { Self.listInView = self; Self.closeRemovalNotice?() }
 
     public func updateRemovalUndo(_ toast: PendingChatRemovalToast?, context: any AccountContextProtocol, undo: @escaping () -> Void, animated: Bool) {
         pendingRemovalUndo = toast.map { ($0, context, undo) }
         undoChanged = true
+        Self.closeRemovalNotice?()
+        Queue.mainQueue().justDispatch { [weak self] in
+            guard let self, let toast, !self.inSight, Self.listInView?.inSight != true || Self.listInView?.pendingRemovalUndo == nil, self.pendingRemovalUndo?.toast == toast else { return }
+            Self.closeRemovalNotice = LoomAppUI.toast(toast.text, button: translate(key: "Chat.UndoManager.Undo", []), seconds: toast.duration, for: context.window) { _ in undo() }
+        }
         updateBottomControls(size: frame.size, move: animated ? "dock" : "")
     }
 

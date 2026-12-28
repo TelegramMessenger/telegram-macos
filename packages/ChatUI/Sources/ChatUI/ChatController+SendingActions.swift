@@ -64,15 +64,12 @@ extension ChatController {
     }
 
     func installSendingActions() {
-        let context = self.context
-        let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
-        let customChatContents = chatInteraction.mode.customChatContents
+        let context = self.context, chatInteraction = self.chatInteraction
+        let peerId = chatInteraction.peerId, customChatContents = chatInteraction.mode.customChatContents
+        var mediaEnqueued = Signal<Void, NoError>.single(())
         let scrollAfterSend:()->Void = { [weak self] in
             guard let `self` = self else { return }
-            if !self.sentPromptKeepsPlace {
-                self.chatInteraction.scrollToLatest(true)
-            }
+            if !self.sentPromptKeepsPlace { self.chatInteraction.scrollToLatest(true) }
             (self.context.bindings.entertainment() as? LoomScreenHost)?.closePopover()
             self.context.cancelGlobalSearch.set(true)
         }
@@ -116,21 +113,21 @@ extension ChatController {
 
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
             guard let `self` = self else {return}
-            let chatInteraction = self.chatInteraction
-            let analyticsContext = chatInteraction.captureAnalyticsContext(sourcePeerId: state.message.id.peerId)
+            guard atDate != nil || state.hasUnsavedChanges else { return self.chatInteraction.beginEditingMessage(nil) }
+            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: state.message.id.peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
-            let presentation = chatInteraction.presentation
+            let presentation = self.chatInteraction.presentation
 
             let rawLength = state.inputState.inputText.length
-            let isTooLong = rawLength > ChatTextInputState.markdownParsingLimit && rawLength > Int(chatInteraction.maxInputCharacters)
+            let isTooLong = rawLength > ChatTextInputState.markdownParsingLimit && rawLength > Int(self.chatInteraction.maxInputCharacters)
             let inputState = isTooLong ? ChatTextInputState(inputText: state.inputState.inputText) : state.inputState.subInputState(from: NSMakeRange(0, rawLength))
 
             let text = inputState.inputText.trimmed
-            if text.length > chatInteraction.maxInputCharacters {
-                chatInteraction.blockMediaEdit(.captionLimit)
+            if text.length > self.chatInteraction.maxInputCharacters {
+                self.chatInteraction.blockMediaEdit(.captionLimit)
                 if let spec = ChatSendPresentation.output("captionLimit", fields: [
-                    "length": .int(text.length), "limit": .int(Int(chatInteraction.maxInputCharacters)),
+                    "length": .int(text.length), "limit": .int(Int(self.chatInteraction.maxInputCharacters)),
                     "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked),
                 ]), case .record = spec {
                     LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
@@ -171,7 +168,7 @@ extension ChatController {
 
             let invertMediaAttribute = state.invertMedia && urlPreview == nil ? InvertMediaMessageAttribute() : nil
 
-            let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
+            let (editSubmissionId, mediaEditSubmission) = self.chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
                 let submitted = RefusedEdits.shared.submit(state, in: self.chatInteraction.editPlace, over: presentation.interfaceState)
@@ -200,7 +197,6 @@ extension ChatController {
                 })
                 
                 self.chatInteraction.beginEditingMessage(nil)
-                self.setEditLoadingState(.none)
             } else {
                 self.chatInteraction.update({$0.updatedUrlPreview(nil).updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(state.editMedia == .keep ? .loading : .progress(0.2))})})})
                         
@@ -228,7 +224,6 @@ extension ChatController {
                         mediaEditSubmission?.discard()
                         guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
                         self.chatInteraction.beginEditingMessage(nil)
-                        self.setEditLoadingState(.none)
                 }))
             }
         }
@@ -484,7 +479,7 @@ extension ChatController {
                                     controller.textSendFlight?.launch(compactSource: rewrittenInput != nil)
                                 }
 
-                                _ = origin.preservingPresentation(invokeSignal |> deliverOnMainQueue).start(completed: {
+                                _ = origin.preservingPresentation(mediaEnqueued |> mapToSignal { invokeSignal } |> deliverOnMainQueue).start(completed: {
                                     resultGroup?.end()
                                     if startedSending { scrollAfterSend() }
                                 })
@@ -861,16 +856,14 @@ extension ChatController {
                     let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: atDate != nil, silent: false)
                     let resultGroup = submission?.group(part: 0, count: 1)
                     let recordingSubmission = recordingRequest?.commit(scheduled: atDate != nil)
-                    let _ = analyticsContext.preservingPresentation(Sender.enqueue(media: media, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
-                        recordingSubmission?.complete {
-                            guard media.count == 1, ids.count == 1 else { return nil }
-                            return ids[0] != nil
-                        }
-                        resultGroup?.complete(index: 0, buildResult: {
-                            guard ids.count == media.count else { return nil }
-                            return chatAnalyticsEnqueueResult(ids)
-                        })
+                    let send = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars)
+                    let previous = mediaEnqueued, enqueued = Promise<Void>()
+                    mediaEnqueued = enqueued.get() |> take(1)
+                    _ = analyticsContext.preservingPresentation(previous |> mapToSignal { send } |> deliverOnMainQueue).start(next: { ids in
+                        recordingSubmission?.complete { media.count == 1 && ids.count == 1 ? ids[0] != nil : nil }
+                        resultGroup?.complete(index: 0, buildResult: { ids.count == media.count ? chatAnalyticsEnqueueResult(ids) : nil })
                     }, completed: {
+                        enqueued.set(.single(()))
                         recordingSubmission?.end()
                         resultGroup?.end()
                         scrollAfterSend()

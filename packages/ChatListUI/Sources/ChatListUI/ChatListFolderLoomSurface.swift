@@ -16,7 +16,7 @@ final class ChatListFolderLoomSurface {
         self.view = view
         self.id = id
         if view.showsRustRows {
-            guard let key = view.displayedPart(id: id)?.identity else { return nil }
+            guard let key = view.displayedPart(id: id)?.identity, !view.attachmentLayers(id: id).isEmpty else { return nil }
             backing = nil
             location = { [weak view] in
                 guard let part = view?.displayedPart(id: id), part.identity == key else { return nil }

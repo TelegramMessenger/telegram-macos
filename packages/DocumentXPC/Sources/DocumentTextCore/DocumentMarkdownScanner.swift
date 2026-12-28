@@ -2,32 +2,7 @@ import Foundation
 
 public enum DocumentMarkdownScanner {
     static func hasFormula<Units: RandomAccessCollection>(_ units: Units) -> Bool where Units.Element == UInt16, Units.Index == Int {
-        var paren: Int?
-        var isOpen = false
-        var isMarked = false
-        var previous: UInt16 = 0
-        for index in units.indices {
-            let unit = units[index]
-            let next = index + 1 < units.endIndex ? units[index + 1] : nil
-            switch unit {
-            case 10 ... 13, 0x85, 0x2028, 0x2029:
-                paren = nil
-            case 92:
-                if next == 41, let paren, index > paren + 2 { return true }
-                if next == 40, paren == nil, previous != 92 { paren = index }
-                if next.map(isLetter) == true { isMarked = true }
-            case 94, 95, 123, 125:
-                isMarked = true
-            case 36:
-                if isOpen, isMarked, !isSpace(previous), next != 36 { return true }
-                isOpen = previous != 92 && previous != 36 && next.map(isSpace) == false
-                isMarked = false
-            default:
-                break
-            }
-            previous = unit
-        }
-        return false
+        DocumentInlineMarkdownParser.check(String(decoding: units, as: UTF16.self), mode: 2)
     }
 
     static func unclosedLinks<Units: RandomAccessCollection>(_ units: Units) -> [Int] where Units.Element == UInt16, Units.Index == Int {
@@ -69,10 +44,6 @@ public enum DocumentMarkdownScanner {
             (next, written) = (unit, unit)
         }
         return unclosed
-    }
-
-    private static func isLetter(_ unit: UInt16) -> Bool {
-        (65 ... 90).contains(unit & ~32)
     }
 
     private static func isSpace(_ unit: UInt16) -> Bool {

@@ -236,7 +236,7 @@ class StampTests(unittest.TestCase):
         def run(libraries, engine):
             steps.clear()
             with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64", "--jobs", "1"]), patch.object(calls, "digests", return_value=(libraries, engine)), \
-                    patch.object(calls, "check"), patch.object(calls, "values", return_value={"machine": "x86_64", "target": "x"}), patch.object(calls, "clean_environment"), patch.object(calls, "link_headers"), \
+                    patch.object(calls, "check"), patch.object(calls, "values", return_value={"machine": "x86_64", "target": "x", "formats": ""}), patch.object(calls, "clean_environment"), patch.object(calls, "publish_headers"), \
                     patch.object(calls, "build", side_effect=build), patch.object(calls, "prepare"), patch.object(calls, "build_calls", side_effect=finished), contextlib.redirect_stdout(io.StringIO()):
                 calls.main()
             return list(steps)
@@ -270,7 +270,7 @@ class StampTests(unittest.TestCase):
         self.assertFalse((folder / stamp.NAME).exists())
         before = manifest.read_bytes()
         with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64"]), patch.object(calls, "digests", return_value=("known", "engine")), \
-                patch.object(calls, "check") as check, patch.object(calls, "values", return_value={}), patch.object(calls, "clean_environment"), contextlib.redirect_stdout(io.StringIO()):
+                patch.object(calls, "check") as check, patch.object(calls, "values", return_value={"formats": ""}), patch.object(calls, "clean_environment"), contextlib.redirect_stdout(io.StringIO()):
             calls.main()
             check.assert_not_called()
             library.unlink()
@@ -311,11 +311,15 @@ class StampTests(unittest.TestCase):
             recipes.append(name)
             for path in calls.ARCHIVES[name]:
                 (folder / "lib" / Path(path).name).write_text("ok")
+            if name == "ffmpeg":
+                header = folder / "build/ffmpeg/libavutil/avutil.h"
+                header.parent.mkdir(parents=True, exist_ok=True)
+                header.write_text("ok")
 
         def run():
             recipes.clear()
             with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64", "--ffmpeg"]), patch.object(calls, "digests", return_value=("known",)), \
-                    patch.object(calls, "check"), patch.object(calls, "values", return_value={"machine": "x86_64", "target": "x"}), patch.object(calls, "clean_environment"), patch.object(calls, "link_headers"), \
+                    patch.object(calls, "check"), patch.object(calls, "values", return_value={"machine": "x86_64", "target": "x", "formats": ""}), patch.object(calls, "clean_environment"), \
                     patch.object(calls, "build", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
                 calls.main()
             return list(recipes)
@@ -327,10 +331,15 @@ class StampTests(unittest.TestCase):
         self.assertEqual(run(), list(calls.FFMPEG))
         self.assertTrue(missing.is_file())
         self.assertEqual(run(), [])
+        header = output / "x64/include/libavutil/avutil.h"
+        header.unlink()
+        self.assertEqual(run(), list(calls.FFMPEG))
+        self.assertTrue(header.is_file())
+        self.assertEqual(run(), [])
 
     def test_a_failed_calls_relink_is_marked_unfinished_and_retries_only_the_link(self):
         for name, module, platform_name, patches in (
-            ("linux", calls, "linux", {"check": None, "values": {"machine": "x86_64", "target": "x"}, "clean_environment": {}, "link_headers": None, "prepare": None}),
+            ("linux", calls, "linux", {"check": None, "values": {"machine": "x86_64", "target": "x", "formats": ""}, "clean_environment": {}, "publish_headers": None, "prepare": None}),
             ("windows", calls_windows, "win32", {"check": None, "visual_studio": {}, "clean_environment": {"PATH": ""}, "swift_first": "", "zlib": Path("z"), "prepare": None, "copy_headers": None, "pkg_config": "pkg"}),
         ):
             with self.subTest(system=name):

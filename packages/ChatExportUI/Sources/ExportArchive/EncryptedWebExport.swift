@@ -10,7 +10,6 @@ public enum EncryptedWebExport {
     public static let formatVersion = 1
     public static let safetyMargin: Int64 = 256 * 1024 * 1024
     public static let spaceCheckInterval: UInt64 = 64 * 1024 * 1024
-    static let viewerBudget: Int64 = 1 << 20
 
     struct Item {
         let url: URL
@@ -43,20 +42,6 @@ public enum EncryptedWebExport {
         ExportFiles.availableCapacity(url)
     }
 
-    public static func requiredSpace(fileSizes: [UInt64], chunkSize: Int = defaultChunkSize) -> Int64 {
-        var input: [UInt8] = []
-        input.reserveCapacity(fileSizes.count * 8)
-        for size in fileSizes {
-            ExportWire.appendU64(size, to: &input)
-        }
-        var output = [UInt8](repeating: 0, count: 8)
-        guard telegram_export_required_space(UInt64(chunkSize), input, input.count, &output, 8) == TELEGRAM_RUST_DONE else {
-            return Int64.max
-        }
-        var offset = 0
-        return ExportWire.readI64(output, at: &offset)
-    }
-
     public static func neutralBaseName(date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -75,26 +60,6 @@ public enum EncryptedWebExport {
             return false
         }
         return out[0] != 0
-    }
-
-    @discardableResult
-    public static func removeLeftoverPartials(in directory: URL, now: Date = Date()) -> [String] {
-        var input: [UInt8] = []
-        ExportWire.appendU64(now.timeIntervalSince1970.bitPattern, to: &input)
-        let pool = (try? ExportPassword.secureRandomBytes(512)) ?? []
-        ExportWire.appendBytes(pool, to: &input)
-        input.append(contentsOf: directory.path.utf8)
-        guard let bytes = telegram_export_sweep(0, input, input.count).bytes, bytes.count >= 4 else {
-            return []
-        }
-        var offset = 0
-        let count = Int(ExportWire.readU32(bytes, at: &offset))
-        var names: [String] = []
-        names.reserveCapacity(count)
-        for _ in 0 ..< count {
-            names.append(ExportWire.readString(bytes, at: &offset))
-        }
-        return names
     }
 
     static func publish(_ partial: URL, in directory: URL, base: String, rename exclusive: (String, String) -> Int32 = ExportFiles.exclusiveRename) throws -> URL {

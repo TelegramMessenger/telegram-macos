@@ -35,11 +35,7 @@ extension OfflineAccountSeed {
                          forwardInfo: line.forwardedFrom.map { StoreMessageForwardInfo(authorId: $0, sourceId: nil, sourceMessageId: nil, date: timestamp - 172_800, authorSignature: nil, psaType: nil, flags: []) },
                          authorId: line.author, text: line.text, attributes: line.allAttributes, media: line.media)
         }
-        let group = TelegramGroup(id: id, title: "Message Lab", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [],
-                                  defaultBannedRights: .init(flags: [], untilDate: .max), migrationReference: nil, creationDate: timestamp - 172_800, version: 0)
-        transaction.updatePeersInternal([group], update: { _, updated in updated })
-        storeMembers(of: id, about: "One message of every kind", transaction: transaction, timestamp: timestamp)
-        transaction.updatePeerChatListInclusion(id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+        group(id, title: "Message Lab", about: "One message of every kind", created: timestamp - 172_800, transaction: transaction, timestamp: timestamp)
         _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         for tag in [nil, .pinned, .photoOrVideo, .photo, .polls, .webPage] as [MessageTags?] {
             transaction.closeHistoryRange(peerId: id, threadId: nil, namespace: Namespaces.Message.Cloud, space: tag.map { .tag($0) } ?? .everywhere, range: 1 ... Int32.max)
@@ -50,11 +46,6 @@ extension OfflineAccountSeed {
         func reply(_ index: Int32, quote: String? = nil) -> ReplyMessageAttribute {
             ReplyMessageAttribute(messageId: MessageId(peerId: messageGroupId, namespace: Namespaces.Message.Cloud, id: index), threadMessageId: nil,
                                   quote: quote.map { EngineMessageReplyQuote(text: $0, offset: nil, entities: [], media: nil) }, isQuote: quote != nil, innerSubject: nil)
-        }
-        func photo(_ id: Int64, _ item: Int) -> TelegramMediaImage {
-            TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                               representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 360), resource: resource(items[item]), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
-                               immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
         let code = "let rig = Rig()\nrig.start()\nprint(rig.state)"
         let quote = (1 ... 6).map { "Line \($0) of a long quote" }.joined(separator: "\n")
@@ -73,7 +64,7 @@ extension OfflineAccountSeed {
                                                   recentPeers: [voter(friendId, .builtin("👍")), voter(secondFriendId, .builtin("👍")), voter(selfId, .builtin("🔥"))], topPeers: [])
         let page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 9_501), content: .Loaded(TelegramMediaWebpageLoadedContent(
             url: "https://example.org/rig", displayUrl: "example.org/rig", hash: 0, type: "article", websiteName: "Example", title: "How the rig works", text: "A short text about the rig and its samples.",
-            embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: photo(9_304, 0), file: nil, story: nil, attributes: [], instantPage: nil)))
+            embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: picture(items[0], id: 9_304), file: nil, story: nil, attributes: [], instantPage: nil)))
         let place = TelegramMediaMap(latitude: 50, longitude: 14.4, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Lab Building", address: "1 Sample Street", provider: nil, id: nil, type: nil))
         let list = TelegramMediaTodo(flags: [.othersCanComplete], text: "Before the visit", textEntities: [], items: [.init(text: "Clean the bench", entities: [], id: 1), .init(text: "Label the samples", entities: [], id: 2)],
                                      completions: [.init(id: 1, date: timestamp - 500, completedBy: friendId)])
@@ -85,9 +76,9 @@ extension OfflineAccountSeed {
             Line(author: secondFriendId, text: quote + "\nMy answer", entities: [(quote, .BlockQuote(isCollapsed: true))]),
             Line(author: selfId, text: "I agree with you", attributes: [reply(2), reactions]),
             Line(text: "We meet tomorrow at noon, Bob", entities: [("tomorrow at noon", .FormattedDate(format: .relative, date: timestamp + 80_000)), ("Bob", .TextMention(peerId: secondFriendId))]),
-            Line(text: "Three photos", media: [photo(9_301, 0)], tags: [.photoOrVideo, .photo], album: 1),
-            Line(media: [photo(9_302, 1)], tags: [.photoOrVideo, .photo], album: 1),
-            Line(media: [photo(9_303, 0)], tags: [.photoOrVideo, .photo], album: 1),
+            Line(text: "Three photos", media: [picture(items[0], id: 9_301)], tags: [.photoOrVideo, .photo], album: 1),
+            Line(media: [picture(items[1], id: 9_302)], tags: [.photoOrVideo, .photo], album: 1),
+            Line(media: [picture(items[0], id: 9_303)], tags: [.photoOrVideo, .photo], album: 1),
             Line(media: [poll(9_401, "When do we calibrate the rig?", votes: nil)], tags: [.polls]),
             Line(author: secondFriendId, media: [poll(9_402, "Which samples do we keep?", votes: [3, 1, 0])], tags: [.polls]),
             Line(author: selfId, media: [place]),

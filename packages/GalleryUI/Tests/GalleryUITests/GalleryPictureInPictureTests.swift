@@ -14,10 +14,15 @@ import XCTest
 final class GalleryPictureInPictureTests: XCTestCase {
     private let film = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1, size: 128), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
 
+    private func installTestScreen() -> PlatformScreen {
+        let bounds = CGRect(x: 0, y: 0, width: 1280, height: 720), screens = [PlatformScreen(displayID: nil, frame: bounds, visibleFrame: bounds, backingScaleFactor: 1)]
+        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        return screens[0]
+    }
+
     func testWithoutAFloatingWindowTheVideoStaysInTheGallery() {
-        let previous = Platform.current
+        let previous = Platform.current; defer { Platform.install(previous) }
         Platform.install(Platform.headless())
-        defer { Platform.install(previous) }
         GalleryHooks.install()
         let video = SVideoController(context: TestAccountContext(), reference: .standalone(media: film), message: nil)
         video.togglePictureInPictureImpl = { _, _ in XCTFail("The gallery closed without a window to move the video to") }
@@ -37,9 +42,10 @@ final class GalleryPictureInPictureTests: XCTestCase {
             video.view.frame.size = place.size
             var frames: [CGRect] = []
             panel.onFrameChange = { [unowned panel] in frames.append(panel.frame) }
+            let previous = Platform.current, screen = previous.screens.main ?? installTestScreen(); defer { Platform.install(previous) }
             showPipVideo(control: video, panel: panel, viewer: gallery, item: item, origin: place.origin)
             XCTAssertEqual(frames.first, place)
-            XCTAssertEqual(panel.frame.maxX, Platform.current.screens.main.map { $0.frame.maxX - 30 })
+            XCTAssertEqual(panel.frame.maxX, screen.frame.maxX - 30)
             closePipVideo()
         }
     }
@@ -47,17 +53,13 @@ final class GalleryPictureInPictureTests: XCTestCase {
     private var steps: [String] = [], isAway = false, isActive = false, shown: XCTestExpectation?
 
     private func replace(_ type: NSObject.Type, _ name: String, _ body: Any) throws {
-        let method = try XCTUnwrap(class_getInstanceMethod(type, NSSelectorFromString(name)))
-        let usual = method_setImplementation(method, imp_implementationWithBlock(body))
+        let method = try XCTUnwrap(class_getInstanceMethod(type, NSSelectorFromString(name))), usual = method_setImplementation(method, imp_implementationWithBlock(body))
         addTeardownBlock { imp_removeBlock(method_setImplementation(method, usual)) }
     }
 
     private func returnFilm(from another: Bool, active: Bool = false) throws {
         let context = ViewerContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
-        addTeardownBlock {
-            closeGalleryViewer(false)
-            chats.close()
-        }
+        addTeardownBlock { closeGalleryViewer(false); chats.close() }
         try replace(NSWindow.self, "isOnActiveSpace", { [unowned self] _ in !isAway } as @convention(block) (NSWindow) -> Bool)
         try replace(NSWindow.self, "setFrame:display:animate:", { [unowned self] _, _, _, _ in steps.append("fly") } as @convention(block) (NSWindow, NSRect, Bool, Bool) -> Void)
         try replace(NSWindow.self, "orderOut:", { [unowned self] window, _ in steps.append(window.animationBehavior == .none ? "vanish" : "leave") } as @convention(block) (NSWindow, AnyObject?) -> Void)
@@ -135,12 +137,10 @@ final class GalleryPictureInPictureTests: XCTestCase {
     }
     #else
     func testAFilmInFullScreenStaysInTheWindowOfItsViewer() throws {
-        let previous = Platform.current, bounds = CGRect(x: 0, y: 0, width: 1280, height: 720), place = CGRect(x: 40, y: 30, width: 320, height: 180)
-        let screens = [PlatformScreen(displayID: nil, frame: bounds, visibleFrame: bounds, backingScaleFactor: 1)]
-        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        let previous = Platform.current, screen = installTestScreen(), place = CGRect(x: 40, y: 30, width: 320, height: 180)
         defer { Platform.install(previous) }
         GalleryHooks.install()
-        let viewer = Hosts.current.galleryWindow(bounds, title: "", on: screens[0]), page = LoomHostView(frame: place)
+        let viewer = Hosts.current.galleryWindow(screen.frame, title: "", on: screen), page = LoomHostView(frame: place)
         defer { viewer.orderOut(nil) }
         let content = try XCTUnwrap(viewer.contentHost), video = SVideoController(context: ViewerContext(), reference: .standalone(media: film), message: nil)
         content.attachSlot(page, below: nil)

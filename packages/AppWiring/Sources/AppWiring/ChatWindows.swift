@@ -101,7 +101,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     private func bringToFront(_ key: Key) -> Bool {
         guard let chat = windows[key] else { return false }
         chat.context.window.makeKeyAndOrderFront(nil)
-        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId, !LoomModals.controllers(in: chat.context.window).contains(where: { $0.modal?.isClosing == false }) { chat.context.openChat(.peer(key.peerId)) }
+        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId, !LoomModals.holds(chat.context.window) { chat.context.openChat(.peer(key.peerId)) }
         return true
     }
 
@@ -163,8 +163,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             pendingSearch.set(nil)
             if let main = account(key.accountId) { return open(main) }
             let shared = chat.context.sharedContext
-            pendingSearch.set((shared.mainWindowOpened.signal() |> filter { $0.account.id == key.accountId } |> take(1)).start(next: { _ = open($0) }))
-            shared.switchToAccount(id: key.accountId, action: nil)
+            pendingSearch.set(shared.inMainWindow(of: chat.context) { if let main = $0 as? any AppAccountContext { _ = open(main) } })
             return .invoked
         }
         chat.context.window.set(shortcut: "quick_search", with: chat.navigation) { [weak chat] event in

@@ -40,6 +40,24 @@ class ChatHistoryMessageItem: HostedRowItem {
         (self as? ChatHistoryMessageRow)?.isSelectedMessage ?? false
     }
 
+    var spokenRow: ChatMessageAccessibility? { nil }
+    override var accessibilityLabel: String? { spokenRow?.spoken.label }
+    override var accessibilityValue: String? { spokenRow?.spoken.value }
+
+    func spokenMessage(_ message: Message, incoming: Bool? = nil, author: Peer?? = nil, announceAuthor: Bool = false, captioned: Message? = nil,
+                       forwarded: Bool = true, untilOnline: Bool = false, delivery: (failed: Bool, sending: Bool, read: Bool),
+                       consumable: (ChatMessageAccessibility.Kind) -> Bool = { _ in false }, fullDate: ChatMessageFullDate? = nil) -> ChatMessageAccessibility {
+        let incoming = incoming ?? isIncoming, revealed = (self as? ChatHistoryMessageRow)?.hiddenSpoiler == nil
+        let kind = ChatMessageAccessibility.kind(for: message, revealed: revealed)
+        let status: ChatMessageAccessibility.Status = incoming ? .none : delivery.failed ? .failed : delivery.sending ? .sending
+            : .sent(read: delivery.read, played: consumable(kind) ? (message.consumableContent?.consumed ?? false) : nil)
+        return .init(kind: kind, isIncoming: incoming, authorName: (author ?? message.author)?.displayTitle, announceAuthor: announceAuthor,
+                     caption: captioned.flatMap { ChatMessageAccessibility.caption(for: $0, kind: kind, revealed: revealed) }, timestamp: message.timestamp,
+                     untilOnline: untilOnline, status: status,
+                     forward: forwarded ? ChatCompactForward.accessibility(message, accountPeerId: chatInteraction.interactionContext.peerId) : nil,
+                     isSelected: chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(message.id) }, fullDate: fullDate)
+    }
+
     override func accessibilityPerformPress() -> Bool {
         (self as? ChatHistoryMessageRow)?.performSelectionPress() ?? super.accessibilityPerformPress()
     }
@@ -126,13 +144,6 @@ extension ChatCompactMediaHostedRow {
 }
 
 extension ChatCompactMediaHostedRow where Self: ChatCompactBubbleItem {
-    func mediaStatus(read: Bool, consumable: Bool) -> ChatMessageAccessibility.Status {
-        if isIncoming { return .none }
-        if isFailed { return .failed }
-        if sending { return .sending }
-        return .sent(read: read, played: consumable ? (parent.consumableContent?.consumed ?? false) : nil)
-    }
-
     var historyRowActions: ChatHistoryRowActions {
         .compactMedia(self, message: parent, sending: sending, isFailed: isFailed)
     }

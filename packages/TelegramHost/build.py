@@ -69,6 +69,11 @@ def call_library():
     return CALL_ENGINE / architecture() / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
 
 
+def calls_ready():
+    library = call_library()
+    return library.is_file() and (SYSTEM != "Linux" or load(CALLS).libraries_present(library.parents[1]))
+
+
 def default_jobs():
     process_count = getattr(os, "process_cpu_count", None)
     affinity = getattr(os, "sched_getaffinity", None)
@@ -111,13 +116,15 @@ def bash(script, *arguments):
     run(program, ROOT / "core-xprojects" / script, *arguments)
 
 
-def rust_library(script, name, sources, *arguments, inside="", build=True):
+def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
-    if not build and not library.is_file():
+    cargo_ready = cargo_tree is None or all((cargo_tree / name).is_file() for name in ("Cargo.toml", "Cargo.lock"))
+    if not build and (not library.is_file() or not cargo_ready):
         return False
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
-    if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
+    cache_stamp = () if cargo_tree is None else (str(cargo_tree),)
+    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), *cache_stamp)
+    if cargo_ready and built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
         return True
     if not build:
         return False
@@ -130,7 +137,11 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
 def speech_library(*, build=True):
     source = ROOT / "third-party/speech-native"
     output = ROOT / "core-xprojects/speech-native/build"
-    return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build)
+    cargo_tree = None
+    if SYSTEM == "Linux":
+        cache = os.environ.get("TELEGRAM_CARGO_CACHE_PATH") or output / "cargo"
+        cargo_tree = (PACKAGE / cache / "speech-native").resolve()
+    return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build, cargo_tree=cargo_tree)
 
 
 def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str) -> Path:
@@ -180,7 +191,12 @@ def forget_older(program):
 
 
 def executable(program):
-    return SYSTEM != "Linux" or os.access(program, os.X_OK)
+    if SYSTEM != "Linux":
+        return True
+    try:
+        return os.stat(program).st_size > 0 and os.access(program, os.X_OK)
+    except OSError:
+        return False
 
 
 def check_executable(program):
@@ -198,14 +214,13 @@ def build_ffmpeg(jobs):
 def ffmpeg_ready():
     if SYSTEM == "Windows":
         folder = FFMPEG / architecture()
-        return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+        return load(CALLS.parent.parent / "ffmpeg/ffmpeg_windows.py").outputs_present(folder) and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
         folder = FFMPEG / architecture()
-        return (
-            not (folder / stamp.UNFINISHED).is_file()
-            and (folder / "include/libavformat/avformat.h").is_file()
-            and load(CALLS).ffmpeg_headers_present(folder)
-        )
+        if (folder / stamp.UNFINISHED).is_file() or not (folder / "include/libavformat/avformat.h").is_file():
+            return False
+        calls = load(CALLS)
+        return calls.ffmpeg_headers_present(folder) and calls.libraries_present(folder)
     return True
 
 
@@ -488,13 +503,21 @@ def short_folder(folder):
         subprocess.run(["subst", drive, "/d"])
 
 
+OPTIONAL_RESOURCE_GLOBS = {
+    "tgs": ("**/*.tgs",),
+    "lottie": ("*.json", "*.tgs"),
+    "audio": ("[!.]*",),
+    "notifies": ("[!.]*",),
+    "premium": ("[!.]*",),
+    "sounds": ("[!.]*",),
+}
+
+
 def resources():
     found = [
         OFFICIAL_SKINS,
-        *(ROOT / "Resources/tgs").rglob("*.tgs"),
-        *(ROOT / "Resources/lottie").glob("*.json"),
-        *(ROOT / "Resources/lottie").glob("*.tgs"),
-        *(file for folder in ("audio", "notifies", "premium", "sounds") for file in (ROOT / "Resources" / folder).glob("[!.]*")),
+        *(file for folder, patterns in OPTIONAL_RESOURCE_GLOBS.items()
+          for pattern in patterns for file in (ROOT / "Resources" / folder).glob(pattern)),
         *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg", "mime-types.txt", "countries")),
         ROOT / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png",
     ]
@@ -521,11 +544,40 @@ def build_webkit(output: Path, jobs: int) -> None:
     run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target", target, "--target-dir", folder / "target", cwd=folder)
     program = folder / "target" / target / "release" / "loom-webkit"
     check_executable(program)
-    place(program, output)
+    target = output / program.name
+    if not target.is_symlink() and target.is_file():
+        with tempfile.TemporaryDirectory(dir=output) as scratch:
+            pending = Path(scratch) / program.name
+            pending.symlink_to(program)
+            pending.replace(target)
+    else:
+        place(program, output)
 
 
 def files(engine):
     return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), ROOT / "core-xprojects/loom-media/build/loom_media.dll"] if SYSTEM == "Windows" else [])
+
+
+def place_resources(engine, output):
+    current = files(engine)
+    if SYSTEM != "Windows":
+        names = {path.name for path in current}
+        directory = ROOT / "Resources"
+        for link in output.iterdir():
+            if link.name in names or not link.is_symlink() or link.exists():
+                continue
+            target = Path(os.path.abspath(output / link.readlink()))
+            if target.name != link.name or not target.is_relative_to(directory):
+                continue
+            relative = target.relative_to(directory)
+            if len(relative.parts) < 2:
+                continue
+            patterns = OPTIONAL_RESOURCE_GLOBS.get(relative.parts[0], ())
+            if any(relative.match(pattern.removeprefix("**/"))
+                   and (pattern.startswith("**/") or len(relative.parts) == 2) for pattern in patterns):
+                link.unlink()
+    for path in current:
+        place(path, output)
 
 
 def place(file, output):
@@ -560,6 +612,20 @@ def copy_plane(output):
             raise shutil.SameFileError(source, target)
         shutil.rmtree(target)
     shutil.copytree(source, target)
+
+
+def copy_zoneinfo(output: Path) -> None:
+    source = WINDOW.with_name("desktop") / "zoneinfo"
+    target = output / source.name
+    for name in ("zoneinfo64.res", "metaZones.res", "timezoneTypes.res", "windowsZones.res"):
+        if not (source / name).is_file():
+            raise FileNotFoundError(f"Cannot stage {source.name}: missing {source / name}")
+    if target.is_symlink():
+        raise OSError(f"Cannot stage {source.name} through a linked directory")
+    target.mkdir(exist_ok=True)
+    for file in source.iterdir():
+        if file.is_file():
+            place_program(file, target / file.name)
 
 
 def native_builds(engine):
@@ -598,7 +664,7 @@ def main():
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():
         sys.exit(f"--services: missing directory {options.services / XPC_SERVICES}")
-    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
+    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not calls_ready() else []
     unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
         needs_patch = SYSTEM == "Linux" and shutil.which("patch") is None and not speech_library(build=False)
@@ -618,9 +684,14 @@ def main():
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     if not options.test:
         before = inputs(options, engine, scratch)
-        if (program := unchanged.program(last, before)) and helpers_can_run(helpers, Path(program).parent):
+        if ((program := unchanged.program(last, before))
+                and helpers_can_run(helpers, Path(program).parent)
+                and (SYSTEM != "Linux" or speech_library(build=False))):
             print(f"Nothing changed since the last build\n{program}")
             return
+    if SYSTEM == "Linux" and not options.unchecked:
+        if linker := requirements.swift_linker_problem():
+            sys.exit(f"Telegram can't be built here yet:\n- {linker}\n--unchecked builds without this check")
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
@@ -661,10 +732,10 @@ def main():
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
-    for file in files(engine):
-        place(file, output)
+    place_resources(engine, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
+        copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
     if options.test:

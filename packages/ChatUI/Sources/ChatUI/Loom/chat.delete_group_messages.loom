@@ -60,7 +60,8 @@ func hasSelection() = deletes() || spam || count(banned) > 0 || communityBan
 func buttonKey() = spam && count(banned) == 0 && !deletes() ? "Supergroup.DeleteRestriction.Report" : (count(banned) > 0 && !spam && !deletes() ? (banFully ? "Supergroup.DeleteRestriction.Ban" : "Supergroup.DeleteRestriction.Restrict") : (deletes() && !spam && count(banned) == 0 ? "Supergroup.DeleteRestriction.Delete" : "Supergroup.DeleteRestriction.Proceed"))
 func deleteLabel() = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.DeleteReaction") : (options.messageCount == 1 ? l10n("Supergroup.DeleteRestriction.DeleteMessage") : l10n("Supergroup.DeleteRestriction.DeleteMessage.Multi"))
 func historyLabel() = subOptions() && authorName() != nil ? l10n("DeleteGroupMessages.DeleteAllFromPeer", authorName()) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.DeleteAllMessages") : l10n("Supergroup.DeleteRestriction.DeleteAllMessages.Multi"))
-func banLabel() = banFully ? (singlePeer() ? l10n("Supergroup.DeleteRestriction.BanUser") : l10n("Supergroup.DeleteRestriction.BanUser.Multi")) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.RestrictUser") : l10n("Supergroup.DeleteRestriction.RestrictUser.Multi"))
+func oneToBan() = count(options.bannable) == 1
+func banLabel() = banFully ? (oneToBan() ? l10n("Supergroup.DeleteRestriction.BanUser") : l10n("Supergroup.DeleteRestriction.BanUser.Multi")) : (oneToBan() ? l10n("Supergroup.DeleteRestriction.RestrictUser") : l10n("Supergroup.DeleteRestriction.RestrictUser.Multi"))
 func boxLinkLabel(text) = join(split(split(text, "](")[0], "["), "")
 func warningLine(chat) = chat.members > 0 ? chat.title + " · " + counts.grouped(l10n("DeleteGroupMessages.MemberCount_other", chat.members), chat.members) : chat.title
 
@@ -84,7 +85,7 @@ on edited() {
 on pickOption(id) {
     if id == "delete" { deleteSelected.toggle() }
     if id == "spam" { spam.toggle() }
-    if id == "ban" { banned = scopePick(banned) }
+    if id == "ban" { banned = count(banned) > 0 ? [] : options.bannable }
     if id == "history" {
         if subOptions() {
             let selected = count(history) + count(reactions) > 0
@@ -195,9 +196,10 @@ component CheckRow(id, title, selected, enabled = true) {
 }
 
 component AuthorRows(section, selection, last) {
-    let lastIndex = count(authors) - 1
+    let lastIndex = count(section == "ban" ? options.bannable : authors) - 1
     let prefix = section + "."
-    for peer, i in authors key peer.id {
+    let people = section == "ban" ? filter(authors, person => contains(options.bannable, person.id)) : authors
+    for peer, i in people key peer.id {
         let end = last && i == lastIndex
         VStack(spacing: 0) {
             PeerRow(id: prefix + peer.id, avatar: peer.avatar, title: authorTitle(peer), height: 40, photo: 26, select: "left", picked: contains(selection, peer.id), passLeft: true)
@@ -273,7 +275,7 @@ ModerationPage(layout: pageLayout) {
                     if historyPeerRows { AuthorRows(section: "history", selection: history, last: !options.canBan) }
                     if options.canBan {
                         BoxOption(id: "ban", title: banLabel(), selected: count(banned) > 0,
-                            detail: !singlePeer() ? " \(peerCount)" : "", icon: !singlePeer() ? "theme:Icon_Reply_Group:text" : "", open: expanded.ban)
+                            detail: !singlePeer() ? " \(count(options.bannable))" : "", icon: !singlePeer() ? "theme:Icon_Reply_Group:text" : "", open: expanded.ban)
                         if banPeerRows { AuthorRows(section: "ban", selection: banned, last: true) }
                     }
                     if communityAvailable() {
@@ -323,7 +325,7 @@ ModerationPage(layout: pageLayout) {
                         if historyPeerRows && options.canBan { AuthorRows(section: "history", selection: history, last: false) }
                         if options.canBan {
                             ModerationOption(id: "ban", title: banLabel(), selected: count(banned) > 0, divider: banPeerRows,
-                                detail: !singlePeer() ? " \(peerCount)" : "", icon: "theme:Icon_Reply_Group:text", open: expanded.ban)
+                                detail: !singlePeer() ? " \(count(options.bannable))" : "", icon: "theme:Icon_Reply_Group:text", open: expanded.ban)
                             if banPeerRows { AuthorRows(section: "ban", selection: banned, last: true) }
                         }
                     }

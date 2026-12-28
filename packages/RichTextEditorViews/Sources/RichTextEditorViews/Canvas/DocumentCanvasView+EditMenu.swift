@@ -124,7 +124,7 @@ extension DocumentCanvasSession {
     func allowsCommand(named name: String) -> Bool? {
         switch name {
         case "copy:", "cut:": return selFrom != selTo
-        case "paste:": return pasteboard.hasStrings
+        case "paste:": return pasteboard.hasStrings || hostPasteFallback != nil
         case "selectAll:": return documentSize > 0
         case "undo:": return effectiveUndoManager?.canUndo == true
         case "redo:": return effectiveUndoManager?.canRedo == true

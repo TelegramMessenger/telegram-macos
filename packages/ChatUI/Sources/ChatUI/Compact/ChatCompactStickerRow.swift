@@ -254,18 +254,13 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         chatInteraction.openInfo(peer.id, false, nil, nil)
     }
 
-    private var accessibility: ChatMessageAccessibility {
-        let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }
-        return .init(kind: ChatMessageAccessibility.kind(for: parent), isIncoming: isIncoming, authorName: peer?.displayTitle,
-                     announceAuthor: author != nil || mediaChrome?.header != nil, caption: nil, timestamp: parent.timestamp,
-                     untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp,
-                     status: isIncoming ? .none : isFailed ? .failed : sending ? .sending : .sent(read: isRead, played: nil),
-                     forward: headerForwardSource == nil ? nil : ChatCompactForward.accessibility(parent, accountPeerId: context.peerId), isSelected: selected)
+    override var spokenRow: ChatMessageAccessibility? {
+        spokenMessage(parent, author: peer, announceAuthor: author != nil || mediaChrome?.header != nil, forwarded: headerForwardSource != nil,
+                      untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp, delivery: (isFailed, sending, isRead))
     }
 
-    override var accessibilityLabel: String? { accessibility.spoken.label }
     override var accessibilityValue: String? {
-        ([accessibility.spoken.value] + [visibilityTitle].compactMap { $0 }).joined(separator: "\n")
+        ([super.accessibilityValue, visibilityTitle].compactMap { $0 }).joined(separator: "\n")
     }
     override func accessibilityPerformPress() -> Bool {
         chatInteraction.presentation.selectionState != nil ? performSelectionPress() : activateMedia()

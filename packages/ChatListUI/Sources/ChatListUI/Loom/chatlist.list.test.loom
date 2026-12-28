@@ -658,6 +658,15 @@ test "a card keeps its lines and gives up its height while the list folds" {
     expect(element("frozen").frame.y == element("crash").frame.y && element("frozen").frame.height > 0)
 }
 
+test "a chat offers to mute or unmute it by name, in the narrow list too, and leaves topics and the Archive to their swipes" {
+    expect(muteAction(["muted": false]) == "Mute")
+    expect(muteAction(["muted": true]) == "Unmute")
+    expect(muteAction(nil) == "" && muteAction(["topic": true, "muted": true]) == "" && muteAction(["group": true]) == "")
+    set(minimised: true)
+    expect(openedRow(["id": "ada", "swipe": ["muted": true]], false).muteName == "Unmute")
+    expect(openedRow(["id": "ada", "swipe": ["muted": true]], false).swipe == nil)
+}
+
 test "a row says who wrote the last message, its text and its date after the name" {
     expect(chatSpoken(["chatType": "group", "senderName": "Bob", "spoken": "See you at nine", "date": "12:04"]) == "Bob, See you at nine, 12:04")
     expect(chatSpoken(["chatType": "channel", "senderName": "News", "spoken": "Results are in", "date": "Mon"]) == "Results are in, Mon")

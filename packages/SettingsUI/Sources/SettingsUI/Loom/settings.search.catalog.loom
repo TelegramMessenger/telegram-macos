@@ -9,6 +9,8 @@ func entry(icon, number, title, terms, path, route) = [
     "alternate": terms == nil ? [] : [["key": "SettingsSearch.Synonyms." + terms]], "breadcrumbs": texts(path), "route": route
 ]
 
+func foundBy(item, keys) = [...item, "alternate": item.alternate + texts(keys)]
+
 func page(screen) = ["kind": "screen", "screen": screen]
 func spot(screen, focus) = ["kind": "screen", "screen": screen, "focus": focus]
 
@@ -17,10 +19,12 @@ func profileEntries(canAddAccount) {
     return [
         entry("profile", 0, "EditAccount.Title", "EditProfile.Title", [], ["kind": "account", "focus": ""]),
         entry("profile", 1, "AccountSettings.Bio", "EditProfile.Title", root, ["kind": "account", "focus": "about"]),
-        entry("profile", 2, "EditAccount.ChangeNumber", "EditProfile.PhoneNumber", root, ["kind": "modal", "screen": "settings.phone.intro"]),
+        foundBy(entry("profile", 2, "EditAccount.ChangeNumber", "EditProfile.PhoneNumber", root, ["kind": "modal", "screen": "settings.phone.intro"]), ["PrivacySettings.PhoneNumber"]),
         entry("profile", 3, "EditAccount.Username", "EditProfile.Username", root, page("settings.username"))
     ] + (canAddAccount ? [entry("profile", 4, "EditAccount.AddAccount", "EditProfile.AddAccount", root, ["kind": "addAccount"])] : []) + [
-        entry("profile", 5, "EditAccount.Logout", "EditProfile.Logout", root, ["kind": "modal", "screen": "settings.logout"])
+        entry("profile", 5, "EditAccount.Logout", "EditProfile.Logout", root, ["kind": "modal", "screen": "settings.logout"]),
+        foundBy(entry("profile", 6, "EditAccount.Birthday.Date", nil, root, ["kind": "account", "focus": "birthday"]), ["EditAccount.BirthdayLabel"]),
+        entry("profile", 7, "Appearance.YourNameColor", nil, root, ["kind": "account", "focus": "name_color"])
     ]
 }
 
@@ -71,11 +75,14 @@ func notificationEntries(accountCount) {
         + [
             entry("notifications", 0, section, "Notifications.Title", [], spot(screen, "")),
             entry("notifications", 2, "NotificationSettings.ThisDevice.ShowMessageText", "Notifications.MessageNotificationsPreview", device, spot(screen, "messagePreviews")),
+            entry("notifications", 18, "NotificationSettings.IncludeGroups", "Notifications.BadgeIncludeMutedPublicGroups", badge, spot(screen, "includeGroups")),
             entry("notifications", 19, "NotificationSettings.IncludeChannels", "Notifications.BadgeIncludeMutedChannels", badge, spot(screen, "includeChannels")),
             entry("notifications", 20, "NotificationSettings.CountUnreadMessages", "Notifications.BadgeCountUnreadMessages", badge, spot(screen, "unreadCountCategory")),
             entry("notifications", 21, "NotificationSettings.ContactJoined", "Notifications.ContactJoined", [section], spot(screen, "joinedNotifications"))
         ] + (accountCount > 1 ? [entry("notifications", 23, "NotificationSettings.AllAccounts", nil, [section], spot(screen, "allAccounts"))] : []) + [
             entry("notifications", 24, "NotificationSettings.ThisDevice.DefaultSound", nil, device, spot(screen, "tone")),
+            entry("notifications", 25, "NotificationSettings.BounceDockIcon", nil, device, spot(screen, "bounce")),
+            entry("notifications", 26, "NotificationSettings.SendMessageEffect", nil, [section, "NotificationSettings.SoundEffects"], spot(screen, "messageEffect")),
             entry("notifications", 22, "NotificationSettings.ResetAll", "Notifications.ResetAllNotifications", [section], spot(screen, "reset"))
         ]
 }
@@ -93,10 +100,19 @@ func privacyEntries() {
         entry("privacy", 6, "PrivacySettings.Groups", "Privacy.GroupsAndChannels", root, ["kind": "selective", "rule": "groupInvitations"]),
         entry("privacy", 7, "PrivacySettings.Passcode", nil, root, page("settings.passcode_settings")),
         entry("privacy", 8, "PrivacySettings.TwoStepVerification", "Privacy.TwoStepAuth", root, ["kind": "twoStep"]),
-        entry("privacy", 9, "PrivacySettings.ActiveSessions", "Privacy.AuthSessions", root, page("settings.sessions")),
+        foundBy(entry("privacy", 9, "PrivacySettings.ActiveSessions", "Privacy.AuthSessions", root, page("settings.sessions")), ["Sessions.TerminateDescription"]),
         entry("privacy", 10, "PrivacySettings.DeleteAccountHeader", "Privacy.DeleteAccountIfAwayFor", root, spot("settings.privacy", "accountTimeout")),
         entry("privacy", 14, "Suggest.Frequent.Contacts", "Privacy.Data.TopPeers", root, spot("settings.privacy", "topPeers")),
-        entry("privacy", 15, "PrivacyAndSecurity.ClearCloudDrafts", "Privacy.Data.DeleteDrafts", root, spot("settings.privacy", "cloudDraft"))
+        entry("privacy", 15, "PrivacyAndSecurity.ClearCloudDrafts", "Privacy.Data.DeleteDrafts", root, spot("settings.privacy", "cloudDraft")),
+        entry("privacy", 16, "PrivacySettings.PhoneNumber", nil, root, ["kind": "selective", "rule": "phoneNumber"]),
+        foundBy(entry("privacy", 17, "PrivacySettings.Birthday", nil, root, ["kind": "selective", "rule": "birthday"]), ["EditAccount.BirthdayLabel"]),
+        entry("privacy", 18, "PrivacySettings.Bio", nil, root, ["kind": "selective", "rule": "bio"]),
+        entry("privacy", 19, "PrivacySettings.Gifts", nil, root, ["kind": "selective", "rule": "gifts"]),
+        entry("privacy", 20, "PrivacySettings.SavedMusic", nil, root, ["kind": "selective", "rule": "savedMusic"]),
+        entry("privacy", 21, "PrivacySettings.VoiceMessages", nil, root, ["kind": "selective", "rule": "voiceMessages"]),
+        entry("privacy", 22, "PrivacySettings.Messages", nil, root, spot("settings.privacy", "messages")),
+        entry("privacy", 23, "PrivacySettings.GlobalTimer", nil, root, page("settings.autoremove")),
+        entry("privacy", 24, "PrivacyAndSecurity.ViewController.LockdownMode", nil, root, page("settings.lockdown"))
     ]
 }
 
@@ -111,10 +127,12 @@ func dataEntries() {
         entry("data", 2, "StorageUsage.KeepMedia", "Data.Storage.KeepMedia", storage, page("storage.usage")),
         entry("data", 3, "LogoutOptions.ClearCacheTitle", "Data.Storage.ClearCache", storage, page("storage.usage")),
         entry("data", 4, "DataAndStorage.NetworkUsage", "Data.NetworkUsage", [section], page("settings.network_usage")),
+        entry("data", 11, "DataAndStorage.AutomaticDownload", nil, [section, "DataAndStorage.AutomaticDownload.Header"], spot(screen, "autoDownload")),
         entry("data", 7, "DataAndStorage.AutomaticDownload.Reset", "Data.AutoDownloadReset", [section], spot(screen, "reset")),
         entry("data", 8, "DataAndStorage.Autoplay.GIFs", "Data.AutoplayGifs", autoplay, spot(screen, "autoplayGifs")),
         entry("data", 9, "DataAndStorage.Autoplay.Videos", "Data.AutoplayVideos", autoplay, spot(screen, "autoplayVideos")),
-        entry("data", 10, "DataAndStorage.DownloadFolder", nil, [section], spot(screen, "folder"))
+        entry("data", 10, "DataAndStorage.DownloadFolder", nil, [section], spot(screen, "folder")),
+        entry("data", 12, "ExportData.MenuRow", nil, [section], spot(screen, "export"))
     ]
 }
 
@@ -131,7 +149,7 @@ func appearanceEntries() {
     let root = ["AccountSettings.Theme"]
     let screen = "settings.appearance"
     return [
-        entry("appearance", 0, "AccountSettings.Theme", "Appearance.Title", [], page(screen)),
+        foundBy(entry("appearance", 0, "AccountSettings.Theme", "Appearance.Title", [], page(screen)), ["AccountSettings.ChatSettings"]),
         entry("appearance", 1, "AppearanceSettings.TextSize.Header", "Appearance.TextSize", root, spot(screen, "theme_text_size")),
         entry("appearance", 2, "GeneralSettings.ChatBackground", "Appearance.ChatBackground", root, ["kind": "chatBackground"]),
         entry("appearance", 5, "Appearance.Settings.AutoNight", "Appearance.AutoNightTheme", root, page("settings.autonight")),
@@ -153,19 +171,26 @@ let generalRows = [
 func generalEntries() {
     let root = ["AccountSettings.General"]
     return [
-        [...entry("general", 5, "AccountSettings.General", nil, [], page("settings.general")), "alternate": texts(["AccountSettings.Advanced"])],
-        entry("general", 0, "LiteMode.Title", "PowerSaving", root, page("settings.litemode"))
+        foundBy(entry("general", 5, "AccountSettings.General", nil, [], page("settings.general")), ["AccountSettings.Advanced"]),
+        foundBy(entry("general", 0, "LiteMode.Title", "PowerSaving", root, page("settings.litemode")), ["AccountSettings.BatteryAndAnimations"])
     ] + map(["animations", "stickers", "emoji", "menu_animations"], (name, i) =>
         entry("general", i + 1, "LiteMode.Key." + name + ".Title", nil, root + ["LiteMode.Title"], page("settings.litemode"))) + [
         entry("general", 6, "GeneralSettings.Shortcuts", nil, root, page("settings.shortcuts")),
-        [...entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), "alternate": texts(["AccountSettings.SpeakersAndCamera"])],
+        foundBy(entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), ["AccountSettings.SpeakersAndCamera", "CallSettings.Input.Title"]),
         [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"]
     ] + map(generalRows, (row, i) => entry("general", 9 + i, row[1], nil, root, spot("settings.general", row[0])))
 }
 
+func translationEntry(number, title, focus) = [
+    ...entry("general", number, title, nil, ["AccountSettings.Language", "Language.TranslateMessages.Header"], spot("settings.language", focus)), "icon": "language"
+]
+
 func languageEntries(languages) =
-    [entry("language", 0, "AccountSettings.Language", "AppLanguage", [], page("settings.language"))]
-    + map(languages, (language, i) => [
+    [
+        entry("language", 0, "AccountSettings.Language", "AppLanguage", [], page("settings.language")),
+        translationEntry(100, "Language.TranslateMessages.DoNotTranslate", "doNotTranslate"),
+        translationEntry(101, "Language.TranslateMessages.Channel", "translateChats")
+    ] + map(languages, (language, i) => [
         "id": entryId("language", i + 1), "icon": "language", "title": ["text": language.localized],
         "alternate": [["text": language.title]], "breadcrumbs": texts(["AccountSettings.Language"]), "route": ["kind": "language", "code": language.code]
     ])

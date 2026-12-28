@@ -1,11 +1,6 @@
-import Foundation
-import InlineStickerLayer
-import XCTest
 import LoomCompiler
-import LoomCore
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
-import FoundationUtils; import Colors
 @testable import ChatUI
 
 final class ChatDrawnRowRightToLeftHitTests: XCTestCase {

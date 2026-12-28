@@ -408,16 +408,6 @@ private extension GroupCallAdmission.Refusal {
         case .generic, .bot, .botDoesntSupportGroups, .tooMuchBots: self = .generic
         }
     }
-
-    init(_ error: AddGroupMemberError) {
-        switch error {
-        case .privacy: self = .restricted
-        case .notMutualContact: self = .notMutualContact
-        case .groupFull: self = .limitExceeded
-        case .tooManyChannels: self = .tooMuchJoined
-        case .generic: self = .generic
-        }
-    }
 }
 
 extension GroupCallSession {
@@ -458,7 +448,7 @@ extension GroupCallSession {
             return ask(person, group) |> take(1) |> mapToSignal { isSure in
                 guard isSure else { return .single(.declined) }
                 return isChannel ? peers.addChannelMember(peerId: chat, memberId: member) |> map { _ in .admitted } |> `catch` { .single(.refused(.init($0))) }
-                    : peers.addGroupMember(peerId: chat, memberId: member) |> map { .admitted } |> `catch` { .single(.refused(.init($0))) }
+                    : peers.addGroupMember(peerId: chat, memberId: member) |> map { .admitted } |> `catch` { .single(.refused(.init($0.channelError))) }
             } |> deliverOnMainQueue
         }
     }

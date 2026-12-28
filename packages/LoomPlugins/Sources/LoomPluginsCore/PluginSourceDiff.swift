@@ -30,14 +30,6 @@ public enum LoomPluginSourceDiff {
         return String(decoding: output, as: UTF8.self)
     }
 
-    static func hunks(_ old: [String], _ new: [String]) -> [String] {
-        guard let input = packPair(old, new),
-              let output = telegram_source_diff_hunks(0, input, input.count).bytes else { return [] }
-        var rest = output[...], lines: [String] = []
-        while let text = takeString(&rest) { lines.append(text) }
-        return lines
-    }
-
     static func edits(_ old: [String], _ new: [String]) -> [Edit] {
         guard let input = packPair(old, new),
               let output = telegram_source_diff_edits(0, input, input.count).bytes else { return [] }

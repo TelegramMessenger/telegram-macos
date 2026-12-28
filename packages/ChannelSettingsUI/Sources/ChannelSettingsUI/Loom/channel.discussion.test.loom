@@ -107,3 +107,11 @@ test "a plain search finds a discussion group with the dots stored separately" {
     expect(element("1").exists)
     expect(!element("searchEmpty").exists)
 }
+
+test "a list of groups that could not be loaded is told apart from no groups" {
+    set(isChannel: true, peerId: "100", peerTitle: "Release Notes", linked: ["id": "", "channel": false, "mainCanPin": true, "linkedCanPin": false])
+    expect(!element("loadFailed").exists)
+
+    handle("candidatesFailed")
+    expect(element("loadFailed").exists)
+}

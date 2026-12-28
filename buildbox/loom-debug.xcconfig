@@ -1,0 +1,9 @@
+SWIFT_OPTIMIZATION_LEVEL[config=Debug] = $(OWNER_OPT_$(TARGET_NAME):default=$(inherited))
+SWIFT_COMPILATION_MODE[config=Debug] = $(OWNER_MODE_$(TARGET_NAME):default=$(inherited))
+SWIFT_ENABLE_BATCH_MODE[config=Debug] = $(OWNER_BATCH_$(TARGET_NAME):default=$(inherited))
+
+OWNER_OPT_LoomCore = -O
+OWNER_OPT_LoomUI = -O
+OWNER_MODE_LoomCore = wholemodule
+OWNER_MODE_LoomUI = singlefile
+OWNER_BATCH_LoomUI = YES

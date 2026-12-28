@@ -75,3 +75,49 @@ fn short_rows_and_partial_blocks_match_a_direct_average() {
         assert_eq!(pixels[width * 4..], source[width * 4..]);
     }
 }
+
+#[test]
+fn repeated_passes_preserve_row_padding_and_match_edge_extension() {
+    fn reference(pixels: &[u8], w: usize, h: usize, row: usize, size: usize) -> Vec<u8> {
+        let half = size / 2;
+        let mut sums = vec![0u64; row * h];
+        for y in 0..h {
+            for x in 0..w * 4 {
+                sums[y * row + x] =
+                    (y..y + size).map(|i| u64::from(pixels[i.saturating_sub(half).min(h - 1) * row + x])).sum();
+            }
+        }
+        let mut output = pixels.to_vec();
+        let area = (size * size) as u64;
+        for y in 0..h {
+            for x in 0..w {
+                for channel in 0..4 {
+                    let sum: u64 =
+                        (x..x + size).map(|i| sums[y * row + i.saturating_sub(half).min(w - 1) * 4 + channel]).sum();
+                    output[y * row + x * 4 + channel] = ((sum + area / 2) / area) as u8;
+                }
+            }
+        }
+        output
+    }
+    for (w, h) in [(1, 1), (1, 4), (7, 2), (6, 9), (19, 17), (1, 13), (13, 1), (2, 2), (17, 19), (70, 9), (9, 70)] {
+        for padding in [0, 3, 4, 8] {
+            let row = w * 4 + padding;
+            let len = row * h + if padding == 3 { 5 } else { 0 };
+            let source: Vec<_> = (0..len).map(|i| ((i * 97 + (i >> 3)) ^ 0x5a) as u8).collect();
+            for size in [1, 3, 5, 15, 63, 65, 255, 257, 1023, 1025] {
+                let plan = Plan::new(size as f64, 1).unwrap();
+                let mut pixels = source.clone();
+                for _ in 0..if size <= 15 { 3 } else { 1 } {
+                    let expected = reference(&pixels, w, h, row, size);
+                    assert!(plan.apply(&mut pixels, w, h, row));
+                    assert_eq!(pixels, expected, "{w}x{h}, padding {padding}, box {size}");
+                }
+            }
+        }
+    }
+    let mut pixel = [0, 1, 2, 255];
+    assert!(Plan::new(1_000_001., 1).unwrap().apply(&mut pixel, 1, 1, 4));
+    assert_eq!(pixel, [0, 1, 2, 255]);
+    assert!(!Plan::new(3., 1).unwrap().apply(&mut pixel, usize::MAX, 1, 4));
+}

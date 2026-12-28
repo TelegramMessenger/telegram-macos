@@ -137,7 +137,15 @@ extension ChatHistoryMediaModeTests {
         try layoutPreview(280, height: mediaPreview.relayout(width: 280))
         XCTAssertNil(single.superview); XCTAssertEqual(single.runtime.value(of: "media")?.isTruthy, false); XCTAssertEqual(editableTiles(in: mediaEditor).count, 2)
 
-        let draft = richTextOutgoing(from: mediaPage)
+        let draft = richTextOutgoing(from: mediaPage), kept = mediaPreview.currentOutgoing()
+        var pasted: [URL] = []
+        interaction.presentPreviewSender = { urls, _, _, _ in pasted = urls }
+        context.playbackWindow = window; defer { context.playbackWindow = nil }
+        XCTAssertTrue(Platform.current.pasteboard.writeFileURLs([URL(fileURLWithPath: #filePath)]))
+        XCTAssertEqual((mediaCanvas.documentTextInput as? DocumentCanvasSession)?.performCommand("paste:"), true)
+        runMain { !pasted.isEmpty }
+        XCTAssertEqual(pasted.map(\.lastPathComponent), ["ChatRichTextMarkerTests.swift"])
+        XCTAssertEqual(mediaPreview.currentOutgoing(), kept)
         for startsBlank in [false, true] {
             ChatLoomHistoryList.themeContext = { _ in startsBlank ? nil : .init(theme: .light, localize: { $0 }) }
             let session = EditorSession(context: context, initialDocument: nil, initialDraft: draft)

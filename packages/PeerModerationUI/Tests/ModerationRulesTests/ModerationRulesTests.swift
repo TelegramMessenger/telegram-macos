@@ -100,4 +100,18 @@ final class ModerationRulesTests: XCTestCase {
         XCTAssertTrue(check([.legacyMedia, .sendMedia], 0, nil))
         XCTAssertTrue(check([], 2, ([], 1)))
     }
+
+    func testAdministratorNeedsTheBanRightToRemoveAndAnEditableRoleToPromote() {
+        let madeByMe = ModerationParticipantRole.administrator(canEdit: true, promotedByAccount: true)
+        let madeByOther = ModerationParticipantRole.administrator(canEdit: false, promotedByAccount: false)
+        let noBan = ModerationEligibility(isChannel: false, canBanMembers: false, isSelf: false, isUserOrBot: true)
+        XCTAssertFalse(noBan.mayRemove(madeByMe, accountIsCreator: false))
+        let mayBan = ModerationEligibility(isChannel: true, canBanMembers: true, isSelf: false, isUserOrBot: true)
+        XCTAssertTrue(mayBan.mayRemove(madeByMe, accountIsCreator: false))
+        XCTAssertFalse(mayBan.mayRemove(madeByOther, accountIsCreator: false))
+        XCTAssertTrue(ModerationEligibility.mayPromote(madeByMe, canAddAdmins: true, isSelf: false, accountIsCreator: false))
+        XCTAssertTrue(ModerationEligibility.mayPromote(.member, canAddAdmins: true, isSelf: false, accountIsCreator: false))
+        XCTAssertFalse(ModerationEligibility.mayPromote(madeByOther, canAddAdmins: true, isSelf: false, accountIsCreator: false))
+        XCTAssertFalse(ModerationEligibility.mayPromote(.creator, canAddAdmins: true, isSelf: false, accountIsCreator: true))
+    }
 }

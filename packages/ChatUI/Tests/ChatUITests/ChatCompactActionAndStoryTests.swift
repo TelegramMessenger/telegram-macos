@@ -1,11 +1,5 @@
-import Foundation
-import ChatHistoryModel
 import HostedRows
-import Postbox
 import ChatModeTypes; import TelegramContext; import TelegramCore
-import TelegramTheme
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
-import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {

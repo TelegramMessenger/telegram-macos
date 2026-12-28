@@ -102,7 +102,7 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
         let caption = LoomCaptionSurface.Presentation()
         caption.spoilersVisible = true
         let surface = LoomCaptionSurface(content: content, shape: shape, presentation: caption, includesLinks: true)
-        return surface.value(content, shape: shape, emojiId: InlineStickerItem.loomEmojiId)
+        return surface.value(content, emojiId: InlineStickerItem.loomEmojiId)
     }
 }
 

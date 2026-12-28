@@ -351,9 +351,15 @@ public enum AppLibrary {
             })
             return { disposable.dispose() }
         }
-        accountAction("account.setPersonalChannel") { context, args, _ in
+        libraries.implementAsync("account.setPersonalChannel") { args, call in
+            guard let context = account(call) else { return call.fail("failed") }
+            call.waiveTimeout()
             let channel = args.first.flatMap { Int64($0.text) }.map { TelegramPersonalChannel(peerId: PeerId($0), subscriberCount: nil, topMessageId: nil) }
-            _ = context.engine.accountData.updatePersonalChannel(personalChannel: channel).startStandalone()
+            let saved = context.engine.confirmed(context.engine.accountData.updatePersonalChannel(personalChannel: channel), in: context.peerId) { _, cached in
+                guard case let .known(shown)? = (cached as? CachedUserData)?.personalChannel else { return false }
+                return shown?.peerId == channel?.peerId
+            }
+            _ = (saved |> deliverOnMainQueue).startStandalone(next: { $0 ? call.reply(.null) : call.fail("failed") })
         }
         libraries.implementAction("navigate.back") { _, call in
             guard let view = call.origin as? PlatformHost, let screen = LoomScreenController.owner(of: view) else { return }

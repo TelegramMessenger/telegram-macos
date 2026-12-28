@@ -63,10 +63,6 @@ struct DocumentTextBytes {
     }
 }
 
-extension UInt8 {
-    @inline(__always) var isASCIILetter: Bool { (self | 0x20) &- 0x61 < 26 }
-}
-
 public enum DocumentRTFParser {
     static let maximumDepth = 256
     static let maximumFonts = 4_096

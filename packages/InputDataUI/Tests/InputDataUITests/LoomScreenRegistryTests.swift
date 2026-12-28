@@ -173,8 +173,8 @@ final class LoomScreenRegistryTests: XCTestCase {
                 results = session.events + ["caller:\($0.asInt ?? -1)"]
             }) as? LoomScreenController)
             XCTAssertTrue(controller.isEmbeddedPage)
-            _ = controller.view
-            XCTAssertEqual(controller.loomView?.elements(where: { $0.style.id == "tag" }).first?.style.text, "from-session")
+            controller.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 320, height: 180))
+            XCTAssertEqual(controller.loomView?.visualStyle(ofElement: "tag")?.text, "from-session")
             controller.finish(.int(7))
             XCTAssertEqual(results, ["attach", "finish:7", "caller:7"])
             XCTAssertEqual(parent.events, [])

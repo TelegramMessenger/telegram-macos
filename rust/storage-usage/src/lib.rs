@@ -99,7 +99,10 @@ pub fn page(messages: &[Message], tab: Kind, show_chats: bool, cleared: bool) ->
             }
         }
     }
-    rows.sort_unstable_by_key(|&i| std::cmp::Reverse((messages[i].bytes, messages[i].id)));
+    rows.sort_unstable_by(|&a, &b| {
+        let (a, b) = (&messages[a], &messages[b]);
+        b.bytes.cmp(&a.bytes).then_with(|| b.id.cmp(&a.id))
+    });
     let tabs = [Kind::Media, Kind::Files, Kind::Music, Kind::Voice]
         .into_iter()
         .filter(|&kind| present[kind as usize])

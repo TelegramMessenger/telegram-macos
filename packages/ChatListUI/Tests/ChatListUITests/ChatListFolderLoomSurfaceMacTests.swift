@@ -17,7 +17,7 @@ final class DragSurfaceMacTests: XCTestCase {
     func testSnapshotAndKeyedVisibilityDoNotChangeRendererOpacity() throws {
         let view = try view("Rect().frame(width: 50, height: 50).background(.accent).opacity(0.7).id(\"avatar\")")
         let element = try XCTUnwrap(view.element(id: "avatar"))
-        let layer = try XCTUnwrap(element.renderObject as? CALayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(id: element.style.id))
         let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
         let image = try XCTUnwrap(surface.snapshot(scale: 2))
         XCTAssertEqual(image.width, Int(layer.bounds.width * 2))
@@ -38,7 +38,7 @@ final class DragSurfaceMacTests: XCTestCase {
     func testOverlappingLeasesCannotRestoreEachOthersOpacity() throws {
         let view = try view("Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\")")
         let element = try XCTUnwrap(view.element(id: "avatar"))
-        let layer = try XCTUnwrap(element.renderObject as? CALayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(id: element.style.id))
         let old = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
         let next = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
         old.hide()
@@ -50,10 +50,10 @@ final class DragSurfaceMacTests: XCTestCase {
     }
 
     func testAReplacedLayerInvalidatesTheLease() throws {
-        let view = try view("Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\")")
-        let element = try XCTUnwrap(view.element(id: "avatar"))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
-        element.renderObject = CALayer()
+        let view = try view("state replaced = false\nZStack { if replaced { Text(\"A\").frame(width: 50, height: 50).id(\"avatar\") } else { Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\") } }")
+        let layer = try XCTUnwrap(view.attachmentLayer(id: "avatar")), surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: "avatar"))
+        view.set("replaced", .bool(true)); view.updateNow()
+        XCTAssertFalse(try XCTUnwrap(view.attachmentLayer(id: "avatar")) === layer)
         XCTAssertFalse(surface.isCurrent)
     }
 
@@ -75,7 +75,7 @@ final class DragSurfaceMacTests: XCTestCase {
         let point = CGPoint(x: 20, y: 20)
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
         XCTAssertTrue(plugin.mouseDown(view, at: point, event: event))
-        view.reorderMouseDown(point)
+        _ = view.rustPage?.pointer(0, at: point, window: point, flags: 0, extra: [.int(1)])
         XCTAssertTrue(view.isReordering)
         XCTAssertTrue(plugin.mouseUp(view, at: point))
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 0)
@@ -86,15 +86,15 @@ final class DragSurfaceMacTests: XCTestCase {
         XCTAssertEqual(scroll.scrollOffset.y, 0)
         XCTAssertEqual(viewport.frame, .zero)
         XCTAssertFalse(plugin.mouseDown(view, at: point, event: event))
-        view.cancelReorder(revert: true)
+        _ = view.rustPage?.pointer(7, at: point, window: point, flags: 0, extra: [])
         XCTAssertFalse(view.isReordering)
     }
 
     func testFlattenedChildIsRejectedWithoutHidingItsWholeRow() throws {
-        let document = try LoomCompiler.compile("ScrollView { List { for i in [1, 2] { HStack { Rect().frame(width: 30, height: 30).background(.accent).id(\"icon-\" + str(i)) }.frame(height: 50) } } }")
-        let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 200, height: 100))
-        view.updateNow()
+        let view = try view(#"ScrollView { List { for i in [1, 2] { HStack { ZStack { Rect().frame(width: 30, height: 30).id("icon-" + str(i)) }.background(.accent).id("ink-" + str(i)) }.frame(height: 50) } } }"#, size: CGSize(width: 200, height: 100))
         let element = try XCTUnwrap(view.element(id: "icon-1"))
+        XCTAssertEqual(view.displayedPart(id: "icon-1")?.frame, try XCTUnwrap(view.displayedPart(id: "ink-1")).frame)
+        XCTAssertTrue(view.attachmentLayers(id: "icon-1").isEmpty && !view.attachmentLayers(id: "ink-1").isEmpty)
         XCTAssertNil(element.renderObject)
         XCTAssertNil(ChatListFolderLoomSurface(view: view, element: element))
     }

@@ -176,7 +176,7 @@ enum ChatCompactChrome {
     }
 
     static func hasTopicLink(_ message: Message, renderType: ChatItemRenderType, itemType: ChatItemType, interaction: ChatInteraction) -> Bool {
-        guard message.associatedThreadInfo != nil,
+        guard message.associatedThreadInfo != nil, message.threadId != 1 || message.flags.contains(.Incoming),
               interaction.mode == .history || (interaction.mode == .preview && interaction.chatLocation.threadId == nil),
               let peer = message.peers[message.id.peerId], peerIsChannelForum(peer),
               !peer.displayForumAsTabs(splitState: interaction.interactionContext.layout) else { return false }
@@ -599,7 +599,7 @@ extension ChatCompactChrome {
     static func rankColor(_ type: AdminBadgeType, presentation: TelegramPresentationTheme, fallback: @autoclosure () -> PlatformColor) -> PlatformColor {
         switch type {
         case .owner: return premiumGradient[1]
-        case .admin: return presentation.colors.greenUI
+        case .admin: return presentation.colors.isDark ? darkPalette.greenUI : presentation.colors.greenUI
         case .none: return fallback()
         }
     }

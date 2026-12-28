@@ -194,3 +194,16 @@ fn host_match_uses_per_scalar_lowercasing() {
     let doc = inline::read("[x.ΟΣ](https://x.οσ/)".as_bytes(), false, true, Some(labels), &mut System).unwrap();
     assert_eq!(doc.text, "x.ΟΣ");
 }
+
+#[test]
+fn marks_and_scheme_prefixes_need_whole_characters() {
+    assert!(!inline::wants_page("$$\u{200d}"));
+    assert!(inline::wants_page("\u{600}$$$"));
+    assert!(!inline::wants_page("|\u{200d}\n---|---"));
+    let input = "`https://\u{301}a`\n```a \u{301}\nx\n```";
+    let doc = inline::read(input.as_bytes(), false, true, None, &mut System).unwrap();
+    assert_eq!(doc.text, "https://\u{301}a\nx");
+    assert!(matches!(doc.entities[0].kind, Kind::Code));
+    let Kind::Pre(Some(language)) = doc.entities[1].kind else { panic!() };
+    assert_eq!(&doc.strings[language.range()], "a \u{301}");
+}

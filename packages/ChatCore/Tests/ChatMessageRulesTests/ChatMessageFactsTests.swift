@@ -61,6 +61,7 @@ final class ChatMessageFactsTests: XCTestCase {
             ([file([.Video(duration: 5, size: size, flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)], mimeType: "video/mp4")], "roundVideo", "duration", 5),
             ([file([.FileName(fileName: "report.pdf")])], "file", "name", "report.pdf"),
             ([TelegramMediaContact(firstName: "Ann", lastName: "", phoneNumber: "123", peerId: nil, vCardData: nil)], "contact", "name", "Ann"),
+            ([TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Pier 7", address: nil, provider: nil, id: nil, type: nil))], "location", "title", "Pier 7"),
         ]
         for (media, type, key, value) in cases {
             let kind = field(facts(message("Caption", media: media)), "kind")

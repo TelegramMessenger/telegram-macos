@@ -77,10 +77,6 @@ extension ChatController {
                             if let suggested = message.suggestPostAttribute {
                                 state = state.withUpdatedSuggestPost(.init(amount: suggested.amount, date: suggested.timestamp, mode: message.effectivelyIncoming(context.peerId) ? .suggest(message.id) : .edit(message.id)))
                             }
-                            if let attribute = message.webpagePreviewAttribute {
-                                state = state.withUpdatedLinkBelowMessage(!attribute.leadingPreview)
-                                if let isLarge = attribute.forceLargeMedia { state = state.withUpdatedLargeMedia(isLarge) }
-                            }
                             if let refused { state = refused.reopened(in: state) }
                             if context.isPremium || context.peerId == peerId { return state }
                             return state.updatedEditState { $0.map { $0.withUpdated(state: $0.inputState.withoutAnimatedEmoji) } }

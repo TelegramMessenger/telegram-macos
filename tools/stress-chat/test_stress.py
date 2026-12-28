@@ -15,6 +15,20 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(len({row["author"] for row in first}), 12)
         self.assertFalse(any(row["kind"] == "albums" and "album" not in row for row in first))
 
+    def test_entity_ranges_use_telegram_utf16_offsets(self):
+        rows = fixtures.history(300)
+        custom = next(row for row in rows if row["kind"] == "custom")
+        self.assertEqual(len(custom["entities"]), 32)
+        self.assertEqual(custom["entities"][-1], {"start": 93, "end": 95, "_rawValue": 18, "f": 8820001})
+        for row in rows + fixtures.history(10, hard=True):
+            for entity in row.get("entities", []):
+                text = row["text"].encode("utf-16-le")[entity["start"] * 2:entity["end"] * 2].decode("utf-16-le")
+                expected = fixtures.CONTENT["blocks"].get(row["kind"]) if text == row["text"] else None
+                self.assertEqual(expected or fixtures.CONTENT["entities"][text],
+                                 {k: v for k, v in entity.items() if k not in ("start", "end")})
+        self.assertEqual({e["_rawValue"] for row in rows for e in row.get("entities", [])}, set(range(1, 21)))
+        self.assertEqual(fixtures.history(2, hard=True)[0]["entities"][0]["f"], 8820001)
+
     def test_filters(self):
         for count in (1, 2, 77, 300):
             self.assertEqual(len(fixtures.history(count, only=["albums"])), count)

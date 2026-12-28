@@ -134,6 +134,16 @@ impl LinearResampler {
     }
 
     pub fn resample_bytes(&mut self, bytes: &[u8]) -> Vec<u8> {
+        if self.input_rate == self.output_rate && (1..=i64::from(i32::MAX)).contains(&self.input_rate) {
+            let pairs = bytes.as_chunks::<2>().0;
+            let Some((&last, rest)) = pairs.split_last() else { return Vec::new() };
+            let mut output = Vec::with_capacity(pairs.len() * 2);
+            if let Some(value) = self.previous.replace(i16::from_le_bytes(last)) {
+                output.extend_from_slice(&value.to_le_bytes());
+            }
+            output.extend_from_slice(rest.as_flattened());
+            return output;
+        }
         pcm16_bytes(&self.resample(&pcm16_samples(bytes)))
     }
 }
@@ -170,7 +180,9 @@ impl WaveformMeter {
         let count = self.samples.len();
         let lower = count.min((count as f64 * unit(start)) as usize);
         let upper = count.min((count as f64 * unit(end)) as usize);
-        self.samples = if lower < upper { self.samples[lower..upper].to_vec() } else { Vec::new() };
+        if lower != 0 || upper != count {
+            self.samples = if lower < upper { self.samples[lower..upper].to_vec() } else { Vec::new() };
+        }
         (self.peak, self.peak_count) = (0, 0);
     }
 
@@ -212,11 +224,18 @@ pub fn display_waveform(source: &[i16], buckets: i64) -> Option<(Vec<u8>, i32)> 
     let count = total.min(usize::try_from(buckets).unwrap_or(usize::MAX));
     let mut peaks = Vec::with_capacity(count);
     let mut sum = 0i64;
-    for i in 0..count {
-        let start = (i as u128 * total as u128 / count as u128) as usize;
-        let next = ((i + 1) as u128 * total as u128 / count as u128) as usize;
-        let end = total.min(next.max(start + 1));
+    let (width, extra) = (total / count, total % count);
+    let mut remainder = 0;
+    let mut start = 0;
+    for _ in 0..count {
+        remainder += extra;
+        let mut end = start + width;
+        if remainder >= count {
+            end += 1;
+            remainder -= count;
+        }
         let peak = source[start..end].iter().copied().fold(0, i16::max);
+        start = end;
         peaks.push(peak);
         sum += i64::from(peak);
     }

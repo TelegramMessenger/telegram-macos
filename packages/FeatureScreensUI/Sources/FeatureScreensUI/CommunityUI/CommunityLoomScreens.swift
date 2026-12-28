@@ -173,7 +173,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                         return save(mergedAdminRights(current, edited: flags { $0 == true || $0 == false }, chosen: flags { $0 == true }))
                     }
                 }
-                backend.complete(call, request, error: LoomAppDataAccountBackend.adminError)
+                backend.complete(call, request, error: \.code)
             } }
         case .deleteCommunity:
             step = { [context] in

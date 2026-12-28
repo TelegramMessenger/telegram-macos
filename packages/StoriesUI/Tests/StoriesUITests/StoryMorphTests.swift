@@ -1,4 +1,5 @@
 import XCTest
+import UITestSupport
 import Cocoa
 import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme; import PlatformServices
 @testable import StoriesUI
@@ -109,10 +110,7 @@ final class StoryMorphHoldTests: XCTestCase {
 
 final class StoryMorphTransitionTests: XCTestCase {
     private var window: NSWindow!
-    private var home: View!
-    private var content: View!
-    private var media: View!
-    private var chrome: View!
+    private var home: View!, content: View!, media: View!, chrome: View!
 
     override func setUp() {
         super.setUp()
@@ -130,6 +128,8 @@ final class StoryMorphTransitionTests: XCTestCase {
         self.content.addSubview(self.media)
         self.content.addSubview(self.chrome)
         self.window.orderFrontRegardless()
+        let renderer = offscreenRenderer(for: window)
+        addTeardownBlock { withExtendedLifetime(renderer) {} }
     }
 
     private lazy var avatar = makeAvatar(frame: NSRect(x: 30, y: 400, width: 50, height: 50))

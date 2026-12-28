@@ -27,6 +27,7 @@ func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigat
 
 on change(name) {
     if name == "data" {
+        if count(data.ids) == 0 { editing = false }
         bar = editBar()
         if data.peers == nil && count(list) > 0 && map(list, "id") != slice(data.ids, 0, count(list)) {
             let byId = groupBy(list, "id")

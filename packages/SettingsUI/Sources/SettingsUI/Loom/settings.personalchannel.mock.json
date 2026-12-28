@@ -190,6 +190,13 @@
         }
     },
     "scenarios": {
+        "refused": {
+            "libraries": {
+                "account.setPersonalChannel": {
+                    "error": "failed"
+                }
+            }
+        },
         "selected": {
             "libraries": {
                 "account.personalChannels": {

@@ -169,11 +169,15 @@ def reached_screens(screens, modules, changed):
             pending.extend(modules[current].modules if current in modules else [])
     reached = set()
     for path in changed:
-        target = (ROOT / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
+        target = (ROOT / path).resolve()
         suffix = next((suffix for suffix in SCREEN_SUFFIXES if target.name.endswith(suffix)), None)
         if suffix is None:
             return list(screens)
         document = target.with_name(target.name[:-len(suffix)] + ".loom")
+        if document not in modules and not target.exists() and not Path(path).is_absolute():
+            local = Path(path).with_name(document.name).resolve()
+            if local in modules:
+                document = local
         if document not in modules and ("Loom" not in target.parts or target.exists()):
             return list(screens)
         reached |= owners.get(document, set())
@@ -269,7 +273,7 @@ def desktop_runner_path():
     configured = os.environ.get("LOOM_DESKTOP_BIN")
     builds = ROOT / "packages/Loom/Devkit/desktop/.build"
     places = [configured] if configured else [builds / "release/LoomDesktop", builds / "debug/LoomDesktop", "LoomDesktop"]
-    return next((Path(found) for place in places if (found := shutil.which(str(place)))), None)
+    return next((Path(found).absolute() for place in places if (found := shutil.which(str(place)))), None)
 
 
 def desktop_strings(root=None):
@@ -351,6 +355,14 @@ def desktop_theme_arg(theme, root=None):
     return f"{themes}:{theme}" if themes.is_file() else theme
 
 
+def readable_tree(file):
+    try:
+        rows = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+
+
 def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     screen = file.stem
     env = desktop_environment(skin, screen)
@@ -381,14 +393,18 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             )
             if code:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot ({stem}) failed\n{output.strip()[-800:]}")
-                continue
-            if not png.is_file() or png.stat().st_size == 0:
+            elif not png.is_file() or png.stat().st_size == 0:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty image {png.name}")
-                continue
-            if not sidecar.is_file() or sidecar.stat().st_size == 0:
+            elif not sidecar.is_file() or sidecar.stat().st_size == 0:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty tree {sidecar.name}")
-            if issues is not None:
-                png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
+            elif not readable_tree(sidecar):
+                failures.append(f"{skin}/{screen}: LoomDesktop --shot produced unreadable tree {sidecar.name}")
+            else:
+                if issues is not None:
+                    png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
+                continue
+            if sidecar.is_file():
+                sidecar.unlink()
     return failures
 
 
@@ -400,7 +416,11 @@ def check_test(file, skin, out, profiles):
         env = desktop_environment(skin, file.stem)
         prelude = desktop_prelude(file, profiles)
         code, output = run([runner, "--test", file, "--prelude", prelude, *desktop_strings()], env)
-        return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{output.strip()[-800:]}"] if code else []), {}
+        if not code:
+            return [], {}
+        summary = re.search(r"^\d+ passed, \d+ failed$", output, re.M)
+        detail = output[summary.start():].strip() if summary else output.strip()[-800:]
+        return [f"{skin}/{file.stem}: LoomDesktop test failed\n{detail}"], {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
     return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}

@@ -139,6 +139,8 @@ python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg
 swift test --manifest-cache none --package-path packages/MediaDecodeXPC
 ```
 
+Cross-building with `--ffmpeg --arch arm64` still needs the ARM64 development packages, and runs without QEMU.
+
 The two packages look for it in `core-xprojects/ffmpeg/build/<arch>`. Without it they have only the side of the app. SwiftPM keeps what it found, so pass `--manifest-cache none` once after building or removing it.
 
 The version, decoders, demuxers, parsers and muxers come from `core-xprojects/ffmpeg/ffmpeg/build.sh`, the build for the Mac: a format that is added there is also added here. What Apple's libraries do there, FFmpeg does itself here: ALAC, MS GSM and the AAC encoder. The H.264 encoder is OpenH264, and libvpx also reads VP9 with 10 and 12 bits. Never enable x264 or x265: their licence is not compatible with FFmpeg's LGPL build.

@@ -5,10 +5,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasListNormalizeTests: AppKitTestCase {
     func test_setListOnMultilineParagraph_splitsIntoOneItemPerLine() {
-        let v = DocumentCanvasSession()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "one\ntwo\n\nthree")]))], width: 400)
-        _ = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "one\ntwo\n\nthree")]))], width: 400, host: true)
         v.setCaret(global: v.boxes[0].textStart)
         v.selectAllText()
         v.setList(.ordered)
@@ -20,10 +17,7 @@ final class CanvasListNormalizeTests: AppKitTestCase {
     }
 
     func test_setListOnSingleLineParagraph_keepsOneItem() {
-        let v = DocumentCanvasSession()
-        v.setBlocks([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "solo")]))], width: 400)
-        _ = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "solo")]))], width: 400, host: true)
         v.setCaret(global: v.boxes[0].textStart)
         v.setList(.bullet)
         let items = v.boxes.compactMap { $0 as? BlockBox }

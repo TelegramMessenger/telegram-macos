@@ -19,8 +19,7 @@ final class GapCursorTests: AppKitTestCase {
     }
 
     func testCustomEmojiAtButtonCreatesParagraphAfterTheRow() throws {
-        let view = DocumentCanvasSession()
-        view.setBlocks([.buttonRow(ButtonRowBlock(id: BlockID("buttons")))], width: 300)
+        let view = makeCanvas([.buttonRow(ButtonRowBlock(id: BlockID("buttons")))], width: 300)
         try checkInsertion(view, position: view.boxes[0].nodeStart + 1, paragraphIndex: 1)
     }
 
@@ -30,8 +29,7 @@ final class GapCursorTests: AppKitTestCase {
     }
 
     func testFormulaAtButtonBoundaryCreatesParagraphAfterTheRow() throws {
-        let view = DocumentCanvasSession()
-        view.setBlocks([.buttonRow(ButtonRowBlock(id: BlockID("buttons")))], width: 300)
+        let view = makeCanvas([.buttonRow(ButtonRowBlock(id: BlockID("buttons")))], width: 300)
         try checkInsertion(view, position: view.boxes[0].nodeStart, paragraphIndex: 1, formula: "a+b")
     }
 

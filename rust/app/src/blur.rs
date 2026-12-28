@@ -89,8 +89,9 @@ mod tests {
         assert!(plan(0, &i64_bytes(&[7.9f64.to_bits() as i64, 1]), &mut out));
         assert_eq!(u64::from_ne_bytes(out), 7);
         assert!(id(open(2, &i64_bytes(&[1, 1, 4, 3, 1]))).is_none());
-        assert!(id(open(1, &i64_bytes(&[1, 1, 4, 2, 1]))).is_none());
-        assert!(id(open(1, &i64_bytes(&[1, 1, 4, 0, 1]))).is_none());
+        for size in [-1, 0, 2, i64::MAX] {
+            assert!(id(open(1, &i64_bytes(&[1, 1, 4, size, 1]))).is_none());
+        }
         assert!(id(open(1, &i64_bytes(&[-1, 1, 4, 3, 1]))).is_none());
         let job = id(open(1, &i64_bytes(&[2, 1, 8, 3, 1]))).unwrap();
         assert!(!apply(job, &[0; 8], &mut [0; 7]));

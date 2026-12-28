@@ -7,13 +7,7 @@ import ThemeSettings
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 @testable import TelegramTheme
 
-final class PreparedChatThemesTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        purgeImageCachesForMemoryPressure()
-    }
-
+final class PreparedChatThemesTests: ChatPurgedImagesTestCase {
     static func presentation(fontSize: CGFloat = 13, palette: ColorPalette = nightAccentPalette, scale: CGFloat = 2) -> TelegramPresentationTheme {
         generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: fontSize, wallpaper: ThemeWallpaper(), liquidGlass: false, scaleFactor: scale)
     }

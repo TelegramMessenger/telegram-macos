@@ -202,18 +202,27 @@ public class FastSettings {
     private static let scaleKey = "interfaceScale" + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "." + $0 } ?? "")
     private static let scaleChanges = ValuePromise<Int>(interfaceScale, ignoreRepeated: true)
     public static var interfaceScaleSignal: Signal<Int, NoError> { scaleChanges.get() }
+    private static var chosenScale: Int? { UserDefaults.settings.object(forKey: scaleKey) as? Int }
+    private static let desktopScale = Atomic(value: 100)
+
+    /// The scale of a person who has chosen none: the desktop's "Large Text", in the steps of the app's own scale.
+    public static func followDesktopTextScale(_ factor: Double) {
+        let percent = factor.isFinite ? Int((min(max(factor, 0.5), 2) * 20).rounded()) * 5 : 100
+        _ = desktopScale.swap(percent)
+        scaleChanges.set(interfaceScale)
+    }
 
     public static func steppedScale(_ selected: Int, displayed: Int, step: Int) -> Int {
-        if step == 0 { return selected == 0 ? 0 : 100 }
+        if step == 0 { return selected == 0 ? 0 : desktopScale.with { $0 } }
         let current = selected == 0 ? displayed : selected
         let manual = [100, 110, 125, 150, 175, 200]
         return (step > 0 ? manual.first { $0 > current } : manual.last { $0 < current }) ?? selected
     }
 
     public static var interfaceScale: Int {
-        get { UserDefaults.settings.object(forKey: scaleKey) as? Int ?? 100 }
+        get { chosenScale ?? desktopScale.with { $0 } }
         set {
-            guard interfaceScales.contains(newValue), newValue != interfaceScale else { return }
+            guard interfaceScales.contains(newValue), newValue != chosenScale else { return }
             UserDefaults.settings.set(newValue, forKey: scaleKey)
             scaleChanges.set(newValue)
         }

@@ -778,3 +778,11 @@ test "priced media cannot be turned into files or an archive" {
     expect(count(where(optionMenuItems(), "id", "file")) + count(where(optionMenuItems(), "id", "archive")) == 2)
     expect(count(where(dialogMenuItems(true), "id", "archive")) == 1)
 }
+
+test "an attachment with nothing to edit or remove shows no bar under the pointer" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "composerHeight": 40, "rows": [["id": "g", "key": "g", "attachment": ["kind": "gif", "width": 320, "interactive": true]]]])
+    set(hoveredAttachment: "g")
+    expect(!element("gbar").exists)
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "canMedia": true, "composerHeight": 40, "rows": [["id": "g", "key": "g", "attachment": ["kind": "gif", "width": 320, "interactive": true, "deletable": true]]]])
+    expect(element("gbar").exists)
+}

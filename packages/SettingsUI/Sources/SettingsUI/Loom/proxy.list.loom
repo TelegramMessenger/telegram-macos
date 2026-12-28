@@ -13,6 +13,7 @@ meta host = "SettingsUI.ProxyConnections"
 import proxy
 import navigate
 import ui
+import removals from "telegram:removals"
 
 state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": proxySettingsLayout != 1]
 state measureButtons = proxySettingsLayout == 1
@@ -80,7 +81,7 @@ component ProxyRow(server, last) {
         }.onTap { proxy.connect(server.id) }.onMenu { proxyMenu(server) }.id(server.id)
             .accessibility(kind + " " + endpoint, role: "buttonWithChildren", value: status)
             .accessibilityAction([l10n("VoiceOver.Common.Edit"), l10n("VoiceOver.Common.Delete")]) {
-                if action == 0 { proxy.edit(server.id) } else { proxy.remove(server.id) }
+                if action == 0 { proxy.edit(server.id) } else { emit("askRemove", server.id) }
             }
     } else {
         let status = lower(kind) + ": " + (
@@ -116,14 +117,14 @@ component ProxyRow(server, last) {
             Spacer()
             ZStack(alignment: .leading) {
                 Icon(name: "icon.proxyDeleteListItem").padding(leading: 10, top: 2).margin(leading: 30)
-                    .onTap { proxy.remove(server.id) }.accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
+                    .onTap { emit("askRemove", server.id) }.accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
                 Icon(name: "icon.proxyInfoListItem").padding(top: 2)
                     .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button")
             }
         }.onTap { proxy.connect(server.id) }.id(server.id)
             .accessibility(server.address != "" ? server.address : server.host + ":" + server.port, role: "buttonWithChildren", value: status)
             .accessibilityAction([l10n("VoiceOver.Common.Info"), l10n("VoiceOver.Common.Delete")]) {
-                if action == 0 { proxy.edit(server.id) } else { proxy.remove(server.id) }
+                if action == 0 { proxy.edit(server.id) } else { emit("askRemove", server.id) }
             }
         if !last { RowSeparator(inset: 30).id("line:" + server.id) }
     }
@@ -143,6 +144,10 @@ on proxyMore(choice) {
     }
 }
 on removeConfirmed() { for server in serverList(known) { proxy.remove(server.id) } }
+on askRemove(id) {
+    let server = first(serverList(known), server => server.id == id)
+    if server != nil && (await ui.ask(removals.proxy(server.host + ":" + server.port))).ok { proxy.remove(id) }
+}
 on proxyImportFailed() { ui.toast(l10n("ProxySettings.InvalidClipboard")) }
 
 func proxyMenu(server) {
@@ -154,7 +159,7 @@ func proxyMenu(server) {
 
 on proxyAction(choice) {
     if choice != nil {
-        if choice.edit { proxy.edit(choice.id) } else { proxy.remove(choice.id) }
+        if choice.edit { proxy.edit(choice.id) } else { emit("askRemove", choice.id) }
     }
 }
 

@@ -2,28 +2,47 @@
 import argparse
 import subprocess
 import sys
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 import fixtures
 import launcher
+import measure
+import glitches
 
 
 def main():
     parser = argparse.ArgumentParser(description="Run the isolated Telegram history stress lab")
-    parser.add_argument("action", choices=["open", "stop"])
+    parser.add_argument("action", choices=["open", "stop", "measure", "glitches", "fling"])
     parser.add_argument("--app", help="Telegram.app or TelegramHost executable")
-    parser.add_argument("--count", type=int, default=300)
-    parser.add_argument("--rate", type=int)
+    parser.add_argument("--count", type=int, default=300, help="Messages per history, 1–10000 (default 300)")
+    parser.add_argument("--rate", type=int, help="Updates per second, 0–100 (default 10, or 0, 10 and 100 for measure)")
     parser.add_argument("--channel", action="store_true")
     parser.add_argument("--night", action="store_true")
-    parser.add_argument("--hard", action="store_true")
+    parser.add_argument("--hard", action="store_true", help="Combined video albums at rate 100")
     parser.add_argument("--only", type=lambda value: value.split(","), default=[], help=", ".join(fixtures.KINDS))
     parser.add_argument("--without", type=lambda value: value.split(","), default=[])
+    parser.add_argument("--output", type=Path, help="Report file for measure or parent folder for glitches")
+    parser.add_argument("--compare", type=Path, help="Compare measure with an earlier JSON report")
+    parser.add_argument("--replay", type=Path, help="Analyze a saved glitches run folder without opening Telegram")
+    parser.add_argument("--direction", choices=["up", "down"], default="up")
+    parser.add_argument("--velocity", type=int, default=12000)
     args = parser.parse_args()
     if not 1 <= args.count <= 10000 or args.rate is not None and not 0 <= args.rate <= 100:
         parser.error("count must be 1–10000 and rate must be 0–100")
+    if args.compare and args.action != "measure":
+        parser.error("--compare needs measure")
+    if args.replay and args.action != "glitches":
+        parser.error("--replay needs glitches")
     if args.action == "stop":
         launcher.stop()
+    elif args.action == "measure":
+        measure.measure(args)
+    elif args.action == "glitches":
+        glitches.run(args)
+    elif args.action == "fling":
+        result = measure.fling(args.direction, args.velocity)
+        print(f"{result['events']} wheel events, {result['distance']} points")
     else:
         launcher.launch(args, 100 if args.hard else 10 if args.rate is None else args.rate)
 

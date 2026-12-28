@@ -114,21 +114,16 @@ on scrollEnd() {
 }
 
 component PreviewTile(id, tile, selected, playing, hideBorder, labels) {
-    ChatThemeTileChrome(loading: id != "none" && tile.image == "", showEmoji: id != "none" && tile.image != "" && tile.sticker == "", emoji: tile.emoji ?? "", avatar: id != "none" && tile.image != "" ? tile.avatar : "", selected: selected, borderWidth: selected ? 2 : (id != "none" && hideBorder ? 0 : 1)) {
-        if id == "none" {
-            Label(text: l10n("Chat.ChatTheme.NoTheme"), role: .headline).textAlign(.center)
-                .frame(width: 80).alignSelf(.top).offset(y: 15)
-            Label(text: "❌", role: .lead).alignSelf(.top).offset(y: 60)
-        } else {
-            if tile.image != "" {
-                AppearanceThumbnail(image: tile.image, palette: tile.palette, bubbled: tile.bubbled, layout: .chat).alignSelf(.top).offset(y: 5)
-                if tile.sticker != "" {
-                    Media(tile.sticker + (playing ? ":play" : ":still")).frame(width: 25, height: 25)
-                        .alignSelf(.top).offset(x: tile.avatar != "" ? -16 : 0, y: 55)
-                }
+    ChatThemeTileChrome(loading: id != "none" && tile.image == "", showEmoji: id != "none" && tile.image != "" && tile.sticker == "", emoji: tile.emoji ?? "", avatar: id != "none" && tile.image != "" ? tile.avatar : "", selected: selected, borderWidth: selected ? 2 : (id != "none" && hideBorder ? 0 : 1), empty: id == "none") {
+        if id != "none" && tile.image != "" {
+            AppearanceThumbnail(image: tile.image, palette: tile.palette, bubbled: tile.bubbled, layout: .chat)
+        }
+        slot sticker {
+            if id != "none" && tile.image != "" && tile.sticker != "" {
+                Media(tile.sticker + (playing ? ":play" : ":still")).frame(width: 25, height: 25)
             }
         }
-    }.frame(width: 80, height: 90).pixelCenter("round")
+    }.frame(width: chatThemePreviewWidth + 10, height: chatThemePreviewHeight + 10).pixelCenter("round")
         .accessibility(previewLabel(tile, labels), role: "radioButton", value: selected)
         .pressOpacity(1).onTap { emit("select", id) }
         .onHover { if hovering { hovered = id } else { if hovered == id { hovered = "" } } }
@@ -138,27 +133,9 @@ component PreviewTile(id, tile, selected, playing, hideBorder, labels) {
 ChatThemeSelectorPanel {
     VStack(spacing: 0) {
         if ready {
-            ZStack {
-                HStack(spacing: 0) {
-                    GlassButton(image: "icon.glassClose", size: 36).margin(leading: 6)
-                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                        .onTap { emit("cancel") }.id("cancel")
-                    Spacer()
-                    HStack(spacing: 8) {
-                        Label(l10n("ChatTheme.Colorful")).lineLimit(1)
-                        ZStack {
-                            RowSwitch(on: bubbled).accessibility(l10n("ChatTheme.Colorful"), role: "switch", value: bubbled)
-                        }.onTap { emit("colorful") }.id("colorful")
-                    }.margin(trailing: 12)
-                }.fillWidth().frame(height: 50).pixelCenter("round")
-                VStack(spacing: 0, alignment: .leading) {
-                    VStack(spacing: 0, alignment: .leading) {
-                        Label(text: l10n("ChatTheme.Theme"), role: .heading).lineLimit(1)
-                    }.justify(.end).frame(height: 29)
-                    Label(text: l10n("ChatTheme.Theme.Info", session.peer), role: .callout, tone: .secondary)
-                }.alignSelf(.topLeading).margin(leading: 54, trailing: 22)
-            }.fillWidth().frame(height: 50)
-            ScrollView(.horizontal, reveal: selection) {
+            let tiles = 1 + count(catalog.themes) + (catalog.canLoadMore ? 1 : 0)
+            ChatThemeSelectorHeader(peer: session.peer, bubbled: bubbled, tiles: tiles)
+            ChatThemeSelectorStrip(selected: selection, tiles: tiles) {
                 let hideBorder = hideTileBorder()
                 let labels = [
                     "none": replace(l10n("Chat.ChatTheme.NoTheme"), "\n", " "),
@@ -169,22 +146,11 @@ ChatThemeSelectorPanel {
                     PreviewTile(id: tile.id, tile: tile, selected: tile.id == selection, playing: tile.id == hovered, hideBorder: hideBorder, labels: labels)
                 }
                 if catalog.canLoadMore {
-                    TextButton(title: l10n("Appearance.Settings.ShowMore"), color: "accent", width: 90, height: 90)
+                    TextButton(title: l10n("Appearance.Settings.ShowMore"), color: "accent", width: 90, height: chatThemePreviewHeight + 10)
                         .onTap { emit("scrollEnd") }.id("loadMore")
                 }
-            }.fillWidth().frame(height: 90)
-            HStack(spacing: 10) {
-                if canApply() {
-                    ActionButton(title: l10n("Chat.ChatTheme.ApplyTheme"), ink: "accentText", variant: .glassFilled)
-                        .onTap { emit("apply") }.id("apply")
-                }
-                if canRemoveWallpaper() {
-                    ActionButton(title: l10n("Chat.ChatTheme.ResetToDefault"), ink: "red", variant: .glass)
-                        .onTap { emit("removeWallpaper") }.id("removeWallpaper")
-                }
-                ActionButton(title: l10n("Chat.ChatTheme.SelectBackground"), ink: "accent", variant: .glass)
-                    .onTap { emit("wallpaper") }.id("wallpaper")
-            }.justify(.center).pixelCenter().fillWidth().frame(height: 66)
+            }
+            ChatThemeSelectorActions(apply: canApply(), reset: canRemoveWallpaper())
         }
     }
-}.fillWidth().frame(height: 206).margin(12)
+}

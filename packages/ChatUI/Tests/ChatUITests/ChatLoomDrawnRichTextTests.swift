@@ -1,13 +1,5 @@
-import Colors
-import Foundation
-import InlineStickerLayer
-import InputView
 import InstantPageRendering
-import LoomCore; import LoomUI
-import Postbox
 import TelegramCore
-import TelegramTheme
-import XCTest
 @testable import ChatUI
 
 final class ChatLoomDrawnRichTextTests: ChatUITestCase {

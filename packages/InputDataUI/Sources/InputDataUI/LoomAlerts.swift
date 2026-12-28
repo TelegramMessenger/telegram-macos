@@ -132,7 +132,25 @@ public struct ToastRequest {
 
 public enum LoomToast {
     public static var presentProvider: ((ToastRequest, PlatformWindow) -> (() -> Void)?)? = LoomAlertsBackend.presentToast
-    public static func present(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? { presentProvider?(request, window) }
+    public static var dropsWaiting = false
+    public static var isLocked = false {
+        didSet {
+            guard oldValue, !isLocked else { return }
+            waiting?(!dropsWaiting)
+            dropsWaiting = false
+        }
+    }
+    private static var waiting: ((_ isShown: Bool) -> Void)?
+    public static func present(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
+        guard isLocked else { return presentProvider?(request, window) }
+        waiting?(false)
+        var close: (() -> Void)? = { waiting?(false) }
+        waiting = { [weak window] isShown in
+            (waiting, close) = (nil, nil)
+            if isShown, let window { close = present(request, for: window) } else { request.closed?() }
+        }
+        return { close?() }
+    }
     public static func presentSuccess(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? { LoomAlertsBackend.presentSuccessToast(for: window, icon: icon, seconds: seconds) }
 }
 
@@ -242,8 +260,8 @@ public enum LoomAppUI {
         _ = top.modalWhenReady { info(text, plain: true, for: window) }
     }
     @discardableResult
-    public static func toast(_ text: String, title: String? = nil, button: String? = nil, forceDark: Bool = false, for window: PlatformWindow, callback: ((String) -> Void)? = nil) -> (() -> Void)? {
-        LoomToast.present(ToastRequest(text: text, title: title, button: button, forceDark: forceDark, callback: callback), for: window)
+    public static func toast(_ text: String, title: String? = nil, button: String? = nil, seconds: Double? = nil, forceDark: Bool = false, for window: PlatformWindow, callback: ((String) -> Void)? = nil) -> (() -> Void)? {
+        LoomToast.present(ToastRequest(text: text, title: title, button: button, seconds: seconds, forceDark: forceDark, callback: callback), for: window)
     }
     public static func success(for window: PlatformWindow, seconds: Double = 1.0) { _ = LoomToast.presentSuccess(for: window, icon: theme.icons[.successModalProgress], seconds: seconds) }
     public static func ask(_ text: String, title: String? = "Telegram", ok: String? = nil, cancel: String? = nil, third: String? = nil, option: String? = nil, checked: Bool = false, destructive: Bool = false, single: Bool = false, plain: Bool = false, palette: String? = nil, disclaimer: String? = nil, fullHeader: Bool = false, transfer: ModalAlertData.Header.OwnershipTransferPeers? = nil, header: ModalAlertData.Header? = nil, for window: PlatformWindow, closed: (() -> Void)? = nil, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) {

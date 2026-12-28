@@ -55,7 +55,7 @@ on widgetFocus(k, focused) {
 func historyRowHeight(row) = row.h ?? floor(row / 4294967296)
 
 func landed(k, landing, fy) {
-    flights["\(k)"] = landing.id == "chat.send.text" && fy ? textFlight(landing, fy.bl) : (landing.id == "chat.send.media" && fy ? mediaFlight(landing, fy.si) : landing)
+    flights["\(k)"] = landing.id == "chat.send.text" && fy ? textFlight(landing, fy.bl) : (landing.id == "chat.send.media" && fy ? mediaFlight(landing) : landing)
     after(1) { flights["\(k)"] = nil }
 }
 
@@ -64,7 +64,7 @@ func sendTarget(f) = f == nil ? nil : sendBox(f)
 func sendBox(f) {
     let box = f.visual ?? (f.hasBubble ? f.bubble : f.sticker ?? f.attachment ?? f.bubble)
     let baseline = f.first != nil ? [f.origin[0] + f.first[0] + f.dx, f.origin[1] + f.first[1]] : nil
-    return box == nil || box[2] <= 0 || box[3] <= 0 ? nil : ["id": f.id, "c": [box[0] + f.dx, box[1], box[2], box[3]], "bl": baseline, "si": f.visual != nil]
+    return box == nil || box[2] <= 0 || box[3] <= 0 ? nil : ["id": f.id, "c": [box[0] + f.dx, box[1], box[2], box[3]], "bl": baseline]
 }
 
 func flightClock(i) = i * flightDuration() / 80
@@ -97,7 +97,7 @@ func textFlight(l, bl) {
     ]
 }
 
-func mediaFlight(l, standIn) {
+func mediaFlight(l) {
     let u = l.union
     let cx = u.x + u.w / 2
     let cy = u.y + u.h / 2
@@ -114,7 +114,7 @@ func mediaFlight(l, standIn) {
         "rsx": sx, "rsy": sy,
         "rx": map(range(81), i => (1 - sx[i]) * (cx - l.tw / 2) + ox * (1 - e[i])),
         "ry": map(range(81), i => (1 - sy[i]) * (cy - l.th / 2) + oy * (1 - s[i])),
-        "gi": standIn || l.index > 0 ? nil : l.ghost, "gx": u.x, "gy": u.y, "gw": u.w, "gh": u.h, "gr": l.r / max(0.01, max(fx, fy)),
+        "gi": l.index > 0 ? nil : l.ghost, "gx": u.x, "gy": u.y, "gw": u.w, "gh": u.h, "gr": l.r / max(0.01, max(fx, fy)),
         "go": map(range(81), i => 1 - flightEase(flightClock(i), 0.1)),
     ]
 }
@@ -177,7 +177,7 @@ ScrollView(anchor: .bottom) {
                         }
                     }.onHover { if !b.svc && b.chrome && b.chrome.share { chromeHover = hovering ? row.k : (chromeHover == row.k ? -1 : chromeHover) } else if chromeHover == row.k { chromeHover = -1 } }
                     .onFlight { landed(row.k, landing, fy) }
-                    .flightTarget(fy ? fy.id : "", hold: flightDuration(), content: fy ? fy.c : nil, standIn: fy ? fy.si : false)
+                    .flightTarget(fy ? fy.id : "", hold: flightDuration(), content: fy ? fy.c : nil)
                     .keyframes(x: fk ? fk.rx : [], y: fk ? fk.ry : [], scaleX: fk ? fk.rsx : [], scaleY: fk ? fk.rsy : [], maskRect: fk ? fk.rm : [],
                         duration: fk ? fk.d : 1, since: fk ? fk.since : 0)
                 }

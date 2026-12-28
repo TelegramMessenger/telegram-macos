@@ -25,7 +25,10 @@ USER, GROUP_MEMBER = 7770002, 7770003
 GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
 GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("channel", "boost", "stats", "postsuggestion")
-GROUP_PAGES = {"peer.permissions", "peer.restricted", "invite.links", "invite.edit", "invite.details", "invitelinks.joinrequests"}
+GROUP_PAGES = {
+    "peer.permissions", "peer.restricted", "peerinfo.reactions", "peerinfo.prehistory",
+    "invite.links", "invite.edit", "invite.details", "invitelinks.joinrequests",
+}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -174,6 +177,8 @@ def request(page, source):
         given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
     if chat == GROUP and "memberId" in given:
         given["memberId"] = GROUP_MEMBER
+    if screen == "peerinfo.prehistory":
+        given["group"] = True
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
     return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})

@@ -25,7 +25,6 @@ extension PremiumLimitController.LimitType {
         }
     }
 
-    public var eventSource: PremiumLogEventsSource { .double_limits(subsource) }
     var subsource: PremiumLogEventsSource.Subsource { spec.subsource }
 
     func rawLimits(_ limits: PremiumLimitConfig) -> (free: Int, premium: Int) {

@@ -1,12 +1,15 @@
-import Foundation
-import LoomCompiler
-import LoomCore
+import InputDataUI
 import LoomTelegram
-import LoomUI
-import XCTest
 @testable import ChatUI
 
-enum ChatLiveRowsScene {
+final class ChatLiveRowsScene: LoomListHost {
+    let root: LoomView
+    init(_ view: LoomView) { root = view }
+    func rowLocation(key: Int) -> (index: Int, count: Int, id: String)? {
+        let rows = root.renderedRows()
+        return rows.first { $0.key == .int(key) }.map { ($0.index, rows.count, "m\(key)") }
+    }
+
     static func status(_ key: Int, _ state: String, _ action: String, generation: Int = 1) -> Value {
         .record(["g": .string("scope/\(key).\(generation)"), "st": .string(state), "p": .double(0.25), "ic": .string("file"), "a": .string(action), "at": .string("12 KB / 48 KB")])
     }
@@ -24,10 +27,12 @@ enum ChatLiveRowsScene {
         ])
     }
 
+    static func document() throws -> Document {
+        try LoomScreenSource.bundled(id: "chat.history.list.drawn", bundle: ChatUIResources.bundle).bundledDocument()
+    }
+
     static func open(_ keys: [Int]) throws -> LoomView {
-        var directory = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 3 { directory.deleteLastPathComponent() }
-        let document = try Document(data: try LoomScreenBuild.binary(at: directory.appendingPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb"), profile: .telegram), limits: .bundled)
+        let document = try document()
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         let rows = Dictionary(uniqueKeysWithValues: keys.map { ($0, fileRow($0)) })
         libraries.implement("app.rowData") { args in args.first?.asInt.flatMap { rows[$0] } ?? .null }
@@ -47,13 +52,10 @@ enum ChatLiveRowsScene {
     }
 
     static func circles(_ view: LoomView) -> [Int: Element] {
-        var result: [Int: Element] = [:]
-        for case let row? in view.runtime.lazyForEaches.first?.lazyRows ?? [] {
-            var key: Int?
-            row.forEachDescendant { if key == nil, $0.style.id.hasPrefix("m") { key = Int($0.style.id.dropFirst()) } }
-            row.forEachDescendant { if $0.kind == .radialProgress, let key { result[key] = $0 } }
+        let list = ChatLiveRowsScene(view)
+        return view.renderedRows().reduce(into: [:]) { result, row in
+            if let key = row.key.asInt { result[key] = list.realizedRowPart(key: key, last: true) { $0.kind == .radialProgress } }
         }
-        return result
     }
 }
 

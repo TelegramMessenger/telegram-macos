@@ -18,6 +18,7 @@
     "pending": {"state": {"creating": true, "bar": {"loading": true}}},
     "error": {"state": {"creating": false, "bar": {"loading": false}}},
     "refused": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"error": "privacy"}}},
+    "slow": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"value": "55", "delayMs": 500}}},
     "done": {"state": {"creating": true, "bar": {"loading": true}}},
     "forum": {"state": {"requiresForum": true}},
     "noTimer": {"libraries": {"account.privacyTimer": {"value": null}}},

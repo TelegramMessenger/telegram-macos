@@ -1673,3 +1673,10 @@ test "Only single warnings, channel previews and standalone editor footers speak
     expect(editCardAccessibility(["cards": [["rows": [["kind": "footer"], ["kind": "action"]]]]]) == nil)
     expect(editCardAccessibility(["cards": [["rows": [["kind": "footer"]]], ["fields": []]]]) == nil)
 }
+
+test "The emoji button of a group name is level with its first line" {
+    set(title: "Lab", header: ["management": true, "editing": true, "media": "header", "width": 400, "height": 95],
+        rows: [["id": 1, "media": "header", "height": 95], ["id": 2, "media": "row2", "height": 50, "viewportWidth": 400, "backingScale": 2,
+            "edit": ["key": "manage/", "width": 400, "cards": [["id": 1, "kind": "info", "fields": [["id": "title", "peerKind": "group"], ["id": "about"]]]]]]])
+    expect(element("manage/titleEmoji").frame.y == element("manage/title").frame.y + 3)
+}

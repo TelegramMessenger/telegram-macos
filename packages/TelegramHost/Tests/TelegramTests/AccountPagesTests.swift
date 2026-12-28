@@ -463,6 +463,30 @@ final class AccountPagesTests: AccountPageTestCase {
         }
     }
 
+    func testAChatRemovedWhileAWindowOfOneColumnShowsAChatOffersUndoInIt() throws {
+        let context = try context, window = Self.start.window, removals = PendingChatRemovals.get(context), provider = LoomToast.presentProvider
+        var notices: [ToastRequest] = [], closed = 0, hidden: Set<PeerId> = []
+        let watch = removals.hiddenPeerIds.start(next: { hidden = $0 })
+        LoomToast.presentProvider = { request, _ in notices.append(request); return { closed += 1 } }
+        defer { watch.dispose(); removals.undo(); LoomToast.presentProvider = provider; context.bindings.rootNavigation().close(animated: false); window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
+        window.setFrame(CGRect(x: 0, y: 0, width: 380, height: 600), display: true)
+        XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == .single })
+        XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
+        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+        removals.schedule(peerId: Self.group, text: "Chat deleted", commit: { .complete() })
+        XCTAssertTrue(Self.wait(2) { notices.first?.text == "Chat deleted" }, "no notice with Undo while the chat list is out of sight")
+        notices.first?.callback?("")
+        XCTAssertTrue(Self.wait { hidden.isEmpty })
+        removals.schedule(peerId: Self.channel, text: "Chat deleted", commit: { .complete() })
+        XCTAssertTrue(Self.wait { notices.count == 2 })
+        let shown = closed
+        context.bindings.rootNavigation().close(animated: false)
+        XCTAssertTrue(Self.wait { closed > shown }, "back on the chat list only its own countdown stays")
+        MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.navigationController?.push(ChatListSession(context, modal: false, mode: .folder(.archive)).makePage(), false)
+        removals.schedule(peerId: Self.bob, text: "Chat deleted", commit: { .complete() })
+        XCTAssertFalse(Self.wait(1) { notices.count > 2 }, "the list in sight counts down itself, the one under it too")
+    }
+
     func testAFileDroppedOnARowBehindAnOpenWindowGoesNowhereAndANoticeIsNotInItsWay() throws {
         let context = try context, window = Self.start.window, file = Self.folder.appendingPathComponent("plan.txt"), row = "cp" + text(Self.group) + "."
         let rows = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.loomRows)
@@ -498,6 +522,7 @@ final class AccountPagesTests: AccountPageTestCase {
             let before = chat.presentation.interfaceState
             ChatInputAccessoryResolution(panel: "forward", state: chat.presentation, context: context, chatInteraction: chat).pick?("forward.another")
             let picker = try opened("share.modal"), share = try XCTUnwrap(picker.hosts.compactMap { $0 as? ShareHost }.first).share
+            XCTAssertEqual(picker.meta["holdsInput"], .bool(true), "A close of the window asks the picker first")
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
             XCTAssertTrue(chat.presentation.interfaceState.isValueEqual(to: before))
             if !targets.isEmpty { finish(share.perform(to: targets, threadId: nil) |> `catch` { _ in .complete() }) }

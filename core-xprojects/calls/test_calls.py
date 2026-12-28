@@ -64,6 +64,17 @@ class CallsTests(unittest.TestCase):
         self.assertIn("choose an output folder without spaces", result.stderr)
         self.assertFalse(output.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "the Linux codec builder")
+    def test_ffmpeg_output_with_hash_is_refused_before_building(self):
+        output = self.folder / "codec#cache"
+        for flags in ([], ["--ffmpeg"]):
+            with self.subTest(flags=flags):
+                result = subprocess.run([sys.executable, "-B", str(Path(calls.__file__)), str(output), *flags],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("without '#'", result.stderr)
+                self.assertFalse(output.exists())
+
     def test_both_call_builders_refuse_invalid_jobs_before_creating_output(self):
         for script, flags in (("calls.py", []), ("calls.py", ["--ffmpeg"]), ("calls_windows.py", [])):
             for jobs in ("0", "-1", "1.5"):
@@ -114,10 +125,10 @@ class CallsTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "a shell script")
     def test_ffmpeg_finds_the_codecs_that_were_built(self):
         def answer(*question):
-            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_OUTPUT": "/out", "CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
-        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I/out/build/dav1d/include")
-        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L/out/lib -lvpx -lm")
-        self.assertEqual(answer("--libs", "openh264"), "-L/out/lib -lopenh264 -lstdc++ -lm")
+            return subprocess.run([calls.HERE / "pkg-config", *question], env={"CALLS_CXX_LIBRARIES": "-lstdc++"}, check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(answer("--cflags", "dav1d >= 0.5.0"), "-I../../build/dav1d/include")
+        self.assertEqual(answer("--libs", "vpx >= 1.4.0"), "-L../../lib -lvpx -lm")
+        self.assertEqual(answer("--libs", "openh264"), "-L../../lib -lopenh264 -lstdc++ -lm")
         self.assertEqual(answer("--cflags", "zlib"), "")
 
     def test_tde2e_preserves_an_apostrophe_in_the_output_path(self):
@@ -134,6 +145,15 @@ class CallsTests(unittest.TestCase):
         for arch, machine, emulator in (("x64", "x86_64", ""), ("arm64", "x86_64", "/usr/bin/qemu-aarch64-static"), ("arm64", "aarch64", ""), ("x64", "aarch64", "/usr/bin/qemu-x86_64-static")):
             command = calls.commands("jpeg", self.known(arch, machine))[0]
             self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", command)
+
+    def test_opus_sets_build_triplet_only_for_cross_compiling(self):
+        for arch, machine in (("x64", "x86_64"), ("arm64", "x86_64"), ("arm64", "aarch64"), ("x64", "aarch64")):
+            with self.subTest(arch=arch, machine=machine), patch.object(calls.platform, "machine", return_value=machine):
+                configure = calls.commands("opus", self.known(arch, machine))[0]
+                target = calls.MACHINES[arch]
+                self.assertIn(f"--host={target}-linux-gnu", configure)
+                build = [arg for arg in configure if arg.startswith("--build=")]
+                self.assertEqual(build, [] if target == machine else [f"--build={machine}-linux-gnu"])
 
     def test_flags_of_the_caller_stay_out(self):
         with patch.dict(os.environ, {"PATH": "/bin", "CFLAGS": "-g", "MAKEFLAGS": "-n", "SOURCE_DATE_EPOCH": "0"}, clear=True):
@@ -152,6 +172,14 @@ class CallsTests(unittest.TestCase):
         with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in {"cmake", "gperf", "make"} else name):
             with self.assertRaisesRegex(SystemExit, "install make$"):
                 calls.check("x64", calls.FFMPEG)
+
+    def test_ffmpeg_cross_preflight_does_not_require_qemu(self):
+        opus = self.folder / "opus"
+        opus.mkdir()
+        with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name == "qemu-aarch64-static" else name), patch.dict(calls.DOWNLOADS, {"opus": opus}):
+            calls.check("arm64", calls.FFMPEG)
+            with self.assertRaisesRegex(SystemExit, "missing programs: qemu-aarch64-static; install qemu-user-static$"):
+                calls.check("arm64")
 
     def test_refuses_missing_submodules_and_other_commits(self):
         with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.dict(calls.TREES, {"tde2e": self.folder / "td"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:

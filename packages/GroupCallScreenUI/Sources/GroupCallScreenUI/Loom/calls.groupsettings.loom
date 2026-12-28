@@ -20,6 +20,7 @@ import calls
 import rtmp
 import time
 import ui
+import removals from "telegram:removals"
 import timer from "telegram:timer"
 import "./calls.rtmp.shared.loom"
 
@@ -139,9 +140,11 @@ on open(id) {
     if id == "onlyAdmins" { calls.muteNewMembers(true) }
     if id == "modeAlways" { calls.setInputMode("always") }
     if id == "modePushToTalk" { calls.setInputMode("pushToTalk") }
-    if id == "resetLink" {
-        calls.resetGroupLink()
-        ui.toast(l10n("VoiceChat.Settings.ResetLink.Success"))
+    if pending == "" && id == "resetLink" {
+        if (await ui.ask(mergeRecord(removals.inviteLink(true, false), ["palette": "call"]))).ok {
+            calls.resetGroupLink()
+            ui.toast(l10n("VoiceChat.Settings.ResetLink.Success"))
+        }
     }
     if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
     if pending == "" && id == "end" { if (await ui.ask(["title": l10n("VoiceChat.Settings.End.Confirm.Title"), "text": l10n("VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }

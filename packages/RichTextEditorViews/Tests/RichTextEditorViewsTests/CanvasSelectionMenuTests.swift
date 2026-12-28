@@ -54,10 +54,7 @@ final class CanvasSelectionMenuTests: AppKitTestCase {
     }
 
     func test_selectAllText_emptyDocument_doesNotCrashAndCollapses() {
-        let v = DocumentCanvasSession()
-        v.setBlocks([], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
-        v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([Block](), width: 320)
         v.selectAllText()
         XCTAssertEqual(v.selFrom, v.selTo)
     }

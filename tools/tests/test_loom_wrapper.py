@@ -21,14 +21,11 @@ class WrapperToolsTests(unittest.TestCase):
         (root / "tools/loom").mkdir(parents=True)
         shutil.copy(LOOM / "loom", root / "tools/loom/loom")
         shutil.copy(LOOM / "compiler.py", root / "tools/loom/compiler.py")
-        (root / "rust/app").mkdir(parents=True)
-        (root / "rust/app/.gitignore").write_text("/build/\n")
-        write_script(root / "rust/app/build.sh", 'cd "$(dirname "$0")" && mkdir -p build && : > build/libloom_bridge.a\n')
         write_script(root / "tools/loom/require-engine.sh", "exit 0\n")
         (root / "rust/app").mkdir(parents=True)
         (root / "rust/app/.gitignore").write_text("build/\n", encoding="utf-8")
         write_script(root / "rust/app/build.sh",
-                     'mkdir -p "$(dirname "$0")/build"\n: > "$(dirname "$0")/build/libloom_bridge.so"\n')
+                     'mkdir -p "$LOOM_RUST_LIBRARY"\n: > "$LOOM_RUST_LIBRARY/libloom_bridge.so"\n')
         for repository in (root, root / "packages/Loom"):
             repository.mkdir(parents=True, exist_ok=True)
             subprocess.run(["git", "init", "-q", str(repository)], check=True)
@@ -61,8 +58,26 @@ fi
                 rust = subprocess.run(cli, env=env, capture_output=True, text=True, check=True)
                 self.assertTrue(rust.stdout.startswith("rust " + expected), rust.stdout)
                 self.assertIn("--profile", rust.stdout)
-                swift = subprocess.run(cli, env=dict(env, LOOM_SWIFT_COMPILER="1"), capture_output=True, text=True, check=True)
-                self.assertEqual(swift.stdout, "swift " + expected + "\n")
+                override = subprocess.run(cli, env=dict(env, LOOM_BIN=str(path / "loomc-telegram")), capture_output=True, text=True, check=True)
+                self.assertEqual(override.stdout, "swift " + expected + "\n")
+
+    def test_portable_language_server_and_fuzzer_use_rust(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            target = root / "target"
+            (target / "release").mkdir(parents=True)
+            write_script(path / "cargo", "exit 0")
+            write_script(target / "release/loomc", 'echo "rust $*"')
+            write_script(path / "loomc-telegram", 'mkdir -p "$2" && echo {} > "$2/profile.json"')
+            env = dict(PATH=str(path), HOME=str(root), OSTYPE="linux-gnu", CARGO_TARGET_DIR=str(target))
+            for args in [("lsp",), ("fuzz-input", "json", "7", "0", "1")]:
+                result = subprocess.run([str(root / "tools/loom/loom"), *args], env=env, capture_output=True, text=True, check=True)
+                if args[0] == "lsp":
+                    self.assertIn("rust lsp --repo", result.stdout)
+                    self.assertIn("--profile", result.stdout)
+                    self.assertNotIn("--modules", result.stdout)
+                else:
+                    self.assertEqual(result.stdout, "rust fuzz-input json 7 0 1\n")
 
     def run_wrapper(self, root, path, **environment):
         return subprocess.run(

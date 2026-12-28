@@ -78,6 +78,7 @@ final class ChatLoomDrawnSelectRow {
     }
 
     func toggleSelected(_ select: Bool, in point: NSPoint) {
+        if let message = target.item.message, !chatHistoryDragTakes(message, selecting: select) { return }
         if let album = target.item as? ChatCompactMediaItem, album.messages.count > 1 {
             album.select(at: local(windowPoint: point), selected: select)
         } else if let files = target.item as? ChatCompactGroupedAudioItem, files.messages.count > 1 {

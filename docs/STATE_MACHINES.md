@@ -2177,7 +2177,7 @@ Account changes replace the network settings subscription in `ApplicationService
 | install after exit | prepared | the app starts itself with `--install-update` and ends | `installAfterExit` |
 | the lock is free | prepared | `replacing`: the old files move to `old`, the new ones into place, the program last | `replaceAndRestart`, `replace` |
 | every file is in place | replacing | `starting`, the new build starts | `replace` |
-| the new build shows its window | starting | no journal, `started` names the build | `confirmStart` |
+| the new build shows its window | starting | no journal, `started` names the build; a missing journal is enough for the installer | `confirmStart`, `hasStarted` |
 | the new build ends or stays silent for a minute | starting | the old files are back, the build is in `refused.json` and is not offered again | `replaceAndRestart`, `restore` |
 | the computer stopped in between | replacing | the old files are back at the next start | `recover` |
 

@@ -23,12 +23,12 @@ extension ChatController {
                 return
             }
             switch self.mode {
-            case .history, .thread, .customChatContents:
+            case .history, .thread, .pinned, .customChatContents:
                 self.jump(to: target, from: fromId, state)
             case .scheduled:
                 self.navigationController?.back()
                 ChatController.binding(self.navigationController?.controller)?.chatInteraction.focusMessageId(fromId, target, state)
-            case .pinned, .customLink, .preview:
+            case .customLink, .preview:
                 break
             }
         }

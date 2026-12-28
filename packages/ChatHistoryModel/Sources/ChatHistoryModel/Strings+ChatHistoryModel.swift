@@ -9,7 +9,9 @@ enum L {
 
     enum chat {
         static var adminBadge: String { Localization.translate(key: "Chat.AdminBadge", hash: 0xdc7b23bbb578b1d6) }
+        static var discussionMessageDeleted: String { Localization.translate(key: "Chat.Discussion.MessageDeleted", hash: 0xc222e2537a4b3614) }
         static var headerPinnedMessage: String { Localization.translate(key: "Chat.Header.PinnedMessage", hash: 0x01882e82ba23e48c) }
+        static var openMessageNotExist: String { Localization.translate(key: "Chat.Open.MessageNotExist", hash: 0x7255546afa46b759) }
         static var ownerBadge: String { Localization.translate(key: "Chat.OwnerBadge", hash: 0x7aab114b4d98863f) }
         static var replyExpiredStory: String { Localization.translate(key: "Chat.Reply.ExpiredStory", hash: 0xb4608568ab086982) }
         static func replyMessagePanelTitle(_ p1: String) -> String { Localization.translate(key: "Chat.ReplyMessagePanelTitle", hash: 0x804362abee88e3fe, [p1]) }
@@ -26,6 +28,10 @@ enum L {
     enum chatList {
         static var story: String { Localization.translate(key: "ChatList.Story", hash: 0x9282e78ae9813c4b) }
         static var storyUnsupported: String { Localization.translate(key: "ChatList.Story.Unsupported", hash: 0x486e7099ac9b100c) }
+    }
+
+    enum chatSend {
+        static var failureTopicDeleted: String { Localization.translate(key: "ChatSend.Failure.TopicDeleted", hash: 0x86b9c03c345ab167) }
     }
 
     enum login {

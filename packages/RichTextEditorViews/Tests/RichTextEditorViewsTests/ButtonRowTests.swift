@@ -198,8 +198,7 @@ final class ButtonRowTests: AppKitTestCase {
         let tPill = vTrail.boxes[1].nodeStart + 1
         XCTAssertEqual(vTrail.verticalPosition(from: tPill, down: true), tPill)
 
-        let vMed = DocumentCanvasSession()
-        vMed.setModelBlocks([.core(para("p", "Hi")), .core(.buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 400)
+        let vMed = makeCanvas([.core(para("p", "Hi")), .core(.buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 400)
         XCTAssertEqual(vMed.nextTextPosition(after: vMed.boxes[1].nodeStart + 1), vMed.boxes[2].nodeStart)
         let back = vMed.prevTextPosition(before: vMed.boxes[2].nodeStart)
         XCTAssertEqual(back, vMed.boxes[1].nodeStart + 1); XCTAssertTrue(vMed.isRenderablePosition(back))

@@ -113,7 +113,7 @@ open class LoomStoryCaptionState {
         appear = animated
     }
 
-    public func layout(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, surface: LoomCaptionSurface, tint: LoomColor,
+    public func layout(_ content: LoomCaptionContent, surface: LoomCaptionSurface, tint: LoomColor,
                        spoilerColor: LoomColor, snap: (CGRect) -> CGRect, isEmoji: (Any) -> Bool) -> LoomHostTextLayout? {
         var links: [String: LoomCaptionContent.Link] = [:]
         for (index, link) in content.links.enumerated() {
@@ -133,7 +133,7 @@ open class LoomStoryCaptionState {
         let paint = self.paint
         return LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins, size: hosted.size, lineHeight: hosted.lineHeight,
                                   string: content.shaped.string, paletteIdentity: 0, supported: true, links: content.hitLinks, fills: hosted.fills,
-                                  spoilers: paint.spoilersVisible ? [] : surface.concealed(content, shape: shape), spoilerColor: spoilerColor, emojis: placed,
+                                  spoilers: paint.spoilersVisible ? [] : surface.spoilers, spoilerColor: spoilerColor, emojis: placed,
                                   decoration: hosted.decoration, inlineMediaTint: tint, onSpoilerReveal: { paint.spoilersVisible = true })
     }
 

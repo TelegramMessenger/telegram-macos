@@ -1,6 +1,5 @@
 use crate::number::{larger, next_number, number, smaller, starts_number};
 use crate::scan::{byte, is_space};
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub type Tint = [f32; 4];
@@ -49,11 +48,17 @@ pub fn parse(text: &[u8]) -> Option<Tint> {
     if is_one_of(["hsl", "hsla"]) {
         return of_values(text, |values| of_a_turn(values.map(|(value, _)| value)));
     }
-    let word = lowercased(word);
-    if word == "transparent" {
+    if word.eq_ignore_ascii_case(b"transparent") {
         return Some(CLEAR);
     }
-    let &color = NAMES.get(word.as_str())?;
+    let folded;
+    let name = if word.is_ascii() {
+        word
+    } else {
+        folded = lowercased(word);
+        folded.as_bytes()
+    };
+    let (_, color) = NAMES.get(name_group(name)?)?.iter().find(|(key, _)| key.eq_ignore_ascii_case(name))?;
     let [blue, green, red, _] = color.to_le_bytes().map(|level| f32::from(level) / 255.0);
     Some([blue, green, red, 1.0])
 }
@@ -89,10 +94,24 @@ fn of_a_turn([turn, strength, light]: [f64; 3]) -> [f32; 3] {
     })
 }
 
-static NAMES: LazyLock<HashMap<&str, u32>> = LazyLock::new(|| {
+fn name_group(name: &[u8]) -> Option<usize> {
+    let first = name.first()?.to_ascii_lowercase();
+    first.is_ascii_lowercase().then(|| 26 * name.len() + usize::from(first - b'a'))
+}
+
+type NameGroup = Vec<(&'static [u8], u32)>;
+
+static NAMES: LazyLock<Vec<NameGroup>> = LazyLock::new(|| {
     let mut words = TABLE.split_whitespace();
-    let pairs = std::iter::from_fn(|| words.next().zip(words.next()));
-    pairs.map(|(name, digits)| (name, u32::from_str_radix(digits, 16).unwrap_or(0))).collect()
+    let mut groups = Vec::new();
+    while let (Some(name), Some(digits)) = (words.next(), words.next()) {
+        let index = name_group(name.as_bytes()).unwrap();
+        if groups.len() <= index {
+            groups.resize_with(index + 1, Vec::new);
+        }
+        groups[index].push((name.as_bytes(), u32::from_str_radix(digits, 16).unwrap()));
+    }
+    groups
 });
 
 const TABLE: &str = "
@@ -121,3 +140,16 @@ const TABLE: &str = "
     springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0
     violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32
 ";
+
+#[test]
+fn color_names_match_hex_in_both_cases() {
+    let mut words = TABLE.split_whitespace();
+    while let Some(name) = words.next() {
+        let hex = format!("#{}", words.next().unwrap());
+        let expected = parse(hex.as_bytes()).unwrap();
+        assert_eq!(parse(name.as_bytes()), Some(expected));
+        assert_eq!(parse(name.to_ascii_uppercase().as_bytes()), Some(expected));
+    }
+    assert_eq!(parse("blacK".as_bytes()), Some(BLACK));
+    assert_eq!(parse(b"blac\xff"), None);
+}

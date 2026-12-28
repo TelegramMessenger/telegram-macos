@@ -1,11 +1,7 @@
-import Foundation
 import ChatCore
-import XCTest
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech; import MediaPlayerCore
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatUI
 
 final class ChatLoomDrawnWebpageTests: ChatUITestCase {
@@ -103,8 +99,7 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         let view = try patternView()
         for (color, name) in [("#ff0000", "solid"), ("#0000ff", "solid"), ("#0000ff", "soft"), ("#0000ff", ""), ("#0000ff", "peer:1")] {
             view.runtime.set("n", .string(name)); view.runtime.set("c", .string(color)); view.updateNow()
-            var spots: [Element] = []
-            view.runtime.root.forEachDescendant { if $0.kind == .image { spots.append($0) } }
+            let spots = view.elements(where: { $0.kind == .image }, limit: .max)
             XCTAssertEqual(spots.count, 8)
             XCTAssertTrue(spots.allSatisfy { $0.style.image == name && $0.style.tint == ColorRef(.string(color)) }, "\(color) \(name)")
             XCTAssertEqual(spots.map(\.style.opacity).max() ?? 0, 0.3 * (1 - 51.0 / 400), accuracy: 0.001)

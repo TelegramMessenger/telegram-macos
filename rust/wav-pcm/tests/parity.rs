@@ -101,3 +101,37 @@ fn standard_32_mib_file_cap_and_trailing_bytes() {
         [2, 0, 0, 1, 0]
     );
 }
+
+fn wav(channels: u16, samples: &[i16]) -> Vec<u8> {
+    let len = (samples.len() * 2) as u32;
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend((36 + len).to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(16u32.to_le_bytes());
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(channels.to_le_bytes());
+    bytes.extend(48000u32.to_le_bytes());
+    bytes.extend((96000 * u32::from(channels)).to_le_bytes());
+    bytes.extend((2 * channels).to_le_bytes());
+    bytes.extend(16u16.to_le_bytes());
+    bytes.extend(b"data");
+    bytes.extend(len.to_le_bytes());
+    bytes.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+    bytes
+}
+
+#[test]
+fn an_odd_number_of_frames_keeps_the_planes_separate() {
+    let data = [i16::MIN, 17, -10, 32767, 55, -78];
+    for channels in [1, 2] {
+        let input = wav(channels, &data);
+        let decoded = decode_wav(&input, "wav", telegram_wav_pcm::Limits::STANDARD).unwrap();
+        let mut want = Vec::new();
+        for channel in 0..channels as usize {
+            for &sample in data.iter().skip(channel).step_by(channels as usize) {
+                want.extend((sample as f32 / 32768.).to_le_bytes());
+            }
+        }
+        assert_eq!(decoded[16..], want);
+    }
+}

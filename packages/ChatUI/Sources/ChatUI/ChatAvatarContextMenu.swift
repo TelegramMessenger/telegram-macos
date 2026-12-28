@@ -94,7 +94,7 @@ enum ChatAvatarContextMenu {
 
     private struct Facts: LoomEncodableRecord {
         struct Admin: Encodable {
-            let broadcast, isSelf, canEditRank, canManageRanks, canBan, canAddAdmins: Bool
+            let broadcast, isSelf, canEditRank, canManageRanks, canAddAdmins: Bool
         }
 
         let hasStories, hasMessage, peerIsChannel, peerHasUsername, chatIsGroup, chatIsSupergroup, chatMonoForum, log, historyMode: Bool
@@ -147,7 +147,7 @@ enum ChatAvatarContextMenu {
             var custom: [String: () -> [ContextMenuItem]] = [:]
             if let channel = chatPeer as? TelegramChannel, let context = chatInteraction?.interactionContext, peer.id != context.peerId {
                 facts.admin = .init(broadcast: channel.isChannel, isSelf: peer.id == context.peerId, canEditRank: channel.hasPermission(.editRank), canManageRanks: channel.hasPermission(.manageRanks),
-                                    canBan: channel.hasPermission(.banMembers), canAddAdmins: channel.hasPermission(.addAdmins))
+                                    canAddAdmins: channel.hasPermission(.addAdmins))
                 let authorId = peer.id
                 let peerId = channel.id
 
@@ -168,36 +168,13 @@ enum ChatAvatarContextMenu {
                         }
                     })
                 }
+                let log = facts.log
                 custom["moderation"] = {
-                    AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, peer, nil)) ?? []
+                    let items = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, peer, nil)) ?? []
+                    return log ? items : Array(items.prefix(1))
                 }
-                actions["restrict"] = {
-                    _ = fetchParticipant.start(next: { rendered in
-                        let updated: (TelegramChatBannedRights) -> Void = { updatedRights in
-                            _ = context.setRights(updatedRights, of: [authorId], in: peerId).start()
-                        }
-                        if let rendered = rendered, let controller = LoomScreens.modal("peer.restricted", context: context, native: [
-                            "peerId": peerId,
-                            "memberId": authorId,
-                            "initialParticipant": rendered.participant,
-                            "updated": updated,
-                        ]) {
-                            LoomScreens.present(controller, for: context.window)
-                        }
-                    })
-                }
-                actions["promote"] = {
-                    _ = fetchParticipant.start(next: { rendered in
-                        if let rendered = rendered {
-                            if let controller = LoomScreens.modal("channel.admin", context: context, native: [
-                                "peerId": peerId,
-                                "adminId": authorId,
-                                "initialParticipant": rendered.participant,
-                            ]) {
-                                LoomScreens.present(controller, for: context.window)
-                            }
-                        }
-                    })
+                custom["promote"] = {
+                    AppActions.perform(.featureParticipantPromoteMenuItems, context, (channel, peer)) ?? []
                 }
             }
             let items = LoomMenuHost.items("chat.avatar.menu", bundle: .module, data: facts.loomValue, custom: { fields in

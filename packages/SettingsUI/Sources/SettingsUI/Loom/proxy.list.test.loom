@@ -114,8 +114,16 @@ test "Proxy row commands dispatch the selected server only" {
     handle("proxyAction", args: [["id": "p1", "edit": true]])
     expectCall("proxy.edit", args: ["p1"], count: 1)
     handle("proxyAction", args: [["id": "p2", "edit": false]])
-    expectCall("proxy.remove", args: ["p2"], count: 1)
+    expectCall("ui.ask", count: 1)
+    expectCall("proxy.remove", count: 0)
     expectCall("proxy.connect", count: 0)
+}
+
+test "a proxy is deleted after a yes" {
+    scenario("confirmed")
+    handle("proxyAction", args: [["id": "p2", "edit": false]])
+    expectCall("ui.ask", args: [["title": "149.154.167.51:443", "text": "This action can't be undone", "ok": "Delete", "cancel": "Cancel", "destructive": true]])
+    expectCall("proxy.remove", args: ["p2"], count: 1)
 }
 
 test "connection state takes precedence over a background probe only while active" {

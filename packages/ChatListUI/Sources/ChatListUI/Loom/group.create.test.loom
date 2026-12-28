@@ -1,4 +1,4 @@
-test "a new group counts as unsaved until it is created, a suggested name alone does not" {
+test "a changed group counts as unsaved, a suggested name alone does not" {
     set(peerIds: ["100"], initialPeers: ["100"], name: "Studio Chat")
     handle("appear")
     expect(!hasDraft())
@@ -16,8 +16,19 @@ test "a new group counts as unsaved until it is created, a suggested name alone 
     expect(!hasDraft())
     handle("timerPicked", args: [86400])
     expect(hasDraft())
+}
+
+test "a new group stays unsaved until it is created" {
+    scenario("slow")
+    handle("appear")
+    set(name: "Lake club")
     handle("done")
-    expectCall("peers.createGroup", count: 1)
+    expect(bar.loading && hasDraft())
+    advance(499)
+    expectCall("ui.publish", count: 0)
+    expect(hasDraft())
+    advance(1)
+    expectCall("ui.publish", args: [["55", ""]], count: 1)
     expect(!hasDraft())
 }
 

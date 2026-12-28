@@ -2,6 +2,19 @@
 mod compare;
 
 #[test]
+fn offsets_before_between_and_after_edits() {
+    use telegram_preview_ranges::PreviewEdits;
+    let mut text = vec![97; 9];
+    let edits = PreviewEdits::new(&[(6..7, "xyz"), (2..4, "")], &mut text).unwrap();
+    let expected = [0, 1, 2, 2, 2, 3, 4, 7, 8, 9];
+    for (i, &a) in expected.iter().enumerate() {
+        for (j, &b) in expected.iter().enumerate() {
+            assert_eq!(edits.remap(i as i64..j as i64), (a < b).then_some(a..b));
+        }
+    }
+}
+
+#[test]
 fn answers_as_swift_recorded_them() {
     let mut count = 0;
     for line in include_str!("swift.txt").lines() {
@@ -10,6 +23,16 @@ fn answers_as_swift_recorded_them() {
         count += 1;
     }
     assert_eq!(count, 400);
+}
+
+#[test]
+fn a_covering_edit_keeps_its_original_index() {
+    use telegram_preview_ranges::PreviewEdits;
+    let mut text: Vec<_> = "abcde".encode_utf16().collect();
+    let edits = PreviewEdits::new(&[(9..12, "x"), (-5..4, "Y"), (0..2, "Z")], &mut text).unwrap();
+    assert_eq!(edits.indices(), &[1]);
+    assert_eq!(edits.ranges(), &[0..4]);
+    assert_eq!(String::from_utf16(&text).unwrap(), "Ye");
 }
 
 #[test]
@@ -55,4 +78,16 @@ fn removals_keep_original_units_and_protect_surrogate_pairs() {
     let mut emoji = String::from("a😀b");
     assert!(PreviewEdits::remove(&[1..2], &mut emoji).is_none());
     assert_eq!(emoji, "a😀b");
+}
+
+#[test]
+fn original_fragment_keeps_utf16_slice_boundaries() {
+    use telegram_preview_ranges::PreviewEdits;
+    let input: Vec<_> = "ab\0c👍я".encode_utf16().collect();
+    let edits = PreviewEdits::new(&[(0..1, "z")], &mut input.clone()).unwrap();
+    for a in 0..=input.len() + 1 {
+        for b in 0..=input.len() + 1 {
+            assert_eq!(edits.original(a as i64..b as i64), input.get(a..b).map(String::from_utf16_lossy));
+        }
+    }
 }

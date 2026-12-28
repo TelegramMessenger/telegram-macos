@@ -173,10 +173,12 @@ test "a rename keeps the submitted text until the link is saved" {
     type("title", " Late")
     handle("primary")
     expect(isEditing && button.loading && name == "Friends Fest")
+    expect(hasDraft())
     expectCall("peers.editInviteLink", args: ["100", "test-url", ["title": "Friends Fest", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 1)
     advance(500)
     expectCall("peers.editInviteLink", count: 1)
     expectCall("ui.done", args: [true], count: 1)
+    expect(!hasDraft())
 }
 
 test "a refused subscription keeps its price and allows a corrected retry" {
@@ -188,6 +190,7 @@ test "a refused subscription keeps its price and allows a corrected retry" {
     type("fee", "9")
     handle("toggle", args: ["subscription"])
     expect(feeOn && fee == "25" && button.loading)
+    expect(hasDraft())
     advance(500)
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
@@ -201,6 +204,7 @@ test "a refused subscription keeps its price and allows a corrected retry" {
     expectCall("peers.createInviteLink", count: 2)
     expectCall("peers.createInviteLink", args: ["100", ["title": "Friends Club", "expireDate": 1765807200, "usageLimit": 7, "requestNeeded": false, "stars": feeAmount()]], count: 1)
     expectCall("ui.done", args: ["test-url"], count: 1)
+    expect(!hasDraft())
 }
 
 test "a saved link cannot dismiss the next window" {

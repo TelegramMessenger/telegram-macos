@@ -29,6 +29,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     private let player = Atomic<InlineAudioPlayer?>(value: nil)
     private let playing = ValuePromise<APController?>(nil)
     private var afterCall: [() -> Void] = []
+    private let waitingForMainWindow = MetaDisposable()
 
     open var openWindows: [any AppAccountContext] { [] }
     let mainWindowOpened = ValuePipe<any AppAccountContext>()
@@ -49,6 +50,19 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     open override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
         if openAccounts.state?.primary?.id != id, asksBeforeLeaving(then: { [weak self] in self?.switchToAccount(id: id, action: action) }) { return }
         super.switchToAccount(id: id, action: action)
+    }
+
+    /// Runs `action` in the main window of the account of `context`, switching to it first when another account is shown.
+    @discardableResult public func inMainWindow(of context: any AccountContextProtocol, _ action: @escaping (any AccountContextProtocol) -> Void) -> Disposable {
+        let id = context.account.id, wait = MetaDisposable()
+        waitingForMainWindow.set(wait)
+        if let mainContext, mainContext.account.id == id {
+            action(mainContext)
+        } else {
+            wait.set((mainWindowOpened.signal() |> filter { $0.account.id == id } |> take(1)).start(next: { action($0) }))
+            switchToAccount(id: id, action: nil)
+        }
+        return wait
     }
 
     open override func beginNewAuth(testingEnvironment: Bool) {

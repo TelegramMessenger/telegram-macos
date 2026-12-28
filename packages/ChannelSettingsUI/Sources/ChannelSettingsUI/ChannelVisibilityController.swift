@@ -78,7 +78,7 @@ final class ChannelVisibilitySession: LoomBoundLibrary, LoomPageBackend {
         guard case let .setVisibility(key, fields) = write.fields, let id = backend.peerId(key) else { return false }
         let peers = backend.engine.peers
         var changes: [Signal<Never, ConvertGroupToSupergroupError>] = []
-        if case let .bool(on)? = fields["forwarding"] { changes.append(peers.toggleMessageCopyProtection(peerId: id, enabled: !on) |> ignoreValues |> castError(ConvertGroupToSupergroupError.self)) }
+        if case let .bool(on)? = fields["forwarding"] { changes.append(context.setCopyProtection(!on, in: id) |> ignoreValues |> mapError { _ in .generic }) }
         if let who = fields["joinToSend"]?.asString { changes.append(peers.toggleChannelJoinToSend(peerId: id, enabled: who == "members") |> mapError { _ in .generic }) }
         if case let .bool(on)? = fields["approve"] { changes.append(peers.toggleChannelJoinRequest(peerId: id, enabled: on) |> mapError { _ in .generic }) }
         let others = combineLatest(changes) |> then(.single([])) |> take(1), address = fields["address"]?.asString

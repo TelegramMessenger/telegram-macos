@@ -15,15 +15,15 @@ test "the creator cannot be dismissed" {
 }
 
 test "admin failures are localized in the document" {
-    expect(adminError("notMember") == "Channel.Admins.Promote.UnmemberAdminError")
-    expect(adminError("blocked") == "Group.ErrorAddBlocked")
-    expect(adminError("notMutual") == "GroupInfo.AddUserLeftError")
-    expect(adminError("memberLimit") == "Channel.ErrorAddTooMuch")
-    expect(adminError("botUnsupported") == "Channel.BotDoesntSupportGroups")
-    expect(adminError("botLimit") == "Channel.TooMuchBots")
-    expect(adminError("channelLimit") == "Invite.ChannelsTooMuch")
-    expect(adminError("kicked") == "Channel.AddAdminKickedError")
-    expect(adminError("failed") == "Channel.Admins.AddAdminError")
+    expect(adminRightsError("notMemberCannotInvite", true) == "Channel.Admins.Promote.UnmemberAdminError")
+    expect(adminRightsError("restricted", true) == "Group.ErrorAddBlocked")
+    expect(adminRightsError("notMutualContact", true) == "GroupInfo.AddUserLeftError")
+    expect(adminRightsError("limitExceeded", true) == "Channel.ErrorAddTooMuch")
+    expect(adminRightsError("botDoesntSupportGroups", true) == "Channel.BotDoesntSupportGroups")
+    expect(adminRightsError("tooMuchBots", true) == "Channel.TooMuchBots")
+    expect(adminRightsError("tooMuchJoined", true) == "Invite.ChannelsTooMuch")
+    expect(adminRightsError("kicked", true) == "Channel.AddAdminKickedError")
+    expect(adminRightsError("generic", true) == "Channel.Admins.AddAdminError")
 }
 
 test "a community admin waits for the answer" {

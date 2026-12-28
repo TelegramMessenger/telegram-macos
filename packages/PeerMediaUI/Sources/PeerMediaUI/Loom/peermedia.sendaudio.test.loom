@@ -145,3 +145,11 @@ test "Down and Return send a found track from the search field" {
     handle("key", args: ["return", [], false])
     expectCall("ui.publish", args: [["tracks": ["two"]]], count: 1)
 }
+
+test "a typed caption counts as unsaved until it is cleared" {
+    expect(!hasDraft())
+    set(comment: "mix")
+    expect(hasDraft())
+    set(comment: "")
+    expect(!hasDraft())
+}

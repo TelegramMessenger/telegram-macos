@@ -170,23 +170,6 @@ final class RecorderPCMTests: XCTestCase {
         XCTAssertEqual(meter.samples, [Int16.max])
     }
 
-    func testDisplayWaveformMatchesTheBaseRecorderOutput() throws {
-        let source: [Int16] = (0 ..< 37).map { Int16(($0 * 977) % 9000) }
-        let ten = try XCTUnwrap(recorderDisplayWaveform(source, buckets: 10))
-        XCTAssertEqual(self.samples([UInt8](ten.samples)), [1954, 5862, 8793, 3701, 7609, 8586, 5448, 8379, 4264, 8172])
-        XCTAssertEqual(ten.peak, 11298)
-        let all = try XCTUnwrap(recorderDisplayWaveform(source, buckets: 400))
-        XCTAssertEqual(all.samples.count, 37 * 2)
-        XCTAssertEqual(all.peak, 8011)
-        XCTAssertEqual(Array(self.samples([UInt8](all.samples)).prefix(5)), [0, 977, 1954, 2931, 3908])
-    }
-
-    func testDisplayWaveformRejectsEmptySilentAndBucketlessInput() {
-        XCTAssertNil(recorderDisplayWaveform([], buckets: 10))
-        XCTAssertNil(recorderDisplayWaveform([0, 0], buckets: 10))
-        XCTAssertNil(recorderDisplayWaveform([100], buckets: 0))
-    }
-
     func testWaveformSamplesAreLittleEndian() {
         let samples: [Int16] = [1, -1, Int16.min, Int16.max]
         XCTAssertEqual(recorderPCM16Data(samples), Data([1, 0, 0xff, 0xff, 0, 0x80, 0xff, 0x7f]))

@@ -217,3 +217,79 @@ test "a confirmed unlink saves the choice on the original group" {
     expectCall("peers.setHistoryVisible", args: ["42", false], count: 1)
     expectCall("ui.done", args: [], count: 1)
 }
+
+test "a changed choice is unsaved until it is put back" {
+    set(peerId: "42", group: true, history: ["visible": false])
+    expect(!hasDraft())
+    tap("hidden")
+    expect(!hasDraft())
+    tap("visible")
+    expect(hasDraft())
+    tap("hidden")
+    expect(!hasDraft())
+}
+
+test "a choice made before the setting arrives is compared with what arrives" {
+    set(peerId: "42", history: nil)
+    expect(!hasDraft())
+    tap("visible")
+    expect(hasDraft())
+    set(peerId: "42", history: ["visible": true])
+    expect(!hasDraft())
+    set(peerId: "42", history: ["visible": false])
+    expect(hasDraft())
+    expect(state("selection") == true)
+}
+
+test "a choice stays unsaved while its save is pending" {
+    scenario("convertSucceeds")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    expect(state("saving") == true)
+    expect(hasDraft())
+}
+
+test "a refused save leaves the choice unsaved" {
+    scenario("saveFails")
+    set(peerId: "42", history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(25)
+    expect(state("saving") == false)
+    expect(hasDraft())
+    expect(state("selection") == true)
+}
+
+test "a refused unlink leaves the choice unsaved" {
+    scenario("unlinkFails")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    advance(25)
+    expect(state("saving") == false)
+    expect(hasDraft())
+    expectCall("peers.setHistoryVisible", count: 0)
+}
+
+test "a declined unlink leaves the choice unsaved" {
+    scenario("unlinkDeclined")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    expect(state("saving") == false)
+    expect(hasDraft())
+}
+
+test "a saved choice that the server confirms is no longer unsaved" {
+    scenario("unlinked")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    expectCall("ui.done", args: [], count: 1)
+    set(peerId: "42", history: ["visible": false])
+    expect(!hasDraft())
+}

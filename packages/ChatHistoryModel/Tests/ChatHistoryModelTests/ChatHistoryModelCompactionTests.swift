@@ -120,7 +120,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertFalse(editState.canEditMedia)
         let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let sent = ChatEditState(message: message.withUpdatedMedia([image]))
-        XCTAssertEqual([sent, sent.withUpdatedInvertMedia(true)].map(\.hasUnsavedChanges), [false, true])
+        XCTAssertEqual([sent, sent.withUpdatedInvertMedia(true), sent.withUpdatedLinkBelowMessage(false), sent.withUpdatedLargeMedia(true)].map(\.hasUnsavedChanges), [false, true, true, true])
         XCTAssertTrue(sent.withUpdatedMedia(image) === sent)
         let replacement = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 2), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let replaced = sent.withUpdatedMedia(replacement)

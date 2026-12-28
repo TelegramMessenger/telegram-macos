@@ -11,7 +11,9 @@ import HiddenChats
 @testable import InputDataUI
 import Localization
 import LoomCore
+import LoomTelegram
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -71,6 +73,12 @@ final class ChatWindowsTests: WiringTestCase {
 
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
+    private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
+        let previous = Platform.current
+        addTeardownBlock { Platform.install(previous) }
+        Platform.install(Platform.headless(filePanels: DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { $0 }, filenameExtension: { $0 }, startOpen: { _, _, panel in started(panel) }, startSave: { _, _, _ in })))
+    }
+
     private func addSheet(_ id: String) {
         LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
         addTeardownBlock { LoomScreenIndex.added[id] = nil }
@@ -104,18 +112,41 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(made.count, 2)
     }
 
+    @available(macOS 12, *)
+    func testAChatWindowAsksBeforeItDropsTheChangesToASentMessage() throws {
+        try open(accounts: 1)
+        ChatLoomScreens.register()
+        let context = parents[0], message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: friend, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Sent", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        var asked = 0, ui = LoomUIContext(theme: .light, localize: { $0 })
+        ui.libraries = libraries
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in made.last }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        ui.libraries.implementAction("ui.confirm") { _, _ in asked += 1 }
+        for changed in [false, true] {
+            request(friend)
+            let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: message)
+            let sheet = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", environment: LoomUIEnvironment { ui }, account: context, state: ["isEditing": true], native: ["session": session]))
+            XCTAssertTrue(LoomScreens.present(sheet, for: own, style: .overlay.animated(false)))
+            defer { LoomModals.closeAll(in: own) }
+            session.handleAppear()
+            if changed { session.editor.canvas.insert(" more", replacing: NSRange(location: NSNotFound, length: 0)) }
+            own.close()
+            XCTAssertTrue(own.isVisible == changed && asked == (changed ? 1 : 0), "Only the changes to a sent message are asked about")
+        }
+    }
+
     func testAWindowWithAnUnsentSheetStaysUntilTheRemovalIsFinal() throws {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
         defer { removals.undo() }
-        for source in ["meta holdsInput = true\nRect()", "Rect()"] {
+        for source in ["meta holdsInput = true\non close() {}\nRect()", "Rect()"] {
             request(friend)
             let own = try XCTUnwrap(made.last), sheet = try LoomScreenController(.source(source), environment: environment)
             sheet.hasUnsavedInput = source == "Rect()"
             XCTAssertTrue(LoomScreens.present(LoomScreenModal(sheet), for: own, style: .overlay.animated(false)))
             defer { LoomModals.closeAll(in: own) }
+            own.close()
             removals.schedule(peerId: friend, text: "") { .complete() }
-            XCTAssertTrue(own.isVisible, "Undo can still bring the chat back")
+            XCTAssertTrue(own.isVisible, "Neither a close nor a removal that Undo can take back drops the sheet")
             removals.undo()
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
@@ -146,6 +177,10 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         XCTAssertEqual(asked, [friend], "An open sheet keeps the chat under it")
         LoomModals.closeAll(in: made[0])
+        installDialogs { _ in }
+        Platform.current.filePanels.open(PlatformOpenPanelRequest(), host: .sheet(window: made[0])) { _ in }
+        request(friend)
+        XCTAssertEqual(asked, [friend], "An open file dialog keeps the chat under it")
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         contexts[0].globalPeerHandler.set(.single(.peer(other)))
         waitUntil("The title names the chat shown") { made[0].title.hasPrefix("Bob") }
@@ -235,19 +270,30 @@ final class ChatWindowsTests: WiringTestCase {
         wait(for: [ended], timeout: 5)
     }
 
-    func testAChosenChatDoesNotReplaceTheOneUnderASheetInItsWindow() throws {
+    func testAChosenChatDoesNotReplaceTheOneUnderASheetOrFileDialogInItsWindow() throws {
         try open(accounts: 1)
         AppActions.register(.chatOpen) { ChatController<WiredAccount>.open($1, in: $0 as! WiredAccount) }
         defer { AppActions.unregister(.chatOpen) }
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         request(friend)
+        var opened: [PeerId] = [], dialogs: [DesktopFilePanel<[URL]>] = []
+        func choose(_ expected: [PeerId]) {
+            opened = []
+            for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
+            waitUntil("The main window opens the next choice") { opened.contains(self.other) }
+            XCTAssertEqual(opened, expected)
+        }
+        installDialogs { dialogs.append($0) }
+        for outcome in [PlatformPanelResult.chosen([URL]()), .cancelled, .failed] {
+            Platform.current.filePanels.open(PlatformOpenPanelRequest(), host: .sheet(window: made[0])) { _ in }
+            choose([other])
+            dialogs.removeLast().complete(outcome)
+            choose([friend, other])
+        }
         let sheet = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
         XCTAssertTrue(LoomScreens.present(sheet, for: made[0], style: .overlay.animated(false)))
         defer { LoomModals.closeAll(in: made[0]) }
-        var opened: [PeerId] = []
-        for peer in [friend, other] { parents[0].openChat(.peer(peer), opened: { _ in opened.append(peer) }) }
-        waitUntil("The main window opens the next choice") { opened.contains(self.other) }
-        XCTAssertEqual(opened, [other])
+        choose([other])
     }
 
     func testHashtagReturnsToTheMatchingAccount() throws {
@@ -280,19 +326,30 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(searches, ["#samples", "#switched"])
     }
 
+    func testWhatOutlivesAnAccountSwitchOpensInTheMainWindowOfItsAccount() throws {
+        try open(accounts: 2)
+        let own = parents[1], shared = own.sharedContext
+        var shown: [ObjectIdentifier] = []
+        own.whereShown { shown.append(ObjectIdentifier($0)) }
+        XCTAssertEqual(shared.switched, [own.account.id])
+        shared.mainWindowOpened.putNext(parents[0])
+        XCTAssertEqual(shown, [])
+        shared.mainWindowOpened.putNext(own)
+        shared.mainWindowOpened.putNext(own)
+        XCTAssertEqual(shown, [ObjectIdentifier(own)])
+    }
+
     func testQuickSearchOpensTheSelectionInTheMainWindow() throws {
         try open(accounts: 1)
         request(friend)
         let main = parents[0], own = try XCTUnwrap(windows.contexts.first), page = own.bindings.rootNavigation().controller
         MainPanes<WiredAccount>.installQuickSearch(in: window, context: main, for: self)
-        let id = "quick.switcher"
-        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+        addSheet("quick.switcher")
         var selection: ChatOpening?
         AppActions.register(.chatOpen) { _, opening in selection = opening }
         defer {
             AppActions.unregister(.chatOpen)
             LoomModals.closeAll(in: window)
-            LoomScreenIndex.added[id] = nil
         }
         XCTAssertEqual(made[0].perform(shortcut: "quick_search"), .invoked)
         let switcher = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
@@ -328,6 +385,12 @@ final class ChatWindowsTests: WiringTestCase {
         request(friend)
         XCTAssertEqual(hidden.current.privatePeerIds, [friend])
         XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
+        for _ in 1 ... 2 {
+            LoomToast.isLocked = true
+            XCTAssertNotNil(LoomToast.present(ToastRequest(text: "Copied"), for: window))
+            LoomToast.isLocked = false
+        }
+        XCTAssertEqual(toasts, ["Copied"])
         XCTAssertFalse(hidden.isPrivate)
     }
 

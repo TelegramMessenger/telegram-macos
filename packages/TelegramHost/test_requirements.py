@@ -51,7 +51,7 @@ class LinuxRequirementsTests(unittest.TestCase):
 class CheckoutTests(unittest.TestCase):
     paths = ("packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",
              "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat",
-             "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls",
+             "submodules/tg_owt/CMakeLists.txt", "submodules/tg_owt/src/api/audio_codecs/audio_decoder_factory.h", "submodules/tgcalls/tgcalls",
              "submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml",
              "submodules/telegram-ios/submodules/.keep", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt")
 
@@ -59,7 +59,7 @@ class CheckoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             for name in self.paths:
-                if not any(name.startswith(prefix + "/") for prefix in absent):
+                if not any(name == prefix or name.startswith(prefix + "/") for prefix in absent):
                     path = root / name
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.touch()
@@ -87,6 +87,21 @@ class CheckoutTests(unittest.TestCase):
     def test_existing_checkout_diagnostics(self):
         absent = ("packages/Loom", "third-party/widget-sandbox")
         self.assertEqual(self.check("Windows", absent), self.expected(absent))
+
+    def test_webrtc_checkout_for_call_audio(self):
+        webrtc = "submodules/tg_owt"
+        header = webrtc + "/src/api/audio_codecs/audio_decoder_factory.h"
+        cmake = webrtc + "/CMakeLists.txt"
+        expected = self.expected((webrtc,))
+        self.assertEqual(self.check("Darwin", (cmake,)), [])
+        for system in ("Darwin", "Linux", "Windows"):
+            for missing in (webrtc, header):
+                with self.subTest(system=system, missing=missing):
+                    self.assertEqual(self.check(system, (missing,), calls=system != "Darwin"), expected)
+        for system in ("Linux", "Windows"):
+            with self.subTest(system=system):
+                self.assertEqual(self.check(system, (cmake,), calls=True), expected)
+                self.assertEqual(self.check(system, (webrtc,)), [])
 
     def test_call_engine_checkout_diagnostics(self):
         absent = ("submodules/tg_owt", "submodules/tgcalls")

@@ -15,28 +15,6 @@ public struct InstantPageTableSides: OptionSet {
     public static let bottom = InstantPageTableSides(rawValue: 1 << 3)
 }
 
-package struct InstantPageTableColumns {
-    private var rowSpans: [Int: [Range<Int>]] = [:]
-
-    package init() {}
-
-    package mutating func place(_ cell: InstantPageTableCell, in row: Int, nextColumn: inout Int) -> Range<Int> {
-        if let spans = rowSpans[row] {
-            for span in spans.sorted(by: { $0.lowerBound < $1.lowerBound }) where span.lowerBound == nextColumn {
-                nextColumn = span.upperBound
-            }
-        }
-        let span = nextColumn ..< nextColumn + max(1, Int(clamping: cell.colspan))
-        if cell.rowspan > 1 {
-            for coveredRow in row ..< row + Int(cell.rowspan) {
-                rowSpans[coveredRow, default: []].append(span)
-            }
-        }
-        nextColumn = span.upperBound
-        return span
-    }
-}
-
 package enum InstantPageTableRowMode {
     case reader, richMessage
 }
@@ -192,65 +170,5 @@ package final class InstantPagePlacedTable {
             ))
         }
         return (CGFloat(out[0]), frames)
-    }
-}
-
-package func layoutInstantPageTableRows<Cell>(
-    _ rows: [InstantPageTableRow],
-    columnWidths: [CGFloat],
-    borderWidth: CGFloat,
-    mode: InstantPageTableRowMode,
-    makeCell: (InstantPageTableCell, Int, Int, CGRect) -> (cell: Cell, height: CGFloat?),
-    finalize: (Cell, CGFloat) -> Void
-) -> CGFloat {
-    guard let placed = InstantPagePlacedTable(rows) else { return borderWidth }
-    var pending: [Cell] = []
-    pending.reserveCapacity(placed.cells.count)
-    var heights: [Double] = []
-    heights.reserveCapacity(placed.cells.count)
-    var y = borderWidth / 2.0
-    var index = 0
-    for (rowIndex, row) in rows.enumerated() {
-        var rowHeight: CGFloat = 0.0
-        var hasContent = false
-        for cell in row.cells {
-            let p = placed.cells[index]
-            index += 1
-            let x = borderWidth / 2.0 + placed.spanWidth(columnWidths, columns: 0 ..< p.columns.lowerBound)
-            let w = placed.spanWidth(columnWidths, columns: p.columns)
-            let made = makeCell(cell, rowIndex, p.columns.lowerBound, CGRect(x: x, y: y, width: w, height: 20.0))
-            pending.append(made.cell)
-            heights.append(made.height.map(Double.init) ?? .nan)
-            if let h = made.height {
-                hasContent = true
-                if p.rows.count == 1 { rowHeight = max(rowHeight, h) }
-            }
-        }
-        if hasContent { y += rowHeight }
-    }
-    guard let laid = placed.layout(columnWidths: columnWidths, heights: heights, borderWidth: borderWidth, mode: mode) else {
-        return borderWidth
-    }
-    for frame in laid.frames { finalize(pending[frame.cell], frame.frame.height) }
-    return laid.height
-}
-
-func maxTableColumnCount(_ rows: [InstantPageTableRow]) -> Int {
-    rows.reduce(0) { Swift.max($0, $1.cells.count) }
-}
-
-func clampedTableSpan(_ value: Int32, max upperBound: Int) -> Int32 {
-    value <= 1 ? 1 : Int32(Swift.min(Int(value), Swift.max(upperBound, 1)))
-}
-
-package func tableRowsWithClampedSpans(_ rows: [InstantPageTableRow]) -> [InstantPageTableRow] {
-    let columnBound = maxTableColumnCount(rows)
-    return rows.enumerated().map { index, row in
-        InstantPageTableRow(cells: row.cells.map { cell in
-            let colspan = clampedTableSpan(cell.colspan, max: columnBound)
-            let rowspan = clampedTableSpan(cell.rowspan, max: rows.count - index)
-            if colspan == cell.colspan && rowspan == cell.rowspan { return cell }
-            return InstantPageTableCell(text: cell.text, header: cell.header, alignment: cell.alignment, verticalAlignment: cell.verticalAlignment, colspan: colspan, rowspan: rowspan)
-        })
     }
 }

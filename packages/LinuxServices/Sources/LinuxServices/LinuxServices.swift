@@ -15,6 +15,7 @@ public enum LinuxServices {
         public var input: PlatformInput?
         public var codeSigning: PlatformCodeSigning?
         public var callSound: PlatformCallSound?
+        public var textScale: ((Double) -> Void)?
         public var timeZone: LinuxTimeZoneBus?
         public var screenCast: PortalScreenCastBus?
         public var followsTimeZone: Bool
@@ -22,14 +23,18 @@ public enum LinuxServices {
         public var systemProxy: PlatformSystemProxy?
 
         public init(sharing: DesktopShareTransport? = nil, shareSurface: @escaping () -> PlatformShareSurface? = { nil }, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
-                    timeZone: LinuxTimeZoneBus? = nil, screenCast: PortalScreenCastBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil) {
+                    timeZone: LinuxTimeZoneBus? = nil, screenCast: PortalScreenCastBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil,
+                    textScale: ((Double) -> Void)? = nil) {
             (self.sharing, self.shareSurface, self.hyprland) = (sharing, shareSurface, hyprland)
+            self.textScale = textScale
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
             (self.timeZone, self.screenCast, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, screenCast, followsTimeZone, films, systemProxy)
         }
     }
 
     private static var installed: PlatformServicing?
+    private static var clock: LinuxClockFormat?
+    private static var textScale: LinuxTextScale?
 
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
         Platform.headless(
@@ -73,6 +78,8 @@ public enum LinuxServices {
         Platform.installSystemProxy(options.systemProxy ?? LinuxSystemProxy(bus: nil))
         Platform.installCodeSigning(options.codeSigning)
         installed = Platform.current
+        clock = LinuxClockFormat(ProcessInfo.processInfo.environment, home: NSHomeDirectory())
+        textScale = options.textScale.flatMap { LinuxTextScale(ProcessInfo.processInfo.environment, home: NSHomeDirectory(), changed: $0) }
         return true
     }
 }

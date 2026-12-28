@@ -15,6 +15,9 @@ fn prefix(text: &str, query: &str, fold: bool) -> Result<bool, Refusal> {
 }
 
 fn matching(items: &[&str], query: &str, fold: bool) -> Result<Vec<usize>, Refusal> {
+    if query.is_empty() {
+        return Ok((0..items.len()).collect());
+    }
     let mut result = Vec::new();
     for (index, item) in items.iter().enumerate() {
         if prefix(item, query, fold)? {

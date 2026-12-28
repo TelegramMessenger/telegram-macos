@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import http.server
 import io
+import json
 import os
 import re
 import runpy
@@ -631,6 +632,34 @@ class EngineTests(FolderTests):
             with self.subTest(package.parent.name):
                 self.assertEqual(used - modules, set())
         self.assertGreater(found, 6)
+
+
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("swift"), "uses SwiftPM on Linux")
+class ManifestPathTests(FolderTests):
+    def test_swiftpm_reads_the_checkout_path(self):
+        for index, name in enumerate(("checkout", "Telegram рабочее дерево", "checkout\nnext",
+                                      'checkout\r\t\x1b\x85\u2028\u2029"\\(next)')):
+            with self.subTest(path=name):
+                checkout = self.root / name
+                tools = checkout / "tools/engine"
+                tools.mkdir(parents=True)
+                for file in ("stage.py", "files.py", "generated.py", "Package.swift"):
+                    shutil.copy2(stage.HERE / file, tools / file)
+
+                output = self.root / f"manifest-{index}"
+                output.mkdir()
+                manifest = subprocess.check_output(
+                    [sys.executable, "-B", "-c", "import stage; print(stage.manifest(), end='')"],
+                    cwd=tools,
+                )
+                (output / "Package.swift").write_bytes(manifest)
+                result = subprocess.run(
+                    ["swift", "package", "--package-path", str(output), "dump-package"],
+                    capture_output=True, encoding="utf-8",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                dependency = json.loads(result.stdout)["dependencies"][0]["fileSystem"][0]
+                self.assertEqual(dependency["path"], (checkout / "packages/PlatformServices").as_posix())
 
 
 @unittest.skipUnless(sys.platform in ("linux", "win32") and shutil.which("swift"), "builds a package on Linux or Windows")

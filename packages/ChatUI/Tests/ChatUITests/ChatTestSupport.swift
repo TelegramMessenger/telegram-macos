@@ -11,6 +11,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramTheme
 import XCTest
 @testable import ChatUI
 
@@ -18,6 +19,27 @@ class ChatUITestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
+    }
+}
+
+class ChatEnglishUITestCase: ChatUITestCase {
+    override func setUp() {
+        super.setUp()
+        applyMacEnglishStrings()
+    }
+}
+
+class ChatHistoryHooksTestCase: ChatUITestCase {
+    override func setUp() {
+        super.setUp()
+        installChatHistoryTestHooks()
+    }
+}
+
+class ChatPurgedImagesTestCase: ChatUITestCase {
+    override func setUp() {
+        super.setUp()
+        purgeImageCachesForMemoryPressure()
     }
 }
 
@@ -67,7 +89,8 @@ final class AssistantContents: ChatCustomContentsProtocol {
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
     func isStreaming(_ message: Message) -> Bool { streaming }
     func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { enqueued = messages; return .single([]) }
-    func deleteMessages(ids: [EngineMessage.Id]) {}
+    private(set) var deleted: [EngineMessage.Id] = []
+    func deleteMessages(ids: [EngineMessage.Id]) { deleted += ids }
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> { .single([]) }
     func loadMore() {}
 }

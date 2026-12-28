@@ -94,13 +94,12 @@ final class AppUpdatesTests: XCTestCase {
         try write(files, to: root)
         if let source { try manager.copyItem(at: source, to: root.appendingPathComponent(program)) }
         #if os(Windows)
-        let archive = scratch.appendingPathComponent("\(UUID().uuidString).zip")
-        try tar(["-a", "-c", "-f", "../" + archive.lastPathComponent, "Telegram-test"], in: folder)
+        let name = "\(UUID().uuidString).zip", flag = "-a"
         #else
-        let archive = scratch.appendingPathComponent("\(UUID().uuidString).tar.gz")
-        try tar(["-c", "-z", "-f", "../" + archive.lastPathComponent, "Telegram-test"], in: folder)
+        let name = "\(UUID().uuidString).tar.gz", flag = "-z"
         #endif
-        return try Data(contentsOf: archive)
+        try tar([flag, "-c", "-f", "../" + name, "Telegram-test"], in: folder)
+        return try Data(contentsOf: scratch.appendingPathComponent(name))
     }
 
     private func tar(_ arguments: [String], in folder: URL) throws {
@@ -317,9 +316,7 @@ final class AppUpdatesTests: XCTestCase {
         try manager.createSymbolicLink(atPath: folder.appendingPathComponent("lib").path, withDestinationPath: "/etc")
         XCTAssertNil(UpdateArchive.regularFiles(in: folder))
     }
-    #endif
 
-    #if !os(Windows)
     func testAPathThatLeavesTheFolderIsRefused() throws {
         for path in ["../escaped", "Telegram-test/../../escaped", scratch.appendingPathComponent("escaped").path] {
             try write(["build": "100"], to: app)
@@ -339,7 +336,8 @@ final class AppUpdatesTests: XCTestCase {
     }
     #endif
 
-    private func prepared(_ files: [String: String], build: String) throws -> UpdateInstallation {
+    private func prepared(_ files: [String: String], build: String = "2", over current: [String: String]? = nil) throws -> UpdateInstallation {
+        if let current { try write(current, to: app) }
         let installation = installation, root = installation.unpacked.appendingPathComponent("one/Telegram-test")
         try write(files, to: root)
         let staged = try installation.stage(build: build, root: root, files: try XCTUnwrap(UpdateArchive.regularFiles(in: root)))
@@ -348,9 +346,18 @@ final class AppUpdatesTests: XCTestCase {
         return installation
     }
 
+    private func replacing(_ current: [String: String], with files: [String: String]) throws -> (installation: UpdateInstallation, journal: UpdateInstallation.Journal, file: URL) {
+        let installation = try prepared(files, over: current)
+        try installation.replace()
+        var journal = try XCTUnwrap(installation.journal)
+        journal.phase = .replacing
+        let file = installation.work.appendingPathComponent("journal.json")
+        try JSONEncoder().encode(journal).write(to: file)
+        return (installation, journal, file)
+    }
+
     func testReplacesOnlyTheFilesOfTheApp() throws {
-        try write([program: "1", "lib/a": "1", "lib/b": "1", "notes.txt": "mine", "data/chats": "mine"], to: app)
-        try prepared([program: "2", "lib/a": "2", "lib/b": "2", "lib/c/d": "2"], build: "2").replace()
+        try prepared([program: "2", "lib/a": "2", "lib/b": "2", "lib/c/d": "2"], over: [program: "1", "lib/a": "1", "lib/b": "1", "notes.txt": "mine", "data/chats": "mine"]).replace()
         installation.confirmStart(build: "2")
         XCTAssertFalse(installation.recover())
         XCTAssertEqual([program, "lib/a", "lib/b", "lib/c/d", "notes.txt", "data/chats"].map(read), ["2", "2", "2", "2", "mine", "mine"])
@@ -362,12 +369,7 @@ final class AppUpdatesTests: XCTestCase {
         let old = [program: "1", "lib/a": "1", "z": "1"]
         for moved in 0 ... 3 {
             try? manager.removeItem(at: app)
-            try write(old, to: app)
-            let installation = try prepared([program: "2", "lib/a": "2", "new": "2"], build: "2")
-            try installation.replace()
-            var journal = try XCTUnwrap(installation.journal)
-            journal.phase = .replacing
-            try JSONEncoder().encode(journal).write(to: installation.work.appendingPathComponent("journal.json"))
+            let (installation, journal, _) = try replacing(old, with: [program: "2", "lib/a": "2", "new": "2"])
             for file in journal.files.dropFirst(moved) {
                 try manager.moveItem(at: app.appendingPathComponent(file), to: installation.unpacked.appendingPathComponent("one/Telegram-test/" + file))
                 let kept = installation.work.appendingPathComponent("old/" + file)
@@ -380,8 +382,7 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     func testTheOldVersionStaysUntilTheNewOneHasStarted() throws {
-        try write([program: "1"], to: app)
-        let new = try prepared([program: "2"], build: "2")
+        let new = try prepared([program: "2"], over: [program: "1"])
         try Data([0]).write(to: new.archive)
         try new.replace()
         XCTAssertFalse(manager.fileExists(atPath: new.archive.path))
@@ -395,6 +396,17 @@ final class AppUpdatesTests: XCTestCase {
         XCTAssertNil(read(".telegram-update/old/" + program))
     }
 
+    func testAStartedUpdateSurvivesABlockedMarker() throws {
+        try prepared([program: "2"], over: [program: "1"]).replace()
+        XCTAssertFalse(installation.hasStarted("2"))
+        let started = installation.work.appendingPathComponent("started")
+        try manager.createDirectory(at: started, withIntermediateDirectories: true)
+        installation.confirmStart(build: "2")
+        XCTAssertNil(installation.journal)
+        XCTAssertEqual(PlatformFiles.kind(started), .directory)
+        XCTAssertTrue(installation.hasStarted("2"))
+    }
+
     func testOneCopyUpdatesAtATime() throws {
         try write([program: "1"], to: app)
         let first = installation, second = installation
@@ -405,8 +417,7 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     func testANewerUpdateThatFailsLeavesNothingPrepared() throws {
-        try write([program: "1"], to: app)
-        let installation = try prepared([program: "2", "lib": "2"], build: "2"), broken = try pack(["lib": "3"])
+        let installation = try prepared([program: "2", "lib": "2"], over: [program: "1"]), broken = try pack(["lib": "3"])
         UpdateServer.files = ["feed": feed(item(enclosure("3", broken))), "3": broken]
         guard case .failed? = check(installation, build: "1").last else { return XCTFail("unpacked") }
         XCTAssertThrowsError(try installation.replace())
@@ -415,8 +426,7 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     func testASecondCopyLeavesTheUpdateAlone() throws {
-        try write([program: "1", "lib": "1"], to: app)
-        let first = try prepared([program: "2", "lib": "2"], build: "2")
+        let first = try prepared([program: "2", "lib": "2"], over: [program: "1", "lib": "1"])
         XCTAssertTrue(first.claim() && first.claim())
         XCTAssertFalse(installation.recover())
         XCTAssertEqual(check(installation), [.failed(UpdateFailure.stillRunning.localizedDescription)])
@@ -425,13 +435,7 @@ final class AppUpdatesTests: XCTestCase {
     }
 
     func testOldFilesStayUntilTheyAreBack() throws {
-        try write([program: "1", "lib/a": "1"], to: app)
-        let installation = try prepared([program: "2", "lib/a": "2"], build: "2")
-        try installation.replace()
-        var journal = try XCTUnwrap(installation.journal)
-        journal.phase = .replacing
-        let file = installation.work.appendingPathComponent("journal.json")
-        try JSONEncoder().encode(journal).write(to: file)
+        let (installation, _, file) = try replacing([program: "1", "lib/a": "1"], with: [program: "2", "lib/a": "2"])
         let whole = try Data(contentsOf: file)
         try whole.prefix(whole.count / 2).write(to: file)
         XCTAssertFalse(installation.recover())

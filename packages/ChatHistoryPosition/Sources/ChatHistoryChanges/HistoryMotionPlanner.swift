@@ -66,31 +66,3 @@ public struct HistoryMotionPlan<ID: Hashable> {
 
     public init() {}
 }
-
-public enum HistoryMotionPlanner {
-    @inlinable
-    public static func plan<ID: Hashable>(_ changes: HistoryChanges<ID>, viewport: HistoryChangeViewport<ID>, context: HistoryMotionContext<ID>) -> HistoryMotionPlan<ID> {
-        var input: [UInt64] = []
-        var output = [UInt64](repeating: 0, count: 128)
-        var idToCode: [ID: UInt64] = [:]
-        var codeToId: [ID] = []
-        return ChangesCodec.plan(sessionId: 0, changes: changes, viewport: viewport, context: context,
-                                 input: &input, output: &output, idToCode: &idToCode, codeToId: &codeToId)
-    }
-
-    public static func ids<ID: Hashable>(of event: HistoryChangeEvent<ID>) -> [ID] {
-        switch event {
-        case let .appendedAtBottom(ids, _), let .ownSendStarted(ids), let .ownSendCompleted(ids), let .ownSendFailed(ids),
-             let .insertedAbove(ids), let .insertedBelow(ids), let .inserted(ids, _), let .deleted(ids, _), let .moved(ids):
-            return ids
-        case let .edited(id, _), let .resized(id, _), let .attributesChanged(id, _):
-            return [id]
-        case let .regrouped(removed, inserted, _), let .dateHeaderChanged(removed, inserted):
-            return removed + inserted
-        case let .replaced(old, new, _):
-            return [old, new]
-        case .windowReplaced:
-            return []
-        }
-    }
-}
