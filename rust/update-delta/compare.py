@@ -174,7 +174,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     main_swift = out / "main.swift"
     main_swift.write_text(SWIFT_MAIN)
-    revision = "566e57bb367886695f772f5d8c4974402f30c9e3"
+    revision = "abe8be161dc45d21a405f7cf8e652b3e75714224"
     reference = out / "swift_patch"
     with tempfile.TemporaryDirectory(dir=out) as folder:
         sources = []

@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCE = "4b8dd0e90b2f6bd6dce748d7b5685979ac7768cb:packages/ImageCanvasUI/Sources/CanvasMetrics/CanvasGeometry.swift"
+SOURCE = "a12b576316b31f77e4b8670e3c0385fdd161de5f:packages/ImageCanvasUI/Sources/CanvasMetrics/CanvasGeometry.swift"
 ODD = [0.0, -0.0, 1.0, -1.0, 0.001, 0.0009999, 90.0, 180.0, 1e-300, 1e300, math.inf, -math.inf, math.nan]
 
 DRIVER = r'''import Foundation

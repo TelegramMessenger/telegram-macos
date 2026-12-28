@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""compare.py OUT builds StickerOutline.swift of the app beside this crate and compares made-up pictures."""
+"""compare.py OUT compares pictures with the last Swift-only StickerOutline. Requires abe8be161 in local Git history."""
 import argparse
 import pathlib
 import random
 import subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
-SOURCE = HERE.parents[1] / "packages/WalletUI/Sources/WalletUI/Portable/StickerOutline.swift"
+SOURCE = (
+    "abe8be161dc45d21a405f7cf8e652b3e75714224:"
+    "packages/WalletUI/Sources/WalletUI/Portable/StickerOutline.swift"
+)
 
 DRIVER = r'''
 while let line = readLine() {
@@ -60,7 +63,8 @@ def main():
     rng = random.Random(args.seed)
     inputs = [picture(rng) for _ in range(args.count)]
     lines = "".join(line + "\n" for line in inputs)
-    (args.out / "main.swift").write_text(SOURCE.read_text() + DRIVER)
+    source = subprocess.check_output(["git", "show", SOURCE], cwd=HERE, encoding="utf-8")
+    (args.out / "main.swift").write_text(source + DRIVER, encoding="utf-8")
     subprocess.run(["swiftc", "-O", "main.swift", "-o", "swift-answers"], cwd=args.out, check=True)
     theirs = subprocess.run([args.out.resolve() / "swift-answers"], input=lines, capture_output=True, text=True, check=True)
     ours = subprocess.run(["cargo", "run", "--release", "-q", "--example", "answers"], cwd=HERE, input=lines,

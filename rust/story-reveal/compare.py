@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Runs StoryRevealModel of the app and this crate through the same events and compares every field after each.
+"""Runs the last Swift-only StoryRevealModel and this crate through the same events and compares every field after each.
 
+Requires abe8be161 in local Git history.
 python3 compare.py [--cases 200000] [--seed 1] [--bench] [--record]
 """
 
@@ -14,7 +15,10 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parents[1] / "packages/ChatListUI/Sources/ChatListRules/StoryRevealModel.swift"
+SOURCE = (
+    "abe8be161dc45d21a405f7cf8e652b3e75714224:"
+    "packages/ChatListUI/Sources/ChatListRules/StoryRevealModel.swift"
+)
 
 HARNESS = r'''
 func number(_ field: Substring) -> Double { Double(bitPattern: UInt64(field, radix: 16)!) }
@@ -109,7 +113,7 @@ while let line = readLine() {
 
 
 def swift_source():
-    text = SOURCE.read_text(encoding="utf-8")
+    text = subprocess.check_output(["git", "show", SOURCE], cwd=HERE, encoding="utf-8")
     text = re.sub(r"\bprivate(\(set\))? ", "", text)
     return text + HARNESS
 
