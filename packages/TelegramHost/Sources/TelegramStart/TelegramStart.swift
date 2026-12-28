@@ -81,7 +81,7 @@ public final class TelegramStart {
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
         _ = AppInterfaceDirection.follow()
-        StartMenuKeys.install(StartMenuKeys.usual.merging([.W: { [unowned window] in window.closeOrHide() }]) { $1 }, in: window)
+        StartMenuKeys.install(in: window)
         let open = { [unowned self] (encryption: ValueBoxEncryptionParameters) in
             armCrashMarker(folder: folder.crashFolder)
             let app = StartApp(folder, encryption: encryption, window: window, scale: screenScale.scale, isDark: isDark, usesTestServers: usesTestServers, language: language, updates: updates, warn: warn)
