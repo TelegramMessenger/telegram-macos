@@ -1897,11 +1897,12 @@ open class GroupCallSession {
         } else {
             guard let callInfo = self.internalState.callInfo, !self.invitedPeersValue.contains(where: { $0.id == peerId }) else { return false }
             
-            var updatedInvitedPeers = self.invitedPeersValue
-            updatedInvitedPeers.insert(PresentationGroupCallInvitedPeer(id: peerId, state: nil), at: 0)
-            self.invitedPeersValue = updatedInvitedPeers
+            self.invitedPeersValue.insert(PresentationGroupCallInvitedPeer(id: peerId, state: nil), at: 0)
             
-            let _ = self.engine.calls.inviteToGroupCall(callId: callInfo.id, accessHash: callInfo.accessHash, peerId: peerId).start()
+            let _ = (self.engine.calls.inviteToGroupCall(callId: callInfo.id, accessHash: callInfo.accessHash, peerId: peerId) |> deliverOnMainQueue).start(error: { [weak self] _ in
+                self?.invitedPeersValue.removeAll(where: { $0.id == peerId })
+                self?.invitationErrorsPipe.putNext(.generic)
+            })
             
             return true
         }
