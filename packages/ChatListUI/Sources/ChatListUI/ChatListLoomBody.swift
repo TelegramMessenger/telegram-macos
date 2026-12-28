@@ -978,7 +978,7 @@ final class ChatListLoomBody {
         refreshPluginBadges()
         screenResources.scrollObserver = loomView.addScrollObserver { [weak self] element in
             guard let self else { return }
-            self.screenResources.pluginBadges?.update(in: self, context: self.context)
+            self.screenResources.pluginBadges?.scheduleUpdate(in: self, context: self.context)
             let y = element.scrollOffset.y
             let previous = self.lastScrollY
             self.lastScrollY = y
