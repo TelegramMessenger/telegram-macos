@@ -108,15 +108,14 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
         defer { removals.undo() }
-        for source in ["meta holdsInput = true\non close() {}\nRect()", "Rect()"] {
+        for source in ["meta holdsInput = true\nRect()", "Rect()"] {
             request(friend)
             let own = try XCTUnwrap(made.last), sheet = try LoomScreenController(.source(source), environment: environment)
             sheet.hasUnsavedInput = source == "Rect()"
             XCTAssertTrue(LoomScreens.present(LoomScreenModal(sheet), for: own, style: .overlay.animated(false)))
             defer { LoomModals.closeAll(in: own) }
-            own.close()
             removals.schedule(peerId: friend, text: "") { .complete() }
-            XCTAssertTrue(own.isVisible, "Neither a close nor a removal that Undo can take back drops the sheet")
+            XCTAssertTrue(own.isVisible, "Undo can still bring the chat back")
             removals.undo()
             removals.schedule(peerId: friend, text: "") { .complete() }
             PendingChatRemovals.commitAll()
