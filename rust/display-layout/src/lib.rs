@@ -95,7 +95,13 @@ impl Layout {
         }
         let ordered = arrange::ordered(monitors);
         let monitors: Vec<Monitor> = ordered.iter().map(|&at| monitors[at]).collect();
-        let origins = arrange::separated(&arrange::origins(&monitors), &monitors)?;
+        let arranged;
+        let origins: &[(f64, f64)] = if monitors.len() == 1 {
+            &[(0.0, 0.0)]
+        } else {
+            arranged = arrange::separated(&arrange::origins(&monitors), &monitors)?;
+            &arranged
+        };
         let top = monitors.first().map_or(0.0, |first| first.bounds.height() as f64 / first.scale);
         let ids = arrange::ids(&monitors);
         let screens = monitors
