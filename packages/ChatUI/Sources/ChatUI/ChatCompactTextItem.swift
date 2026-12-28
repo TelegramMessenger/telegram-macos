@@ -232,8 +232,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard markupSource.supported else { return nil }
             chrome.markup = markupSource.source
         }
-        let marks = isNewsPreview ? nil : ChatCompactChrome.Stamp([message], channel: chrome.channel, interaction: interaction, look: statusLook,
-                                                                  effect: !isList && entry.additionalData.messageEffect != nil)
+        let marks = isNewsPreview ? nil : ChatCompactChrome.Stamp([message], entry: entry, channel: chrome.channel, interaction: interaction, look: statusLook)
         if !typingDraft { self.chrome.marks = marks }
         if typingDraft, marks?.isPinned == true || marks?.paid != nil || chrome.channel != nil || entry.additionalData.messageEffect != nil || delivery.failed || delivery.sending { return nil }
         var read = isRead
@@ -910,7 +909,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private func right(date: CGSize?) -> ChatCompactRowGeometry.Right {
         ChatCompactRowGeometry.Right(date: date, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: sending && !isFailed,
-                                     failed: isFailed ? statusLook.icon("failedIcon")?.backingSize : nil, effect: historyMessageEffect != nil, hidesDate: hidesTimestamp)
+                                     failed: isFailed ? statusLook.icon("failedIcon")?.backingSize : nil, hidesDate: hidesTimestamp)
     }
 
     private func bodyInteractions() -> TextViewInteractions {
@@ -1442,18 +1441,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             let rect = ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: geometry.height, isBubbled: true)
             guard ChatCompactChrome.addFilledAvatar(.init(peer: peer, message: message, frame: rect), to: &chrome) else { return nil }
         }
-        if let effect = historyMessageEffect, let slot = right.effect {
-            let rect = slot.offsetBy(dx: stamp.minX, dy: stamp.minY)
-            guard ChatLoomTextBubble.valid(rect) else { return nil }
-            if !chrome.addEffectBadge(effect, row: self, frame: rect) {
-                let layout = TelegramTextLayout(LoomCoreTextBackend.Label(effect.emoticon, font: .normal(10)))
-                let box = rect.offsetBy(dx: -1, dy: 0)
-                let inner = CGRect(origin: .zero, size: box.size).focus(layout.layoutSize)
-                let origin = CGPoint(x: box.minX + inner.minX, y: box.minY + inner.minY)
-                chrome.parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin), region: .effect))
-            }
-            chrome.families.insert(.effects)
-        }
+        self.chrome.marks?.appendEffect(to: &chrome, row: self, at: stamp)
         if isList {
             chrome.families.insert(.listMode)
             if (listHeader != nil && !chatInteraction.assistantLayout) || verifyCodeAvatar {

@@ -11,18 +11,17 @@ struct ChatCompactStickerStamp {
 
     let size: CGSize
     let date: CGRect?
-    let effect: CGRect?
     let marks: [Mark]
     let stake: CGRect?
     let sending: CGRect?
     let failed: CGRect?
 
-    init(date: CGSize?, state: LoomPixelImage?, read: LoomPixelImage?, stateIsEnd: Bool, overlay: Bool, hasEffect: Bool, rightLead: CGFloat,
+    init(date: CGSize?, state: LoomPixelImage?, read: LoomPixelImage?, stateIsEnd: Bool, overlay: Bool, rightLead: CGFloat,
          stake stakeParts: (icon: LoomPixelImage, text: CGSize)? = nil, sending: Bool = false, failed: CGSize? = nil) {
         let size = ChatHistoryStatus.size
         let facts: Value = [
             "date": size(date), "state": size(state?.backingSize), "read": size(read?.backingSize), "stateIsEnd": .bool(stateIsEnd),
-            "overlay": .bool(overlay), "effect": .bool(hasEffect), "lead": .double(Double(rightLead)),
+            "overlay": .bool(overlay), "lead": .double(Double(rightLead)),
             "stakeIcon": size(stakeParts?.icon.backingSize), "stake": size(stakeParts?.text),
             "sending": .bool(sending), "failed": size(failed),
             "height": .double(Double(ChatCompactRowGeometry.rightHeight)), "m": ChatHistoryMetrics.current.status
@@ -34,7 +33,6 @@ struct ChatCompactStickerStamp {
             return Mark(image: image, frame: frame)
         }
         self.date = frame("date")
-        self.effect = frame("effect")
         self.failed = frame("failed")
         self.sending = frame("sending")
         self.stake = frame("stake")

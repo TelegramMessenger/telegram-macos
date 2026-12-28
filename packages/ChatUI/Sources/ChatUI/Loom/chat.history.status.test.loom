@@ -20,15 +20,15 @@ test "Delivery marks prefer sending, failure, incoming and logs to a receipt" {
 test "The overlapping check pair reverses within the same stamp width in RTL" {
     expect(statusFrames(["list": true, "date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16]) ==
         ["date": ["x": 20, "y": 2, "w": 30, "h": 12], "state": ["x": 2, "y": 3, "w": 12, "h": 10],
-         "read": ["x": 6, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "effect": nil, "width": 51])
+         "read": ["x": 6, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "width": 51])
     expect(statusFrames(["list": true, "date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16, "rtl": true]) ==
         ["date": ["x": 20, "y": 2, "w": 30, "h": 12], "state": ["x": 6, "y": 3, "w": 12, "h": 10],
-         "read": ["x": 2, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "effect": nil, "width": 51])
+         "read": ["x": 2, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "width": 51])
 }
 
 test "Sending and failure retain measured frames when the date is hidden" {
     expect(statusFrames(["list": true, "date": [30, 12], "sending": true, "hidesDate": true, "height": 16]) ==
-        ["date": nil, "state": nil, "read": nil, "sending": ["x": 2, "y": 2, "w": 12, "h": 12], "failed": nil, "effect": nil, "width": 19])
+        ["date": nil, "state": nil, "read": nil, "sending": ["x": 2, "y": 2, "w": 12, "h": 12], "failed": nil, "width": 19])
     expect(statusFrames(["list": true, "date": [30, 12], "failed": [11, 11], "hidesDate": true, "height": 16]).width == 14)
     expect(statusFrames(["list": true, "failed": [11, 11], "height": 16]).width == 1)
     expect(statusFrames(["list": true, "date": [30, 12], "hidesDate": true, "height": 16]).width == 0)
@@ -56,7 +56,7 @@ test "Outgoing bubble time precedes overlapping RTL delivery marks" {
     expect(bubbleStampFrames(["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16,
         "leading": 0, "incoming": false, "rtl": true]).normal ==
         ["date": ["x": 2, "y": 2, "w": 30, "h": 12], "state": ["x": 38, "y": 3, "w": 12, "h": 10],
-         "read": ["x": 34, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "effect": nil, "width": 51, "stampWidth": 51])
+         "read": ["x": 34, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "width": 51, "stampWidth": 51])
     expect(bubbleStampFrames(["date": [30, 12], "state": [12, 10], "height": 16, "leading": 0, "incoming": true]).normal.date.x == 20)
 }
 
@@ -70,10 +70,11 @@ test "A media overlay shifts a sending clock by the existing device-pixel offset
 }
 
 test "A message effect takes the first slot and pushes the status after it" {
-    expect(statusFrames(["date": [30, 12], "effect": true, "incoming": true, "height": 16]).effect == ["x": 2, "y": 2, "w": 14, "h": 14])
-    expect(statusFrames(["date": [30, 12], "effect": true, "incoming": true, "height": 16]).date.x == 18)
-    expect(statusFrames(["date": [30, 12], "effect": true, "incoming": true, "height": 16, "leading": 40]).date.x == 42)
-    expect(statusFrames(["date": [30, 12], "incoming": true, "height": 16]).effect == nil)
+    expect(leadingParts(["effect": true, "height": 16]).effect == ["x": 2, "y": 2, "w": 14, "h": 14])
+    expect(statusFrames(["date": [30, 12], "incoming": true, "height": 16, "leading": leadingParts(["effect": true, "height": 16]).lead]).date.x == 18)
+    expect(stickerParts(["date": [30, 12], "height": 16, "lead": leadingParts(["effect": true, "height": 16]).lead]).date.x == 18)
+    expect(leadingParts(["effect": true, "height": 16, "overlay": true]).effect.x == 6)
+    expect(leadingParts(["effect": true, "height": 16, "overlay": true]).lead == 16)
 }
 
 test "Outgoing bubbles lead with the time and lists keep it last" {
@@ -102,7 +103,7 @@ test "Channel views centre the eye and count and lead past the signature" {
 
 test "Pin, views, edited label and stars follow each other without touching" {
     expect(leadingParts(["pin": [14, 15], "viewsIcon": [15, 15], "views": [20, 12], "edit": [40, 12], "paidIcon": [13, 11], "paid": [17, 13], "height": 16]) ==
-        ["pin": ["x": 2, "y": 1, "w": 14, "h": 15], "viewsIcon": ["x": 18, "y": 1, "w": 15, "h": 15], "views": ["x": 35, "y": 2, "w": 20, "h": 12],
+        ["effect": nil, "pin": ["x": 2, "y": 1, "w": 14, "h": 15], "viewsIcon": ["x": 18, "y": 1, "w": 15, "h": 15], "views": ["x": 35, "y": 2, "w": 20, "h": 12],
          "signature": nil, "edit": ["x": 57, "y": 2, "w": 40, "h": 12], "paidIcon": ["x": 99, "y": 2, "w": 13, "h": 11],
          "paid": ["x": 114, "y": 2, "w": 17, "h": 13], "pinLead": 16, "lead": 131])
     expect(leadingParts(["pin": [14, 15], "paidIcon": [13, 11], "paid": [17, 13], "height": 16]).paidIcon.x == 18)
@@ -132,14 +133,12 @@ test "A sticker stamp keeps the time after its marks and the stake last" {
     expect(stickerParts(["date": [30, 12], "stateIsEnd": true, "overlay": true, "height": 16]).width == 40)
 }
 
-test "A sticker stamp lifts the stake icon, drops the effect and follows its lead" {
-    expect(stickerParts(["date": [30, 12], "effect": true, "height": 16]).effect == ["x": 2, "y": 2, "w": 14, "h": 14])
-    expect(stickerParts(["date": [30, 12], "effect": true, "height": 16]).date.x == 18)
-    expect(stickerParts(["date": [30, 12], "effect": true, "lead": 40, "height": 16]).date.x == 42)
+test "A sticker stamp lifts the stake icon and follows its lead" {
+    expect(stickerParts(["date": [30, 12], "lead": 40, "height": 16]).date.x == 42)
     expect(stickerParts(["date": [30, 12], "lead": 40, "overlay": true, "height": 16]).date.x == 46)
     expect(stickerParts(["date": [30, 12], "stakeIcon": [10, 10], "stake": [8, 12], "height": 16]).stakeIcon.y == 2)
     expect(stickerParts(["date": [30, 12], "stakeIcon": [10, 10], "stake": [8, 12], "height": 16]).stake.x == 44)
-    expect(stickerParts(["height": 16]) == ["date": nil, "effect": nil, "failed": nil, "sending": nil,
+    expect(stickerParts(["height": 16]) == ["date": nil, "failed": nil, "sending": nil,
         "state": nil, "read": nil, "stakeIcon": nil, "stake": nil, "width": 0, "height": 0])
     expect(stickerParts(["sending": true, "height": 16]).width == 15)
 }

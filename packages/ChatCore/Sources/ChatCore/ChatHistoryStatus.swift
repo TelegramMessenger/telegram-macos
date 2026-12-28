@@ -39,6 +39,6 @@ public enum ChatHistoryStatus {
     public static func frames(_ plan: LoomRecord) -> ChatCompactRowGeometry.RightFrames? {
         guard let width = plan["width"]?.asFiniteDouble else { return nil }
         return .init(date: rect(plan["date"]), state: rect(plan["state"]), read: rect(plan["read"]), sending: rect(plan["sending"]),
-                     failed: rect(plan["failed"]), effect: rect(plan["effect"]), width: width)
+                     failed: rect(plan["failed"]), width: width)
     }
 }

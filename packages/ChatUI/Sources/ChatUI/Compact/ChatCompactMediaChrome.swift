@@ -183,7 +183,7 @@ extension ChatCompactMediaChromeRow {
             forwardHeader.append(message: message, authorHeight: mediaHeader?.height, bubble: chromeBubble, rowHeight: height,
                                  incoming: isIncoming, suffix: "cf", to: &chrome)
         }
-        mediaChrome.marks?.append(to: &chrome, at: chromeStamp)
+        mediaChrome.marks?.append(to: &chrome, row: self, at: chromeStamp)
         ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation, scale: presentation.scaleFactor,
                                       shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
         if isBubbled, let comments {
