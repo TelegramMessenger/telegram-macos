@@ -724,11 +724,8 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         actions["blockAuthor"] = {
             let spec = messageMenuPresentation(["kind": .string("blockAuthor"), "user": .bool(author.isUser), "name": .string(author.displayTitle)])
             ChatSendPresentation.present(spec, in: context) { answer in
-                if answer.selected[0] == true {
-                    _ = data.chatInteraction.messageWait(combineLatest(context.engine.peers.reportPeerMessages(messageIds: [messageId], reason: .spam, message: ""), context.setBlocked(author.id)), on: messageId)?.start()
-                } else {
-                    _ = data.chatInteraction.messageWait(context.setBlocked(author.id), on: messageId)?.start()
-                }
+                let report: Signal<Bool, NoError> = answer.selected[0] == true ? context.engine.peers.reportRepliesMessage(messageId: messageId, deleteMessage: false, deleteHistory: false, reportSpam: true) |> map { _ -> Bool in } : .complete()
+                _ = data.chatInteraction.messageWait(report |> then(context.setBlocked(author.id)), on: messageId)?.start()
             }
         }
     }
