@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+import re
+
+
+BARE_REGEX = re.compile(r"/(?![\s*/])(?:\\[^\n]|[^/\\\n])+(?<!\s)/")
 
 
 class Masker:
@@ -35,6 +39,15 @@ class Masker:
             self._comment(chars, index, index + 2, self.stack[-1][2])
             return index + 2
         char = text[index]
+        if char == "/":
+            before = index
+            while before and text[before - 1] in " \t":
+                before -= 1
+            if not before or text[before - 1] in "\n=(:,[{":
+                literal = BARE_REGEX.match(text, index)
+                if literal:
+                    self._blank(chars, index, literal.end())
+                    return literal.end()
         if char == '"':
             return self._open_string(text, index, chars, 0)
         if char == "#":
