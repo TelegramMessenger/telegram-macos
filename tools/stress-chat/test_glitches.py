@@ -167,6 +167,42 @@ class ReplayTests(unittest.TestCase):
                         glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
             self.assertFalse((folder / "report.json").exists())
 
+    def test_turn_boundary(self):
+        import json
+
+        def replay(frames, names=("turn-up", "turn-down")):
+            with tempfile.TemporaryDirectory() as path:
+                folder = Path(path)
+                (folder / "frames").mkdir()
+                samples = []
+                for frame in frames:
+                    (folder / "frames" / frame.image).touch()
+                    samples.append([None] * 8 + [dict(image=frame.image, rows=list(frame.rows))])
+                groups = [(names[0], samples[:3]), (names[1], samples[3:])]
+                with patch.object(glitches, "decode", side_effect=[frames[:3], frames[3:]]):
+                    glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
+                report = json.loads((folder / "report.json").read_text())
+                self.assertEqual(report["frames"], len(frames))
+                return report["findings"]
+
+        for i, name in ((2, "turn-up"), (3, "turn-down")):
+            with self.subTest(frame=i):
+                frames = [sample(j) for j in range(6)]
+                del frames[i].rows[2]
+                hit, = replay(frames)
+                self.assertEqual((hit["gesture"], hit["fault"], hit["id"]), (name, "blank row", 2))
+                self.assertEqual(hit["images"], [f"{j}.jpg" for j in (i - 1, i, i + 1)])
+                self.assertEqual(replay(frames, ("fling-up", "fling-down")), [])
+        for steps in ((0, 2, 4, 2, 0, -2), (0, 2, 4, 6, 4, 2)):
+            frames = [sample(j, moving=True) for j in steps]
+            for i, frame in enumerate(frames):
+                frame.time = i / 120
+            self.assertEqual(replay(frames), [])
+        frames = [sample(j) for j in range(6)]
+        frames[3].rows.clear()
+        hit, = replay(frames)
+        self.assertEqual((hit["gesture"], hit["fault"]), ("turn-down", "blank history"))
+
     def test_replay(self):
         import json
         import shutil
