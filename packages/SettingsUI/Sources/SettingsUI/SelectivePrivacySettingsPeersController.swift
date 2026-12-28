@@ -42,9 +42,8 @@ struct PrivacyExceptions {
         }
         var current = Array(visible.values)
         let picker = MetaDisposable()
-        let opened = LoomScreens.open("settings.privacy.exceptions", context: context, state: ["data": data(current), "feeExceptions": .bool(feeExceptions)], native: ["title": title, "images": avatars],
-                                      presentation: .push, navigation: call.ownerScreen?.navigationController, onClose: { picker.dispose() })
-        guard let screen = opened as? LoomScreenController else { return }
+        guard let screen = LoomScreens.open("settings.privacy.exceptions", context: context, state: ["data": data(current), "feeExceptions": .bool(feeExceptions)], native: ["title": title, "images": avatars],
+                                      presentation: .push, navigation: call.ownerScreen?.navigationController, onClose: { picker.dispose() }) as? LoomScreenController else { return }
         screen.onPublish = { [weak screen] value in
             if let keys = value.asList {
                 let ids = Set(keys.compactMap { Int64($0.text).map(PeerId.init) })
@@ -70,8 +69,7 @@ public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let original: SelectivePrivacySettings = arguments.native("noPaidMessages"), let settings: GlobalPrivacySettings = arguments.native("globalSettings") else { return nil }
-        self.settings = settings
-        exceptions = PrivacyFeeExceptions(original)
+        (self.settings, exceptions) = (settings, PrivacyFeeExceptions(original))
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -92,13 +90,14 @@ public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
             if let rule = inputSelection, let mode = rule["mode"]?.asString, let price = rule["price"]?.asInt, let nanos = rule["nanos"]?.asInt {
                 selection = mode == "paid" ? .paidMessages(.init(value: Int64(price), nanos: Int32(nanos))) : mode == "contacts" ? .requirePremium : .everybody
             }
-            let changed = exceptions.settings
+            let store = (call.ownerScreen?.account as? any AccountContextProtocol)?.privacyStore, exceptions = exceptions, privacy = backend.engine.privacy
             if let selection { backend.privacyChanges.edit("messages") { $0.nonContactChatsPrivacy = selection } }
-            if let changed { backend.privacyChanges.send(backend.engine.privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: changed), as: "noPaidMessages", for: ["messages"]) }
-            (call.ownerScreen?.account as? any AccountContextProtocol)?.privacyStore?.updatePrivacySettings {
+            if exceptions.changed { backend.privacyChanges.change("messages") { now in exceptions.settings(over: now.noPaidMessages).map { [privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: $0)] } ?? [] } }
+            store?.updatePrivacySettings {
                 if let selection { $0.globalSettings.nonContactChatsPrivacy = selection }
-                if let changed { $0.noPaidMessages = changed }
+                if let changed = exceptions.settings(over: $0.noPaidMessages) { $0.noPaidMessages = changed }
             }
+            store?.refreshPrivacy()
         default: return false
         }
         return true
