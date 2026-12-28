@@ -147,13 +147,15 @@ test "a short contact form omits unavailable photo actions" {
     expect(!element("set").exists && element("delete").exists)
 }
 
-test "a changed name or note counts as unsaved until it is saved" {
+test "a changed name or note counts as unsaved, also while it is being saved" {
     scenario("contact")
     expect(!hasDraft())
     set(draft: ["firstName": " Nora ", "lastName": "Quinn"], first: " Nora ")
     expect(!hasDraft())
     set(first: first + "x")
     expect(hasDraft())
-    set(saving: true)
-    expect(!hasDraft())
+    handle("primary")
+    expect(saving && hasDraft())
+    handle("failed")
+    expect(!saving && hasDraft())
 }

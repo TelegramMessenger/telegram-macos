@@ -119,6 +119,23 @@ test "changed group reactions count as unsaved until they are saved" {
     expect(!hasDraft())
 }
 
+test "changed group reactions stay unsaved while they are being saved" {
+    scenario("slow")
+    handle("appear")
+    tap("none")
+    handle("done")
+    expect(saving && hasDraft())
+    advance(500)
+    expectCall("ui.info", count: 1)
+    expect(!saving && hasDraft())
+    handle("done")
+    advance(499)
+    expect(saving && hasDraft())
+    advance(1)
+    expectCall("navigate.back", count: 1)
+    expect(!hasDraft())
+}
+
 test "reactions that are saved at once never count as unsaved" {
     scenario("channel")
     set(peer: "100")

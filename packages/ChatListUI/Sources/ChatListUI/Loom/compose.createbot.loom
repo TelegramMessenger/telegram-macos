@@ -38,7 +38,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 state button = ["enabled": false, "loading": false]
 
 func nameTooLong() = utf16(botName) > 64
-func hasDraft() = !submitting && !finished && suggested != nil && suggested != [botName, botUsername]
+func hasDraft() = !finished && suggested != nil && suggested != [botName, botUsername]
 func botEndings(config) = unique(filter(map(filter(config ?? [], item => item == str(item)), item => lower(item)), item => item != "" && item != "bot"))
 
 func botEnding(name, endings) {
@@ -170,8 +170,9 @@ on primary() {
         button = buttonRecord()
         try {
             let peerId = await peers.createBot(managerId, submittedName, submittedUsername.full, viaDeeplink)
-            if !visible || finished { return }
+            let closed = finished || !visible
             finished = true
+            if closed { return }
             ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", submittedName))
             if openAutomatically { navigate.chat(peerId) }
             ui.done(peerId)

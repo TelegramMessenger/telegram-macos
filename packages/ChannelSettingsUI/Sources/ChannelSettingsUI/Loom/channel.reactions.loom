@@ -156,7 +156,7 @@ func chosen() {
 }
 
 func choices() = ["allowed": chosen(), "maximum": maximum, "paid": paidSetting(enabled ? selected() : [])]
-func hasDraft() = canSave && opened != nil && choices() != opened
+func hasDraft() = opened != nil && choices() != opened
 
 on change(name) {
     if name == "reactionsMaxConfig" && reactionsMaxConfig != nil {

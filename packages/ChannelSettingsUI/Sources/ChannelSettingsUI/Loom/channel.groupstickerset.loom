@@ -34,7 +34,7 @@ func loaded() = picked ?? found()
 func failed() = lookup != "" && !resolving() && found() == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
-func hasDraft() = !saving && edited && input != (initial.pack.shortName ?? "")
+func hasDraft() = edited && input != (initial.pack.shortName ?? "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
 func doneBar() = ["title": "Navigation.Done", "enabled": canSave || saving, "loading": saving]
 func syncBar() { canSave = savable(); bar = doneBar() }

@@ -150,7 +150,7 @@ test "saving tells what the page had when it was opened" {
     expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 2, "starsAllowed": true]], count: 1)
 }
 
-test "changed reactions count as unsaved until they are saved" {
+test "changed reactions count as unsaved, also while they are being saved" {
     scenario("saveFails")
     expect(!hasDraft())
     set(allowed: [["builtin": "👍"]], maximum: 7, paid: false, paidId: "90", available: [
@@ -174,7 +174,7 @@ test "changed reactions count as unsaved until they are saved" {
     tap("enabled")
     expect(hasDraft())
     set(canSave: false)
-    expect(!hasDraft())
+    expect(hasDraft())
     set(canSave: true)
     handle("primary")
     expect(hasDraft())
