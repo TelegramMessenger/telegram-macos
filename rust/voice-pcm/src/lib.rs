@@ -134,6 +134,16 @@ impl LinearResampler {
     }
 
     pub fn resample_bytes(&mut self, bytes: &[u8]) -> Vec<u8> {
+        if self.input_rate == self.output_rate && (1..=i64::from(i32::MAX)).contains(&self.input_rate) {
+            let pairs = bytes.as_chunks::<2>().0;
+            let Some((&last, rest)) = pairs.split_last() else { return Vec::new() };
+            let mut output = Vec::with_capacity(pairs.len() * 2);
+            if let Some(value) = self.previous.replace(i16::from_le_bytes(last)) {
+                output.extend_from_slice(&value.to_le_bytes());
+            }
+            output.extend_from_slice(rest.as_flattened());
+            return output;
+        }
         pcm16_bytes(&self.resample(&pcm16_samples(bytes)))
     }
 }
