@@ -6,6 +6,5 @@ import InputView
 import LoomUI
 
 public enum PollResultsHooks {
-    public static var agentRewrite: ((Int64, EnginePeer.Id, String) -> Signal<String, NoError>?)?
     public static var agentGlow: ((LoomView, CGRect, CGFloat) -> () -> Void)?
 }

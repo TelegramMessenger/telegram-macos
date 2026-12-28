@@ -1,3 +1,4 @@
+import ChatCore
 import ChatModeTypes
 import Foundation
 import InputDataUI
@@ -135,7 +136,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
         }
         let payload = PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)
         guard options.count == tasks.count, let encoded = payload.encoded,
-              let signal = PollResultsHooks.agentRewrite?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, encoded) else {
+              let signal = ChatAgentHooks.transformInAccount?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, .poll, encoded) else {
             reply(.null)
             return
         }

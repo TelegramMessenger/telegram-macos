@@ -799,17 +799,7 @@ final class PageWiringTests: WiringTestCase {
         })
     }
 
-    func testThePollComposerAsksTheAgentOfTheChat() throws {
-        let previous = ChatAgentHooks.transformInAccount
-        defer { ChatAgentHooks.transformInAccount = previous }
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(5))
-        ChatAgentHooks.transformInAccount = { account, peer, event, text in
-            guard case .poll = event else { return nil }
-            return .single("\(account ?? 0) \(peer == peerId) \(text)")
-        }
-        var rewritten: String?
-        _ = try XCTUnwrap(PollResultsHooks.agentRewrite?(1, peerId, "poll")).start(next: { rewritten = $0 })
-        XCTAssertEqual(rewritten, "1 true poll")
+    func testThePollComposerInstallsTheAgentGlow() {
         PollResultsHooks.agentGlow?(LoomView(frame: .zero), .zero, 10)()
     }
 

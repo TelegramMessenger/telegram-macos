@@ -67,7 +67,6 @@ public extension AppHooks {
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
-        PollResultsHooks.agentRewrite = { ChatAgentHooks.transformInAccount?($0, $1, .poll, $2) }
         PollResultsHooks.agentGlow = { host, rect, radius in
             let glow = InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
             return { glow?.finish() }

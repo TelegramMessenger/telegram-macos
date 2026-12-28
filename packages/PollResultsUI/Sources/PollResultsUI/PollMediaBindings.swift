@@ -9,6 +9,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaImages
+import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
@@ -292,7 +293,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         let state = NewPollState(draft: draft, media: mediaBySlot).forSending(isPremium: context.isPremium)
         guard let payload = state.agentPayload,
               let encoded = payload.encoded,
-              let signal = PollResultsHooks.agentRewrite?(chatInteraction.interactionContext.peerId.toInt64(), chatInteraction.peerId, encoded) else {
+              let signal = ChatAgentHooks.transformInAccount?(chatInteraction.interactionContext.peerId.toInt64(), chatInteraction.peerId, .poll, encoded) else {
             reply(.null)
             return
         }

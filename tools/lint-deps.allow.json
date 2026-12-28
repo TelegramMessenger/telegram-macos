@@ -173,6 +173,7 @@
   "LoomAppsHost -> LoomCompilerXPC": "Declares the same plugin library profile the compile service checked the app against",
   "PeerInfoUI -> ChatCore": "Uses shared message entity spans for profile text, link actions and selection.",
   "PeerMediaUI -> ChatCore": "Resolves and executes shared media chat links through inAppLink directly instead of through hooks",
+  "PollResultsUI -> ChatCore": "Calls the chat's own agent text rewrite directly instead of through hooks",
   "PeerDisplayName -> SharedCore": "Uses Telegram peer types and the localized names of hidden and deleted accounts.",
   "PeerModerationUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "PremiumUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",

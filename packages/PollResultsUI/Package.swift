@@ -28,6 +28,7 @@ let deps: [(String, String)] = [
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("ChatCore", "../ChatCore"),
 ]
 
 package = Package(
