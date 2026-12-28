@@ -94,7 +94,15 @@ impl PreviewEdits {
     }
 
     pub fn remove(ranges: &[Range<i64>], text: &mut String) -> Option<Self> {
-        let mut units: Vec<u16> = text.encode_utf16().collect();
+        if ranges.is_empty() {
+            return None;
+        }
+        let ascii = text.is_ascii();
+        let mut units: Vec<u16> = if ascii {
+            text.bytes().map(u16::from).collect()
+        } else {
+            text.encode_utf16().collect()
+        };
         let splits = |bound: i64| {
             usize::try_from(bound)
                 .ok()
@@ -108,7 +116,11 @@ impl PreviewEdits {
             .map(|range| (range.clone(), ""))
             .collect();
         let edits = Self::new(&whole, &mut units)?;
-        *text = String::from_utf16_lossy(&units);
+        *text = if ascii {
+            String::from_utf8(units.into_iter().map(|unit| unit as u8).collect()).ok()?
+        } else {
+            String::from_utf16_lossy(&units)
+        };
         Some(edits)
     }
 
