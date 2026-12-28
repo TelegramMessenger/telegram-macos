@@ -48,6 +48,7 @@ public final class LoomMenuHost: ContextMenuSource {
         public var presentation: ColorPalette?
         public var betterInside = false
         public var trailingAnchor: CGPoint?
+        public weak var glassSource: LoomView?
         public var bottomAnchor = false
         public var blocksParentInput = false
         public var images: LoomImageSource?
