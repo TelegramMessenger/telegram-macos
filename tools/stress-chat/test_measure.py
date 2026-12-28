@@ -1,5 +1,7 @@
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +9,38 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import measure
+
+
+class HistoryReportTests(unittest.TestCase):
+    def setUp(self):
+        self.good = {"up": {"endpoint_seen": True, "min_id": 1}, "down": {"endpoint_seen": True, "max_id": 312}}
+
+    def check_history(self, *reports):
+        script = Path(__file__).with_name("check_history.py")
+        with tempfile.TemporaryDirectory() as folder:
+            paths = []
+            for name, runs in reports:
+                path = Path(folder) / name
+                path.write_text(json.dumps({"count": 300, "runs": runs}))
+                paths.append(path)
+            return subprocess.run([sys.executable, "-B", script, *paths], capture_output=True, text=True, timeout=30)
+
+    def test_passing_report_cannot_hide_a_failed_traversal(self):
+        complete = ("good.json", {"10": self.good, "100": self.good})
+        stopped = ("stopped.json", {"10": dict(self.good, up={"endpoint_seen": False, "min_id": 12})})
+        for reports in ((stopped, complete), (complete, stopped)):
+            with self.subTest(first=reports[0][0]):
+                result = self.check_history(*reports)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Stopped at #12", result.stderr)
+                self.assertIn("stopped.json", result.stderr)
+
+    def test_both_rates_are_required_but_can_come_from_different_reports(self):
+        low, high = ("low.json", {"10": self.good}), ("high.json", {"100": self.good})
+        self.assertEqual(self.check_history(low, high).returncode, 0)
+        missing = self.check_history(low)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("No measurement for rate 100", missing.stderr)
 
 
 class MeasurementTests(unittest.TestCase):
