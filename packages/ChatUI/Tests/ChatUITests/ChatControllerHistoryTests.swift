@@ -1443,6 +1443,15 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testAMessageDeletedElsewhereLeavesTheSelection() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        let ids = [5, 6, 8].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
+        interaction.update { $0.withSelectionState().withSelectedMessages(ids) }
+        chat.settle()
+        chat.delete(anna, [6])
+        XCTAssertTrue(chat.reach { chat.state.selectionState?.selectedIds == [ids[0], ids[2]] })
+    }
+
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {
         let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         let sticker = localTestFile(9, mime: "image/webp", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
