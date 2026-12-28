@@ -86,7 +86,7 @@ public final class ChatFilePicks {
     public func add(_ urls: [URL], for window: PlatformWindow, cancelled: @escaping () -> Void, deliver: @escaping ([PickedFile?]) -> Void) {
         let pick = Pick(cancelled: cancelled, deliver: deliver)
         picks.append(pick)
-        let checked = pickedFiles(urls) |> deliverOnMainQueue |> beforeNext { pick.files = $0 } |> afterDisposed { [weak self] in
+        let checked = pickedFiles(urls, temporaryDropRoot: Platform.current.pasteboard.temporaryDropRoot) |> deliverOnMainQueue |> beforeNext { pick.files = $0 } |> afterDisposed { [weak self] in
             if pick.files == nil { self?.cancel() }
         }
         pick.work.set(pendingToast(checked, for: window, delay: 0.3, shouldPresent: { [weak self] in self?.picks.first === pick }).start(next: { [weak self] _ in self?.deliver() }))

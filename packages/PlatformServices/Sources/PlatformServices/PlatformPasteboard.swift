@@ -64,6 +64,7 @@ public extension PlatformPasteboardReading {
 }
 
 public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
+    var temporaryDropRoot: URL? { get }
     func deferredPNG() -> (() -> Data?)?
     var pasteboardItems: [PlatformPasteboardItem] { get }
     var canReadImage: Bool { get }
@@ -82,6 +83,7 @@ public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
 }
 
 public extension PlatformPasteboard {
+    var temporaryDropRoot: URL? { nil }
     func deferredPNG() -> (() -> Data?)? { nil }
     @discardableResult func clearContents() -> Int { declareTypes([]) }
 

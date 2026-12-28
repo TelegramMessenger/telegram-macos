@@ -21,7 +21,7 @@ public enum FileChecks {
     fileprivate static let places = DispatchSemaphore(value: 4)
 }
 
-public func pickedFiles(_ urls: [URL], movedInto temporary: URL = FileManager.default.temporaryDirectory) -> Signal<[PickedFile?], NoError> {
+public func pickedFiles(_ urls: [URL], temporaryDropRoot: URL? = nil) -> Signal<[PickedFile?], NoError> {
     Signal { subscriber in
         let step = Atomic(value: FileChecks.Step.waiting), leave = { if step.swap(.over) == .running { FileChecks.places.signal() } }
         Thread.detachNewThread {
@@ -34,7 +34,7 @@ public func pickedFiles(_ urls: [URL], movedInto temporary: URL = FileManager.de
             var files: [PickedFile?] = []
             for url in urls {
                 guard step.with({ $0 == .running }) else { return }
-                files.append(FileChecks.look(url).flatMap { moved($0, into: temporary) })
+                files.append(FileChecks.look(url).flatMap { moved($0, in: temporaryDropRoot) })
             }
             subscriber.putNext(files)
             subscriber.putCompletion()
@@ -50,15 +50,15 @@ public func refusedFilesTexts(_ refused: [(url: URL, file: PickedFile?)]) -> [St
     }
 }
 
-private func moved(_ picked: PickedFile, into temporary: URL) -> PickedFile? {
-    guard !picked.isEmpty, picked.url.path.contains("/T/TemporaryItems/") else { return picked }
+private func moved(_ picked: PickedFile, in temporary: URL?) -> PickedFile? {
+    guard !picked.isEmpty, let temporary, picked.url.path.contains("/TemporaryItems/") else { return picked }
+    let items = temporary.resolvingSymlinksInPath().appendingPathComponent("TemporaryItems", isDirectory: true)
+    guard picked.url.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents.starts(with: items.pathComponents) else { return picked }
     let folder = temporary.appendingPathComponent(UUID().uuidString), file = folder.appendingPathComponent(picked.url.lastPathComponent)
-    do {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: picked.url, to: file)
+    guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)) != nil else { return nil }
+    if (try? FileManager.default.moveItem(at: picked.url, to: file)) != nil {
         return PickedFile(url: file, size: picked.size, isFolder: picked.isFolder)
-    } catch {
-        try? FileManager.default.removeItem(at: folder)
-        return nil
     }
+    try? FileManager.default.removeItem(at: folder)
+    return nil
 }
