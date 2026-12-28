@@ -152,6 +152,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
     private let prefix = "theme-preview:\(UUID().uuidString):"
     private let fallback = theme.withUpdatedChatMode(true).withUpdatedBackgroundSize(NSMakeSize(350, 350))
     private var prepared: TelegramPresentationTheme?
+    private var paletteChoice = 0
     private var pattern: LoomPixelImage?
     private let environment: LoomUIEnvironment?, preview: (any ChatPagePreview)?
 
@@ -287,37 +288,51 @@ extension AppearanceThemeDraft {
         }
     }
 
-    private func choosePalette(_ call: LoomCall) {
+    func choosePalette(_ call: LoomCall) {
         guard original != nil else { return call.fail("failed") }
         call.waiveTimeout()
         FeatureFilePanelsHooks.filePanel(with: ["palette"], allowMultiple: false, for: context.window) { [weak self] paths in
             guard let self, !call.isCancelled, let presentation = self.prepared else { return }
             guard let path = paths?.first else { return call.reply() }
-            guard let palette = importPalette(path) else { return call.fail("failed") }
-            let updated = presentation.withUpdatedColors(palette)
-            func apply(_ value: TelegramPresentationTheme) {
-                self.prepared = value
-                self.revision += 1
-                self.revisions.set(self.revision)
+            self.paletteChoice += 1
+            let choice = self.paletteChoice
+            Queue.concurrentDefaultQueue().async {
+                let palette = importPalette(path)
+                Queue.mainQueue().async { [weak self] in
+                    guard let self, !call.isCancelled else { return }
+                    guard choice == self.paletteChoice else { return call.reply() }
+                    guard let palette else { return call.fail("failed") }
+                    self.apply(palette, call: call)
+                }
             }
-            if palette.wallpaper == presentation.colors.wallpaper {
-                apply(updated)
-                return call.reply()
-            }
-            guard case let .url(url) = palette.wallpaper else {
-                let wallpaper = palette.wallpaper.wallpaper
-                apply(updated.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: AssociatedWallpaper(cloud: nil, wallpaper: wallpaper))))
-                return call.reply()
-            }
-            guard let source = themeWallpaper(context: self.context, link: url) else { return call.fail("failed") }
-            let load = source
-            |> map { ThemeWallpaper(wallpaper: $0.0, associated: AssociatedWallpaper(cloud: $0.1, wallpaper: $0.0)) }
-            |> `catch` { _ -> Signal<ThemeWallpaper, NoError> in .single(ThemeWallpaper(wallpaper: .none, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))) }
-            call.complete(load |> take(1), value: { wallpaper in
-                apply(updated.withUpdatedWallpaper(wallpaper))
-                return .null
-            })
         }
+    }
+
+    private func apply(_ palette: ColorPalette, call: LoomCall) {
+        guard let presentation = prepared else { return call.fail("failed") }
+        let updated = presentation.withUpdatedColors(palette)
+        func apply(_ value: TelegramPresentationTheme) {
+            self.prepared = value
+            self.revision += 1
+            self.revisions.set(self.revision)
+        }
+        if palette.wallpaper == presentation.colors.wallpaper {
+            apply(updated)
+            return call.reply()
+        }
+        guard case let .url(url) = palette.wallpaper else {
+            let wallpaper = palette.wallpaper.wallpaper
+            apply(updated.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: AssociatedWallpaper(cloud: nil, wallpaper: wallpaper))))
+            return call.reply()
+        }
+        guard let source = themeWallpaper(context: self.context, link: url) else { return call.fail("failed") }
+        let load = source
+        |> map { ThemeWallpaper(wallpaper: $0.0, associated: AssociatedWallpaper(cloud: $0.1, wallpaper: $0.0)) }
+        |> `catch` { _ -> Signal<ThemeWallpaper, NoError> in .single(ThemeWallpaper(wallpaper: .none, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))) }
+        call.complete(load |> take(1), value: { wallpaper in
+            apply(updated.withUpdatedWallpaper(wallpaper))
+            return .null
+        })
     }
 }
 
