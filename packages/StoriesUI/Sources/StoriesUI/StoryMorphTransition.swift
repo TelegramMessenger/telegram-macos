@@ -176,8 +176,8 @@ final class StoryMorphTransition {
         self.fades = .opening(hasSnapshot: false)
     }
 
-    private static func makeHost(over content: LoomHostView) -> LoomPresentationHost? {
-        guard let contentView = content.window?.contentView else {
+    private static func makeHost(over content: LoomHostView, radius: CGFloat) -> (LoomPresentationHost, StoryMorphShape)? {
+        guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1, let contentView = content.window?.contentView else {
             return nil
         }
         let host = LoomPresentationHost(frame: contentView.bounds)
@@ -186,22 +186,20 @@ final class StoryMorphTransition {
         host.autoresizesSubviews = false
         host.layer?.masksToBounds = false
         contentView.addSubview(host)
-        return host
-    }
-
-    static func open(content: LoomHostView, from control: PlatformHost, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: @escaping () -> Void) -> StoryMorphTransition? {
-        guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
-            return nil
-        }
-        guard let host = StoryMorphTransition.makeHost(over: content) else {
-            return nil
-        }
-        guard let source = StoryMorphEndpoint.resolve(control, in: host) else {
+        let shape = StoryMorphShape(rect: host.convert(content.frame, from: home), cornerRadius: radius)
+        guard shape.isValid else {
             host.removeFromSuperview()
             return nil
         }
-        let target = StoryMorphShape(rect: host.convert(content.frame, from: home), cornerRadius: targetRadius)
-        guard target.isValid else {
+        return (host, shape)
+    }
+
+    static func open(content: LoomHostView, from control: PlatformHost, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: @escaping () -> Void) -> StoryMorphTransition? {
+        guard let made = StoryMorphTransition.makeHost(over: content, radius: targetRadius) else {
+            return nil
+        }
+        let (host, target) = made
+        guard let source = StoryMorphEndpoint.resolve(control, in: host) else {
             host.removeFromSuperview()
             return nil
         }
@@ -228,17 +226,10 @@ final class StoryMorphTransition {
     }
 
     static func close(content: LoomHostView, to control: PlatformHost?, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, completion: @escaping () -> Void) -> StoryMorphTransition? {
-        guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
+        guard let made = StoryMorphTransition.makeHost(over: content, radius: targetRadius) else {
             return nil
         }
-        guard let host = StoryMorphTransition.makeHost(over: content) else {
-            return nil
-        }
-        let rest = StoryMorphShape(rect: host.convert(content.frame, from: home), cornerRadius: targetRadius)
-        guard rest.isValid else {
-            host.removeFromSuperview()
-            return nil
-        }
+        let (host, rest) = made
         let transition = StoryMorphTransition(content: content, host: host, phase: .closing, targetRadius: targetRadius, chrome: chrome, restore: nil)
         transition.adopt(rest: rest.rect)
         let restState = rest.state(openness: 1)
