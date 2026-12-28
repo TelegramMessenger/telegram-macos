@@ -34,8 +34,8 @@ public struct ForumUI {
         if let threadId = threadId {
             signal = openTopic(threadId, peerId: peerId, context: context, analyticsContext: origin.context, navigationStyle: navigationStyle) |> map { _ in context.layout == .dual }
         } else {
-            let viewAsMessages: Signal<(Bool?, Bool?), NoError> = combineLatest(getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> map { $0 as? CachedChannelData }, context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)))
-            |> map { ($0?.viewForumAsMessages.knownValue, $1?._asPeer().displayForumAsTabs) }
+            let viewAsMessages: Signal<(Bool?, Bool?), NoError> = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId), TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            |> map { (($0 as? CachedChannelData)?.viewForumAsMessages.knownValue, $1?._asPeer().displayForumAsTabs) }
             |> deliverOnMainQueue
             |> take(1)
             
