@@ -87,6 +87,11 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         }
     }
 
+    func report() {
+        guard let peer else { return }
+        AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle)))
+    }
+
     func openRequests() {
         pushLoomScreen("invitelinks.joinrequests", native: ["peerId": peerId, "manager": requestManager as Any], onResult: { [weak self] in if $0 == "inviteLinks" { self?.openInviteLinks() } })
     }

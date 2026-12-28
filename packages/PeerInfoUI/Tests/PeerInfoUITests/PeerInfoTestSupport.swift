@@ -70,8 +70,8 @@ func testUserArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId
     UserInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
 }
 
-func testGroupArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId, state: PeerInfoManagedState = PeerInfoManagedState()) -> GroupInfoArguments<EntryTestContext> {
-    GroupInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+func testGroupArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId, state: PeerInfoManagedState = PeerInfoManagedState(), navigation: LoomNavigationHost? = nil) -> GroupInfoArguments<EntryTestContext> {
+    GroupInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { navigation }, mediaController: { nil })
 }
 
 func testChannelArgs(context: EntryTestContext = EntryTestContext(), peerId: PeerId, state: PeerInfoManagedState = PeerInfoManagedState()) -> ChannelInfoArguments<EntryTestContext> {
