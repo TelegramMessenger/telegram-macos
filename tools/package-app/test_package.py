@@ -1716,6 +1716,65 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(entry.read_text(), expected)
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_release(self):
+        release = os.environ.get("TELEGRAM_TEST_RELEASE")
+        generator = Path("/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator")
+        if not release or not generator.is_file():
+            self.skipTest("requires systemd-xdg-autostart-generator and TELEGRAM_TEST_RELEASE")
+        release = Path(release)
+        binary = self.root / "release-binary"
+        shutil.copy2(release / "Telegram.bin", binary)
+        description = json.loads((HOST / "package.json").read_text(encoding="utf-8"))
+
+        def services(case, phase, env):
+            output = case / phase
+            for name in ("normal", "early", "late"):
+                (output / name).mkdir(parents=True)
+            subprocess.run([generator, *(output / name for name in ("normal", "early", "late"))],
+                           env=env, capture_output=True, text=True, check=True)
+            return [file.read_text(encoding="utf-8") for file in output.rglob("*Autostart*.service")
+                    if not file.is_symlink()]
+
+        for scenario in ("owned", "foreign", "hidden", "disabled", "absent"):
+            with self.subTest(scenario=scenario):
+                case = self.root / scenario
+                old = case / "Release old"
+                old.mkdir(parents=True)
+                shutil.copy2(release / "Telegram", old / "Telegram")
+                (old / "Telegram.bin").hardlink_to(binary)
+                package.add_menu_entry(HOST, description["desktop"], old)
+                runtime = case / "runtime"
+                runtime.mkdir(mode=0o700)
+                env = os.environ | {"HOME": str(case), "XDG_DATA_HOME": str(case / "data"),
+                                    "XDG_CONFIG_HOME": str(case / "config"), "XDG_CONFIG_DIRS": str(case / "system"),
+                                    "XDG_RUNTIME_DIR": str(runtime)}
+                subprocess.run([old / "add-to-menu"], env=env, capture_output=True, check=True)
+                entry = case / "config/autostart" / f"{package.AUTOSTART_ENTRY}.desktop"
+                if scenario != "absent":
+                    entry.parent.mkdir(parents=True)
+                    command = "/usr/bin/true" if scenario == "foreign" else f'"{old}/Telegram"'
+                    flags = {"hidden": "Hidden=true\n", "disabled": "X-GNOME-Autostart-enabled=false\n"}
+                    entry.write_text(f"[Desktop Entry]\nType=Application\nName=Telegram\n"
+                                     f"TryExec={old}/Telegram\nExec={command}\nTerminal=false\n"
+                                     + flags.get(scenario, ""), encoding="utf-8")
+                previous = entry.read_bytes() if entry.exists() else None
+                if scenario == "owned":
+                    self.assertTrue(services(case, "original", env))
+                moved = old.rename(case / "Release moved")
+                self.assertEqual(services(case, "stale", env), [])
+                subprocess.run([moved / "add-to-menu", "--moved"], env=env, capture_output=True, check=True)
+                menu = case / "data/applications/telegram.desktop"
+                self.assertIn(f"TryExec={moved}/Telegram", menu.read_text(encoding="utf-8"))
+                generated = services(case, "updated", env)
+                if scenario == "owned":
+                    self.assertEqual(entry.read_bytes(), previous.replace(os.fsencode(old), os.fsencode(moved)))
+                    self.assertEqual(len(generated), 1)
+                    self.assertIn(f"{moved}/Telegram", generated[0])
+                else:
+                    self.assertEqual(entry.read_bytes() if entry.exists() else None, previous)
+                    self.assertEqual(generated, [])
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
         entry = self.installed()
         written, first = entry.read_text(), self.output
