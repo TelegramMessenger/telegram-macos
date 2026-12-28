@@ -5,8 +5,8 @@ mod pixels;
 const LUMA: [f64; 3] = [0.299, 0.587, 0.114];
 const DIVISOR: f64 = 1024.0;
 const JUST_BELOW_HALF: f64 = 0.499_999_999_999_999_94;
-const PIXELS_PER_THREAD: usize = 1 << 21;
-const MOST_THREADS: usize = 4;
+const PIXELS_PER_THREAD: usize = 1 << 16;
+const MOST_THREADS: usize = 1 << 6;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ContentFilter {
