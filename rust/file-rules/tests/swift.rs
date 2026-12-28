@@ -83,3 +83,13 @@ fn short_linux_extension_lists_agree_with_the_large_list() {
         assert_eq!(usable(Rules::Linux, &extensions), expected);
     }
 }
+
+#[test]
+fn linux_component_checks_both_ascii_separators_and_unicode_controls() {
+    use telegram_file_rules::{Rules, suggested_name};
+    let name = |s: &str| suggested_name(Rules::Linux, s, &[]);
+    assert_eq!(name("a/b\0c").as_deref(), Some("a_b_c"));
+    assert_eq!(name("я\u{202e}a").as_deref(), Some("я_a"));
+    assert_eq!(name(".."), None);
+    assert_eq!(name("a 2.jpg").as_deref(), Some("a 2.jpg"));
+}

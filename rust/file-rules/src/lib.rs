@@ -267,7 +267,7 @@ fn component(rules: Rules, name: &str) -> Option<Cow<'_, str>> {
     }
     let is_illegal = |letter: char| letter == '/' || letter == '\0' || is_bidi_control(letter);
     let has_illegal = if name.is_ascii() {
-        name.as_bytes().iter().any(|&byte| byte == b'/' || byte == 0)
+        name.contains('/') || name.contains('\0')
     } else {
         name.chars().any(is_illegal)
     };
