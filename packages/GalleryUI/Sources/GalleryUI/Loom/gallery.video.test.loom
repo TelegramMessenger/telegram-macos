@@ -25,9 +25,17 @@ test "fullscreen and picture in picture keep their native actions" {
     expectCall("ui.publish", args: [["closePip"]])
 }
 
+test "a muted video with no remembered volume still unmutes at the default" {
+    handle("playerSample", args: [["volume": 0], [:]])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.8]])
+    expectCall("store.set", count: 0)
+}
+
 test "unmuting restores the latest volume in the viewer and picture in picture" {
     handle("playerSample", args: [["volume": 0.2], [:]])
     tap("volumeToggle")
+    expectCall("store.set", args: ["lastVolume", 0.2])
     expectCall("ui.publish", args: [["setVolume", 0]])
     handle("playerSample", args: [["volume": 0], [:]])
     tap("volumeToggle")
