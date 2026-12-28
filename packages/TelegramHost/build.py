@@ -44,6 +44,7 @@ MEDIA_LIBRARIES = (
     ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
 )
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
+HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -201,11 +202,6 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
-def helper_environment(package):
-    # These standalone service packages don't link the combined window library.
-    return {"TELEGRAM_RUST_STANDALONE": "1"} if package in {"DocumentXPC", "TelegramXPC"} else {}
-
-
 def fingerprint(sources, version, package, name):
     try:
         manifests, folders, resources = sources.result()
@@ -215,7 +211,7 @@ def fingerprint(sources, version, package, name):
         def read(path):
             return tracked(path, path in resources, folders.get(path, frozenset()))
 
-        environment = os.environ | helper_environment(package)
+        environment = os.environ | HELPER_ENVIRONMENT
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
@@ -245,12 +241,11 @@ def helpers_can_run(ready, output):
 
 def build_helper(package, name, ready, jobs):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
-    environment = helper_environment(package)
-    built = products("release", "--scratch-path", shared, cwd=folder, **environment)
+    built = products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT)
     program = built / PROGRAM(name)
     forget_older(program)
     with short_folder(shared) as short:
-        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **environment)
+        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
     check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)

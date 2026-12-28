@@ -374,14 +374,13 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(self.helpers(), [])
 
     def test_standalone_service_builds_keep_the_engine_but_choose_the_bridge(self):
-        for package in ("DocumentXPC", "TelegramXPC", "LoomApps"):
+        for package in ("CallsMediaIsolation", "DocumentXPC", "LoomApps", "TelegramXPC"):
             with self.subTest(package=package):
                 (self.root / "packages" / package).mkdir()
                 with patch.dict(os.environ, TELEGRAM_ENGINE="engine"), patch.object(build, "run", wraps=self.run_command) as runner:
                     build.build_helper(package, "Probe", self.ready / package, 2)
                     settings = [call.kwargs.get("TELEGRAM_RUST_STANDALONE") for call in runner.call_args_list]
-                    expected = "1" if package != "LoomApps" else None
-                    self.assertEqual(settings, [expected, expected])
+                    self.assertEqual(settings, ["1", "1"])
                     self.assertEqual(os.environ["TELEGRAM_ENGINE"], "engine")
 
     def test_bridge_fingerprint_uses_the_service_build_mode_not_the_inherited_value(self):
