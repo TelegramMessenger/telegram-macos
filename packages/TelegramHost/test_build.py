@@ -1348,6 +1348,10 @@ class CallPreflightTests(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"engine")
 
+    def calls_manifest(self, arch, *names):
+        manifest = build.CALL_ENGINE / arch / "SHA256SUMS"
+        manifest.write_text("".join(f"0  {name}\n" for name in names), encoding="utf-8")
+
     def headers(self):
         folder = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}"
         headers = ("libavformat/avformat.h", "libavcodec/avcodec.h")
@@ -1356,6 +1360,10 @@ class CallPreflightTests(unittest.TestCase):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.touch()
         (folder / "HEADERS").write_text("\n".join(headers) + "\n", encoding="utf-8")
+        library = folder / "lib/libavcodec.a"
+        library.parent.mkdir()
+        library.write_bytes(b"fixture archive")
+        (folder / "SHA256SUMS").write_text("0  libavcodec.a\n", encoding="utf-8")
         return folder
 
     def avutil(self, arch=None):
@@ -1420,8 +1428,45 @@ class CallPreflightTests(unittest.TestCase):
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
+    def test_linux_calls_preflight_requires_a_complete_cache_for_the_selected_architecture(self):
+        main, neighbor = "libcall_engine.so", "libcall_media.so"
+        selected, other = self.other(), build.architecture()
+        for arch in (selected, other):
+            for name in (main, neighbor):
+                self.library(arch, name)
+            self.calls_manifest(arch, main, neighbor)
+        with patch.object(build, "architecture", lambda: selected):
+            self.headers()
+        libraries = build.CALL_ENGINE / selected / "lib"
+
+        def stop(*args, **kwargs):
+            self.check(*args, **kwargs)
+            sys.exit("preflight passed")
+
+        with patch.object(build.requirements, "check", stop):
+            for state, empty, missing in (
+                ("intact", None, None),
+                ("empty main", main, None),
+                ("missing main", None, main),
+                ("empty neighbor", neighbor, None),
+            ):
+                with self.subTest(state=state):
+                    for name in (main, neighbor):
+                        path = libraries / name
+                        if name == missing:
+                            path.unlink(missing_ok=True)
+                        else:
+                            path.write_bytes(b"" if name == empty else b"engine")
+                    self.checked.clear()
+                    incomplete = bool(empty or missing)
+                    self.assertEqual(self.start("Linux", arch=selected),
+                                     "the preflight stops the build" if incomplete else "preflight passed")
+                    self.assertEqual(self.checked, [([build.CALL_ENGINE] if incomplete else [], [])])
+                    self.assertEqual(self.began, [])
+
     def test_on_linux_the_dot_so_of_the_selected_architecture_is_what_counts(self):
         self.library(build.architecture(), "libcall_engine.so")
+        self.calls_manifest(build.architecture(), "libcall_engine.so")
         self.headers()
         self.assertEqual(self.start("Linux"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
@@ -1434,6 +1479,7 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_on_linux_avutil_alone_does_not_count(self):
         self.library(build.architecture(), "libcall_engine.so")
+        self.calls_manifest(build.architecture(), "libcall_engine.so")
         file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavutil/avutil.h"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"avutil")
@@ -1442,6 +1488,7 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_on_linux_a_missing_recorded_header_keeps_ffmpeg_unbuilt(self):
         self.library(build.architecture(), "libcall_engine.so")
+        self.calls_manifest(build.architecture(), "libcall_engine.so")
         folder = self.headers()
         (folder / "include/libavcodec/avcodec.h").unlink()
         self.assertEqual(self.start("Linux"), "the preflight stops the build")
@@ -1692,6 +1739,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.machine = "x86_64"
         self.present.update(("rustup", "cc", "pkg-config"))
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        (build.CALL_ENGINE / "x64" / "SHA256SUMS").write_text("0  libcall_engine.so\n", encoding="utf-8")
         self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
         self.telegram_ios()
         message = self.start(system="Linux")
@@ -1704,6 +1752,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.machine = "aarch64"
         self.present.update(("rustup", "cc", "pkg-config"))
         self.write("core-xprojects/calls/build/arm64/lib/libcall_engine.so")
+        (build.CALL_ENGINE / "arm64" / "SHA256SUMS").write_text("0  libcall_engine.so\n", encoding="utf-8")
         self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
         (self.root / "core-xprojects/ffmpeg/build/arm64/HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
         self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
@@ -1719,6 +1768,7 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.present.update(("rustup", "cc", "nm", "pkg-config", "patch"))
         self.telegram_ios()
         self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        (build.CALL_ENGINE / "x64" / "SHA256SUMS").write_text("0  libcall_engine.so\n", encoding="utf-8")
         folder = self.root / "core-xprojects/ffmpeg/build/x64"
         self.write(folder / "include/libavformat/avformat.h")
         (folder / "HEADERS").write_text("libavformat/avformat.h\n", encoding="utf-8")
