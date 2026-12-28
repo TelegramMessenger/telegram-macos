@@ -11,6 +11,7 @@ import Foundation
 import HiddenChats
 import InputDataUI
 import LoomCore
+import LoomNavigation
 import LoomUI
 import PlatformServices
 import Postbox
