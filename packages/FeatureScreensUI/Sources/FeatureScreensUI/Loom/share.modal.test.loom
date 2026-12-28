@@ -498,3 +498,50 @@ test "in a window narrower than the picker it is as wide as the window" {
     handle("windowSize", args: [380, 550])
     expect(state("modalSize")[0] == 360)
 }
+
+test "Back from a forum's topics puts the list and the typed search where they were" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Chat 1", "selectable": true, "separator": true],
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Chat 2", "selectable": true, "separator": true],
+        ["id": "peer:3", "kind": "peer", "peerId": "3", "title": "Chat 3", "selectable": true, "separator": true],
+        ["id": "peer:4", "kind": "peer", "peerId": "4", "title": "Chat 4", "selectable": true, "separator": true],
+        ["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Chat 5", "selectable": true, "separator": true],
+        ["id": "peer:6", "kind": "peer", "peerId": "6", "title": "Chat 6", "selectable": true, "separator": true],
+        ["id": "peer:7", "kind": "peer", "peerId": "7", "title": "Chat 7", "selectable": true, "separator": true],
+        ["id": "peer:8", "kind": "peer", "peerId": "8", "title": "Chat 8", "selectable": true, "separator": true],
+        ["id": "peer:9", "kind": "peer", "peerId": "9", "title": "Chat 9", "selectable": true, "separator": true],
+        ["id": "peer:10", "kind": "peer", "peerId": "10", "title": "Chat 10", "selectable": true, "separator": true],
+        ["id": "peer:11", "kind": "peer", "peerId": "11", "title": "Chat 11", "selectable": true, "separator": true],
+        ["id": "peer:12", "kind": "peer", "peerId": "12", "title": "Chat 12", "selectable": true, "separator": true],
+        ["id": "peer:13", "kind": "peer", "peerId": "13", "title": "Chat 13", "selectable": true, "separator": true],
+        ["id": "peer:14", "kind": "peer", "peerId": "14", "title": "Chat 14", "selectable": true, "separator": true],
+        ["id": "peer:15", "kind": "peer", "peerId": "15", "title": "Chat 15", "selectable": true, "separator": true],
+        ["id": "peer:16", "kind": "peer", "peerId": "16", "title": "Chat 16", "selectable": true, "separator": true]
+    ]], searchText: "Ch", query: "Ch")
+    scroll(200, id: "listScroll")
+    expect(element("peer:8").frame.y == 187)
+    handle("pushDest", args: ["forum", "200", "Lab Forum", false])
+    set(items: ["ready": true, "scope": "forum:200", "communityChildren": [:], "rows": []])
+    expect(searchText == "" && query == "")
+    handle("popDest")
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Chat 1", "selectable": true, "separator": true],
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Chat 2", "selectable": true, "separator": true],
+        ["id": "peer:3", "kind": "peer", "peerId": "3", "title": "Chat 3", "selectable": true, "separator": true],
+        ["id": "peer:4", "kind": "peer", "peerId": "4", "title": "Chat 4", "selectable": true, "separator": true],
+        ["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Chat 5", "selectable": true, "separator": true],
+        ["id": "peer:6", "kind": "peer", "peerId": "6", "title": "Chat 6", "selectable": true, "separator": true],
+        ["id": "peer:7", "kind": "peer", "peerId": "7", "title": "Chat 7", "selectable": true, "separator": true],
+        ["id": "peer:8", "kind": "peer", "peerId": "8", "title": "Chat 8", "selectable": true, "separator": true],
+        ["id": "peer:9", "kind": "peer", "peerId": "9", "title": "Chat 9", "selectable": true, "separator": true],
+        ["id": "peer:10", "kind": "peer", "peerId": "10", "title": "Chat 10", "selectable": true, "separator": true],
+        ["id": "peer:11", "kind": "peer", "peerId": "11", "title": "Chat 11", "selectable": true, "separator": true],
+        ["id": "peer:12", "kind": "peer", "peerId": "12", "title": "Chat 12", "selectable": true, "separator": true],
+        ["id": "peer:13", "kind": "peer", "peerId": "13", "title": "Chat 13", "selectable": true, "separator": true],
+        ["id": "peer:14", "kind": "peer", "peerId": "14", "title": "Chat 14", "selectable": true, "separator": true],
+        ["id": "peer:15", "kind": "peer", "peerId": "15", "title": "Chat 15", "selectable": true, "separator": true],
+        ["id": "peer:16", "kind": "peer", "peerId": "16", "title": "Chat 16", "selectable": true, "separator": true]
+    ]])
+    expect(element("peer:8").frame.y == 187)
+    expect(searchText == "Ch" && query == "Ch")
+}
