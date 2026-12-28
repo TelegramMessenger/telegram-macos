@@ -449,7 +449,7 @@ private final class BlockText: PlatformFormulaText {
 
     func readsRightToLeft(_ text: String) -> Bool { text.unicodeScalars.contains { 0x590...0x8FF ~= $0.value } }
 
-    func mask(of text: String, size: CGFloat, scale: CGFloat, x: CGFloat) -> PlatformTextMask? {
+    func mask(of text: String, size: CGFloat, scale: CGFloat, x: CGFloat, color: PlatformColor) -> PlatformTextMask? {
         let width = Int(CGFloat(text.count) * size * scale), height = Int(size * scale), below = height / 4
         return PlatformTextMask(x: Int(x * scale), y: below - height, width: width, height: height, bytes: [UInt8](repeating: 255, count: width * height))
     }

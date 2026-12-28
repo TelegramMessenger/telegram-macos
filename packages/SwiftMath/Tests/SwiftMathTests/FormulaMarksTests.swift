@@ -135,11 +135,13 @@ final class FormulaMarksTests: XCTestCase {
             let regular = try formula("\\\(command){123456}").drawing
             let wide = try formula("\\wide\(command){123456}").drawing
             guard case let .glyphs(ids, _, _, fixed, point) = regular.marks.last,
-                  case let .glyphs(_, _, _, stretched, start) = wide.marks.last else { return XCTFail(command) }
+                  case let .glyphs(wideIDs, _, size, stretched, start) = wide.marks.last else { return XCTFail(command) }
             XCTAssertEqual(ids.map(regular.font.name(of:)), [name], command)
             XCTAssertEqual(point.x, x, accuracy: 0.0001, command)
             XCTAssertEqual(fixed, 1, command)
-            XCTAssertEqual(stretched, 11.0714, accuracy: 0.0001, command)
+            XCTAssertEqual(wideIDs, ids, command)
+            let glyph = try XCTUnwrap(wideIDs.first)
+            XCTAssertEqual(stretched * wide.font.metrics(of: glyph, size: size).advance, wide.size.width, accuracy: 0.0001, command)
             XCTAssertEqual(start.x, 0, command)
         }
     }
