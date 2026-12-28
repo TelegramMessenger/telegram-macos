@@ -37,16 +37,13 @@ on open(id) {
 
 on unhide(peerId) {
     removing = removing + [peerId]
-    newsSettings.setChannelHidden(peerId, false)
-}
-
-on hiddenResult(peerId, hidden, error) {
-    removing = filter(removing, p => p != peerId)
-    if error == nil && !hidden {
+    try {
+        await newsSettings.setChannelHidden(peerId, false)
         items = filter(items, i => i.peerId != peerId)
-    } else if error != nil {
-        ui.info(error == "limit" ? l10n("News.Settings.HideLimit") : l10n("UnknownError"))
+    } catch err {
+        if err != "cancelled" { ui.info(err == "limit" ? l10n("News.Settings.HideLimit") : l10n("UnknownError")) }
     }
+    removing = filter(removing, p => p != peerId)
 }
 
 ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchField.Search"), empty: failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty"), emptyId: "hiddenEmpty", loading: loading, limit: 300, answered: !failed) {

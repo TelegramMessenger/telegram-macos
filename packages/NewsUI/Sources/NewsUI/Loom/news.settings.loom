@@ -51,10 +51,10 @@ on primary() {
 
 on toggle(id) {
     if id == "archive" {
-        newsSettings.setArchive(settings.excludeArchive)
+        try { await newsSettings.setArchive(settings.excludeArchive) } catch err { emit("refused", err) }
     } else if id == "translate" {
         if newsSettingsTranslating(settings) {
-            newsSettings.setTranslation(nil, newsSettingsExceptions(settings))
+            try { await newsSettings.setTranslation(nil, newsSettingsExceptions(settings)) } catch err { emit("refused", err) }
         } else {
             emit("translateTo", [newsSettings.defaultLanguage()])
         }
@@ -86,25 +86,29 @@ on open(id) {
 }
 
 on folders(ids) {
-    newsSettings.setFolders(ids)
+    try { await newsSettings.setFolders(ids) } catch err { emit("refused", err) }
 }
 
 on translateTo(codes) {
     if count(codes) > 0 {
-        newsSettings.setTranslation(codes[0], filter(newsSettingsExceptions(settings), c => c != codes[0]))
+        try { await newsSettings.setTranslation(codes[0], filter(newsSettingsExceptions(settings), c => c != codes[0])) } catch err { emit("refused", err) }
     }
 }
 
 on doNotTranslate(codes) {
-    newsSettings.setTranslation(newsSettingsLanguage(settings), codes)
+    try { await newsSettings.setTranslation(newsSettingsLanguage(settings), codes) } catch err { emit("refused", err) }
+}
+
+on refused(err) {
+    if err != "cancelled" { ui.info(l10n("UnknownError")) }
 }
 
 FormPage(sections: [
     ["gap": sectionGap, "header": l10n("News.Settings.AddedHeader"), "footer": l10n("News.Settings.AddedFooter"), "rows": [
-        ["kind": "switch", "id": "archive", "title": l10n("News.Settings.IncludeArchived"), "on": !settings.excludeArchive],
+        ["kind": "switch", "id": "archive", "title": l10n("News.Settings.IncludeArchived"), "on": !settings.excludeArchive, "controlled": true],
         ["kind": "selector", "id": "folders", "title": l10n("News.Settings.Folders"), "value": newsSettingsFoldersValue(settings, folders)]]],
     ["header": l10n("News.Settings.TranslationHeader"), "footer": l10n("News.Settings.TranslationFooter"), "rows": [
-        ["kind": "switch", "id": "translate", "title": l10n("News.Settings.Translate"), "on": newsSettingsTranslating(settings)],
+        ["kind": "switch", "id": "translate", "title": l10n("News.Settings.Translate"), "on": newsSettingsTranslating(settings), "controlled": true],
         ["kind": "selector", "id": "translateTo", "title": l10n("News.Settings.TranslateTo"), "value": newsSettingsLanguageTitle(languages(), newsSettingsLanguage(settings)), "hidden": !newsSettingsTranslating(settings)],
         ["kind": "selector", "id": "doNotTranslate", "title": l10n("News.Settings.DoNotTranslate"), "value": newsSettingsExceptionsValue(settings, languages()), "hidden": !newsSettingsTranslating(settings)]]],
     ["footer": l10n("News.Settings.HiddenFooter"), "rows": [

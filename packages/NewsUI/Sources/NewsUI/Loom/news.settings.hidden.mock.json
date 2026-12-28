@@ -5,6 +5,8 @@
     {"peerId": 12, "title": "Private", "avatar": "peer:12", "username": ""}
   ]},
   "scenarios": {
+    "unhideRefused": {"libraries": {"newsSettings.setChannelHidden": {"error": "failed"}}},
+    "unhideLimit": {"libraries": {"newsSettings.setChannelHidden": {"error": "limit"}}},
     "more": {"state": {"nextOffset": "n1", "removing": [11]}},
     "loading": {"state": {"loading": true}},
     "empty": {"state": {"items": []}},

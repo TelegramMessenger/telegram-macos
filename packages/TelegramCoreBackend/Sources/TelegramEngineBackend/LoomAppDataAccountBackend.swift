@@ -1307,9 +1307,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setDefaultTimer(let inputSeconds):
             if let seconds = Int32(Value.int(inputSeconds).text) { privacyChanges.send(engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds), as: "globalTimer", for: ["globalTimer"]) }
         case .setArchiveField(let inputKey, let inputOn): if let field = LoomPrivacyChanges.archive[inputKey] { privacyChanges.edit(inputKey) { $0[keyPath: field] = inputOn } }
-        case .setNewsTranslation(let inputLanguage, let inputExceptions):
-            _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
-        case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
         case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
         default: break
@@ -1416,6 +1413,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 } |> take(1) |> mapToSignal { peer in visibility |> take(1) |> map { visibility in peer.flatMap { visibility.isVisible($0.id) ? $0 : nil } } }
                 |> castError(String.self) |> mapToSignal { peer -> Signal<String, String> in peer.map { .single(String($0.id.toInt64())) } ?? .fail("notFound") },
                 value: { .string($0) }, error: { $0 })
+        case .setNewsTranslation(let inputLanguage, let inputExceptions):
+            deliver(call, engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)))
+        case .setNewsInterests(let inputIds): deliver(call, engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))))
         case .setSavedTagTitle(let inputReaction, let inputTitle):
             guard let reaction = Self.reaction(Value.record(inputReaction)) else { return call.fail("invalid") }
             complete(call, engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: inputTitle.asString))
@@ -1634,6 +1634,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public func complete<T, E>(_ call: LoomCall, _ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> String = { _ in "failed" }, completed: @escaping () -> Value = { .null }) {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
+    }
+    private func deliver<T, E>(_ call: LoomCall, _ signal: Signal<T, E>) {
+        call.waiveTimeout()
+        _ = (signal |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { call.reply() })
     }
     public static func reaction(_ value: Value) -> MessageReaction.Reaction? {
         guard case let .record(fields) = value else { return nil }
