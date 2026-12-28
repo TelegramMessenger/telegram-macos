@@ -153,6 +153,13 @@ impl PreviewEdits {
     }
 
     fn offset(&self, index: i64) -> i64 {
+        if index <= self.ranges[0].start {
+            return index;
+        }
+        let last = self.ranges.len() - 1;
+        if index >= self.ranges[last].end {
+            return self.ends[last] + (index - self.ranges[last].end);
+        }
         match position(&self.ranges, |range| range.start < index) {
             0 => index,
             next => self.ends[next - 1] + (index - self.ranges[next - 1].end).max(0),

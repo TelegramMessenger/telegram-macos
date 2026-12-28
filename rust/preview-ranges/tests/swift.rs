@@ -2,6 +2,19 @@
 mod compare;
 
 #[test]
+fn offsets_before_between_and_after_edits() {
+    use telegram_preview_ranges::PreviewEdits;
+    let mut text = vec![97; 9];
+    let edits = PreviewEdits::new(&[(6..7, "xyz"), (2..4, "")], &mut text).unwrap();
+    let expected = [0, 1, 2, 2, 2, 3, 4, 7, 8, 9];
+    for (i, &a) in expected.iter().enumerate() {
+        for (j, &b) in expected.iter().enumerate() {
+            assert_eq!(edits.remap(i as i64..j as i64), (a < b).then_some(a..b));
+        }
+    }
+}
+
+#[test]
 fn answers_as_swift_recorded_them() {
     let mut count = 0;
     for line in include_str!("swift.txt").lines() {
