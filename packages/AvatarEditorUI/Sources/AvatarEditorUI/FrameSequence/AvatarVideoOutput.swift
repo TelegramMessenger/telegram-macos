@@ -9,7 +9,7 @@ enum AvatarVideoFrame<Buffer> {
 final class AvatarVideoOutput {
     let path = NSTemporaryDirectory() + "tgs_\(UUID().uuidString).mp4"
     private var completion: ((String?) -> Void)?
-    enum Phase { case idle, writing, finishing, succeeded, failed }
+    enum Phase { case idle, writing, succeeded, failed }
     var phase = Phase.idle
     var finished: Bool { phase == .succeeded || phase == .failed }
 
