@@ -153,7 +153,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
 
     private var global: Signal<Global, NoError> { globalNotificationSettings(postbox: context.account.postbox) }
     private var inApp: Signal<InAppNotificationSettings, NoError> { appNotificationSettings(accountManager: context.sharedContext.accountManager) }
-    var authorization: Signal<NotificationAuthorizationStatus, NoError> { (AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized)) |> distinctUntilChanged }
+    var authorization: Signal<NotificationAuthorizationStatus, NoError> { Signal<NotificationAuthorizationStatus, NoError>.single(.authorized) |> then(AppActions.perform(.notificationAuthorizationStatus, context) ?? .complete()) |> distinctUntilChanged }
     private var maxSaved: Signal<Int, NoError> {
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { NotificationSoundSettings.extract(from: $0).maxSavedCount } |> distinctUntilChanged
     }

@@ -1129,7 +1129,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         surface.navigationBar.onEmit = { [weak self] name, args in
             if name == "navigationBack" { self?.page?.executeReturn() }
             guard let self, name == "navigationAction", let id = args.first?.asString else { return }
-            if let source = self.navigationBarSource { source.performNavigationBarAction(id) } else { self.page?.handle("action", [.string(id)]) }
+            if let source = self.navigationBarSource { self.surface.navigationBar.performHeaderAction(id, navigation: true) { source.performNavigationBarAction(id) } } else { self.page?.handle("action", [.string(id)]) }
         }
         argumentsAction.add(appearanceSignal.start(next: { [weak self] _ in
             self?.surface.navigationBar.update(context: NavigationBarStyle.context())

@@ -106,6 +106,7 @@ component RankPill(text, tint) {
         .glass(radius: 10, tint: tint, tintAlpha: 0.55, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
 }
 component PeerHeaderAction(b, busy = false) {
+    let motion = b.menuMotion
     ZStack(alignment: .topLeading) {
         if b.tile == true {
             ZStack(alignment: .topLeading) {
@@ -122,8 +123,11 @@ component PeerHeaderAction(b, busy = false) {
             }.frame(width: 54, height: 54)
                 .glass(radius: 27, tint: b.tint, tintAlpha: b.tintAlpha, shadow: true, border: true, interactive: true, ancestorPress: true)
                 .margin(leading: b.circleX, top: 0)
+                .opacity(motion.open == true ? 0 : 1)
+                .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                 .id("peerHeader:action:" + b.id + ":shape")
             ProfileIdentityText(text: b.title, size: 13, weight: "regular", ink: b.ink, lines: 1, align: "center").padding(h: 2, v: 3)
+                .opacity(motion.open == true ? 0 : 1)
                 .frame(width: b.textW + 4, height: b.textH + 6).margin(leading: b.textX - 2, top: b.textY - 3).accessibility(role: "none")
         }
     }.frame(width: b.w, height: b.h).background(b.tile == true ? "clear" : nil)

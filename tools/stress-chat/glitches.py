@@ -48,20 +48,27 @@ def difference(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
-def visible_gap(a, b, c, n):
-    before, after = a.rows[n], c.rows[n]
-    if None in (a.offset, b.offset, c.offset):
-        return min(before.y, after.y) > 0 and max(before.y, after.y) + before.height < b.height and abs(before.y - after.y) < 4
-    if not (0 < before.y < a.height - before.height and 0 < after.y < c.height - after.height):
-        return False
-    top_from_bottom = a.height + a.offset - before.y
-    if abs(c.height + c.offset - after.y - top_from_bottom) >= 4 or abs(after.height - before.height) >= 1:
-        return False
-    top = b.height + b.offset - top_from_bottom
-    bottom = top + before.height
-    if not 0 < top < bottom < b.height:
-        return False
-    return all(min(bottom, row.y + row.height) - max(top, row.y) < 1 for row in b.rows.values())
+@dataclass
+class RowGap:
+    row: Row
+    top_from_bottom: float
+    before: str
+    during: str
+    time: float
+    gesture: str
+
+    def empty_in(self, frame):
+        top = frame.height + frame.offset - self.top_from_bottom
+        bottom = top + self.row.height
+        if not 0 < top < bottom < frame.height:
+            return False
+        return all(min(bottom, row.y + row.height) - max(top, row.y) < 1 for row in frame.rows.values())
+
+    def restored_in(self, frame):
+        row = frame.rows[self.row.id]
+        return (0 < row.y < frame.height - row.height
+                and abs(frame.height + frame.offset - row.y - self.top_from_bottom) < 4
+                and abs(row.height - self.row.height) < 1)
 
 
 def bubble_follows(a, b, n, pin_motion, anchor_motion):
@@ -96,6 +103,29 @@ class Detector:
         self.reported = {}
         self.direction = 0
         self.empty = set()
+        self.gaps = {}
+
+    def check_gaps(self, a, b, c, flag):
+        if None in (a.offset, b.offset, c.offset):
+            self.gaps.clear()
+            for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
+                before, after = a.rows[n], c.rows[n]
+                if (min(before.y, after.y) > 0 and max(before.y, after.y) + before.height < b.height
+                        and abs(before.y - after.y) < 4):
+                    flag("blank row", before)
+            return
+        for n in sorted(a.rows.keys() - b.rows.keys()):
+            row = a.rows[n]
+            if 0 < row.y < a.height - row.height:
+                top = a.height + a.offset - row.y
+                self.gaps[n] = RowGap(row, top, a.image, b.image, b.time, b.gesture)
+        for n, gap in list(self.gaps.items()):
+            if not gap.empty_in(b):
+                del self.gaps[n]
+            elif n in c.rows:
+                if gap.restored_in(c):
+                    flag("blank row", gap.row, gap)
+                del self.gaps[n]
 
     def add(self, frame):
         self.frames.append(frame)
@@ -107,23 +137,24 @@ class Detector:
             return
         central = min((b.rows or a.rows).values(), key=lambda row: abs(row.y + row.height / 2 - b.height / 2))
 
-        def flag(name, row=central):
+        def flag(name, row=central, gap=None):
             key = (name, row.id)
-            if b.time - self.reported.get(key, -10) < 0.3:
+            time = gap.time if gap else b.time
+            if time - self.reported.get(key, -10) < 0.3:
                 return
-            self.reported[key] = b.time
-            self.findings.append(dict(fault=name, time=round(b.time, 4), id=row.id, kind=row.kind,
-                                      gesture=b.gesture, images=[a.image, b.image, c.image]))
+            self.reported[key] = time
+            self.findings.append(dict(fault=name, time=round(time, 4), id=row.id, kind=row.kind,
+                                      gesture=gap.gesture if gap else b.gesture,
+                                      images=[gap.before, gap.during, c.image] if gap else [a.image, b.image, c.image]))
 
         if not b.rows:
             flag("blank history")
             self.motion.clear()
+            self.gaps.clear()
             return
         if b.paced and b.time - a.time > 0.025:
             flag("late frame")
-        for n in sorted((a.rows.keys() & c.rows.keys()) - b.rows.keys()):
-            if visible_gap(a, b, c, n):
-                flag("blank row", a.rows[n])
+        self.check_gaps(a, b, c, flag)
         common = sorted(a.rows.keys() & b.rows.keys())
         shifts = {}
         growth = 0
@@ -317,15 +348,22 @@ def analyze(folder, trace):
     total = 0
     detector = Detector()
     for name, samples in trace["groups"]:
+        pending_blank = None
         if detector.frames:
             previous = detector.frames[-1]
             if previous.gesture != "turn-up" or name != "turn-down":
+                if not previous.rows:
+                    pending_blank = detector
                 detector = Detector()
                 if not samples[0][8]["rows"]:
                     detector.add(previous)
         for frame in decode(samples, folder / "frames", trace["plan"]):
             total += 1
             frame.gesture = name
+            if pending_blank is not None:
+                pending_blank.add(frame)
+                findings.extend(pending_blank.findings)
+                pending_blank = None
             detector.add(frame)
         findings.extend(detector.findings)
         detector.findings.clear()

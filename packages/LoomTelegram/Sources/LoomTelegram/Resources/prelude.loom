@@ -2483,15 +2483,20 @@ component NavigationBarContent(bar, width, height, leading = 0) {
             Spacer()
             HStack(spacing: 10, alignment: .center) {
                 for a in actions key a.id {
+                    let motion = bar.menuMotion.anchor == "navigation.action." + a.id ? bar.menuMotion : nil
                     if (a.title ?? "") != "" {
                         TextButton(title: a.title, size: 14, weight: a.style == "plain" ? "regular" : "medium", color: ink, padH: 20, height: 40, enabled: a.enabled != false, loading: a.loading == true)
                             .frame(minWidth: a.loading == true ? 40 : nil).glass(radius: 999, tint: bar.tint, interactive: true)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? a.title).id("navigation.action." + a.id)
                     } else if bar.tint != nil {
                         ImageButton(image: a.image, width: 40, height: 40, enabled: a.enabled != false, hardImage: true).glass(radius: 999, tint: bar.tint, interactive: true)
+                            .opacity(motion.open == true ? 0 : 1)
+                            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
                     } else {
                         BarImageButton(image: a.image, enabled: a.enabled != false)
+                            .opacity(motion.open == true ? 0 : 1)
+                            .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                             .onTap { emit("navigationAction", a.id) }.accessibility(label: a.label ?? "").id("navigation.action." + a.id)
                     }
                 }

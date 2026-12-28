@@ -54,9 +54,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     private var lastBarLayoutLeftInset: CGFloat?
 
     public func barFacts(for width: CGFloat) -> LoomRecord {
-        func number(_ value: CGFloat?) -> Value {
-            value.map { .double(Double($0)) } ?? .null
-        }
+        func number(_ value: CGFloat?) -> Value { value.map { .double(Double($0)) } ?? .null }
         let presentation = chatInteraction.presentation
         return [
             "w": number(width), "inset": number(leftSideInset), "back": .bool(hasBackButton), "close": .bool(isCloseButton),
@@ -154,11 +152,13 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         case "menu":
             let current = Platform.current.input.currentEvent
             guard let menu = menuContextMenu?() else { return }
-            let button = view.popoverAnchor(id: "cluster|menu", slot: "menu")
+            let id = route["anchorX"] == nil ? "glass.cluster" : "cluster|menu"
+            let rect = view.element(id: id).map { view.rect(of: $0) } ?? view.frame(ofElement: id) ?? view.activeElement.map { view.rect(of: $0) }
+            let button = rect.map { view.popoverAnchor(frame: $0, slot: "menu") }
             guard let event = current?.kind == .mouseUp || current?.kind == .mouseDown ? current : button?.centeredMenuEvent() else { return }
             if let x = route["anchorX"]?.asInt, let y = route["anchorY"]?.asInt {
                 menu.options.trailingAnchor = CGPoint(x: x, y: y)
-            }
+            } else if button != nil { menu.options.glassSource = view }
             LoomMenuHost.present(menu, event: event, for: button ?? view)
         case "infoPanel": infoHandler?()
         case "sidePanel":
