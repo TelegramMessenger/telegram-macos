@@ -335,10 +335,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .auction(let inputGiftId): return auction(Int64(inputGiftId))
         case .receipt(let inputPeerId, let id):
             guard let peerId = peerId((inputPeerId.map(Value.string) ?? .null)) else { return nil }
-            let receipt: Signal<BotPaymentReceipt, NoError> = engine.payments.requestBotPaymentReceipt(messageId: cloudMessage(peerId, id)) |> take(1) |> `catch` { _ in .complete() }
-            return visible(peerId, receipt |> mapToSignal { [engine] receipt in
-                engine.data.get(EngineItem.Peer.Peer(id: receipt.botPaymentId)) |> map { bot in LoomAppDataUpdate(Self.receipt(receipt, bot: bot)) }
-            })
+            return visible(peerId, engine.payments.requestBotPaymentReceipt(messageId: cloudMessage(peerId, id)) |> take(1) |> mapToSignal { [engine] receipt in
+                engine.data.get(EngineItem.Peer.Peer(id: receipt.botPaymentId)) |> map { bot in LoomAppDataUpdate(Self.receipt(receipt, bot: bot)) } |> castError(RequestBotPaymentReceiptError.self)
+            } |> `catch` { _ in .single(LoomAppDataUpdate(["failed": true])) })
         case .canSend:
             return hooks.chatLocation |> mapToSignal { [data = engine.data] id, thread -> Signal<Bool, NoError> in
                 guard let id else { return .single(false) }

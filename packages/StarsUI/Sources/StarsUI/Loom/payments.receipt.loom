@@ -59,6 +59,8 @@ Screen {
         SectionGap()
         if receipt == nil {
             Card { LoadingRow().id("loading") }
+        } else if receipt.failed == true {
+            Card { Row(id: "failed", enabled: false) { RowTitle(text: l10n("UnknownError"), enabled: false) } }
         } else {
             let tip = receipt.tip == nil ? [] : [["label": l10n("Payments.Receipt.Tip"), "amount": receipt.tip]]
             let prices = receipt.prices + (receipt.shipping?.prices ?? []) + tip
