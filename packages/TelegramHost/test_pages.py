@@ -735,6 +735,15 @@ final class Host {
                 self.assertNotIn("| Machine |", text)
                 self.assertNotIn(long + "”", text)
 
+    def test_report_cells_keep_pipes_backslashes_and_line_breaks_in_one_row(self):
+        sample = r"macOS | left\|right" + "\r\nnext\rlast\nend"
+        results = self.follow("page-opens a", shown("a", 1, text=sample), "page-closed a", "page-end")[0].results
+        with patch.object(pages.sys, "platform", "linux"):
+            report = pages.table({"a": {"id": "a"}}, {}, {"day": results, "night": results}, {}, Code())
+        rendered = r"macOS \| left\\\|right next last end"
+        self.assertIn(f"| {rendered} | 1: `a` |", report.splitlines())
+        self.assertIn(f"| `a` | yes | one text: “{rendered}” |  |  |  |  |", report.splitlines())
+
     def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
         requests, lists = [{"id": "a"}, {"id": "b"}], []
 

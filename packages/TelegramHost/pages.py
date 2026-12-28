@@ -457,7 +457,8 @@ def row(page, header, source, code, locate=None, needed=None):
 
 
 def cell(text):
-    return str(text).replace("|", "\\|").replace("\n", " ")
+    escaped = str(text).replace("\\", "\\\\").replace("|", "\\|")
+    return re.sub(r"\r\n?|\n", " ", escaped)
 
 
 def names(items):
