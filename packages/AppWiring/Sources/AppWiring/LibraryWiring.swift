@@ -333,12 +333,11 @@ public enum AppLibrary {
                     guard !peers.isEmpty else { return .single([]) }
                     return combineLatest(peers.map { context.account.viewTracker.peerView($0.peer.id) }) |> map { Array(zip(peers, $0)) }
                 }
-            let selected = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: context.peerId))
             var current = ""
-            let disposable = (combineLatest(channels, selected) |> deliverOnMainQueue).start(next: { channels, selected in
-                if case let .known(value) = selected { current = value.map { String($0.peerId.toInt64()) } ?? "" }
-                avatars?.update(channels.map { peerViewMainPeer($0.1) ?? $0.0.peer._asPeer() })
-                let records: [Value] = channels.map { channel, view in
+            var latestChannels: [(TelegramAdminedPublicChannel, PeerView)] = []
+            func publish() {
+                avatars?.update(latestChannels.map { peerViewMainPeer($0.1) ?? $0.0.peer._asPeer() })
+                let records: [Value] = latestChannels.map { channel, view in
                     let peer = channel.peer._asPeer()
                     return .record([
                         "id": .string(String(peer.id.toInt64())),
@@ -349,7 +348,16 @@ public enum AppLibrary {
                     ])
                 }
                 update(.record(["ready": .bool(true), "selected": .string(current), "channels": .list(records)]))
-            })
+            }
+            let disposable = DisposableSet()
+            disposable.add((channels |> deliverOnMainQueue).start(next: { channels in
+                latestChannels = channels
+                publish()
+            }))
+            disposable.add((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: context.peerId)) |> deliverOnMainQueue).start(next: { selected in
+                if case let .known(value) = selected { current = value.map { String($0.peerId.toInt64()) } ?? "" }
+                publish()
+            }))
             return { disposable.dispose() }
         }
         accountAction("account.setPersonalChannel") { context, args, _ in
