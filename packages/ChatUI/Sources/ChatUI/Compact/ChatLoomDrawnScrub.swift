@@ -1,7 +1,6 @@
 import Foundation
 import ChatCore
 import TelegramMedia
-import Postbox
 import TelegramContext
 import TelegramCore
 
@@ -33,13 +32,13 @@ enum ChatLoomDrawnScrub {
             guard let parent = item.message, let controller = APController.current(item.context),
                   let song = controller.currentSong else { return false }
             let richPrefix = voice("rt")
-            var resource: MediaResourceId?
+            var rich: TelegramMediaFile?
             if id.hasPrefix(richPrefix) {
                 guard let index = Int(id.dropFirst(richPrefix.count)), let host = item as? ChatCompactTextItem,
                       let file = host.richMedia(index)?.media as? TelegramMediaFile else { return false }
-                resource = file.resource.id
+                rich = file
             }
-            guard ChatLoomDrawnRichPlayback.matches(song, stableId: parent.chatStableId, resource: resource) else { return false }
+            guard ChatLoomDrawnRichPlayback.matches(song, stableId: parent.chatStableId, resource: rich?.resource.id) else { return false }
             var paused = false
             if case .playing = song.state {
                 _ = controller.pause()
