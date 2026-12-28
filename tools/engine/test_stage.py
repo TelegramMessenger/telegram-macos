@@ -45,7 +45,16 @@ class FolderTests(unittest.TestCase):
 class NewlineTests(FolderTests):
     def test_text_gets_unix_newlines_and_binary_data_stays(self):
         self.assertEqual(files.unix_newlines(b"a\r\nb\rc\n"), b"a\nb\rc\n")
+        self.assertEqual(files.unix_newlines(b"a\rb\r"), b"a\rb\r")
         self.assertEqual(files.unix_newlines(b"\x89PNG\r\n\0"), b"\x89PNG\r\n\0")
+
+    def test_unix_text_skips_replacement(self):
+        class UnixText(bytes):
+            def replace(self, *args):
+                raise AssertionError("unexpected replacement")
+
+        text = UnixText(b"a\nb\n")
+        self.assertIs(files.unix_newlines(text), text)
 
     def test_reading_and_writing_never_adds_carriage_returns(self):
         path = self.put("strings", "\ufeffключ\r\n".encode("utf-16-le"))
