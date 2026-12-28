@@ -118,6 +118,14 @@ final class FixtureMovieWriter: PlatformMovieWriter {
 
     init(_ format: PlatformMovieFormat) { self.format = format }
 
+    func holdFirstFrame(_ started: DispatchSemaphore, _ resume: DispatchSemaphore) {
+        onFrame = { [weak self] in
+            guard self?.frames.count == 1 else { return }
+            started.signal()
+            resume.wait()
+        }
+    }
+
     func append(_ frame: PlatformVideoFrame, at time: PlatformVideoTime) -> PlatformMovieAnswer {
         if refusals > 0 {
             refusals -= 1
