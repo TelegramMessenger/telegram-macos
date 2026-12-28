@@ -190,13 +190,6 @@ public final class DeveloperPairings {
         private enum CodingKeys: String, CodingKey {
             case name, date, hash
         }
-
-        init(name: String, date: Date, hash: Data, remembered: Bool) {
-            self.name = name
-            self.date = date
-            self.hash = hash
-            self.remembered = remembered
-        }
     }
 
     private let folder: DeveloperDirectory

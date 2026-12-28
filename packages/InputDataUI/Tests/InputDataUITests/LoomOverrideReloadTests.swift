@@ -46,13 +46,6 @@ final class LoomOverrideReloadTests: XCTestCase {
         try Data(text.utf8).write(to: directory.appendingPathComponent("test.reload.loom"), options: .atomic)
     }
 
-    private func wait(_ timeout: TimeInterval = 5, until condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-    }
-
     func testOpeningAScreenWithAnOverrideDoesNoMainThreadCompileAndEditsReloadLive() throws {
         try writeOverride("first")
         let environment = environment()

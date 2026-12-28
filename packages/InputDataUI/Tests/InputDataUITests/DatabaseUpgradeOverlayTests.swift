@@ -41,8 +41,7 @@ final class DatabaseUpgradeOverlayTests: XCTestCase {
         XCTAssertTrue(texts(view).contains("40%"), "\(texts(view))")
 
         DatabaseUpgradeOverlay.existing(in: window)?.dismiss()
-        let limit = Date(timeIntervalSinceNow: 5)
-        while view.window != nil, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        wait { view.window == nil }
         XCTAssertNil(view.window)
         XCTAssertNil(DatabaseUpgradeOverlay.existing(in: window))
     }

@@ -106,8 +106,7 @@ final class LoomInlinePeerAvatarTests: XCTestCase {
     }
 
     private func wait(_ what: String, _ done: () -> Bool) {
-        let limit = Date().addingTimeInterval(20)
-        while !done(), Date() < limit { settle(0.02) }
+        wait(20, until: done)
         XCTAssertTrue(done(), what)
     }
 

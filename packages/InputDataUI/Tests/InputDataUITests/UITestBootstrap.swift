@@ -87,6 +87,15 @@ enum UITestBootstrap {
     }
 }
 
+extension XCTestCase {
+    func wait(_ timeout: TimeInterval = 10, until condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
+}
+
 enum LoomTestFixtures {
     static var packages: URL {
         var path = URL(fileURLWithPath: #filePath)
