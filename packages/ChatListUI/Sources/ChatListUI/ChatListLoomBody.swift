@@ -189,7 +189,8 @@ final class ChatListLoomBody {
     var onReorder: ((String, String, Bool) -> LoomDialogWindow.Move?)?
     private(set) var entries: [String: AppearanceWrapperEntry<UIChatListEntry>] = [:]
     private(set) var legacy: [String: ChatListRow] = [:]
-    private(set) var selectedKey: String?
+    private(set) var selectedKey: String? { didSet { closedKey = selectedKey == nil ? oldValue : nil } }
+    private var closedKey: String?
     private var navigationEntryId: UIChatListEntryId?
     private(set) var shownPagingSnapshot: ChatListPagingSnapshot?
     private var shownFolderId = ChatListFilter.allChats.folderSharingId
@@ -673,15 +674,14 @@ final class ChatListLoomBody {
     }
 
     func moveHighlight(_ step: Int, in view: LoomView, canHighlight: (String) -> Bool) {
-        let previous = highlightedKey
+        let previous = highlightedKey ?? (abs(step) == 1 ? closedKey : nil)
         let direction = step.signum()
-        guard !order.isEmpty, step != 0 else { return }
-        guard let index = previous.flatMap({ order.firstIndex(of: $0) }) ?? (step > 0 ? -1 : step < -1 ? order.count : nil) else { return }
+        guard !order.isEmpty, step != 0, let index = previous.flatMap({ order.firstIndex(of: $0) }) ?? (step > 0 ? -1 : step < -1 ? order.count : nil) else { return }
         let start = min(max(index + step, 0), order.count - 1)
         let walk = abs(step) == 1 ? stride(from: index + direction, to: direction > 0 ? order.count : -1, by: direction)
             : stride(from: start, to: index, by: -direction)
         let keys = walk.lazy.map { self.order[$0] }
-        guard let key = keys.first(where: { $0 != selectedKey && isChatRow($0) && canHighlight($0) }) else { return }
+        guard let key = keys.first(where: { $0 != selectedKey && isChatRow($0) && canHighlight($0) }) ?? (highlightedKey == nil ? previous : nil) else { return }
         highlight(key)
         ChatListKeyboardSelection.reveal(key, in: view, topInset: spaceHeight, highlightDirection: direction, previous: previous)
     }

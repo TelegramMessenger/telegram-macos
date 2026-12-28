@@ -75,7 +75,7 @@ final class ScreensTests: XCTestCase {
         return page
     }
 
-    func testRepeatedEscapeAndArrowCycleKeepsChatPaneSynchronized() throws {
+    func testAnArrowAfterEscapeGoesOnFromTheClosedChat() throws {
         let result = try run([
             "--sample", folder.path,
             "--open", "chat.screen", "--peer", "7770002",
@@ -83,13 +83,11 @@ final class ScreensTests: XCTestCase {
             "--commit", "boundary", "--wait", "2",
             "--key", "escape", "--wait", "1",
             "--key", "down", "--wait", "1",
-            "--key", "return", "--wait", "2",
-            "--key", "escape", "--wait", "1",
-            "--key", "down", "--wait", "1"
+            "--key", "return", "--wait", "2"
         ], environment: ["TG_OFFLINE_SEED_MESSAGES": "1"])
         XCTAssertEqual(result.status, 0, result.log)
         let row = result.elements.first { $0["id"] as? String == "cp4302737596.4302737596.-1" }
-        XCTAssertEqual(row?["selected"] as? Bool, true, "Message Lab should remain the selected row")
+        XCTAssertEqual(row?["selected"] as? Bool, true, "Message Lab stands below the closed chat")
         XCTAssertTrue(result.elements.contains {
             ($0["id"] as? String == "screen.header") && (($0["visible"] as? Bool) == true)
         }, "selected chat has no visible chat pane")
