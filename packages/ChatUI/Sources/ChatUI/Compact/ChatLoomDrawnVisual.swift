@@ -560,12 +560,13 @@ struct ChatLoomVisualBubble {
         if let file, file.isVideo, size.height > accessoryMinHeight, let status {
             let isStreamable = !parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed) && file.isStreamable && !isHLS
             let isCompact = parent.groupingKey != nil || file.isAnimated || size.width < 200 || isHLS
-            let playerStatus = cell.player.flatMap { store.playerStatus($0.source) }
-            if case .playing? = playerStatus?.status { store.tick(key) }
-            var isBuffering = false
-            if case .buffering? = playerStatus?.status, current?.authentic != .Local { isBuffering = true }
-            cell.accessory = accessory(file: file, parent: parent, status: status.authentic, width: size.width - 10, controls: isStreamable,
-                                       compact: isCompact, player: playerStatus, buffering: isBuffering)
+            func badge(_ player: MediaPlayerStatus?) -> Value? {
+                var isBuffering = false
+                if case .buffering? = player?.status, current?.authentic != .Local { isBuffering = true }
+                return accessoryBadge(file: file, parent: parent, status: status.authentic, width: size.width - 10, controls: isStreamable,
+                                      compact: isCompact, player: player, buffering: isBuffering)
+            }
+            cell.accessory = accessory(cell.player.map { store.playerBadge($0.source, runs: !file.isAnimated, badge) } ?? badge(nil))
         }
 
         if isSpoiler, isSensitive {
@@ -955,6 +956,7 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
     private var players: [String: ChatLoomVisualPlayerConfig] = [:]
     private var playerKeys: [String: Int] = [:]
     private var playerStatuses: [String: MediaPlayerStatus] = [:]
+    private var playerBadges: [String: (shown: Value?, runs: Bool, make: (MediaPlayerStatus?) -> Value?)] = [:]
     private var playing: Set<String> = []
     private let layers = NSHashTable<ChatLoomVisualPlayerLayer>.weakObjects()
     private var ticking: Set<Int> = []
@@ -1027,22 +1029,34 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
         players[source]
     }
 
-    func playerStatus(_ source: String) -> MediaPlayerStatus? {
-        playerStatuses[source]
+    func playerBadge(_ source: String, runs: Bool, _ make: @escaping (MediaPlayerStatus?) -> Value?) -> Value? {
+        let shown = make(playerStatuses[source])
+        playerBadges[source] = (shown, runs, make)
+        if isBadgeRunning(source) { startTicker() }
+        return shown
+    }
+
+    private func isBadgeRunning(_ source: String) -> Bool {
+        guard case .playing? = playerStatuses[source]?.status else { return false }
+        return playerBadges[source]?.runs == true
+    }
+
+    private func isBadgeStale(_ source: String) -> Bool {
+        playerBadges[source].map { $0.make(playerStatuses[source]) != $0.shown } ?? false
     }
 
     func playerChanged(_ source: String, status: MediaPlayerStatus) {
-        let previous = playerStatuses[source]
-        playerStatuses[source] = status
-        guard let key = playerKeys[source] else { return }
-        if previous == nil {
+        let isFirst = playerStatuses.updateValue(status, forKey: source) == nil
+        if isBadgeRunning(source) { startTicker() }
+        guard let key = playerKeys[source], isBadgeStale(source) else { return }
+        if isFirst {
             schedule(key)
             return
         }
-        guard !playerThrottled.contains(key) else { return }
-        playerThrottled.insert(key)
+        guard playerThrottled.insert(key).inserted else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.playerInterval) { [weak self] in
-            guard let self, self.playerThrottled.remove(key) != nil else { return }
+            guard let self, self.playerThrottled.remove(key) != nil,
+                  self.playerKeys.contains(where: { $0.value == key && self.isBadgeStale($0.key) }) else { return }
             self.schedule(key)
         }
     }
@@ -1087,6 +1101,10 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
 
     func tick(_ key: Int) {
         ticking.insert(key)
+        startTicker()
+    }
+
+    private func startTicker() {
         guard ticker == nil else { return }
         let ticker = PlatformTimer.runLoop(after: 1, repeats: true) { [weak self] _ in
             self?.fireTicks()
@@ -1097,14 +1115,17 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
 
     private func fireTicks() {
         let live = owner?.realizedKeys ?? []
-        let keys = ticking.intersection(live)
+        let running = playerBadges.keys.filter { isBadgeRunning($0) && playerKeys[$0].map(live.contains) == true }
+        let stale = running.filter(isBadgeStale)
+        for source in stale { playerBadges[source] = nil }
+        let keys = ticking.intersection(live).union(stale.compactMap { playerKeys[$0] })
         ticking.removeAll()
-        if keys.isEmpty {
+        if !keys.isEmpty {
+            refresh?(keys)
+        } else if running.isEmpty {
             ticker?.invalidate()
             ticker = nil
-            return
         }
-        refresh?(keys)
     }
 
     deinit {
@@ -1130,6 +1151,7 @@ final class ChatLoomVisualStore: LoomLayeredImageSource {
             playerKeys[source] = nil
             players[source] = nil
             playerStatuses[source] = nil
+            playerBadges[source] = nil
             playing.remove(source)
         }
         timerOrigins = timerOrigins.filter { live.contains($0.key) }

@@ -4,7 +4,7 @@ import XCTest
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia; import OnDeviceSpeech
+import TelegramMedia; import OnDeviceSpeech; import MediaPlayerCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatUI
 
@@ -169,6 +169,50 @@ extension ChatHistoryMediaModeTests {
             for _ in 0 ..< 250 where cell()?.player == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
             XCTAssertNotNil(cell()?.player)
             XCTAssertEqual(cell()?.accessory?.text.attributedString.string, "01:05", "the length waits for the player")
+        }
+    }
+
+    func testAPlayerReportBringsTheRowUpAgainOnlyForAnotherBadge() throws {
+        try cardContext { context, peer, _ in
+            let kinds: [(id: Int64, attributes: [TelegramMediaFileAttribute], label: String)] = [(52, [], "01:01"), (53, [.Animated], "GIF")]
+            for (id, attributes, label) in kinds {
+                let isRunning = attributes.isEmpty, resource = LocalFileMediaResource(fileId: id)
+                let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
+                let parent = cardMessage(chat: peer, media: [video]), parameters = ChatMediaLayoutParameters(presentation: .Empty, media: video)
+                context.account.postbox.mediaBox.storeResourceData(resource.id, data: Data([0]), synchronous: true)
+                let owner = ChatLoomDrawnRows(textOffset: 0), store = owner.visual, lifetime = NSObject()
+                owner.begin(lifetime, key: 1, revision: 1, palette: 0, candidate: .surface(.null))
+                var prepared = 0, shown: String?
+                func prepare() -> ChatLoomVisualBubble.Cell? {
+                    let cell = ChatLoomVisualBubble.mediaCell(video, parent: parent, frame: CGRect(x: 0, y: 0, width: 320, height: 180), flags: nil, parameters: parameters, grouped: false, groupWidth: 320, isPaid: false, context: context, key: 1, store: store)
+                    shown = cell?.accessory?.text.attributedString.string
+                    return cell
+                }
+                func pass(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+                for _ in 0 ..< 250 where prepare()?.player == nil { pass(0.02) }
+                let source = try XCTUnwrap(prepare()?.player?.source)
+                pass(0.4)
+                store.attach(refresh: { _ in prepared += 1; _ = prepare() })
+                func report(_ time: Double) {
+                    store.playerChanged(source, status: MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: 65, dimensions: .zero, timestamp: time, baseRate: 1, volume: 0, seekId: 0, status: .playing))
+                }
+                report(3.01)
+                pass(0.05)
+                XCTAssertEqual(prepared, isRunning ? 1 : 0, label)
+                for step in 1 ... 60 {
+                    report(3.01 + Double(step) / 300)
+                    pass(0.01)
+                }
+                pass(0.55)
+                XCTAssertEqual(prepared, isRunning ? 1 : 0, "\(label): 60 reports in one second")
+                XCTAssertEqual(shown, label)
+                report(10.1)
+                pass(0.6)
+                XCTAssertEqual(prepared, isRunning ? 2 : 0, "\(label): another second")
+                pass(2.2)
+                XCTAssertEqual(prepared > 2, isRunning, "\(label): time goes on without a report")
+                owner.end(lifetime)
+            }
         }
     }
 }

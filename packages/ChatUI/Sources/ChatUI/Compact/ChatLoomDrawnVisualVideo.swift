@@ -48,8 +48,12 @@ extension ChatLoomVisualBubble {
 
     static let sensitiveIcon: LoomPixelImage = themeImage(.iconMediaSensitiveContent).precomposed(.white)
 
-    static func accessory(file: TelegramMediaFile, parent: Message, status: MediaResourceStatus, width: CGFloat,
-                          controls: Bool, compact: Bool, player: MediaPlayerStatus? = nil, buffering: Bool = false) -> Accessory? {
+    static func accessory(file: TelegramMediaFile, parent: Message, status: MediaResourceStatus, width: CGFloat, controls: Bool, compact: Bool) -> Accessory? {
+        accessory(accessoryBadge(file: file, parent: parent, status: status, width: width, controls: controls, compact: compact, player: nil, buffering: false))
+    }
+
+    static func accessoryBadge(file: TelegramMediaFile, parent: Message, status: MediaResourceStatus, width: CGFloat,
+                               controls: Bool, compact: Bool, player: MediaPlayerStatus?, buffering: Bool) -> Value? {
         let facts: Value = ["width": .double(width), "controls": .bool(controls), "compact": .bool(compact), "buffering": .bool(buffering),
                             "duration": .double(Double(file.videoDuration)), "animated": .bool(file.isVideo && file.isAnimated),
                             "streamable": .bool(file.isStreamable), "bytes": .int(Int(file.elapsedSize))]
@@ -60,7 +64,11 @@ extension ChatLoomVisualBubble {
                     "duration": .double(player.duration), "timestamp": .double(player.timestamp), "rate": .double(Double(player.baseRate))]
         } ?? .null
         let transfer = ChatLoomDrawnAudioLive.transferFacts(status, message: parent)
-        guard case let .record(m)? = accessoryLayout.value("measure", [facts, transfer, playback], slot: "layout"),
+        return accessoryLayout.value("measure", [facts, transfer, playback], slot: "layout")
+    }
+
+    static func accessory(_ badge: Value?) -> Accessory? {
+        guard case let .record(m)? = badge,
               let string = m["text"]?.asString, let width = m["limit"]?.asFiniteDouble else { return nil }
         let image: LoomPixelImage?
         switch m["control"]?.asString {
