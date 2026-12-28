@@ -251,6 +251,26 @@ test "Return and Tab choose the highlighted person in the search by sender" {
     expectCall("ui.pass", count: 1)
 }
 
+test "Return opens the message reached with the arrows from the current match" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[
+        ["id": "a", "kind": "message", "detail": "First"],
+        ["id": "b", "kind": "message", "detail": "Second"],
+        ["id": "c", "kind": "message", "detail": "Third"]
+    ], "searchMessages", 0, true, "query"])
+    handle("navKey", args: ["down"])
+    handle("navKey", args: ["down"])
+    expect(selected == "c")
+    expectCall("ui.revealMinimal", args: ["c", "top"], count: 1)
+    handle("update", args: [rows + [["id": "d", "kind": "message", "detail": "Fourth"]], "searchMessages", 0, false, "query"])
+    handle("placed")
+    expect(selected == "c")
+    expectCall("ui.reveal", count: 0)
+    handle("navKey", args: ["up"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["b", false, ""], count: 1)
+}
+
 test "Appending search results keeps the selection without revealing it again" {
     set(width: 400, highlightOnly: true)
     handle("update", args: [[["id": "a", "kind": "message", "detail": "First"]], "searchMessages", 0, true, "query"])
