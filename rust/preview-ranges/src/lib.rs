@@ -73,6 +73,9 @@ impl PreviewEdits {
             free = 0..range.start;
             ranges.push(range);
             indices.push(index);
+            if free.end == 0 {
+                break;
+            }
         }
         if ranges.is_empty() {
             return None;
