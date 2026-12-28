@@ -104,6 +104,24 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(made.count, 2)
     }
 
+    @available(macOS 12, *)
+    func testAChatWindowAsksBeforeItDropsTheChangesToASentMessage() throws {
+        try open(accounts: 1)
+        ChatLoomScreens.register()
+        let context = parents[0], message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: friend, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Sent", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        for changed in [false, true] {
+            request(friend)
+            let own = try XCTUnwrap(made.last), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil, editing: message)
+            let sheet = try XCTUnwrap(LoomScreens.modal("chat.rich_editor", context: context, state: ["isEditing": true], native: ["session": session]))
+            XCTAssertTrue(LoomScreens.present(sheet, for: own, style: .overlay.animated(false)))
+            defer { LoomModals.closeAll(in: own) }
+            session.handleAppear()
+            if changed { session.editor.canvas.insert(" more", replacing: NSRange(location: NSNotFound, length: 0)) }
+            own.close()
+            XCTAssertEqual(own.isVisible, changed, "Only the changes to a sent message are asked about")
+        }
+    }
+
     func testAWindowWithAnUnsentSheetStaysUntilTheRemovalIsFinal() throws {
         try open(accounts: 1)
         let removals = PendingChatRemovals.get(parents[0])
