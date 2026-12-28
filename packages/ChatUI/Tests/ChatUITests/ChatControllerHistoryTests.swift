@@ -984,7 +984,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testAForwardAndAnArticleKeepThePriceTheRepeatAndTheSilence() throws {
+    func testAForwardAndAnArticleKeepEverythingThatWasChosenForThem() throws {
         let price = StarsAmount(value: 10, nanos: 0), daily = ChatInteraction.Schedule(date: Date(timeIntervalSinceNow: 3600), repeatPeriod: 86_400)
         let article = InstantPage(blocks: [.heading(text: .plain("News"), level: 1), .paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
         FastSettings.toggleChannelMessagesMuted(anna.id)
@@ -998,6 +998,7 @@ extension ChatHistoryMediaModeTests {
                     $0.starsState = .init(flags: [], balance: .init(value: 100, nanos: 0), subscriptions: [], canLoadMoreSubscriptions: false, transactions: [], canLoadMoreTransactions: false, isLoading: false)
                 }
             }
+            if count == 1 { interaction.update { $0.updatedInterfaceState { $0.withUpdatedMessageEffect(.init(effect: effect, fromRect: nil)).withUpdatedSuggestPost(offer) } } }
             if count == 1 { interaction.setRichTextDraft(article, persist: false) } else { chat.type("abc", forwarding: [MessageId(peerId: anna.id, namespace: cloud, id: 5)], in: anna) }
             interaction.sendMessage(false, schedule, nil)
             let stored = { chat.everyMessage(in: anna, schedule == nil ? Namespaces.Message.Local : Namespaces.Message.ScheduledLocal) }
@@ -1007,6 +1008,8 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(sent.map(\.scheduleRepeatPeriod), Array(repeating: schedule?.repeatPeriod, count: count), kind)
             XCTAssertEqual(sent.map(\.muted), Array(repeating: true, count: count), kind)
             XCTAssertEqual(sent.map { $0.attributes.contains { ($0 as? SendAsMessageAttribute)?.peerId == boris.id } }, Array(repeating: stars == nil, count: count), kind)
+            XCTAssertEqual(sent.contains { $0.suggestPostAttribute?.amount == offer.amount && $0.attributes.contains { $0 is EffectMessageAttribute } }, count == 1, kind)
+            XCTAssertTrue(chat.state.messageEffect == nil && chat.state.interfaceState.suggestPost == nil, kind)
             guard schedule != nil else { continue }
             XCTAssertTrue(chat.reach { !chat.navigation.isLocked && chat.presented?.mode == .scheduled }, kind)
             chat.navigation.back(animated: false, checkHandler: false)
