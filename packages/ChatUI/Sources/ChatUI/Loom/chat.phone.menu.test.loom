@@ -17,3 +17,31 @@ test "a phone number not on Telegram greys out the last row" {
         ["title": "This number is not on Telegram", "enabled": false],
     ]], count: 1)
 }
+
+test "the menu opens before the number is looked up, and the answer fills its last row" {
+    handle("menu", args: [["peer": nil, "loading": true]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Copy to Clipboard", "id": "copy", "icon": "menu_copy"],
+        ["separator": true],
+        ["title": "Loading...", "enabled": false],
+    ]], count: 1)
+    handle("picked", args: ["copy"])
+    expectEvent("pick", args: ["copy"], count: 1)
+    handle("menu", args: [["peer": ["title": "Alice Smith", "image": "peer:7"], "loading": false]])
+    expectCall("ui.menuUpdate", args: [[
+        ["title": "Copy to Clipboard", "id": "copy", "icon": "menu_copy"],
+        ["separator": true],
+        ["title": "Alice Smith", "id": "peer", "image": "peer:7"],
+    ]], count: 1)
+    expectCall("ui.menu", count: 1)
+}
+
+test "a number that turns out not to be on Telegram says so in the open menu" {
+    handle("menu", args: [["peer": nil, "loading": false]])
+    expectCall("ui.menuUpdate", args: [[
+        ["title": "Copy to Clipboard", "id": "copy", "icon": "menu_copy"],
+        ["separator": true],
+        ["title": "This number is not on Telegram", "enabled": false],
+    ]], count: 1)
+    expectCall("ui.menu", count: 0)
+}
