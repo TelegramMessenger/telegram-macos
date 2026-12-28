@@ -1851,6 +1851,22 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertFalse(entry.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_a_moved_menu_entry_reads_spaces_around_equals_in_its_own_section(self):
+        entry = self.installed("First copy")
+        original = entry.read_bytes().replace(b"\n", b"\r\n")
+        extra = b"[Desktop Action Open]\r\nExec = other\r\nIcon = other\r\n"
+        spaced = original.replace(b"Exec=", b"Exec = ").replace(b"Icon=", b"Icon\t=\t")
+        first = self.output
+        self.output = first.rename(self.root / "Moved copy")
+        for duplicate in (b"TryExec=/other\r\n", b""):
+            with self.subTest(duplicate=duplicate):
+                written = spaced + duplicate + extra
+                entry.write_bytes(written)
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                moved = original.replace(os.fsencode(first), os.fsencode(self.output))
+                self.assertEqual(entry.read_bytes(), written if duplicate else moved + extra)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_follows_a_move_when_the_old_path_is_no_longer_a_program(self):
         for kind in ("directory", "file"):
             with self.subTest(kind=kind):

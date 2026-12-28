@@ -104,6 +104,14 @@ case $config in /*) ;; *) config=$HOME/.config ;; esac
 autostart=$config/autostart/@AUTOSTART@.desktop
 runnable() { [ -f "$1" ] && [ -x "$1" ]; }
 started_by() { sed -n 's/\r$//; s/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
+desktop_try_exec() {
+    LC_ALL=C awk '
+        { sub(/\r$/, "") }
+        /^\[/ { desktop = ($0 == "[Desktop Entry]"); groups += desktop }
+        desktop && sub(/^TryExec[[:blank:]]*=[[:blank:]]*/, "") { value = $0; keys++ }
+        END { if (groups == 1 && keys == 1) print value }
+    ' "$1" 2>/dev/null
+}
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
@@ -194,16 +202,11 @@ case ${1-} in
     --remove)
         forget @ENTRY@
         for id in @OWN@; do forget "$id"; done
-        autostart_try=$(LC_ALL=C awk '
-            { sub(/\r$/, "") }
-            /^\[/ { desktop = ($0 == "[Desktop Entry]"); groups += desktop }
-            desktop && sub(/^TryExec[[:blank:]]*=[[:blank:]]*/, "") { value = $0; keys++ }
-            END { if (groups == 1 && keys == 1) print value }
-        ' "$autostart" 2>/dev/null) || exit 0
+        autostart_try=$(desktop_try_exec "$autostart") || exit 0
         [ "$autostart_try" != "$icon/Telegram" ] || rm -f "$autostart"
         exit 0 ;;
     --moved)
-        old_try=$(started_by @ENTRY@)
+        old_try=$(desktop_try_exec "$entry") || exit 0
         listed=$(printf '%b' "$old_try")
         [ -n "$listed" ] || exit 0
         if runnable "$listed"; then
@@ -221,9 +224,13 @@ case ${1-} in
                 case $key in '['*) section=$key ;; esac
                 if [ "$section" = '[Desktop Entry]' ]; then
                     case $key in
-                        Exec=*) key=$(printf 'Exec=%s"%s/Telegram" %%u' "$prefix" "$argument") ;;
-                        TryExec=*) key=TryExec=$icon/Telegram ;;
-                        Icon=*) key=Icon=$icon/@ICON@ ;;
+                        Exec*=*|TryExec*=*|Icon*=*) name=$(printf '%s\n' "$key" | LC_ALL=C sed 's/[[:blank:]]*=.*//') ;;
+                        *) name= ;;
+                    esac
+                    case $name in
+                        Exec) key=$(printf 'Exec=%s"%s/Telegram" %%u' "$prefix" "$argument") ;;
+                        TryExec) key=TryExec=$icon/Telegram ;;
+                        Icon) key=Icon=$icon/@ICON@ ;;
                     esac
                 fi
                 printf '%s%s\n' "$key" "$ending"
