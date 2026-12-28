@@ -6,25 +6,25 @@ test "header titles follow mode and app files hide actions" {
     expect(!element("actionsButton").exists)
 }
 
-test "close requests discard confirmation only when caption is dirty" {
-    set(session: ["ready": true, "mode": "media", "totalCount": 1, "captionDirty": true, "rows": []])
+test "close requests discard confirmation only when the caption or a picture was changed" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "hasChanges": true, "rows": []])
     tap("closeButton")
     expectCall("app.confirmDraftDiscard", args: ["discardConfirmed", "Discard Changes", "Are you sure you want to discard all changes?", "Discard"])
-    set(session: ["ready": true, "mode": "media", "totalCount": 1, "captionDirty": false, "rows": []])
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "hasChanges": false, "rows": []])
     tap("closeButton")
     expectCall("app.closeAttachmentDraft", count: 1)
     expectCall("ui.done", count: 1)
 }
 
-test "removing the last file asks before discarding caption edits" {
-    set(session: ["ready": true, "mode": "file", "totalCount": 1, "captionDirty": true, "rows": []])
+test "removing the last file asks before discarding changes" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 1, "hasChanges": true, "rows": []])
     handle("delete", args: ["a"])
     expectCall("app.confirmDraftDiscard", count: 1)
     expectCall("app.deleteAttachment", count: 0)
 }
 
 test "removing one of two files leaves the caption in place" {
-    set(session: ["ready": true, "mode": "file", "totalCount": 2, "captionDirty": true, "rows": []])
+    set(session: ["ready": true, "mode": "file", "totalCount": 2, "hasChanges": true, "rows": []])
     handle("delete", args: ["a"])
     expectCall("app.deleteAttachment", args: ["a"])
     expectCall("app.confirmDraftDiscard", count: 0)

@@ -30,7 +30,8 @@ state data = [
     "canCutOut": false,
     "cutoutAvailable": false,
     "doneString": nil,
-    "isExporting": false
+    "isExporting": false,
+    "reframed": false
 ]
 
 state hadDrawings = nil
@@ -79,7 +80,7 @@ on windowSize(width, height) {
 
 on cancel() {
     if !closing && !data.elementsHidden {
-        if hadDrawings != nil && (hadDrawings || hasDrawings()) {
+        if data.reframed || hadDrawings != nil && (hadDrawings || hasDrawings()) {
             ui.confirm("discardConfirmed", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
         } else {
             emit("discardConfirmed")
