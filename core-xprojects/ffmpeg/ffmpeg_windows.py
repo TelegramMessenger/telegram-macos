@@ -114,6 +114,15 @@ def build(name, output, known, environment, arch):
             shutil.copy(header, output / "include" / target)
 
 
+def outputs_present(output):
+    paths = [output / "include/libavutil/avutil.h",
+             *(output / "lib" / name for libraries in LIBRARIES.values() for name in libraries.values())]
+    try:
+        return all(path.is_file() and path.stat().st_size > 0 for path in paths)
+    except OSError:
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build FFmpeg with dav1d, libvpx, OpenH264 and Opus on Windows")
     parser.add_argument("output", type=Path)
@@ -128,7 +137,7 @@ def main():
         sys.exit("choose a folder without spaces, configure can't read them")
     formats = components(PINS["ffmpeg"].read_text())
     built = digests(tuple(RECIPES), [Path(__file__), HERE / "calls.py", HERE / "calls_windows.py"], options.arch, formats)
-    if stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
+    if outputs_present(output) and stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
         return
     environment = clean_environment(output, visual_studio(options.arch, options.msvc_version))
     environment["PATH"] = swift_first(environment["PATH"])

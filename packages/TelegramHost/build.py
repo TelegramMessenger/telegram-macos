@@ -209,7 +209,7 @@ def build_ffmpeg(jobs):
 def ffmpeg_ready():
     if SYSTEM == "Windows":
         folder = FFMPEG / architecture()
-        return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+        return load(CALLS.parent.parent / "ffmpeg/ffmpeg_windows.py").outputs_present(folder) and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
         folder = FFMPEG / architecture()
         if (folder / stamp.UNFINISHED).is_file() or not (folder / "include/libavformat/avformat.h").is_file():
