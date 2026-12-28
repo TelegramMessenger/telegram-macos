@@ -24,11 +24,13 @@ struct LinuxInterfaceSettings {
         database = config + "/dconf/user"
     }
 
-    func follow(_ changed: @escaping () -> Void) -> PlatformObservation? {
-        LinuxFileWatch([database], changed: changed)
+    func follow(_ key: String, changed: @escaping (String) -> Void) -> PlatformObservation? {
+        func read() { changed(value(key)) }
+        read()
+        return LinuxFileWatch([database], changed: read)
     }
 
-    func value(_ key: String) -> String {
+    private func value(_ key: String) -> String {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = ["get", schema, key]
