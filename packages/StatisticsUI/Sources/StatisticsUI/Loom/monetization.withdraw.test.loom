@@ -52,3 +52,30 @@ test "a withdrawal with a fraction asks for a whole number and pays nothing out"
     handle("primary")
     expectCall("ui.done", args: [12505], count: 1)
 }
+
+test "the first filled amount stays the baseline across balance updates" {
+    handle("change", args: ["data"])
+    expect(amountText == "50000")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["25000"])
+    expectCall("ui.unsaved", args: [true])
+    set(data: mergeRecord(data, ["availableBalance": 25000]))
+    handle("change", args: ["data"])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(amountText == "25000")
+    handle("primary")
+    expectCall("ui.done", args: [25000])
+    expect(!hasDraft())
+}
+
+test "restoring the prefilled withdrawal closes without asking" {
+    handle("change", args: ["data"])
+    handle("input", args: [""])
+    expect(hasDraft())
+    handle("input", args: ["50000"])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}

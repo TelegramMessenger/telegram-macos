@@ -6,7 +6,7 @@
   },
   "scenarios": {
     "empty": {},
-    "filled": {"state": {"amountText": "25000", "filled": true}},
+    "filled": {"state": {"amountText": "25000", "initialAmount": "50000"}},
     "rtl": {"direction": "rtl"}
   }
 }
