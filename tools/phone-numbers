@@ -17,7 +17,7 @@ FIELD = re.compile(rf"self\.(\w+) = {VALUE};")
 NUMBERS = re.compile(rf"self\.(\w+) = \[\[NBPhoneNumberDesc alloc\] initWithNationalNumberPattern:{VALUE} withPossibleNumberPattern:{VALUE} ")
 LEADING_DIGITS = re.compile(rf"^ *\[(\w+)_patternArray addObject:{TEXT}\];$", re.M)
 FORMAT = re.compile(rf"NBNumberFormat \*((\w+?)\d+) = \[\[NBNumberFormat alloc\] initWithPattern:{TEXT} withFormat:{TEXT} ")
-CALLING_CODE = re.compile(rf"^ *\[countryCode(\d+)Array addObject:{TEXT}\];$", re.M)
+CALLING_CODE = re.compile(rf"^[ \t]*\[countryCode(\d+)Array addObject:{TEXT}\];$", re.M)
 CAPTURE = re.compile(r"\((?!\?)")
 TOKEN = re.compile(r"\\d|\[(?:\\d|\d(?:-\d)?)+\]|(?:[?*]|\{\d+(?:,\d*)?\})(?![?*{])|\(\?:|[()|\d]", re.A)
 
@@ -226,7 +226,8 @@ def row(regions):
     name, main = regions[0]
     fields = [regions_field(regions), *prefix_fields(name, main), main["preferredExtnPrefix"] or ""]
     for leading, pattern, template in main["intlNumberFormats"] or main["numberFormats"]:
-        re.compile(leading + pattern)
+        re.compile(leading)
+        re.compile(pattern)
         require(len(branches(pattern)) == 1, f"{name}: a format has alternatives")
         fields += [leading, pattern, template]
     require(not any(";" in field or '"#' in field for field in fields), f"{name}: a field holds the separator")

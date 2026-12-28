@@ -1,10 +1,12 @@
 import importlib.machinery
 import importlib.util
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -154,6 +156,24 @@ class PhoneNumbersTests(unittest.TestCase):
         self.assertTrue(tool.within("(?:1?2?)*3", "[12]*3"))
         self.assertTrue(tool.overlaps("0[1-5]", "0[5-9]"))
         self.assertFalse(tool.overlaps("0[1-4]", "0[5-9]"))
+
+    def test_row_rejects_individually_invalid_format_patterns(self):
+        region = {
+            "nationalPrefixForParsing": None,
+            "preferredExtnPrefix": None,
+            "intlNumberFormats": [],
+            "numberFormats": [("(", "1)", "$1")],
+        }
+        with self.assertRaises(re.error):
+            tool.row([("X", region)])
+
+    def test_read_metadata_accepts_tab_indented_calling_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "NBMetadataCore.m").write_text("@implementation NBPhoneMetadataX\n@end\n", encoding="utf-8")
+            (folder / "NBMetadataCoreMapper.m").write_text('\t[countryCode2Array addObject:@"X"];\n', encoding="utf-8")
+            with patch.dict(tool.read_metadata.__globals__, read_region=lambda *args: {}):
+                self.assertEqual(tool.read_metadata(folder), {2: [("X", {})]})
 
 
 if __name__ == "__main__":
