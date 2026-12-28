@@ -493,3 +493,17 @@ test "a sticker is scheduled only where the chat takes scheduled messages" {
     set(chat: ["banned": nil, "canSchedule": false])
     expect(count(cellMenu(["kind": "pack"], ["id": "1", "premium": false])) == 1)
 }
+
+test "when every recent sticker is a favorite, the recent tab goes with its section" {
+    set(packs: ["installed": [], "recent": [["id": "7", "premium": false]]])
+    tap("tab.recent")
+    set(packs: [...packs, "saved": packs.recent])
+    handle("change", args: ["packs"])
+    expect(!element("tab.recent").exists && element("tab.saved").exists)
+    expect(activeTab() == "saved" && scrollPin == nil)
+}
+
+test "the search moves up with the grid instead of going at once" {
+    scenario("scrolled")
+    expect(element("searchBand").exists && element("searchBand").frame.y == 26)
+}

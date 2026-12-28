@@ -188,8 +188,9 @@ func searchLoading() {
 func tab(kind, id, packId, label, media) = ["kind": kind, "id": id, "packId": packId, "label": label, "media": media]
 func fixedTabs() {
     let trending = mode == "common" && (featured.count > 0 || !featured.loaded) ? [tab("featured", "featured", "", l10n("Stickers.Trending"), "")] : []
-    let saved = packs.saved != nil ? [tab("saved", "saved", "", "", "")] : []
-    let recent = packs.recent != nil ? [tab("recent", "recent", "", "", "")] : []
+    let resolved = resolvePacks(packs)
+    let saved = count(resolved.saved) > 0 ? [tab("saved", "saved", "", "", "")] : []
+    let recent = count(resolved.recent) > 0 ? [tab("recent", "recent", "", "", "")] : []
     let group = packs.group
     return trending + saved + recent + (group != nil ? [tab("specific", "specific", group.packId, group.title, group.avatar)] : [])
 }
@@ -248,6 +249,9 @@ on change(name) {
                 stickers.search("searched", generation, search.request, searchCategory(route), searchPreviewLimit(), searchOptions(route))
             }
         }
+    } else if name == "packs" && (selected == "saved" || selected == "recent") && count(resolvePacks(packs)[selected]) == 0 {
+        selected = ""
+        emit("clearScrollPin")
     } else if name == "viewport" && viewport != nil {
         if scrollPin != nil && scrollPin.offset != nil && viewport.offset != nil && abs(viewport.offset - scrollPin.offset) >= 1 {
             emit("clearScrollPin")
@@ -547,7 +551,7 @@ component TabItem(tab, active) {
 
 PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searching: searching(), offset: offset,
                   menuPanel: menuPanel, searchFill: "surface", emptySearch: search != nil && searchEmpty(),
-                  footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, animateSpacer: true) {
+                  footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, viewportSearch: true, animateSpacer: true) {
     slot grid(footer) {
         ScrollView {
             PickerGridBody(live: live, top: 46, bottom: footer ? 8 : bottomInset) {

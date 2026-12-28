@@ -1,6 +1,7 @@
 test "hideMembers visibility, editTag self-only and removable matrix match base fixtures" {
     expect(element("hideMembers").exists)
     expect(element("add").exists)
+    expect(!element("directorySearch").exists || element("directorySearch").frame.y >= 56)
     tap("hideMembers")
     expectCall("peers.setMembersHidden", args: ["100", true])
 

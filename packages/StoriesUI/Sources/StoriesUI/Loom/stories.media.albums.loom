@@ -91,7 +91,7 @@ component AlbumChip(chip, ink, fill, font, fixed, waiting) {
 StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, opacity: 0.05) : "text@0.05") {
     slot albums(selected, normal, fill, font) {
         HStack(spacing: 0) {
-            ScrollView(.horizontal) {
+            ScrollView(.horizontal, wheel: "pass") {
                 HStack(spacing: 0) {
                     let canReorder = data.access && collections()[2].kind == "album"
                     for chip, i in chips() key chip.id {
