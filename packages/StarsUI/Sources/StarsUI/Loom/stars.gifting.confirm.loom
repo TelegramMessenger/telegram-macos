@@ -142,7 +142,7 @@ ScrollPage(role: background == "background" ? "page" : background) {
         VStack(spacing: 0, alignment: .center) {
             TintedLabel(text: info, font: "body", ink: ink).markdown("medium").textAlign(.center).selectable().onLink {
                 navigate.link(url)
-                ui.closeModals()
+                ui.closeModals(true)
             }.id("info")
         }.pixelCenter().padding(h: infoInset).fillWidth()
         Spacer().frame(height: 20)

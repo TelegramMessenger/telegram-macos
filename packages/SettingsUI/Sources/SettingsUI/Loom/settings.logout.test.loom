@@ -8,7 +8,7 @@ test "each option closes the sheet and opens its page" {
     expectCall("navigate.storage", count: 1)
     tap("changePhoneNumber")
     expectCall("navigate.changePhone", count: 1)
-    expectCall("ui.closeModals", count: 3)
+    expectCall("ui.closeModals", args: [true], count: 3)
 }
 
 test "a quick double press asks once" {
