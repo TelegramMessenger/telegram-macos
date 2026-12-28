@@ -1,4 +1,4 @@
-import ChatCore; import AccountTestSupport
+import ChatCore
 import AppWiring
 import Foundation
 @testable import GalleryUI
@@ -6,6 +6,7 @@ import InAppSettings
 import InputDataUI
 import IsolatedProcess
 import LockdownMode
+import LoomCore
 import LoomNavigation
 import LoomUI
 import PlatformServices
@@ -21,7 +22,7 @@ import TelegramMediaResources
 @testable import TelegramStart
 import XCTest
 
-final class GalleryWiringTests: XCTestCase {
+final class GalleryWiringTests: OfflineWindowTests {
     private final class Recorder: LoomWindowSystem {
         var hidden: [CGRect?] = []
         func isOccluded(_: LoomViewWindow) -> Bool? { false }
@@ -38,51 +39,23 @@ final class GalleryWiringTests: XCTestCase {
         override func openURI(_ uri: String) -> Bool { URL(string: uri).map { shown.append($0) } != nil }
     }
 
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-wiring-" + UUID().uuidString)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
     private static let windows = HeadlessWindows()
-    private static let subscriptions = DisposableSet()
-    private static var usual: PlatformServicing!, shared: StartShared!, logger: Logger!, account: Account?, problem = "the account is not open"
+    private static var usual: PlatformServicing!
 
     override class func setUp() {
         usual = Platform.current
         Platform.install(Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
-        do {
-            let opened = try StartFolder(folder, warn: { _ in })
-            shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
-        } catch {
-            problem = "\(error)"
-            return
-        }
-        logger = .shared
-        let manager = shared.accountManager
-        shared.openAccounts(with: .offline(at: folder.path, manager: manager))
-        subscriptions.add(shared.openAccounts.signIns.start(next: { request in
-            guard let account = request?.account else { return }
-            _ = (account.postbox.transaction { transaction in
-                transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), state: nil, invalidatedChannels: []))
-            } |> mapToSignal {
-                manager.transaction { transaction in
-                    transaction.updateRecord(account.id) { _ in AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: .test))], temporarySessionId: nil) }
-                    transaction.setCurrentId(account.id)
-                    transaction.removeAuth()
-                }
-            }).start()
-        }))
-        subscriptions.add((shared.openAccounts.states |> deliverOnMainQueue).start(next: { account = account ?? $0.primary }))
-        shared.openAccounts.start()
-        shared.beginNewAuth(testingEnvironment: true)
-        _ = wait(60) { account != nil }
+        super.setUp()
     }
 
     override class func tearDown() {
-        subscriptions.dispose()
+        super.tearDown()
         if let usual { Platform.install(usual) }
         temporaryMediaFolder = NSTemporaryDirectory()
-        try? FileManager.default.removeItem(at: folder)
     }
 
     override func setUp() {
@@ -91,8 +64,8 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     private func openContext(_ window: PortableWindow = PortableWindow(size: CGSize(width: 800, height: 600))) throws -> StartContext {
-        let account = try XCTUnwrap(Self.account, Self.problem)
-        let context = StartContext(account, shared: Self.shared, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        let seed = try XCTUnwrap(Self.context, Self.problem)
+        let context = StartContext(seed.account, shared: seed.sharedContext, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         let pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
         addTeardownBlock { context.cleanup() }
@@ -170,11 +143,14 @@ final class GalleryWiringTests: XCTestCase {
         try check(screens, openContext())
     }
 
+    private func message(_ media: Media, _ context: StartContext, _ text: String) -> Message {
+        Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
+                forwardInfo: nil, author: nil, text: text, attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
     private func open(_ media: Media, _ context: StartContext, _ text: String = "", on screens: ShownWindows) throws -> PortableWindow {
-        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                              forwardInfo: nil, author: nil, text: text, attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let before = screens.shown.last
-        context.openGallery(.media([media], parent: message))
+        context.openGallery(.media([media], parent: message(media, context, text)))
         XCTAssertTrue(Self.wait(10) { screens.shown.last.map { $0 !== before } ?? false }, "the viewer opens")
         return try XCTUnwrap(screens.shown.last as? PortableWindow)
     }
@@ -195,9 +171,39 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    func testAPhotoThatTakesThePlaceOfADeletedOneShowsItsOwnCaption() throws {
+        try withScreens { screens, context in
+            _ = try open(Self.photo(1), context, "First", on: screens)
+            let pager = try XCTUnwrap(viewer).pager
+            XCTAssertTrue(Self.wait(10) { !pager.lockedTransition })
+            func item(_ id: Int, _ text: String) -> MGalleryItem { MGalleryPhotoItem(context, .media(Self.photo(Int64(id)), id, message(Self.photo(Int64(id)), context, text)), pager.contentFrame.size) }
+            func shows(_ text: String, line: UInt = #line) {
+                guard case let .record(caption)? = pager.captionPanel?.view.value(of: "caption"), let sections = caption["sections"]?.asList else { return XCTFail("no caption", line: line) }
+                XCTAssertEqual(pager.selectedItem?.entry.message?.text, text, line: line)
+                let spoken: [String?] = sections.map { if case let .record(section) = $0 { return section["spoken"]?.asString } else { return nil } }
+                XCTAssertEqual(spoken, text.isEmpty ? [] : [text], line: line)
+            }
+            func change(_ deleted: [Int], _ inserted: [(Int, MGalleryItem)] = [], shows text: String, line: UInt = #line) {
+                XCTAssertFalse(pager.merge(with: (deleted: deleted, inserted: inserted, updated: [])), line: line)
+                shows(text, line: line)
+            }
+            change([], [(1, item(2, "Second")), (2, item(3, "Third"))], shows: "First")
+            change([], [(0, item(4, "Before"))], shows: "First")
+            change([0], shows: "First")
+            change([0], shows: "Second")
+            pager.next()
+            shows("Third")
+            pager.prev()
+            shows("Second")
+            change([1], [(1, item(5, ""))], shows: "Second")
+            change([0], shows: "")
+            XCTAssertTrue(pager.merge(with: (deleted: [0], inserted: [], updated: [])))
+        }
+    }
+
     func testTheQuestionAboutALinkStandsInTheViewerAndWhatOpensStandsInTheMainWindow() throws {
         let browser = Folders(base: Platform.current.workspace), address = "https://example.org/", main = PortableWindow(size: CGSize(width: 800, height: 600)), context = try openContext(main)
-        let libraries = StartLibraries(Self.shared, window: main), environment = LoomUIEnvironment { libraries.context() }, presentToast = LoomToast.presentProvider, rule = LockdownMode.rule(for: .links)
+        let libraries = StartLibraries(context.sharedContext, window: main), environment = LoomUIEnvironment { libraries.context() }, presentToast = LoomToast.presentProvider, rule = LockdownMode.rule(for: .links)
         var notices: [PlatformWindow] = []
         LoomToast.presentProvider = { notices.append($1); return {} }
         defer { (LoomToast.presentProvider, LockdownMode.isEnabled) = (presentToast, false); LockdownMode.setRule(rule, for: .links) }
@@ -284,8 +290,8 @@ final class GalleryWiringTests: XCTestCase {
         try withScreens { _, context in
             let player = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: LocalFileReferenceMediaResource(localFilePath: Self.film.path, randomId: 1), name: nil, performer: nil, duration: 1, id: 0), streamable: false)
             let message = try stored(Self.video, in: context)
-            Self.shared.show(player, attachVisible: nil)
-            defer { Self.shared.endInlinePlayer(animated: false) }
+            context.sharedContext.show(player, attachVisible: nil)
+            defer { context.sharedContext.endInlinePlayer(animated: false) }
             player.start()
             for sound in [APPlaybackState.Status.playing, .paused] {
                 if sound == .paused { _ = player.pause() }
