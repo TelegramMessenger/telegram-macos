@@ -1,5 +1,4 @@
 import InlineResultRules
-import Postbox
 import TelegramCore
 import XCTest
 

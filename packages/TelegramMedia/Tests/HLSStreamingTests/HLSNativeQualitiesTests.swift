@@ -1,5 +1,4 @@
 import HLSPlayback
-import Postbox
 import TelegramCore
 import XCTest
 @testable import HLSStreaming

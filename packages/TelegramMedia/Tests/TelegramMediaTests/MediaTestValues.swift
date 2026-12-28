@@ -1,13 +1,12 @@
 import Foundation
 @testable import LockdownMode
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
 import XCTest
 
 private let testTempBoxOnce: Void = {
-    TempBox.initializeShared(basePath: NSTemporaryDirectory() + "TelegramMediaTests-" + UUID().uuidString, processType: "tests", launchSpecificId: Int64.random(in: 0 ... Int64.max))
+    EngineTempBox.initializeShared(basePath: NSTemporaryDirectory() + "TelegramMediaTests-" + UUID().uuidString, processType: "tests", launchSpecificId: Int64.random(in: 0 ... Int64.max))
 }()
 func ensureTestTempBox() { _ = testTempBoxOnce }
 
@@ -26,7 +25,7 @@ func read<T>(_ signal: Signal<T, NoError>) throws -> T {
 }
 
 func makeTestFile(id: Int64 = 1, namespace: Int32 = 0, mimeType: String = "application/octet-stream", size: Int64? = 1024, preview: [TelegramMediaImageRepresentation] = [], attributes: [TelegramMediaFileAttribute] = [], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
-    TelegramMediaFile(fileId: MediaId(namespace: namespace, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: alternatives)
+    TelegramMediaFile(fileId: EngineMedia.Id(namespace: namespace, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: alternatives)
 }
 
 let testMimeTypes = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Resources/data/mime-types.txt").standardizedFileURL

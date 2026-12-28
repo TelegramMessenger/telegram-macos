@@ -1,6 +1,5 @@
 import Foundation
 import HLSPlayback
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
