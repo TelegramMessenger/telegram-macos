@@ -32,11 +32,6 @@ final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArgumen
             LoomScreens.present("share.modal", context: context, state: ["link": .string(link)])
         })
     }
-
-    override func toggleNotifications(_ currentlyMuted: Bool) {
-        toggleNotificationsDisposable.set(PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: (state as! TopicInfoState).threadId).start())
-        notice("muted", [.bool(!currentlyMuted)])
-    }
 }
 
 struct TopicInfoState: PeerInfoState {
