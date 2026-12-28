@@ -417,9 +417,9 @@ enum ModalChromeState {
     }
     private static func headerValue(controller: ModalPresentable, images: [String: LoomPixelImage], page: LoomScreenController?) -> Value {
         guard let header = controller.modalHeader else { return .null }
-        let glass = contrast(controller.modalTheme.listBackground)["glass"]!
+        let glass = contrast(controller.modalTheme.listBackground)["glass"]!, surface: Value = (page?.meta ?? (controller as? LoomScreenModal)?.meta)?["headerSurface"] ?? .null
         return .record([
-            "directory": page?.currentState["directoryId"] ?? .null, "box": .bool(controller is LoomNavigationHost),
+            "directory": page?.currentState["directoryId"] ?? .null, "box": .bool(controller is LoomNavigationHost), "surface": surface,
             "title": header.center?.title.map(Value.string) ?? .string(""),
             "subtitle": header.center?.subtitle.map(Value.string) ?? .string(""),
             "left": headerButton(header.left, side: "left", images: images, glass: glass),
