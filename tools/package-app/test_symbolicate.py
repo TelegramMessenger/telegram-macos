@@ -84,7 +84,7 @@ int main(void) {
     return 0;
 }
 """
-SYMBOLIZER = shutil.which("llvm-symbolizer")
+SYMBOLIZER = symbolicate.find_symbolizer()
 READOBJ = shutil.which("llvm-readobj") or shutil.which("llvm-readobj-18")
 
 
@@ -316,6 +316,14 @@ class StrangersReportTests(Folder):
             self.assertEqual(symbolicate.demangled(["$s4fall"]), {})
         with patch("shutil.which", return_value=None):
             self.assertEqual(symbolicate.demangled(["$s4fall"]), {})
+
+    def test_versioned_symbolizer_and_default_precedence(self):
+        for version in ("18", "19"):
+            tools = {f"llvm-symbolizer-{version}": f"/usr/bin/llvm-symbolizer-{version}"}
+            with patch("shutil.which", side_effect=tools.get):
+                self.assertEqual(symbolicate.symbolizer(), f"/usr/bin/llvm-symbolizer-{version}")
+                tools["llvm-symbolizer"] = "/opt/swift/usr/bin/llvm-symbolizer"
+                self.assertEqual(symbolicate.symbolizer(), tools["llvm-symbolizer"])
 
     def test_a_missing_symbolizer_is_named(self):
         with patch("shutil.which", return_value=None), self.assertRaisesRegex(SystemExit, "llvm-symbolizer is not on PATH"):
