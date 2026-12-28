@@ -411,7 +411,7 @@ class AppEncryptionParametersTests: XCTestCase {
             try written.write(to: leftover)
             XCTAssertEqual(try bytes(makeParameters()), try bytes(makeParameters()))
             XCTAssertEqual(try Data(contentsOf: leftover), written)
-            try? FileManager.default.removeItem(at: encrypted)
+            for made in [encrypted, legacyEncrypted] { try? FileManager.default.removeItem(at: made) }
         }
         for name in ["account-1", "accounts-metadata", ".tempkey", ".tempkeyEncrypted", ".tempkeyEncrypted.v2", ".tempkeyEncrypted.writing-x", ".tempkeyEncrypted.guard-x"] {
             let kept = root.appendingPathComponent(name)
