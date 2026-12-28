@@ -96,7 +96,7 @@ public final class GifPreviewPlaybackLayer: LoomSlotLayer {
                 cacheMedia(result, media: reference.media, arguments: arguments, scale: System.backingScale)
             })
         }
-        if self.size == .zero { fetch.set(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), statsCategory: .file).start()) }
+        if self.size == .zero { fetch.set(TelegramEngine(account: account).resources.fetch(reference: reference.resourceReference(reference.media.resource), userLocation: reference.userLocation, userContentType: reference.userContentType, statsCategory: .file).start()) }
         (self.size, self.scale) = (size, scale)
     }
 

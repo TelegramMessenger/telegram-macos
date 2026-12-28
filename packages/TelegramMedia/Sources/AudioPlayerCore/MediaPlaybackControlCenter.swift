@@ -81,8 +81,8 @@ public final class MediaPlaybackControlCenter {
         guard #available(macOS 10.13.2, *), changed, let resource else { return }
         let request = MetaDisposable()
         artworkRequest = request
-        request.set((account.postbox.mediaBox.resourceData(resource)
-        |> filter { $0.complete }
+        request.set((TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource))
+        |> filter { $0.isComplete }
         |> take(1)
         |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
         |> map { data in data.read().flatMap { isolatedCGImage(data: $0) }.flatMap { Platform.current.image($0) } }

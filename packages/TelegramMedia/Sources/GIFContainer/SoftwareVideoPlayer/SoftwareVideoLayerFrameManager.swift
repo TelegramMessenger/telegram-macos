@@ -67,9 +67,9 @@ final class SoftwareVideoLayerFrameManager {
     func start() {
         let secondarySignal: Signal<String?, NoError>
         if let secondaryResource = self.secondaryResource {
-            secondarySignal = self.account.postbox.mediaBox.resourceData(secondaryResource, option: .complete(waitUntilFetchStatus: false))
+            secondarySignal = TelegramEngine(account: self.account).resources.data(resource: EngineMediaResource(secondaryResource))
                 |> map { data -> String? in
-                    if data.complete {
+                    if data.isComplete {
                         return data.storagePath
                     } else {
                         return nil
@@ -80,13 +80,13 @@ final class SoftwareVideoLayerFrameManager {
         }
         
         let firstReady: Signal<String, NoError> = combineLatest(
-            self.account.postbox.mediaBox.resourceData(self.resource, option: .complete(waitUntilFetchStatus: false)),
+            TelegramEngine(account: self.account).resources.data(resource: EngineMediaResource(self.resource)),
             secondarySignal
             )
             |> mapToSignal { first, second -> Signal<String, NoError> in
                 if let second = second {
                     return .single(second)
-                } else if first.complete {
+                } else if first.isComplete {
                     return .single(first.storagePath)
                 } else {
                     return .complete()
