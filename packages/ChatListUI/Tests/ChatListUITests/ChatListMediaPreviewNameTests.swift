@@ -1,5 +1,5 @@
 import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import Postbox; import SwiftSignalKit; import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
-import XCTest
+import XCTest; import LoomUI
 @testable import ChatListUI
 
 private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
@@ -12,8 +12,8 @@ private final class DownloadsContext: TestAccountContext, FetchManagerContextPro
 final class ChatListMediaPreviewNameTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
-    private func makePhoto(id: Int64) -> TelegramMediaImage {
-        let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 400, height: 300), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
+    private func makePhoto(id: Int64, resource: Int64? = nil) -> TelegramMediaImage {
+        let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 400, height: 300), resource: LocalFileMediaResource(fileId: resource ?? id), progressiveSizes: [], immediateThumbnailData: nil)
         return TelegramMediaImage(imageId: MediaId(namespace: 1, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
@@ -71,6 +71,29 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         XCTAssertEqual(match.message.id, msg2.id); XCTAssertEqual(match.media.id, m2.id)
         let stale = makeMessage(id: 2, stableVersion: 99, media: [m2])
         for rows: [Message]? in [nil, [msg1], [msg1, stale]] { XCTAssertNil(ChatListLoomRows.matchingPreviewMedia(for: validName, context: context) { _ in rows }) }
+    }
+
+    func testChangingMessageVersionKeepsOnlyMatchingPreviewLoads() throws {
+        let context = DownloadsContext(), photo = makePhoto(id: 9919)
+        defer { context.chats.close() }
+        let images = ChatListLoomRows.RowImages(account: context.account, fallback: nil)
+        var starts = 0, current: Media? = photo, visible = true
+        let id = makeMessage(id: 10, media: [photo]).id
+        images.previewItem = { _ in
+            current.map { media in (id, .init(media: media, dimensions: nil, usesSharedCache: visible, signal: { _ in starts += 1; return .never() })) }
+        }
+        @discardableResult func bind(_ version: UInt32, _ scale: CGFloat = 2) -> LoomImageRequest? {
+            let message = makeMessage(id: 10, stableVersion: version, media: [photo])
+            let name = ChatListLoomRows.previewMediaName(row: "row", index: 0, message: message, media: photo, context: context)
+            return images.loadOwn(name, size: ChatListLoomRows.previewMediaSize, scale: scale, options: .init()) { _, _ in }
+        }
+        let first = bind(1); bind(2); first?.cancel()
+        bind(2); XCTAssertEqual(starts, 1)
+        bind(3, 1); XCTAssertEqual(starts, 2)
+        current = makePhoto(id: 9919, resource: 9920); bind(4, 1); XCTAssertEqual(starts, 3)
+        visible = false; bind(5, 1); XCTAssertEqual(starts, 4)
+        visible = true; bind(6, 1); XCTAssertEqual(starts, 5)
+        current = nil; bind(7, 1); XCTAssertEqual(starts, 5)
     }
 
     func testDeletingADownloadRemovesTheFileOfItsRow() throws {

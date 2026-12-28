@@ -5,6 +5,7 @@ enum L {
     enum channel {
         static var blacklistDemoteAdminError: String { Localization.translate(key: "Channel.Blacklist.DemoteAdminError", hash: 0x7147dd277466047a) }
         static var memberEditTag: String { Localization.translate(key: "Channel.Member.EditTag", hash: 0xca7ba0331d563ee4) }
+        static var memberPromote: String { Localization.translate(key: "Channel.Member.Promote", hash: 0x394e37681b077b66) }
     }
 
     enum channelMembers {

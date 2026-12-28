@@ -71,3 +71,96 @@ fn incomplete_table() {
             .is_none()
     );
 }
+
+fn cell(colspan: i32, rowspan: i32) -> Cell {
+    Cell { colspan, rowspan }
+}
+
+#[test]
+fn spans_fit_the_widest_row_and_remaining_rows() {
+    for widths in [&[][..], &[0], &[0, 0]] {
+        let table = Table::place(widths, &[]).unwrap();
+        assert_eq!(table.column_count(), 0);
+        for mode in [Mode::Reader, Mode::RichMessage] {
+            let layout = table.layout(&[], &[], 2.0, mode).unwrap();
+            assert_eq!(layout.height, 2.0);
+            assert!(layout.frames.is_empty());
+        }
+    }
+    for (span, expected) in [
+        (i32::MIN, 1),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+        (2, 2),
+        (4, 4),
+        (5, 4),
+        (i32::MAX, 4),
+    ] {
+        let mut cells = [cell(1, 1); 5];
+        cells[0] = cell(span, span);
+        let table = Table::place(&[1, 4], &cells).unwrap();
+        assert_eq!(table.cells()[0].columns, 0..expected);
+        assert_eq!(table.cells()[0].rows, 0..expected.min(2));
+    }
+    let cells = [
+        cell(i32::MAX, i32::MAX),
+        cell(2_000_000_000, 1),
+        cell(1, 1),
+        cell(1, 1),
+    ];
+    let table = Table::place(&[2, 2], &cells).unwrap();
+    assert_eq!(table.cells()[0].rows, 0..2);
+    assert_eq!(table.cells()[0].columns, 0..2);
+    assert_eq!(table.cells()[1].columns, 2..4);
+}
+
+#[test]
+fn covered_columns_clear_when_their_span_ends() {
+    let cells = [
+        cell(2, 3),
+        cell(1, 2),
+        cell(0, 0),
+        cell(1, 1),
+        cell(2, 1),
+        cell(1, 1),
+        cell(1, 1),
+    ];
+    let table = Table::place(&[3, 1, 2, 1], &cells).unwrap();
+    let columns: Vec<_> = table.cells().iter().map(|p| p.columns.clone()).collect();
+    assert_eq!(columns, [0..2, 2..3, 3..4, 3..4, 2..4, 4..5, 0..1]);
+}
+
+#[test]
+fn a_spanning_cell_stretches_the_last_row() {
+    let cells = [cell(1, 2), cell(1, 1), cell(1, 1)];
+    let heights = [Some(100.0), Some(20.0), Some(20.0)];
+    let widths = [30.0, 50.0];
+    let table = Table::place(&[2, 1], &cells).unwrap();
+    let mut layout = table.layout(&widths, &heights, 2.0, Mode::Reader).unwrap();
+    assert_eq!(layout.height, 102.0);
+    layout.frames.sort_by_key(|frame| frame.cell);
+    let frames: Vec<_> = layout
+        .frames
+        .iter()
+        .map(|f| (f.x, f.y, f.width, f.height))
+        .collect();
+    assert_eq!(
+        frames,
+        [
+            (1., 1., 30., 100.),
+            (31., 1., 50., 20.),
+            (31., 21., 50., 80.)
+        ]
+    );
+
+    let table = Table::place(&[2, 0], &cells[..2]).unwrap();
+    for (mode, height) in [(Mode::Reader, 22.0), (Mode::RichMessage, 102.0)] {
+        let layout = table.layout(&widths, &heights[..2], 2.0, mode).unwrap();
+        assert_eq!(layout.height, height);
+        assert_eq!(layout.frames.len(), 2);
+        for frame in layout.frames {
+            assert_eq!(Some(frame.height), heights[frame.cell]);
+        }
+    }
+}

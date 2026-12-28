@@ -75,18 +75,10 @@ public enum LoomUpdateFormat {
     public static let maxManifest = 1 << 20
     public static let maxFiles = 1024
     public static let maxFile = 2 << 20
-    public static let maxUnpacked = 32 << 20
-    public static let maxSourceFiles = 4096
-    public static let maxSourcePath = 240
     public static let indexSearchLimit = 20
     public static let recentDocumentsLimit = 100
-    public static let maxSkins = 32
     public static let maxSkin = 2 << 20
-    public static let maxStrings = 4096
-    public static let maxStringKey = 256
     public static let maxStringValue = 8192
-    public static let protectedPrefixes = ["auth.", "passcode.", "proxy.", "recovery."]
-    public static let protectedIds: Set<String> = ["settings.appupdate"]
 
     static func checkName(_ kind: UInt64, _ text: String) -> Bool {
         let input = Array(text.utf8)
@@ -95,7 +87,6 @@ public enum LoomUpdateFormat {
     }
 
     public static func isValidScreenId(_ id: String) -> Bool { checkName(0, id) }
-    public static func isSafeSourcePath(_ path: String) -> Bool { checkName(1, path) }
     public static func isProtected(_ id: String) -> Bool { checkName(2, id) }
     public static func indexName(flavour: String) -> String { "loom-index-\(flavour).json" }
     public static func indexTag(flavour: String) -> String { "#loomindex_\(flavour)" }
@@ -231,22 +222,6 @@ public struct LoomUpdateManifest {
         public let sha256: String
         public let size: Int
         public var added = false
-
-        static func parseList(_ entries: [[String: Any]], maxSize: Int, allowAdded: Bool = false, manifest: String = "the manifest", noun: String = "screen") throws -> [File] {
-            let parsed = try entries.map { entry -> File in
-                guard let id = entry["id"] as? String, !id.isEmpty, id.utf8.count <= 256,
-                      let sha = entry["sha256"] as? String, !sha.isEmpty, sha.utf8.count <= 256 else {
-                    throw LoomUpdateError("\(manifest) lists an invalid \(noun)")
-                }
-                let size = try LoomUpdateFormat.integer(entry, "size")
-                guard LoomUpdateFormat.isValidScreenId(id), sha.count == 64, size > 0, size <= Int64(maxSize) else {
-                    throw LoomUpdateError("\(manifest) lists an invalid \(noun)")
-                }
-                return File(id: id, sha256: sha.lowercased(), size: Int(size), added: allowAdded && (entry["added"] as? Bool ?? false))
-            }
-            guard Set(parsed.map(\.id)).count == parsed.count else { throw LoomUpdateError("\(manifest) lists a \(noun) twice") }
-            return parsed
-        }
     }
 
     public let flavour: String

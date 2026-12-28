@@ -242,12 +242,7 @@ private final class HistoryDriver {
     }
 }
 
-final class ChatHistoryMachineTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatHistoryMachineTests: ChatUITestCase {
     private func opened(_ stored: StoredHistory, rules: ChatHistoryMachine.Rules = .init(readsLiveEdge: true)) -> HistoryDriver {
         let driver = HistoryDriver(stored, rules: rules)
         driver.open()

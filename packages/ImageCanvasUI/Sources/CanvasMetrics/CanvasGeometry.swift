@@ -71,30 +71,6 @@ public enum CanvasVectorGeometry {
         return (t, height)
     }
 
-    public static func densePoints(_ points: [(x: Double, y: Double)]) -> [(x: Double, y: Double)] {
-        guard points.count > 2 else {
-            return points
-        }
-        var result: [(x: Double, y: Double)] = [points[0]]
-        var current = points[0]
-        for i in 1 ..< points.count - 1 {
-            let control = points[i]
-            let end = (x: (control.x + points[i + 1].x) / 2.0, y: (control.y + points[i + 1].y) / 2.0)
-            let length = hypot(control.x - current.x, control.y - current.y) + hypot(end.x - control.x, end.y - control.y)
-            let steps = max(2, min(48, Int(length / 2.0)))
-            for step in 1 ... steps {
-                let t = Double(step) / Double(steps)
-                let u = 1.0 - t
-                let x = u * u * current.x + 2.0 * u * t * control.x + t * t * end.x
-                let y = u * u * current.y + 2.0 * u * t * control.y + t * t * end.y
-                result.append((x: x, y: y))
-            }
-            current = end
-        }
-        result.append(points[points.count - 1])
-        return result
-    }
-
     private static func flatPoints(_ points: [(x: Double, y: Double)], prefix: [Double] = []) -> [Double] {
         var flat = prefix
         flat.reserveCapacity(prefix.count + points.count * 2)

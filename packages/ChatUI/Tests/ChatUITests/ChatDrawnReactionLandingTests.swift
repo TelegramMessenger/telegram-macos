@@ -1,5 +1,3 @@
-import XCTest
-import Postbox
 import TelegramCore
 @testable import ChatUI
 

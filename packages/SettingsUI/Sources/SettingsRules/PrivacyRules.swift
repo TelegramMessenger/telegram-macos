@@ -186,7 +186,7 @@ public struct PrivacyRuleEdit {
         if input.kind == .presence, let hide = flag("hideReadTime"), hide != saved.hideReadTime { global.hideReadTime = hide }
         if input.kind == .gifts, case let .record(fields)? = selection["gifts"] {
             let refused = TelegramDisallowedGifts(Self.gifts.filter { fields[$0.0]?.isTruthy == true }.map(\.1)), button = flag("showGiftButton") == true
-            if refused != saved.disallowedGifts { global.disallowedGifts = refused }
+            global.disallowedGifts = current.disallowedGifts.union(refused.subtracting(saved.disallowedGifts)).subtracting(saved.disallowedGifts.subtracting(refused))
             if button != saved.displayGiftButton { global.displayGiftButton = button }
         }
         if global != current { changes.global = global }

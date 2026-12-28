@@ -168,19 +168,6 @@ final class AIDuckFrost {
         for shift in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: bits >> shift)) }
     }
 
-    static func erode(_ values: [UInt8], width: Int, height: Int, radius: CGFloat) -> [UInt8] {
-        guard width > 0, height > 0, values.count == width * height else { return values }
-        var input = [UInt8]()
-        input.reserveCapacity(16 + values.count)
-        appendU32(width, to: &input)
-        appendU32(height, to: &input)
-        appendF64(Double(radius), to: &input)
-        input.append(contentsOf: values)
-        var output = [UInt8](repeating: 0, count: values.count)
-        guard telegram_frost_eroded(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else { return values }
-        return output
-    }
-
     static func mask(_ still: LoomPixelImage, size: CGSize, mirrored: Bool = false) -> LoomPixelImage? {
         guard size.width > 0 else {
             return nil

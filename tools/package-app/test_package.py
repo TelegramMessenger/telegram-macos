@@ -149,6 +149,54 @@ class LinuxLibraryTests(unittest.TestCase):
         self.assertFalse(package.system_library("/usr/lib/libc.so.6"))
         self.assertFalse(package.system_library("libswiftCore.so"))
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_package_dependency_check_ignores_preloaded_libraries(self):
+        with tempfile.TemporaryDirectory(prefix="telegram-preload-", dir="/tmp") as scratch:
+            root = Path(scratch)
+            output = root / "packed"
+            output.mkdir()
+            library = root / "libpackaging-preload.so"
+            program = output / "program"
+            subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", library],
+                           input="int packaging_probe(void) { return 0; }\n", text=True, check=True)
+            subprocess.run(["cc", "-x", "c", "-", "-o", program],
+                           input="int main(void) { return 0; }\n", text=True, check=True)
+            environment = os.environ | {"LD_PRELOAD": str(library)}
+            dependencies = subprocess.check_output(["ldd", program], env=environment, text=True)
+            self.assertIn(str(library), dependencies)
+            command = "import sys; from pathlib import Path; import package; package.check_package(Path(sys.argv[1]), ['program'])"
+            checked = subprocess.run([sys.executable, "-B", "-c", command, output],
+                                     cwd=Path(package.__file__).parent, env=environment, capture_output=True, text=True)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_library_collection_ignores_preload_but_keeps_required_dependencies(self):
+        with tempfile.TemporaryDirectory(prefix="telegram-collect-") as scratch:
+            root = Path(scratch)
+            library = root / "libpackaging-dependency.so"
+            subprocess.run(["cc", "-shared", "-fPIC", f"-Wl,-soname,{library.name}", "-x", "c", "-", "-o", library],
+                           input="int packaging_dependency(void) { return 0; }\n", text=True, check=True)
+            environment = os.environ | {"LD_PRELOAD": library.name, "LD_LIBRARY_PATH": str(root)}
+            command = (
+                "import sys; from pathlib import Path; import package; "
+                "package.collect_libraries(Path(sys.argv[1]), ['program'], [])"
+            )
+            for required in (False, True):
+                with self.subTest(required=required):
+                    output = root / ("required" if required else "preload-only")
+                    output.mkdir()
+                    program = output / "program"
+                    source = ("int packaging_dependency(void);\nint main(void) { return packaging_dependency(); }\n"
+                              if required else "int main(void) { return 0; }\n")
+                    libraries = ["-x", "none", library] if required else []
+                    subprocess.run(["cc", "-x", "c", "-", *libraries, "-o", program],
+                                   input=source, text=True, check=True)
+                    dependencies = subprocess.check_output(["ldd", program], env=environment, text=True)
+                    self.assertIn(f"{library.name} => {library}", dependencies)
+                    subprocess.run([sys.executable, "-B", "-c", command, output],
+                                   cwd=Path(package.__file__).parent, env=environment, check=True)
+                    self.assertEqual((output / "lib" / library.name).is_file(), required)
+
     def test_launcher_uses_only_the_main_programs_multiarch_directories(self):
         for interpreter, folders in (
             ("/lib64/ld-linux-x86-64.so.2", ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu"]),
@@ -309,6 +357,25 @@ class OldestSystemTests(unittest.TestCase):
     def test_compact_relocations_need_glibc_2_36(self):
         self.put("Telegram.bin", ("libc.so.6", ["GLIBC_ABI_DT_RELR", "GLIBC_2.4"]))
         self.assertEqual(self.refused(), ["Telegram.bin asks for GLIBC_ABI_DT_RELR, and the package promises to start with GLIBC_2.35"])
+
+    def test_marked_x86_64_plt_needs_glibc_2_43(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_ABI_DT_X86_64_PLT", "GLIBC_2.2.5"]))
+        for ceiling in ("2.35", "2.42"):
+            with self.subTest(ceiling=ceiling), self.assertRaises(SystemExit) as stopped:
+                package.check_versions(self.output, {"GLIBC": ceiling})
+            self.assertEqual(str(stopped.exception),
+                             f"Telegram.bin asks for GLIBC_ABI_DT_X86_64_PLT, and the package promises to start with GLIBC_{ceiling}")
+        package.check_versions(self.output, {"GLIBC": "2.43"})
+
+    def test_x86_64_gnu2_tls_needs_glibc_2_43(self):
+        self.put("tls.so", ("libc.so.6", ["GLIBC_ABI_GNU2_TLS", "GLIBC_2.2.5"]))
+        for ceiling in ("2.35", "2.42"):
+            with self.subTest(ceiling=ceiling):
+                with self.assertRaises(SystemExit) as stopped:
+                    package.check_versions(self.output, {"GLIBC": ceiling})
+                self.assertEqual(str(stopped.exception),
+                                 f"tls.so asks for GLIBC_ABI_GNU2_TLS, and the package promises to start with GLIBC_{ceiling}")
+        package.check_versions(self.output, {"GLIBC": "2.43"})
 
     def test_a_weak_version_does_not_stop_the_loader(self):
         self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.39", "GLIBC_2.34"]), ("libstdc++.so.6", ["CXXABI_1.3.15"]), weak=("GLIBC_2.39", "CXXABI_1.3.15"))
@@ -735,6 +802,53 @@ class TelegramPackageTests(unittest.TestCase):
                 self.assertIn(f'"{name}"', manifest, f"{folder} builds no program {name}")
                 self.assertTrue(clients, f"nothing in {folder} starts a program called {name}")
 
+    @unittest.skipUnless(sys.platform == "linux", "the Linux helper cache")
+    def test_linux_helper_readiness_rejects_an_empty_executable(self):
+        cache = os.environ.get("TELEGRAM_TEST_HELPER_CACHE")
+        if not cache:
+            self.skipTest("requires TELEGRAM_TEST_HELPER_CACHE with a finished build")
+        build = package.load(HOST / "build.py")
+        cache = Path(cache)
+        selected = "CallAudioService"
+        names = {name for helpers in build.HELPERS.values() for name in helpers}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ready, output = root / "helpers", root / "release"
+            ready.mkdir()
+            output.mkdir()
+            for name in names - {selected}:
+                (ready / name).symlink_to(cache / name, target_is_directory=True)
+                (output / name).symlink_to(cache / name / name)
+            folder = ready / selected
+            folder.mkdir()
+            program = Path(shutil.copy2(cache / selected / selected, folder))
+            published = Path(shutil.copy2(program, output))
+            marker = Path(shutil.copy2(cache / selected / build.stamp.NAME, folder))
+            stamp_bytes = marker.read_bytes()
+            known, = build.stamp.saved(folder)
+
+            def result():
+                return build.is_ready(folder, selected, known), build.helpers_can_run(ready, output)
+
+            with self.subTest(state="intact cache and output"):
+                self.assertEqual(result(), (True, True))
+            program.write_bytes(b"")
+            self.assertTrue(os.access(program, os.X_OK))
+            with self.subTest(state="empty cache"):
+                self.assertEqual(result(), (False, False))
+            program.unlink()
+            with self.subTest(state="absent cache"):
+                self.assertEqual(result(), (False, False))
+            shutil.copy2(cache / selected / selected, program)
+            published.write_bytes(b"")
+            self.assertTrue(os.access(published, os.X_OK))
+            with self.subTest(state="empty output"):
+                self.assertEqual(result(), (True, False))
+            published.unlink()
+            with self.subTest(state="absent output"):
+                self.assertEqual(result(), (True, False))
+            self.assertEqual(marker.read_bytes(), stamp_bytes)
+
     def test_packing_uses_the_current_helper_files_without_building_again(self):
         app = package.App(HOST)
         build = package.load(app.script)
@@ -769,11 +883,9 @@ class TelegramPackageTests(unittest.TestCase):
         app = package.App(HOST)
         build = package.load(app.script)
         sources = [(HOST / source.partition("#")[0]).resolve() for source in app.licenses.values()]
-        ffmpeg = build.FFMPEG.resolve()
-        for codec in package.load(build.CALLS).FFMPEG:
-            self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
+        self.assertCountEqual(app.ffmpeg_licenses.values(), package.load(build.CALLS).FFMPEG)
         submodules = ("packages/Loom", "submodules/telegram-ios", "submodules/telegram-ios/third-party/td/td", "submodules/tg_owt", "submodules/tgcalls", "submodules/tinyasr", "submodules/tlottie")
-        later = [ffmpeg, build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
+        later = [build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
         for source in (app.script, app.engine, *here, HOST / app.desktop["entry"], HOST / app.desktop["icon"]):
             self.assertTrue(source.is_file(), source)
@@ -1153,6 +1265,56 @@ class LinuxPackageTests(unittest.TestCase):
             package.copy_data(self.root, "data/*.res", self.output)
         self.assertEqual(list(self.output.iterdir()), [])
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("readlink"), "requires Linux and readlink")
+    def test_launcher_preserves_newlines_at_the_end_of_its_directory(self):
+        script = package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin").replace("@MULTIARCH@", "")
+        for suffix in ("", "\n", "\n\n"):
+            folder = f"Release{suffix}"
+            launcher = self.put(f"{folder}/Telegram", script)
+            launcher.chmod(0o755)
+            binary = launcher.with_name("Telegram.bin")
+            shutil.copy2(shutil.which("readlink"), binary)
+            link = self.root / f"link-{len(suffix)}"
+            link.symlink_to(launcher.relative_to(self.root))
+            for invocation in (str(launcher), f"./{folder}/Telegram", f"./{link.name}"):
+                with self.subTest(invocation=invocation):
+                    result = subprocess.run([invocation, "-f", "/proc/self/exe"], cwd=self.root, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, str(binary) + "\n")
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_checks_the_manifest_beside_its_own_script(self):
+        manifest = self.put(f"Release/{package.FILES}", "Telegram\n")
+        neighbor = self.put("Release/Telegram", "keep this file")
+        self.assertFalse((neighbor.parent / "add-to-menu").exists())
+        for folder in ("Release\n", "Release\n\n"):
+            self.output = self.root / folder
+            self.put(f"{folder}/uninstall", package.UNINSTALL.replace("@FILES@", package.FILES))
+            result = self.script("uninstall")
+            with self.subTest(folder=folder):
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{self.output / package.FILES} is missing", result.stderr)
+                self.assertEqual(manifest.read_text(), "Telegram\n")
+                self.assertEqual(neighbor.read_text(), "keep this file")
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_unrepresentable_menu_path_allows_only_a_noop_remove(self):
+        self.assertEqual(self.menu("Release").returncode, 0)
+        entry = self.root / "data/applications/telegram.desktop"
+        links = self.put("config/mimeapps.list", "[Default Applications]\nx-scheme-handler/tg=telegram.desktop;\n")
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", f"[Desktop Entry]\nTryExec={self.root / 'Release'}/Telegram\n")
+        original = {file: file.read_bytes() for file in (entry, links, autostart)}
+        self.output = self.root / "Release\n"
+        self.assertEqual(self.menu(self.output.name).returncode, 1)
+        self.assertEqual(self.script("add-to-menu", "--moved").returncode, 1)
+        self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+        self.output = self.root / "Other release"
+        self.output.mkdir()
+        package.add_menu_entry(self.root / "app", {"entry": "telegram.desktop", "icon": "logo.png"}, self.output)
+        self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+        for file, content in original.items():
+            self.assertEqual(file.read_bytes(), content)
+
     def test_the_listed_programs_and_real_files_are_collected(self):
         description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings", "data/zoneinfo"],
                        "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
@@ -1469,6 +1631,36 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual((own.exists(), other.exists()), (bool(owner), True))
                     own.unlink(missing_ok=True)
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_remove_reads_the_autostart_tryexec_with_spaces_around_equals(self):
+        self.output = self.root / "Telegram for Linux"
+        self.output.mkdir()
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        owned = f"TryExec = {self.output}/Telegram"
+        foreign = "TryExec = /opt/other/Telegram"
+        for label, keys, removed in (
+            ("canonical", f"TryExec={self.output}/Telegram", True),
+            ("spaces", owned, True),
+            ("foreign", foreign, False),
+            ("action", f"{foreign}\n[Desktop Action Other]\n{owned}", False),
+            ("duplicate", f"{owned}\nTryExec=", False),
+            ("duplicate group", f"{owned}\n[Desktop Entry]\n{foreign}", False),
+            ("absent", None, True),
+        ):
+            with self.subTest(entry=label):
+                entry = self.root / "config/autostart" / f"{package.AUTOSTART_ENTRY}.desktop"
+                entry.unlink(missing_ok=True)
+                if keys is not None:
+                    original = f"[Desktop Entry]\n{keys}\n"
+                    self.put(str(entry.relative_to(self.root)), original)
+                result = self.script("add-to-menu", "--remove")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if removed:
+                    self.assertFalse(entry.exists())
+                else:
+                    self.assertEqual(entry.read_text(encoding="utf-8"), original)
+
     def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
         source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
         self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
@@ -1491,6 +1683,52 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(self.script("uninstall").returncode, 0)
         self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
                          f"[Added Associations]\n{tg}={other};\n{removed}")
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib on Linux")
+    def test_remove_forgets_its_default_in_the_current_desktops(self):
+        release = os.environ.get("TELEGRAM_TEST_RELEASE")
+        if not release:
+            self.skipTest("requires TELEGRAM_TEST_RELEASE")
+        self.output = self.root / "Release with spaces"
+        self.output.mkdir()
+        shutil.copy2(Path(release) / "Telegram", self.output / "Telegram")
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        env = os.environ | {"HOME": str(self.root), "XDG_CURRENT_DESKTOP": "Unlisted:KDE",
+                            "XDG_CONFIG_HOME": str(self.root / "config"), "XDG_CONFIG_DIRS": str(self.root / "system-config"),
+                            "XDG_DATA_HOME": str(self.root / "data"), "XDG_DATA_DIRS": str(self.root / "system-data"),
+                            "LC_ALL": "C"}
+        tg = "x-scheme-handler/tg"
+        other = self.put("data/applications/other.desktop",
+                         f"[Desktop Entry]\nType=Application\nName=Other\nExec=/bin/sh\nMimeType={tg};\n")
+        foreign = self.put("data/applications/org.telegram.LinkHandler.tg.desktop",
+                           "[Desktop Entry]\nType=Application\nName=Foreign\nExec=/bin/sh\nTryExec=/bin/sh\n")
+        generic = self.put("config/mimeapps.list", f"[Default Applications]\n{tg}=other.desktop;\n")
+        desktop_default = "[Default Applications]\n"
+        preserved = "text/plain=telegram.desktop;\n[Added Associations]\n" + f"{tg}=telegram.desktop;\n"
+        original = desktop_default + f"{tg}=telegram.desktop;other.desktop;\n" + preserved
+        kde = self.put("config/kde-mimeapps.list", original)
+        archived = self.put("data/applications/kde-mimeapps.list", original)
+        inactive = self.put("config/gnome-mimeapps.list", original)
+        protected = {file: file.read_bytes() for file in (other, foreign, generic, inactive)}
+
+        def run(*command):
+            return subprocess.run(command, env=env, capture_output=True, text=True, timeout=5, check=True).stdout
+
+        def default():
+            return run("gio", "mime", tg).splitlines()[0].rsplit(" ", 1)[-1]
+
+        run(self.output / "add-to-menu")
+        before = default()
+        run(self.output / "add-to-menu", "--remove")
+        removed = default()
+        run(self.output / "add-to-menu")
+        reinstalled = default()
+        self.assertEqual((before, removed, reinstalled), ("telegram.desktop", "other.desktop", "other.desktop"))
+        for file in (kde, archived):
+            self.assertEqual(file.read_text(), desktop_default + f"{tg}=other.desktop;\n" + preserved)
+        for file, contents in protected.items():
+            self.assertEqual(file.read_bytes(), contents)
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_can_retry_a_failed_mimeapps_update(self):
@@ -1648,6 +1886,72 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(entry.read_text(), expected)
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_release(self):
+        release = os.environ.get("TELEGRAM_TEST_RELEASE")
+        generator = Path("/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator")
+        if not release or not generator.is_file():
+            self.skipTest("requires systemd-xdg-autostart-generator and TELEGRAM_TEST_RELEASE")
+        release = Path(release)
+        binary = self.root / "release-binary"
+        shutil.copy2(release / "Telegram.bin", binary)
+        description = json.loads((HOST / "package.json").read_text(encoding="utf-8"))
+
+        def services(case, phase, env):
+            output = case / phase
+            for name in ("normal", "early", "late"):
+                (output / name).mkdir(parents=True)
+            subprocess.run([generator, *(output / name for name in ("normal", "early", "late"))],
+                           env=env, capture_output=True, text=True, check=True)
+            return [file.read_text(encoding="utf-8") for file in output.rglob("*Autostart*.service")
+                    if not file.is_symlink()]
+
+        for scenario in ("owned", "spaced", "foreign", "hidden", "hidden-spaced", "disabled",
+                         "disabled-spaced", "duplicate", "duplicate-group", "absent"):
+            with self.subTest(scenario=scenario):
+                case = self.root / scenario
+                old = case / "Release old"
+                old.mkdir(parents=True)
+                shutil.copy2(release / "Telegram", old / "Telegram")
+                (old / "Telegram.bin").hardlink_to(binary)
+                package.add_menu_entry(HOST, description["desktop"], old)
+                runtime = case / "runtime"
+                runtime.mkdir(mode=0o700)
+                env = os.environ | {"HOME": str(case), "XDG_DATA_HOME": str(case / "data"),
+                                    "XDG_CONFIG_HOME": str(case / "config"), "XDG_CONFIG_DIRS": str(case / "system"),
+                                    "XDG_RUNTIME_DIR": str(runtime)}
+                subprocess.run([old / "add-to-menu"], env=env, capture_output=True, check=True)
+                entry = case / "config/autostart" / f"{package.AUTOSTART_ENTRY}.desktop"
+                if scenario != "absent":
+                    entry.parent.mkdir(parents=True)
+                    command = "/usr/bin/true" if scenario == "foreign" else f'"{old}/Telegram"'
+                    separator = " = " if scenario in ("spaced", "foreign", "duplicate") else "="
+                    flags = {"hidden": "Hidden=true\n", "hidden-spaced": "Hidden = true\n",
+                             "disabled": "X-GNOME-Autostart-enabled=false\n",
+                             "disabled-spaced": "X-GNOME-Autostart-enabled = false\n",
+                             "duplicate": f"TryExec = {old}/Telegram\n",
+                             "duplicate-group": f"[Desktop Entry]\nTryExec = {old}/Telegram\n"}
+                    entry.write_text(f"[Desktop Entry]\nType=Application\nName=Telegram\n"
+                                     f"TryExec{separator}{old}/Telegram\nExec{separator}{command}\nTerminal=false\n"
+                                     + flags.get(scenario, ""), encoding="utf-8")
+                previous = entry.read_bytes() if entry.exists() else None
+                if scenario in ("owned", "spaced"):
+                    self.assertTrue(services(case, "original", env))
+                moved = old.rename(case / "Release moved")
+                self.assertEqual(services(case, "stale", env), [])
+                subprocess.run([moved / "add-to-menu", "--moved"], env=env, capture_output=True, check=True)
+                menu = case / "data/applications/telegram.desktop"
+                self.assertIn(f"TryExec={moved}/Telegram", menu.read_text(encoding="utf-8"))
+                generated = services(case, "updated", env)
+                if scenario in ("owned", "spaced"):
+                    expected = previous.replace(os.fsencode(old), os.fsencode(moved))
+                    self.assertEqual(entry.read_bytes(), expected.replace(b"Exec = ", b"Exec="))
+                    self.assertEqual(len(generated), 1)
+                    self.assertIn(f"{moved}/Telegram", generated[0])
+                else:
+                    self.assertEqual(entry.read_bytes() if entry.exists() else None, previous)
+                    self.assertEqual(generated, [])
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
         entry = self.installed()
         written, first = entry.read_text(), self.output
@@ -1692,14 +1996,26 @@ class InformationTests(unittest.TestCase):
         self.assertEqual(package.app_information(root / "packages/App"), expected)
 
     def test_unusable_update_feeds_are_rejected_before_the_build(self):
-        for url in ("http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml"):
+        for url in (
+            "http://example.org/versions.xml", "https:///versions.xml", "file:versions.xml",
+            "https://example.invalid:65536/versions.xml", "https://example.invalid:abc/versions.xml",
+            "https://[::1]:65536/versions.xml",
+        ):
             with self.subTest(url=url):
                 result = subprocess.run([sys.executable, "-B", str(Path(package.__file__)), "output",
-                                         "--feed", url], capture_output=True, text=True)
+                                         "--jobs", "0", "--feed", url], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("argument --feed: use an HTTPS URL with a host or an absolute file URL", result.stderr)
-        for url in ("https://example.org/versions.xml", "file:///tmp/with a space/versions.xml"):
-            self.assertEqual(package.update_feed(url), url)
+        for url in (
+            "https://example.org/versions.xml", "https://example.org:8443/versions.xml",
+            "https://[::1]:8443/versions.xml", "file:///tmp/with a space/versions.xml",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(package.update_feed(url), url)
+                result = subprocess.run([sys.executable, "-B", str(Path(package.__file__)), "output",
+                                         "--jobs", "0", "--feed", url], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--jobs must be a positive integer", result.stderr)
 
     def test_the_app_looks_for_updates_only_with_a_feed(self):
         app = Path(__file__).resolve().parents[2] / "packages/TelegramHost"

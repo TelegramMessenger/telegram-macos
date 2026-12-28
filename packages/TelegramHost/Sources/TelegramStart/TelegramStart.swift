@@ -64,11 +64,11 @@ public final class TelegramStart {
         return true
     }
 
-    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, mapTiles: String? = nil, links: [String] = [], files: [String] = [], warn: @escaping (String) -> Void) throws {
+    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, mapTiles: String? = nil, links: [String] = [], files: [String] = [], activationToken: @escaping (String) -> Void = { _ in }, warn: @escaping (String) -> Void) throws {
         self.warn = warn
         ApiEnvironment.ownFolder = folder
         AppHooks.installTexts()
-        let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, files: files, warn: warn) }, language = AppLanguage(in: folder.url)
+        let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, files: files, activationToken: activationToken, warn: warn) }, language = AppLanguage(in: folder.url)
         self.folder = folder
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
         if let mapTiles {

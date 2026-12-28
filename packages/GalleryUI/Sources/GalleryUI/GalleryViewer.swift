@@ -788,6 +788,7 @@ public class GalleryViewer {
         let context = self.context, mode = chatMode ?? .history, location = chatLocation ?? .peer(context.peerId)
         guard messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: location, mode: mode) && !isRichSharedMediaItem($0) }) else { return }
         let deletion = MessageDeletion(messages, context: context)
+        if !deletion.members.isEmpty, AppActions.perform(.moderateGroupMessages, context, (messages, window, {})) == true { return }
         confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .extended, for: window, type: deletion.type) { [weak self] type in
             _ = self?.context.engine.messages.deleteMessagesInteractively(messageIds: messages.map(\.id), type: type).start()
         }

@@ -511,7 +511,7 @@ on inputInset(height, previous) {
 }
 
 func picksTheme() = any(slots.overlay, m => m.kind == "selector")
-func selectorHeight() = 230
+func selectorHeight() = chatThemePanelHeight
 
 func historyObstruction(tableBottom, top) {
     return ["height": top == nil ? 0 : max(0, tableBottom - top)]

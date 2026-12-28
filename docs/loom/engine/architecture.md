@@ -7,7 +7,7 @@
 | Module | Role |
 |---|---|
 | `LoomCore` | Values, bytecode, binary codec with limits, reactive runtime, layout. No AppKit. |
-| `LoomCompiler` | Lexer, parser and code generator for the DSL; inlines components. |
+| `LoomCompiler` | Swift bindings to the Rust lexer, parser and code generator in `rust/compiler`. |
 | `LoomUI` | `LoomView` (host NSView), renderer, CoreText text system, themes, accessibility. |
 | `Loom2D` | Rigid-body physics for `Physics { }` containers, games and UI effects (docs/loom/engine/loom2d.md). Nothing in LoomCore or LoomUI depends on it; it registers itself through `LoomPlugins`. |
 | `loomc` | CLI: `swift run loomc screen.loom -o screen.loomb [--dump]`. |
@@ -278,6 +278,8 @@ See [files-and-overrides.md](../screens/files-and-overrides.md#signed-overrides)
 
 ### Fuzzing
 
-- **Fuzzers.** `LoomFuzz` (not a product, so it is never linked into the app) has four targets: the decoder (mutated `.loomb` of bundled screens and samples), the compiler (token soup plus syntax, formatter and completion), the VM (random bytecode, values and builtins) and the runtime (generated programs driven through slot sets, actions, handlers, taps, scrolling and resizes in a real `LoomView`).
-- **Every push.** `swift test` runs a fixed slice of each target, plus the cases fuzzing has found (`FuzzTests`).
-- **Long runs.** `loomc fuzz --seconds N` (`tools/loom/fuzz.sh`) runs batches in child processes. It kills a case that makes no progress for 10 s, and saves the input of every crash or hang. Replay a case with `loomc fuzz-run <target> <seed> <iteration> 1`; `LOOM_FUZZ_VERBOSE=1` prints the bytecode and update timings.
+The Rust CLI runs 15 fuzz targets in `rust/tools/src/fuzz`. They include the compiler, decoder, VM and runtime. The runtime target opens a Rust page and drives variable updates, actions, handlers, taps, scrolling and resizes. The developer CLI links the fuzzers separately from the app.
+
+Run `cargo test --manifest-path packages/Loom/rust/Cargo.toml -p loom-tools --lib fuzz::` for the fixed cases. The recorded Swift inputs and VM descriptions are checked by `packages/Loom/rust/tools/proof/fuzz.py`.
+
+For longer runs, use `tools/loom/loom fuzz --seconds N` or `tools/loom/fuzz.sh`. The driver runs batches in child processes, times out stalled cases and saves the inputs of crashes and hangs. Replay a case with `tools/loom/loom fuzz-run <target> <seed> <iteration> 1`.

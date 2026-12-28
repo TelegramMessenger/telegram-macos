@@ -547,7 +547,7 @@ func topicDate(chat, date) {
 func denseTagged(chat) = count(chat.tags) > 0 && tokens.chatRowTaggedHeight != nil && !chat.topics && chat.topicIcon == ""
 func rowNarrow(row) = minimised || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
-func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "swipe": nil, "forum": false, "collapsed": false]
+func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
 func chatRowHeight(chat) = railRow(chat) ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
     : chat.topics ? (tokens.chatRowForumHeight ?? tokens.chatRowHeight)
     : denseTopicRow(chat) ? tokens.chatTopicRowHeight
@@ -580,8 +580,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let topicsActive = chat.chipsTop != nil ? selectedRow && !chat.forumOpen : active
     let topicAction = measuredTopic ? chat.chipsBlockPlate.label : ""
     let communityAction = chat.community && !rowNarrow(chat) && shown ? l10n("VoiceOver.ChatList.OpenCommunity") : ""
-    let namedActions = topicAction == "" ? (communityAction == "" ? [] : [communityAction])
-        : (communityAction == "" ? [topicAction] : [topicAction, communityAction])
+    let muteName = chat.muteName ?? muteAction(chat.swipe)
+    let namedActions = filter([topicAction, communityAction, muteName], name => name != "")
     let rowHeight = chatRowHeight(chat)
     let miniApp = full ? chat.miniAppButton : nil
     ZStack(alignment: .topLeading) {
@@ -788,6 +788,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
         .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat), selected: selecting ? checked : active)
         .accessibilityAction(selecting ? [] : namedActions) {
             if action == 0 && topicAction != "" { emit("topic", chat.id) }
+            else if muteName != "" && action == count(namedActions) - 1 { emit("revealAction", chat.id, swipeCommand("mute")) }
             else { emit("community", chat.id) }
         }
 }

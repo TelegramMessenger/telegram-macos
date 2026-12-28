@@ -1,11 +1,5 @@
-import Foundation
-import ChatHistoryModel
-import Postbox
 import TelegramCore
-import TelegramUtils
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import ThemeTestSupport
-import XCTest
 @testable import ChatUI
 
 func localTestFile(_ id: Int64, mime: String, attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {

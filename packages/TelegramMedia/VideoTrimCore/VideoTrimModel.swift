@@ -3,10 +3,8 @@ import TelegramRust
 
 public struct VideoTrimModel: Equatable {
     public static let height: CGFloat = 48
-    public static let stripHeight: CGFloat = 40
     public static let radius: CGFloat = 9
     public static let handleWidth: CGFloat = 12
-    public static let collapsedInset: CGFloat = 4
     public static let defaultColor = "#ffffff"
     public static let trimmingColor = "#f8d74a"
     public static let storyTrimmingColor = "#ffd300"
@@ -103,16 +101,6 @@ public struct VideoTrimModel: Equatable {
     public init() {}
 
     public var stripWidth: CGFloat { max(1, width) }
-
-    public var stripRect: CGRect {
-        let stripHeight = isCollapsedTrack ? max(0, height - Self.collapsedInset) : Self.stripHeight
-        return NSMakeRect(0, floor((height - stripHeight) / 2), stripWidth, stripHeight)
-    }
-
-    public var timelineRect: CGRect {
-        let strip = stripRect
-        return NSMakeRect(Self.handleWidth, NSMinY(strip), max(0, NSWidth(strip) - Self.handleWidth * 2), NSHeight(strip))
-    }
 
     public var isTrimmed: Bool {
         duration > 0 && (trimStart > 0.01 || trimEnd < duration - 0.01)

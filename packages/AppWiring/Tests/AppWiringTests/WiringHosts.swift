@@ -53,7 +53,6 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBacken
     }
 
     override func deferredStartup() {}
-    func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
 }
 
 final class OpenedScreen: LoomBoundLibrary {
@@ -125,7 +124,7 @@ class WiringTestCase: XCTestCase {
         LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in notices += 1 }
         LoomToast.presentProvider = { [unowned self] request, _ in
             toasts.append(request.text)
-            return nil
+            return request.closed
         }
         (OpenedScreen.opened, OpenedScreen.answer) = ([], nil)
     }

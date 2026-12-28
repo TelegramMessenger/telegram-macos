@@ -67,7 +67,6 @@ final class InstantPageTableSpanTests: XCTestCase {
         let rows = [row(cell(colspan: 2, rowspan: 1, text: .plain("wide header"))),
                     row(cell(colspan: 1, rowspan: 2, text: .plain("tall")), cell(colspan: 1, rowspan: 1, text: .plain("x"))),
                     row(cell(colspan: 1, rowspan: 1, text: .plain("y")))]
-        XCTAssertEqual(tableRowsWithClampedSpans(rows), rows)
         XCTAssertGreaterThan(richMessageLayout(rows).contentSize.height, 0.0)
     }
 

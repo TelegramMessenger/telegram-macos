@@ -642,18 +642,13 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         return chatMenuItems(for: target.message, entry: entry, textLayout: (text, nil), chatInteraction: chatInteraction, useGroupIfNeeded: target.useGroupIfNeeded)
     }
 
-    private var accessibility: ChatMessageAccessibility {
-        let kind = ChatMessageAccessibility.kind(for: parent)
-        let status = mediaStatus(read: isRead, consumable: ChatMessageAccessibility.isConsumable(kind))
-        let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }
-        return .init(kind: kind, isIncoming: isIncoming, authorName: parent.author?.displayTitle,
-                     announceAuthor: listChrome?.showsAvatar == true, caption: captionMessage.flatMap { ChatMessageAccessibility.caption(for: $0, kind: kind, revealed: hiddenSpoiler == nil) }, timestamp: parent.timestamp,
-                     untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp, status: status, forward: ChatCompactForward.accessibility(parent, accountPeerId: context.peerId), isSelected: selected)
+    override var spokenRow: ChatMessageAccessibility? {
+        spokenMessage(parent, announceAuthor: listChrome?.showsAvatar == true, captioned: captionMessage,
+                      untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp, delivery: (isFailed, sending, isRead), consumable: ChatMessageAccessibility.isConsumable)
     }
 
-    override var accessibilityLabel: String? { accessibility.spoken.label }
     override var accessibilityValue: String? {
-        ([accessibility.spoken.value] + [visibilityTitle].compactMap { $0 }).joined(separator: "\n")
+        ([super.accessibilityValue, visibilityTitle].compactMap { $0 }).joined(separator: "\n")
     }
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions() }

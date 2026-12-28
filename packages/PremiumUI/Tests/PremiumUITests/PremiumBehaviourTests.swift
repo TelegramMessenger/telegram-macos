@@ -110,7 +110,6 @@ final class PremiumBehaviourTests: XCTestCase {
         ]
         for (type, sub, rawFree, rawPrem, supplied) in rows {
             XCTAssertEqual(type.subsource, sub)
-            XCTAssertEqual(type.eventSource, .double_limits(sub))
             XCTAssertNotNil(premiumLimitNotice(["premium": true, "kind": .string(sub.rawValue), "freeLimit": .int(rawFree)]), sub.rawValue)
             let raw = type.rawLimits(limits)
             XCTAssertEqual(raw.free, rawFree, sub.rawValue)

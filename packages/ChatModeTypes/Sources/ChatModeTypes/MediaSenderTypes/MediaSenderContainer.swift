@@ -9,12 +9,14 @@ open class MediaSenderContainer : ValueEquatable {
     public let caption:String
     public let isFile:Bool
     public let isOneTime: Bool
+    public let fileName: String?
     private let fileOwner: AnyObject?
-    public init(path:String, caption:String = "", isFile:Bool = false, isOneTime: Bool = false, fileOwner: AnyObject? = nil) {
+    public init(path:String, caption:String = "", isFile:Bool = false, isOneTime: Bool = false, fileName: String? = nil, fileOwner: AnyObject? = nil) {
         self.path = path
         self.caption = caption
         self.isFile = isFile
         self.isOneTime = isOneTime
+        self.fileName = fileName
         self.fileOwner = fileOwner
     }
     
@@ -24,7 +26,7 @@ open class MediaSenderContainer : ValueEquatable {
     }
 
     public func isValueEqual(to rhs: MediaSenderContainer) -> Bool {
-        return path == rhs.path && caption == rhs.caption && isFile == rhs.isFile && isOneTime == rhs.isOneTime
+        return path == rhs.path && caption == rhs.caption && isFile == rhs.isFile && isOneTime == rhs.isOneTime && fileName == rhs.fileName
     }
 }
 

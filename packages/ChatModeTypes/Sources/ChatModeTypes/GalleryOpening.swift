@@ -1,6 +1,7 @@
 import AppAnalytics
 import IdentifiedEquatable
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -48,6 +49,7 @@ public enum GalleryOpening {
 }
 
 public extension AppAction {
+    static var moderateGroupMessages: AppAction<([Message], PlatformWindow, () -> Void), Bool> { .init("chat.moderateGroupMessages") }
     static var galleryOpen: AppAction<(GalleryOpening, InteractionContentViewProtocol?, (any GalleryContentInteractions)?), Void> { .init("gallery.open") }
 }
 

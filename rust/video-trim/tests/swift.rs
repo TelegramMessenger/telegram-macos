@@ -135,3 +135,32 @@ fn an_unknown_time_counts_as_the_start() {
     assert_eq!(m.playhead(f64::NAN, None).0.x, 362.);
     assert_eq!(m.value(f64::NAN), 0.);
 }
+
+#[test]
+fn collapsed_strip_and_timeline_insets() {
+    let mut timeline = Timeline::default();
+    timeline.width = 400.;
+    timeline.height = 48.;
+    timeline.update(10., 0., 10., 0.);
+    assert_eq!(
+        timeline.layout().strip,
+        Rect {
+            x: 0.,
+            y: 4.,
+            width: 400.,
+            height: 40.
+        }
+    );
+    assert_eq!(timeline.x(0.), 12.);
+    assert_eq!(timeline.x(10.) - timeline.x(0.), 376.);
+    timeline.collapsed = true;
+    assert_eq!(
+        timeline.layout().strip,
+        Rect {
+            x: 0.,
+            y: 2.,
+            width: 400.,
+            height: 44.
+        }
+    );
+}

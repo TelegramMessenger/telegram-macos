@@ -1,0 +1,12 @@
+component PeerGiftsCollectionStrip(width) {
+    ZStack {
+        ScrollView(.horizontal, wheel: "pass") {
+            HStack(spacing: 0) { content }.justify(.center).padding(h: 19).frame(minWidth: width, height: 34).pixelCenter("round")
+        }.frame(height: 34).fillWidth()
+        HStack(spacing: 0) {
+            Rect().gradient(colors: ["highlight", "highlight@0"], start: [0, 0.5], end: [1, 0.5]).frame(width: 19, height: 34)
+            Spacer()
+            Rect().gradient(colors: ["highlight@0", "highlight"], start: [0, 0.5], end: [1, 0.5]).frame(width: 19, height: 34)
+        }.fillWidth().hitThrough().accessibility(role: "none")
+    }.frame(height: 34).fillWidth()
+}

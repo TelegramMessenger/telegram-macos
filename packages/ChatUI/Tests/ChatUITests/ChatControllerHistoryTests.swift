@@ -1403,12 +1403,12 @@ extension ChatHistoryMediaModeTests {
         var layouts = 0
         view.screenHost.onEvent = { name, _ in layouts += name == "anchor" ? 1 : 0 }
         view.view.needsLayout = true
-        view.view.updateNow()
+        view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertEqual(layouts, 0)
         view.movePanels(animated: false)
         XCTAssertEqual(layouts, 1)
         view.view.setFrameSize(NSSize(width: view.frame.width - 40, height: view.frame.height))
-        view.view.updateNow()
+        view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertGreaterThan(layouts, 1)
     }
 

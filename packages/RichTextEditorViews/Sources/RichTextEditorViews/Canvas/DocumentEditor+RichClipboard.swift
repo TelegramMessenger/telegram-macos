@@ -157,7 +157,11 @@ extension DocumentEditor {
             case .details: return nil
             }
         }
-        guard !blocks.isEmpty else { return }
+        func unquoted(_ blocks: [Block]) -> [Block] {
+            blocks.flatMap { if case .blockQuote(let quote) = $0 { unquoted(quote.children) } else { [$0] } }
+        }
+        let flat = unquoted(blocks)
+        guard !flat.isEmpty else { return }
 
         editing {
             if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
@@ -168,13 +172,18 @@ extension DocumentEditor {
                 return
             }
 
-            guard let pos = resolveBox(at: head), let blockBox = pos.box as? BlockBox else {
-                let flat = Self.plainText(of: blocks).replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\t", with: " ")
-                applySelectionReplace(globalFrom: head, globalTo: head, text: flat)
+            let quoted = isInsideBlockQuote(head)
+            guard let pos = activeStack(at: head), quoted ? flat.allSatisfy({ switch $0 { case .paragraph, .code: true; default: false } }) : pos.stack === root, let blockBox = pos.box as? BlockBox else {
+                var text = Self.plainText(of: blocks)
+                switch leafRegion(containingGlobal: head)?.region.ref {
+                case .code, .pullQuote: break
+                default: text = text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\t", with: " ")
+                }
+                applySelectionReplace(globalFrom: head, globalTo: head, text: text)
                 return
             }
             let (prefix, suffix) = blockBox.currentParagraph().split(at: pos.local, newID: BlockID.generate())
-            var spliced = blocks
+            var spliced = quoted ? flat : blocks
             let caretOffset: Int
             if spliced.count == 1, case .paragraph(let inserted) = spliced[0] {
                 var merged = prefix
@@ -183,7 +192,7 @@ extension DocumentEditor {
                 caretOffset = prefix.utf16Count + inserted.utf16Count
             } else {
                 if !prefix.runs.isEmpty {
-                    if case .paragraph(let first) = blocks[0] {
+                    if case .paragraph(let first) = spliced[0] {
                         var merged = prefix
                         merged.runs += first.runs
                         spliced[0] = .paragraph(merged)
@@ -191,7 +200,7 @@ extension DocumentEditor {
                         spliced.insert(.paragraph(prefix), at: 0)
                     }
                 }
-                if case .paragraph(let last) = blocks[blocks.count - 1] {
+                if case .paragraph(let last) = spliced[spliced.count - 1] {
                     if !suffix.runs.isEmpty {
                         var merged = suffix
                         merged.runs = last.runs + suffix.runs
@@ -204,9 +213,9 @@ extension DocumentEditor {
                 }
             }
             let inserted = spliced.map { block in
-                makeBox(for: block, mapper: mapper, width: effectiveWidth) ?? makeBodyParagraph()
+                makeBox(for: block, mapper: blockBox.mapper, width: effectiveWidth) ?? makeBodyParagraph()
             }
-            boxes.replaceSubrange(pos.index...pos.index, with: inserted)
+            pos.stack.boxes.replaceSubrange(pos.index...pos.index, with: inserted)
             recomputeSpans()
             let caret = inserted[inserted.count - 1].textStart + caretOffset
             anchor = caret; head = caret

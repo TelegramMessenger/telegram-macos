@@ -95,3 +95,18 @@ fn matches_swift() {
         assert_eq!(changes(&left, &right, false), expected, "{line}");
     }
 }
+
+#[test]
+fn only_prepends_and_reordering_preserve_visible_posts() {
+    let left = rows("0,1,2");
+    for (next, save) in [
+        ("0,1,2,3", false),
+        ("3,0,1,2", true),
+        ("2,1,0", true),
+        ("3,4", false),
+    ] {
+        let right = rows(next);
+        assert_eq!(changes(&left, &right, true).save_visible, save);
+        assert!(!changes(&left, &right, false).save_visible);
+    }
+}

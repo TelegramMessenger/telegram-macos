@@ -1,0 +1,229 @@
+import json
+import math
+import os
+import platform
+import subprocess
+import time
+from pathlib import Path
+
+import launcher
+
+
+def seconds(value):
+    total = 0.0
+    for part in value.split(":"):
+        total = 60 * total + float(part)
+    return total
+
+
+def process(pid):
+    def read(*args):
+        return subprocess.check_output(["ps", *args, "-p", str(pid)], text=True, env=dict(os.environ, LC_ALL="C")).splitlines()
+    main = read("-M")[1].split()
+    cpu, rss = read("-o", "time=,rss=")[0].split()
+    return {"time": time.monotonic(), "cpu": seconds(cpu), "main": seconds(main[6]) + seconds(main[7]), "memory": int(rss) / 1024}
+
+
+def visible_ids(meta):
+    for row in meta["rows"]:
+        yield row[0]
+        if len(row) == 2:
+            yield row[1]
+        elif len(row) > 8:
+            yield row[8]
+
+
+def endpoint(samples, direction, count):
+    for sample in samples:
+        meta = sample[8]
+        if direction == "up":
+            if 1 in visible_ids(meta):
+                return True
+        elif meta.get("offset", sample[1]) <= 1 and max(visible_ids(meta), default=0) >= count:
+            return True
+    return False
+
+
+def summarize(groups):
+    intervals = []
+    ticks = []
+    redraws = {}
+    ids = set()
+    window_size = None
+    for group in groups:
+        samples = group["samples"]
+        if not samples or len(samples[0]) < 9 or not samples[0][8].get("loom"):
+            raise ValueError("No history telemetry from tgdev. Check that the stress chat is visible and the app is built from this checkout")
+        ticks.extend((b[0] - a[0]) * 1000 for a, b in zip(samples, samples[1:]))
+        shown = [sample[0] for sample in samples if not sample[6]]
+        intervals.extend((b - a) * 1000 for a, b in zip(shown, shown[1:]))
+        for name, value in samples[-1][8]["loom"].items():
+            redraws[name] = redraws.get(name, 0) + value - samples[0][8]["loom"][name]
+        for sample in samples:
+            meta = sample[8]
+            ids.update(visible_ids(meta))
+            size = meta.get("bounds", [])[4:6]
+            if window_size is not None and size != window_size:
+                raise ValueError("Window size changed during measurement. Keep the same size for the whole run")
+            window_size = size
+    if not intervals:
+        raise ValueError("No fresh presentation samples. Keep the chat visible during the run")
+    intervals.sort()
+    numbers = {f"p{p}_ms": round(intervals[math.ceil(len(intervals) * p / 100) - 1], 2) for p in (50, 95, 99)}
+    numbers.update(source="headless sampler" if samples[0][8].get("headless") else "presentation sampler",
+                   dropped_120hz=sum(max(0, round(delta * 0.12) - 1) for delta in intervals), intervals=len(intervals),
+                   sampler_p95_ms=round(sorted(ticks)[math.ceil(len(ticks) * 0.95) - 1], 2),
+                   min_id=min(ids, default=None), max_id=max(ids, default=None), loom=redraws)
+    if len(window_size) == 2:
+        numbers["window_size"] = window_size
+    return numbers
+
+
+def fling(direction="up", velocity=22000, finger=130, settle=180, mode="stress-measure"):
+    for attempt in range(5):
+        try:
+            result = launcher.dev("fling", "--id", "history", "--sample", "--probe", mode, "--direction", direction,
+                                  "--velocity", velocity, "--finger", finger, "--settle", settle, "--hz", 120, "--decay", 0.995, "--stop", 670)
+            result["retries"] = attempt
+            return result
+        except ValueError as error:
+            if "Element history not found" not in str(error) or attempt == 4:
+                raise
+            time.sleep(0.4)
+
+
+def rust_draws(lines):
+    result = {"all": 0, "history": 0, "history_ms": 0.0, "reasons": {}}
+    for line in lines:
+        columns = line.split("\t")
+        if len(columns) != 4:
+            continue
+        signature, reason, _, elapsed = columns
+        result["all"] += 1
+        if ".rows,chromeHover," in signature:
+            result["history"] += 1
+            result["history_ms"] += float(elapsed)
+            result["reasons"][reason] = 1 + result["reasons"].get(reason, 0)
+    result["history_ms"] = round(result["history_ms"], 2)
+    return result
+
+
+def run_phase(pid, action, count):
+    groups = []
+    offset = launcher.REDRAWS.stat().st_size
+    before = process(pid)
+    rss = [before["memory"]]
+    reached = False
+    interruption = None
+    while True:
+        try:
+            group = fling(settle=5000, mode="stress-rest") if action == "rest" else fling(action, velocity=30000, finger=210, settle=290)
+        except ValueError as error:
+            if "Element history not found" not in str(error) or not groups:
+                raise
+            interruption = str(error)
+            current = process(pid)
+            break
+        current = process(pid)
+        rss.append(current["memory"])
+        if not group.get("samples") or any(len(s) < 9 or "rows" not in s[8] for s in group["samples"]):
+            interruption = "tgdev fling lost the chat history"
+            if not groups:
+                raise ValueError(interruption)
+            break
+        groups.append(group)
+        if action == "rest":
+            break
+        reached = endpoint(group["samples"], action, count)
+        if reached or current["time"] - before["time"] >= 24:
+            break
+    numbers = summarize(groups)
+    if interruption:
+        numbers["interrupted"] = interruption
+    numbers["loading_retries"] = sum(group["retries"] for group in groups)
+    with launcher.REDRAWS.open("rb") as file:
+        file.seek(offset)
+        numbers["rust_batches"] = rust_draws(file.read().decode(errors="replace").splitlines())
+    elapsed = current["time"] - before["time"]
+    numbers.update(flings=len(groups) if action != "rest" else 0, elapsed_s=round(elapsed, 2), main_ms=round((current["main"] - before["main"]) * 1000, 1),
+                   cpu_pct=round((current["cpu"] - before["cpu"]) * 100 / elapsed, 1), rss_mib=round(max(rss), 1))
+    if action != "rest":
+        numbers["endpoint_seen"] = reached
+    return numbers
+
+
+def comparison(previous, current):
+    deltas = {}
+    for key in ("p50_ms", "p95_ms", "p99_ms", "dropped_120hz", "cpu_pct", "main_ms", "rss_mib"):
+        if key not in previous or key not in current:
+            continue
+        change = current[key] - previous[key]
+        if previous[key]:
+            deltas[key] = f"{change * 100 / previous[key]:+.1f}%"
+        else:
+            deltas[key] = f"{change:+.2f}"
+    return deltas
+
+
+def compare_phase(previous, current, action):
+    if previous.get("source") != current.get("source"):
+        raise ValueError("The reports used different frame samplers")
+    if not previous.get("window_size") or not current.get("window_size"):
+        raise ValueError("Missing window size. Measure both reports again with the current tool")
+    if previous["window_size"] != current["window_size"]:
+        raise ValueError("The reports used different window sizes")
+    if action != "rest" and not all(item.get("full_history", item.get("endpoint_seen")) for item in (previous, current)):
+        return "incomplete"
+    if current["p95_ms"] == previous["p95_ms"]:
+        return "unchanged"
+    return "faster" if current["p95_ms"] < previous["p95_ms"] else "slower"
+
+
+def measure(args):
+    if not launcher.MAC or "gpui" in launcher.application(args.app).name.lower():
+        raise ValueError("This host has --sample but no tgdev presentation sampler. Use open to scroll by hand")
+    old = json.loads(Path(args.compare).read_text()) if args.compare else {}
+    report = {"system": platform.platform(), "count": args.count, "only": args.only, "without": args.without,
+              "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(launcher.application(args.app)), "runs": {}}
+    if args.compare and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
+        raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
+    output = args.output or launcher.CACHE / "measure.json"
+    if args.compare and output.resolve() == args.compare.resolve():
+        if args.output:
+            raise ValueError("Choose a separate file for --output")
+        output = output.with_name("comparison.json")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    rates = [100] if args.hard else [args.rate] if args.rate is not None else [0, 10, 100]
+    actions = ("rest", "up", "down")
+    if args.compare:
+        for rate in rates:
+            run = old.get("runs", {}).get(str(rate))
+            if run is None:
+                raise ValueError("The old report has no matching rate. Use --rate for a matching run")
+            for action in actions:
+                if "p95_ms" not in run.get(action, {}):
+                    raise ValueError(f"The old report is incomplete at rate {rate}: missing {action} measurement")
+            if any(not run[action].get("window_size") for action in actions):
+                raise ValueError(f"Missing window size at rate {rate}. Measure the old report again with the current tool")
+    for rate in rates:
+        try:
+            pid = launcher.launch(args, rate)
+            time.sleep(2)
+            runs = report["runs"][str(rate)] = {}
+            for action in actions:
+                numbers = runs[action] = run_phase(pid, action, args.count)
+                if action != "rest":
+                    numbers["full_history"] = numbers["endpoint_seen"] and runs["up"]["endpoint_seen"]
+                print(f"{rate} {action}  {json.dumps(numbers)}", flush=True)
+                if args.compare:
+                    previous = old["runs"][str(rate)][action]
+                    direction = numbers["comparison"] = compare_phase(previous, numbers, action)
+                    if direction == "incomplete":
+                        print("Incomplete traversal. Speed comparison skipped.")
+                    else:
+                        numbers["change"] = comparison(previous, numbers)
+                        print(f"p95 {direction}  {json.dumps(numbers['change'])}")
+                output.write_text(json.dumps(report, indent=2) + "\n")
+        finally:
+            launcher.stop()
+    print(output)

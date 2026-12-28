@@ -69,6 +69,11 @@ def call_library():
     return CALL_ENGINE / architecture() / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
 
 
+def calls_ready():
+    library = call_library()
+    return library.is_file() and (SYSTEM != "Linux" or load(CALLS).libraries_present(library.parents[1]))
+
+
 def default_jobs():
     process_count = getattr(os, "process_cpu_count", None)
     affinity = getattr(os, "sched_getaffinity", None)
@@ -186,7 +191,12 @@ def forget_older(program):
 
 
 def executable(program):
-    return SYSTEM != "Linux" or os.access(program, os.X_OK)
+    if SYSTEM != "Linux":
+        return True
+    try:
+        return os.stat(program).st_size > 0 and os.access(program, os.X_OK)
+    except OSError:
+        return False
 
 
 def check_executable(program):
@@ -204,14 +214,13 @@ def build_ffmpeg(jobs):
 def ffmpeg_ready():
     if SYSTEM == "Windows":
         folder = FFMPEG / architecture()
-        return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+        return load(CALLS.parent.parent / "ffmpeg/ffmpeg_windows.py").outputs_present(folder) and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
         folder = FFMPEG / architecture()
-        return (
-            not (folder / stamp.UNFINISHED).is_file()
-            and (folder / "include/libavformat/avformat.h").is_file()
-            and load(CALLS).ffmpeg_headers_present(folder)
-        )
+        if (folder / stamp.UNFINISHED).is_file() or not (folder / "include/libavformat/avformat.h").is_file():
+            return False
+        calls = load(CALLS)
+        return calls.ffmpeg_headers_present(folder) and calls.libraries_present(folder)
     return True
 
 
@@ -494,13 +503,21 @@ def short_folder(folder):
         subprocess.run(["subst", drive, "/d"])
 
 
+OPTIONAL_RESOURCE_GLOBS = {
+    "tgs": ("**/*.tgs",),
+    "lottie": ("*.json", "*.tgs"),
+    "audio": ("[!.]*",),
+    "notifies": ("[!.]*",),
+    "premium": ("[!.]*",),
+    "sounds": ("[!.]*",),
+}
+
+
 def resources():
     found = [
         OFFICIAL_SKINS,
-        *(ROOT / "Resources/tgs").rglob("*.tgs"),
-        *(ROOT / "Resources/lottie").glob("*.json"),
-        *(ROOT / "Resources/lottie").glob("*.tgs"),
-        *(file for folder in ("audio", "notifies", "premium", "sounds") for file in (ROOT / "Resources" / folder).glob("[!.]*")),
+        *(file for folder, patterns in OPTIONAL_RESOURCE_GLOBS.items()
+          for pattern in patterns for file in (ROOT / "Resources" / folder).glob(pattern)),
         *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg", "mime-types.txt", "countries")),
         ROOT / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png",
     ]
@@ -539,6 +556,28 @@ def build_webkit(output: Path, jobs: int) -> None:
 
 def files(engine):
     return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), ROOT / "core-xprojects/loom-media/build/loom_media.dll"] if SYSTEM == "Windows" else [])
+
+
+def place_resources(engine, output):
+    current = files(engine)
+    if SYSTEM != "Windows":
+        names = {path.name for path in current}
+        directory = ROOT / "Resources"
+        for link in output.iterdir():
+            if link.name in names or not link.is_symlink() or link.exists():
+                continue
+            target = Path(os.path.abspath(output / link.readlink()))
+            if target.name != link.name or not target.is_relative_to(directory):
+                continue
+            relative = target.relative_to(directory)
+            if len(relative.parts) < 2:
+                continue
+            patterns = OPTIONAL_RESOURCE_GLOBS.get(relative.parts[0], ())
+            if any(relative.match(pattern.removeprefix("**/"))
+                   and (pattern.startswith("**/") or len(relative.parts) == 2) for pattern in patterns):
+                link.unlink()
+    for path in current:
+        place(path, output)
 
 
 def place(file, output):
@@ -625,7 +664,7 @@ def main():
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():
         sys.exit(f"--services: missing directory {options.services / XPC_SERVICES}")
-    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
+    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not calls_ready() else []
     unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
         needs_patch = SYSTEM == "Linux" and shutil.which("patch") is None and not speech_library(build=False)
@@ -650,6 +689,9 @@ def main():
                 and (SYSTEM != "Linux" or speech_library(build=False))):
             print(f"Nothing changed since the last build\n{program}")
             return
+    if SYSTEM == "Linux" and not options.unchecked:
+        if linker := requirements.swift_linker_problem():
+            sys.exit(f"Telegram can't be built here yet:\n- {linker}\n--unchecked builds without this check")
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
@@ -690,8 +732,7 @@ def main():
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
-    for file in files(engine):
-        place(file, output)
+    place_resources(engine, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
         copy_zoneinfo(output)

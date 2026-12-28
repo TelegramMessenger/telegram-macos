@@ -3,14 +3,8 @@ import Foundation
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 @testable import ChatUI
 
-final class ChatMessageAccessibilityTests: XCTestCase {
+final class ChatMessageAccessibilityTests: ChatEnglishUITestCase {
     private let timestamp: Int32 = 1_791_626_400
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-        applyMacEnglishStrings()
-    }
 
     private var date: String {
         let formatter = DateFormatter()

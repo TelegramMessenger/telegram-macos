@@ -1,17 +1,8 @@
-import Foundation
 import LoomCompiler
-import LoomCore
-import LoomUI
-import InlineStickerLayer
 import SwiftSignalKit
-import XCTest
-import FoundationUtils; import Colors
-import LoomSignalBridge
-import PlatformServices
 #if canImport(AppKit)
 import LoomAppKit
 #endif
-import InputView
 @testable import ChatUI
 
 final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {

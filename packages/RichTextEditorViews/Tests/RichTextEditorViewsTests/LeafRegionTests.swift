@@ -6,10 +6,9 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class LeafRegionTests: AppKitTestCase {
     func testCaretLookupsMatchDocumentOrderAroundMediaContainersAndButtons() throws {
-        let view = DocumentCanvasSession()
         let button = ButtonRef(label: [TextRun(text: "Go")], action: .url("https://example.org"))
         let cell = Cell(id: BlockID("cell"), blocks: [.paragraph(ParagraphBlock(id: BlockID("inside"), runs: [TextRun(text: "text")]))])
-        view.setModelBlocks([
+        let view = makeCanvas([
             .core(.paragraph(ParagraphBlock(id: BlockID("start"), runs: []))),
             .media(MediaBlock(id: BlockID("photo"), kind: .image, mediaID: "x", caption: [TextRun(text: "caption")])),
             .core(.buttonRow(ButtonRowBlock(id: BlockID("empty")))),
@@ -56,9 +55,8 @@ final class LeafRegionTests: AppKitTestCase {
     }
 
     func testPointLookupsMatchDocumentOrderAcrossStructuralGapsAndEdits() {
-        let view = DocumentCanvasSession()
         let cell = Cell(id: BlockID("cell"), blocks: [.paragraph(ParagraphBlock(id: BlockID("inner"), runs: [TextRun(text: "two")]))])
-        view.setBlocks([
+        let view = makeCanvas([
             .paragraph(ParagraphBlock(id: BlockID("first"), runs: [TextRun(text: "😀")])),
             .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120)], rows: [Row(id: BlockID("r"), cells: [cell])])),
             .pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "three")], author: [TextRun(text: "four")])),

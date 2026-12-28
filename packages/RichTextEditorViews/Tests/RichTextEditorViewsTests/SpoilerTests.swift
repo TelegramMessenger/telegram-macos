@@ -267,10 +267,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
     }
 
     func testPlainDocumentKeepsOverlaysLazyAndCachedSpoilerAndEmojiGeometryInvalidateOnEditsAndResize() throws {
-        let view = DocumentCanvasSession()
-        view.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        view.setParagraphs([ParagraphBlock(id: BlockID("plain"), runs: [TextRun(text: "Hello world")])], width: 400)
-        view.layoutSubtreeIfNeeded()
+        let view = makeCanvas([para("plain", "Hello world")], width: 400, height: 300)
         XCTAssertTrue(view.view.subviews.isEmpty)
 
         var emojiAttrs = CharacterAttributes()

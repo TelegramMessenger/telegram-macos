@@ -154,7 +154,11 @@ fn frames(reader: &mut Reader) -> Option<Vec<i64>> {
     if count > MAXIMUM_RELEASED_FRAMES || count > reader.0.len() {
         return None;
     }
-    (0..count).map(|_| stream(reader)).collect()
+    let mut ids = Vec::with_capacity(count);
+    for _ in 0..count {
+        ids.push(stream(reader)?);
+    }
+    Some(ids)
 }
 
 fn format(reader: &mut Reader) -> Option<Format> {

@@ -3,25 +3,14 @@ import PlatformServices
 
 public final class LinuxClockFormat {
     private let environment: [String: String]
-    private let program: String
-    private let key: [String]
+    private let settings: LinuxInterfaceSettings
     private var watch: PlatformObservation?
 
     public init?(_ environment: [String: String], home: String) {
-        let desktops = Set((environment["XDG_CURRENT_DESKTOP"] ?? "").components(separatedBy: ":"))
-        if desktops.contains("X-Cinnamon") {
-            key = ["org.cinnamon.desktop.interface", "clock-use-24h"]
-        } else if !desktops.isDisjoint(with: ["GNOME", "Unity", "Budgie", "Pantheon"]) {
-            key = ["org.gnome.desktop.interface", "clock-format"]
-        } else {
-            return nil
-        }
-        let folders = (environment["PATH"] ?? "").components(separatedBy: ":")
-        guard let program = LinuxPrograms.path(of: ["gsettings"], in: folders) else { return nil }
-        (self.environment, self.program) = (environment, program)
+        guard let settings = LinuxInterfaceSettings(environment, home: home) else { return nil }
+        (self.environment, self.settings) = (environment, settings)
         apply()
-        let config = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
-        watch = LinuxFileWatch([config + "/dconf/user"]) { [weak self] in self?.apply() }
+        watch = settings.follow { [weak self] in self?.apply() }
     }
 
     deinit { watch?.cancel() }
@@ -31,17 +20,7 @@ public final class LinuxClockFormat {
     }
 
     private func hours() -> String {
-        let process = Process(), output = Pipe()
-        process.executableURL = URL(fileURLWithPath: program)
-        process.arguments = ["get"] + key
-        process.environment = environment
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return "" }
-        let value = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        process.waitUntilExit()
-        switch value {
+        switch settings.value(settings.schema.contains("cinnamon") ? "clock-use-24h" : "clock-format") {
         case "'24h'", "true": return "h23"
         case "'12h'", "false": return "h12"
         default: return ""

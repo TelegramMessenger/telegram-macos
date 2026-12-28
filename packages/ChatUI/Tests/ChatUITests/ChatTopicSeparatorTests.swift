@@ -14,12 +14,7 @@ import TelegramUtils
 import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatUI
 
-final class ChatTopicSeparatorTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatTopicSeparatorTests: ChatUITestCase {
     func testDateHoverCounterAndThreadInsets() throws {
         applyMacEnglishStrings()
         let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))

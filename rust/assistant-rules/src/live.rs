@@ -70,7 +70,8 @@ impl LiveTranscript {
         if let Some(line) = &self.line
             && is_same(&line.speaker, speaker)
             && start - line.end < 20.0
-            && characters(&line.text).chain(characters(text)).nth(1199).is_none()
+            && (line.text.len() + text.len() < 1200
+                || characters(&line.text).chain(characters(text)).nth(1199).is_none())
         {
             return Line { id: line.id, speaker: speaker.into(), text: format!("{} {text}", line.text), end };
         }
@@ -90,9 +91,16 @@ impl LiveTranscript {
 
     pub fn context(&self, ended: bool) -> Result<String, Refusal> {
         let mut text = transcript(&self.parts)?;
-        let skip = characters(&text).count().saturating_sub(12000);
-        if skip > 0 {
-            let end = characters(&text).take(skip).map(str::len).sum::<usize>();
+        if text.len() <= 12000 {
+            return Ok(text);
+        }
+        let end = if text.is_ascii() && !text.contains('\r') {
+            text.len() - 12000
+        } else {
+            let skip = characters(&text).count().saturating_sub(12000);
+            characters(&text).take(skip).map(str::len).sum()
+        };
+        if end > 0 {
             text.replace_range(..end, if ended { "" } else { "…\n" });
         }
         Ok(text)

@@ -38,7 +38,7 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
         for (tag, side, includeBuffer) in [("large", CGFloat(64), true), ("small", CGFloat(20), false)] {
             let before = mallocInUse()
             let supplyments = (0 ..< count).map { i -> (LottieFileSupplyment, Int) in
-                let pair = makeSupplyment("\(tag)-\(i)", side: side)
+                let pair = autoreleasepool { makeSupplyment("\(tag)-\(i)", side: side) }
                 pair.0.addFrame(pixels: frame(UInt8(i), size: pair.1), frame: 0)
                 return pair
             }

@@ -44,6 +44,10 @@ fn distant_changes_give_separate_hunks() {
     let answer = diff(&old.join("\n"), &new.join("\n"));
     let heads: Vec<&str> = answer.lines().filter(|line| line.starts_with("@@")).collect();
     assert_eq!(heads, ["@@ -2,7 +2,7 @@", "@@ -22,7 +22,6 @@"]);
+    let edits: Vec<_> = answer.lines().skip(3).filter(|line| line.starts_with(['+', '-'])).collect();
+    assert_eq!(edits, ["-line 5", "+changed 5", "-line 25"]);
+    let lines: Vec<_> = old.iter().map(String::as_str).collect();
+    assert!(telegram_source_diff::hunks(&lines, &lines).is_empty());
 }
 
 #[test]

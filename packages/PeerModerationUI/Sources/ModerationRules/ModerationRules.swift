@@ -32,6 +32,14 @@ public struct ModerationEligibility {
     public func mayModerate(_ role: ModerationParticipantRole, accountIsCreator: Bool) -> Bool {
         mayOffer && role.allowsModeration(accountIsCreator: accountIsCreator)
     }
+
+    public func mayRemove(_ role: ModerationParticipantRole, accountIsCreator: Bool) -> Bool {
+        canBanMembers && !isSelf && role.allowsModeration(accountIsCreator: accountIsCreator)
+    }
+
+    public static func mayPromote(_ role: ModerationParticipantRole, canAddAdmins: Bool, isSelf: Bool, accountIsCreator: Bool) -> Bool {
+        canAddAdmins && !isSelf && role.allowsModeration(accountIsCreator: accountIsCreator)
+    }
 }
 
 public enum ModerationRightsVerification {

@@ -1,26 +1,11 @@
-import Foundation
 import ChatCore
-import ChatHistoryModel
-import ChatModeTypes
 import HostedRows
-import InputView
-import LoomUI
-import Postbox
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
-import LoomCore; import FoundationUtils; import Colors
-import XCTest
 @testable import ChatUI
 
-final class ChatCompactForwardPhotoTests: XCTestCase {
+final class ChatCompactForwardPhotoTests: ChatUITestCase {
     private let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
     private let authorId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     func testForwardHeaderPhotoSlotAttachmentAndCardChrome() throws {
         let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1,

@@ -206,34 +206,6 @@ enum PositionCodec {
         }
     }
 
-    static func appendAnchor(_ anchor: Anchor, to w: inout [UInt64]) {
-        w.append(UInt64(bitPattern: anchor.key.raw))
-        w.append(UInt64(bitPattern: anchor.pointPx))
-        w.append(UInt64(anchor.line.rawValue))
-        w.append(UInt64(bitPattern: anchor.distancePx))
-    }
-
-    static func appendPlacement(_ placement: Placement, to w: inout [UInt64]) {
-        switch placement {
-        case .newestEdge: w.append(0)
-        case .oldestEdge: w.append(1)
-        case .top(let k, let gap): w.append(2); w.append(UInt64(bitPattern: k.raw)); w.append(UInt64(bitPattern: gap))
-        case .bottom(let k, let gap): w.append(3); w.append(UInt64(bitPattern: k.raw)); w.append(UInt64(bitPattern: gap))
-        case .center(let k): w.append(4); w.append(UInt64(bitPattern: k.raw))
-        case .rect(let k, let r): w.append(5); w.append(UInt64(bitPattern: k.raw)); w.append(UInt64(bitPattern: r.minPx)); w.append(UInt64(bitPattern: r.maxPx))
-        case .minimalVisible(let k): w.append(6); w.append(UInt64(bitPattern: k.raw))
-        case .keep(let k): w.append(7); w.append(UInt64(bitPattern: k.raw))
-        }
-    }
-
-    static func appendPlacementFrame(_ frame: PlacementFrame, to w: inout [UInt64]) {
-        appendLines(frame.lines, to: &w)
-        w.append(UInt64(bitPattern: frame.offsetPx))
-        w.append(UInt64(bitPattern: frame.bottomSlackPx))
-        w.append(UInt64(bitPattern: frame.pin.revealedTrailingPx))
-        w.append(UInt64(max(0, frame.scanLimit)))
-    }
-
     static func appendSnapshot(_ s: Snapshot, to w: inout [UInt64]) {
         w.append(s.time.seconds.bitPattern)
         w.append(UInt64(bitPattern: s.modelOffsetPx))

@@ -20,7 +20,7 @@ final class PollAccessibilityTests: XCTestCase {
                               flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil,
                               text: "", attributes: [], media: [poll], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
                               associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        guard case let .poll(_, _, options, _, _) = ChatMessageAccessibility.kind(for: message) else {
+        guard case let .poll(_, _, _, options, _, _) = ChatMessageAccessibility.kind(for: message) else {
             XCTFail("not a poll")
             return []
         }

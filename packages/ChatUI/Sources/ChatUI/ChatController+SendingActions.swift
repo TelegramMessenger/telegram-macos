@@ -64,15 +64,12 @@ extension ChatController {
     }
 
     func installSendingActions() {
-        let context = self.context
-        let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
-        let customChatContents = chatInteraction.mode.customChatContents
+        let context = self.context, chatInteraction = self.chatInteraction
+        let peerId = chatInteraction.peerId, customChatContents = chatInteraction.mode.customChatContents
+        var mediaEnqueued = Signal<Void, NoError>.single(())
         let scrollAfterSend:()->Void = { [weak self] in
             guard let `self` = self else { return }
-            if !self.sentPromptKeepsPlace {
-                self.chatInteraction.scrollToLatest(true)
-            }
+            if !self.sentPromptKeepsPlace { self.chatInteraction.scrollToLatest(true) }
             (self.context.bindings.entertainment() as? LoomScreenHost)?.closePopover()
             self.context.cancelGlobalSearch.set(true)
         }
@@ -482,7 +479,7 @@ extension ChatController {
                                     controller.textSendFlight?.launch(compactSource: rewrittenInput != nil)
                                 }
 
-                                _ = origin.preservingPresentation(invokeSignal |> deliverOnMainQueue).start(completed: {
+                                _ = origin.preservingPresentation(mediaEnqueued |> mapToSignal { invokeSignal } |> deliverOnMainQueue).start(completed: {
                                     resultGroup?.end()
                                     if startedSending { scrollAfterSend() }
                                 })
@@ -859,16 +856,14 @@ extension ChatController {
                     let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: atDate != nil, silent: false)
                     let resultGroup = submission?.group(part: 0, count: 1)
                     let recordingSubmission = recordingRequest?.commit(scheduled: atDate != nil)
-                    let _ = analyticsContext.preservingPresentation(Sender.enqueue(media: media, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
-                        recordingSubmission?.complete {
-                            guard media.count == 1, ids.count == 1 else { return nil }
-                            return ids[0] != nil
-                        }
-                        resultGroup?.complete(index: 0, buildResult: {
-                            guard ids.count == media.count else { return nil }
-                            return chatAnalyticsEnqueueResult(ids)
-                        })
+                    let send = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars)
+                    let previous = mediaEnqueued, enqueued = Promise<Void>()
+                    mediaEnqueued = enqueued.get() |> take(1)
+                    _ = analyticsContext.preservingPresentation(previous |> mapToSignal { send } |> deliverOnMainQueue).start(next: { ids in
+                        recordingSubmission?.complete { media.count == 1 && ids.count == 1 ? ids[0] != nil : nil }
+                        resultGroup?.complete(index: 0, buildResult: { ids.count == media.count ? chatAnalyticsEnqueueResult(ids) : nil })
                     }, completed: {
+                        enqueued.set(.single(()))
                         recordingSubmission?.end()
                         resultGroup?.end()
                         scrollAfterSend()

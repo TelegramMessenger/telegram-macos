@@ -46,15 +46,7 @@ extension ChatController {
         }
 
         chatInteraction.removeAndCloseChat = { [weak self] in
-            let progress = LoomSpinnerBinding.current
-            if let strongSelf = self, let window = strongSelf.window {
-                confirmLockdownDestructiveAction(for: window, scope: .extended, title: L.confirm.delete, information: strongSelf.chatInteraction.peer?.compactDisplayTitle ?? L.confirm.delete, action: L.confirm.delete) { [weak strongSelf] confirmed in
-                    guard confirmed, let strongSelf else { return }
-                    _ = withLoomSpinner(context.engine.peers.removePeerChat(peerId: strongSelf.chatInteraction.peerId, reportChatSpam: false), progress: progress, window: window).start(next: { [weak strongSelf] in
-                        strongSelf?.navigationController?.close()
-                    })
-                }
-            }
+            self?.removeChatInteractively()
         }
 
         chatInteraction.joinChannel = { [weak self] in

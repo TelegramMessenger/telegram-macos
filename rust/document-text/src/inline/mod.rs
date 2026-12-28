@@ -4,11 +4,11 @@ mod page;
 use crate::{
     Order, Span,
     address::is_safe,
-    letters::{is_blank, utf16_length},
+    letters::{is_alone, is_blank, utf16_length},
     utf16,
 };
 pub use lockdown::Labels;
-pub use page::wants_page;
+pub use page::{has_formula, inline_formula, wants_page};
 use std::{borrow::Cow, collections::HashMap};
 use telegram_characters::cluster_end;
 
@@ -74,20 +74,7 @@ pub fn read(
         Some(labels) => lockdown::sanitize(input, labels, links)?,
         None => Cow::Borrowed(input),
     };
-    let mut source = input.as_ref();
-    if display && arriving {
-        let line = source.trim_end_matches('`');
-        if matches!(source.len() - line.len(), 1 | 2) && starts_line(line) {
-            source = line
-        }
-    }
-    let mut out = Inline {
-        text: String::with_capacity(source.len()),
-        entities: Vec::new(),
-        strings: String::new(),
-        wants_page: false,
-    };
-    scan(source, display, links, &mut out)?;
+    let mut out = scan(&input, arriving, display, |written| translated(written, links))?;
     if out.text.contains('\u{fffc}') {
         return None;
     }
@@ -171,7 +158,10 @@ fn starts_line(before: &str) -> bool {
 }
 
 fn bare_url(text: &str) -> bool {
-    if !(text.starts_with("http://") || text.starts_with("https://")) || text.len() <= 8 {
+    if text.len() <= 8
+        || !(text.starts_with("http://") && is_alone(text.as_bytes(), 6)
+            || text.starts_with("https://") && is_alone(text.as_bytes(), 7))
+    {
         return false;
     }
     let mut i = 0;
@@ -345,7 +335,25 @@ fn translated<'a>(s: &'a str, links: &mut impl Links) -> Option<Cow<'a, str>> {
     Some(url.into())
 }
 
-fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Option<()> {
+pub fn scan(
+    input: &str,
+    arriving: bool,
+    display: bool,
+    mut resolve: impl FnMut(&str) -> Option<Cow<'_, str>>,
+) -> Option<Inline> {
+    let mut s = input;
+    if display && arriving {
+        let line = s.trim_end_matches('`');
+        if matches!(s.len() - line.len(), 1 | 2) && starts_line(line) {
+            s = line
+        }
+    }
+    let mut out = Inline {
+        text: String::with_capacity(s.len()),
+        entities: Vec::new(),
+        strings: String::new(),
+        wants_page: false,
+    };
     let b = s.as_bytes();
     let mut source = Source::default();
     let mut i = 0;
@@ -368,6 +376,9 @@ fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Opt
         }
         if i > start {
             out.text.push_str(&s[start..i]);
+            if i == b.len() {
+                break;
+            }
             units += if wide { utf16_length(&b[start..i]) } else { i - start };
             line = b[i - 1] == 10;
             continue;
@@ -384,7 +395,7 @@ fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Opt
                 let mut language = None;
                 if let Some(n) = s[from..close].find('\n') {
                     let name = s[from..from + n].trim_matches(is_blank);
-                    if !name.contains(' ') {
+                    if !page::contains_mark(name, b" ") {
                         if !name.is_empty() {
                             language = Some(name)
                         }
@@ -450,7 +461,7 @@ fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Opt
                         let written = unescape(&s[middle + 2..close]);
                         part = i + 1..middle;
                         next = close + 1;
-                        kind = translated(&written, links).map(|url| Kind::TextUrl(out.store(&url)));
+                        kind = resolve(&written).map(|url| Kind::TextUrl(out.store(&url)));
                     }
                 }
                 _ => {
@@ -477,5 +488,5 @@ fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Opt
         line = false;
         i = next;
     }
-    Some(())
+    Some(out)
 }

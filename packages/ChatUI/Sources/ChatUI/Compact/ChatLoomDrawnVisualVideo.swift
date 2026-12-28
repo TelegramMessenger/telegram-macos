@@ -9,6 +9,9 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+#if DEBUG || SAMPLE_ACCOUNT
+import TelegramHelpers
+#endif
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -63,8 +66,18 @@ extension ChatLoomVisualBubble {
 
     static func accessoryBadge(file: TelegramMediaFile, parent: Message, status: MediaResourceStatus, width: CGFloat,
                                controls: Bool, compact: Bool, player: MediaPlayerStatus?, buffering: Bool) -> Value? {
+        var animated = file.isVideo && file.isAnimated
+        var duration = Double(file.videoDuration)
+        var badgeStatus = status
+        #if DEBUG || SAMPLE_ACCOUNT
+        if OfflineAccountSeed.stressPlaying(parent.id), let player, player.duration > 0 {
+            animated = false
+            duration = max(0, player.duration - player.timestamp)
+            if parent.groupingKey != nil || width <= 150 { badgeStatus = .Local }
+        }
+        #endif
         let facts: Value = ["width": .double(width), "controls": .bool(controls), "compact": .bool(compact), "buffering": .bool(buffering),
-                            "duration": .double(Double(file.videoDuration)), "animated": .bool(file.isVideo && file.isAnimated),
+                            "duration": .double(duration), "animated": .bool(animated),
                             "streamable": .bool(file.isStreamable), "bytes": .int(Int(file.elapsedSize))]
         let playback: Value = player.map { player in
             let playing: Bool
@@ -72,7 +85,7 @@ extension ChatLoomVisualBubble {
             return ["generated": .double(player.generationTimestamp), "now": .double(PlatformClock.now), "playing": .bool(playing),
                     "duration": .double(player.duration), "timestamp": .double(player.timestamp), "rate": .double(Double(player.baseRate))]
         } ?? .null
-        let transfer = ChatLoomDrawnAudioLive.transferFacts(status, message: parent)
+        let transfer = ChatLoomDrawnAudioLive.transferFacts(badgeStatus, message: parent)
         return accessoryLayout.value("measure", [facts, transfer, playback], slot: "layout")
     }
 
@@ -174,7 +187,10 @@ final class ChatLoomVisualPlayerConfig {
     let lite: Bool
 
     var requiresHover: Bool {
-        isLite(mode == .autoplay && file.isVideo && file.isAnimated ? .gif : .video)
+        #if DEBUG || SAMPLE_ACCOUNT
+        if case let .message(message, _) = reference, let id = message.id, OfflineAccountSeed.stressPlaying(id) { return false }
+        #endif
+        return isLite(mode == .autoplay && file.isVideo && file.isAnimated ? .gif : .video)
     }
 
     init(source: String, file: TelegramMediaFile, reference: FileMediaReference, postbox: Postbox, corners: LoomImageOptions, fill: Bool, protected: Bool,

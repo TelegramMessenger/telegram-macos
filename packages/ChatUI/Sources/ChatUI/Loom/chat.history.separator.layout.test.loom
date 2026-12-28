@@ -229,3 +229,12 @@ test "A full-width date stays centered in the viewport when messages use a narro
     handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], mergeRecord(["fullWidth": true, "wideWidth": 880, "column": 542, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6], ["fullWidth": false])])
     expect(state("layout").pill == [217, 10, 107, 25])
 }
+
+test "Without a narrow column a service text stands under a full-width date" {
+    handle("date", args: [["w": 1123, "h": 37, "text": ["w": 83, "h": 19], "floating": false, "expanded": false], ["fullWidth": true, "wideWidth": 880, "column": 0, "verticalOffset": 40, "dateInset": 40, "pillX": 12, "pillY": 3, "pillTop": 10, "counterGap": 6]])
+    expect(state("layout").pill == [508, 10, 107, 25])
+    handle("service", args: [["w": 1123, "text": ["w": 107, "h": 26], "measured": 26, "bubbled": true, "reactions": ["w": 0, "h": 0]], ["historyColumn": 0, "historyWideWidth": 880, "serviceTextTop": 6, "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").text == [508, 6, 107, 26])
+    handle("unread", args: [["w": 1123, "text": ["w": 107, "h": 19], "h": 25, "offset": 0], ["column": 0, "wideWidth": 880, "x": 0, "y": 0]])
+    expect(state("layout").background == [0, 0, 1123, 25] && state("layout").text == [508, 3])
+}

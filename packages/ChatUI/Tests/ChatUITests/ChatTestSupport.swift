@@ -11,6 +11,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramTheme
 import XCTest
 @testable import ChatUI
 
@@ -18,6 +19,27 @@ class ChatUITestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
+    }
+}
+
+class ChatEnglishUITestCase: ChatUITestCase {
+    override func setUp() {
+        super.setUp()
+        applyMacEnglishStrings()
+    }
+}
+
+class ChatHistoryHooksTestCase: ChatUITestCase {
+    override func setUp() {
+        super.setUp()
+        installChatHistoryTestHooks()
+    }
+}
+
+class ChatPurgedImagesTestCase: ChatUITestCase {
+    override func setUp() {
+        super.setUp()
+        purgeImageCachesForMemoryPressure()
     }
 }
 

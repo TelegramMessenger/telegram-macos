@@ -1,17 +1,6 @@
 import ChatCore
-import ChatHistoryModel
-import ChatModeTypes
-import Foundation
 import InputTextView
-import XCTest
-import InlineStickerLayer
-import InputView
-import LoomCore
-import LoomUI
-import Postbox
 import TelegramCore
-import TelegramTheme
-import FoundationUtils; import Colors
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {

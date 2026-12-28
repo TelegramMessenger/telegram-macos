@@ -259,7 +259,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func toggleNotifications(_ currentlyMuted: Bool) {
-        toggleNotificationsDisposable.set(context.engine.peers.togglePeerMuted(peerId: effectivePeerId, threadId: nil).start())
+        toggleNotificationsDisposable.set(PeerMuteRules.toggle(context.engine, peerId: effectivePeerId, threadId: (state as? TopicInfoState)?.threadId).start())
         notice("muted", [.bool(!currentlyMuted)])
     }
 

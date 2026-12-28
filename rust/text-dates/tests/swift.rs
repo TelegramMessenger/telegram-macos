@@ -132,3 +132,13 @@ fn relative_matches_alone_still_respect_input_priority() {
     let ranges = dates.into_iter().map(|d| d.range).collect::<Vec<_>>();
     assert_eq!(ranges, [0..6, 6..9, 9..11]);
 }
+
+#[test]
+fn ordered_durations_only_skip_overlaps_with_a_resolved_match() {
+    let rel = |range| Relative { range, unit: Unit::Days, amount: Amount::One, dimension_label: false };
+    let ignored = Relative { dimension_label: true, ..rel(0..8) };
+    let run = |values: &[Relative<'_>]| extract(9, NOW, &Utc, &[], &[], values).unwrap();
+    let expected = run(&[rel(6..9), rel(1..6)]);
+    assert_eq!(expected.len(), 2);
+    assert_eq!(run(&[ignored, rel(1..6), rel(1..4), rel(5..8), rel(6..9)]), expected);
+}

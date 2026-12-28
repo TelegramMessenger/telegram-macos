@@ -41,8 +41,7 @@ final class CanvasNavigationTests: AppKitTestCase {
     }
 
     func testHorizontalMovementAcrossGraphemesAndQuoteAuthor() throws {
-        let view = DocumentCanvasSession()
-        view.setBlocks([
+        let view = makeCanvas([
             para("p", "a😀"),
             .pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "b")], author: [TextRun(text: "👩‍💻c")])),
             para("end", "d")
@@ -172,12 +171,7 @@ final class CanvasNavigationTests: AppKitTestCase {
             let start = view.boxes[0].textStart + 1
             view.setCaret(global: start)
             view.commitText(character)
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            view.undoManagerOverride = manager
-            manager.beginUndoGrouping()
-            view.deleteBackward(nil)
-            manager.endUndoGrouping()
+            let manager = withUndo(view, byEvent: false) { view.deleteBackward(nil) }
             XCTAssertEqual(view.boxes[0].textLayout.attributedString.string, "Alpha")
             XCTAssertEqual(view.head, start)
             manager.undo()

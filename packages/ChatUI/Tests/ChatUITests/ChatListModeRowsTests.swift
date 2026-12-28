@@ -11,14 +11,13 @@ import ColorPalette
 import ChatModeTypes
 @testable import ChatUI
 
-final class ChatListModeRowsTests: XCTestCase {
+final class ChatListModeRowsTests: ChatUITestCase {
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private let base: Int32 = 1_793_673_600
     private var presentation: TelegramPresentationTheme!
 
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
         saveEffects()
         presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
     }
