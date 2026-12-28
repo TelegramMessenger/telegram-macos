@@ -53,3 +53,7 @@ test "Done with no country chosen shakes the country row" {
     expectCall("payments.tokenize", count: 0)
     expectCall("ui.shake", args: ["country"], count: 1)
 }
+
+test "the picture of the card stands in the middle of the field with its number" {
+    expect(abs(element("cardImage").frame.y * 2 + element("cardImage").frame.height - element("number").frame.y * 2 - element("number").frame.height) <= 1)
+}
