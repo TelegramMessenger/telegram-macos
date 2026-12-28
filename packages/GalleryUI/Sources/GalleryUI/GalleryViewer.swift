@@ -1060,6 +1060,17 @@ public class GalleryViewer {
 
 public func closeGalleryViewer(_ animated: Bool) { viewer?.close(animated) }
 
+/// Pauses the video in the viewer and in picture in picture; the result plays them again.
+public func pauseGalleryVideo() -> () -> Void {
+    let video = (viewer?.pager.selectedItem as? MGalleryVideoItem).flatMap { $0.isPlaying ? $0 : nil }
+    video?.pause()
+    let pip = pausepip()
+    return { [weak video] in
+        if let video, !video.isPlaying, viewer?.pager.selectedItem === video { video.togglePlayerOrPause() }
+        if pip { playPipIfNeeded() }
+    }
+}
+
 func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
     let media: Media?, parent: Message?
     switch opening {

@@ -28,6 +28,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     private let groupCalls = Promise<GroupCallContext?>(nil)
     private let player = Atomic<InlineAudioPlayer?>(value: nil)
     private let playing = ValuePromise<APController?>(nil)
+    private var afterCall: [() -> Void] = []
 
     open var openWindows: [any AppAccountContext] { [] }
     let mainWindowOpened = ValuePipe<any AppAccountContext>()
@@ -64,7 +65,20 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func accountContext(for id: AccountRecordId) -> (any AccountContextProtocol)? { openWindows.first { $0.account.id == id } }
     public func getCrossInlinePlayer() -> InlineAudioPlayer? { player.with { $0 } }
     public func getAudioPlayer() -> APController? { getCrossInlinePlayer()?.controller }
-    private func dropDevicesWithoutCall() { if getCrossAccountCallSession() == nil, getCrossAccountGroupCall() == nil { _ = devices.swap(nil) } }
+    private func dropDevicesWithoutCall() {
+        guard !hasActiveCall else { return }
+        _ = devices.swap(nil)
+        let resume = afterCall
+        afterCall = []
+        resume.forEach { $0() }
+    }
+
+    private func quietForCall() {
+        if let music = getAudioPlayer(), music.pause() {
+            afterCall.append { [weak self, weak music] in if let music, self?.getAudioPlayer() === music { _ = music.play() } }
+        }
+        afterCall.append(pauseGalleryVideo())
+    }
 
     public func closeCallWindowModals() {
         if let window = peerCall?.window { LoomModals.closeAll(in: window) }
@@ -81,12 +95,14 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
 
     open func showCall(with call: PCallSession) {
         _ = session.swap(call)
+        quietForCall()
         openWindows.forEach { showNavigationCall(call, in: $0) }
     }
 
     public func showGroupCall(with call: GroupCallContext) {
         openWindows.forEach { showNavigationCall(call, in: $0) }
         _ = groupCall.swap(call)
+        quietForCall()
     }
 
     public func showRunning(in context: any AppAccountContext) {
