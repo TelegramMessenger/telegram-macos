@@ -1419,7 +1419,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             return nil
         }
         let bodyFrame = bodyText.map { CGRect(origin: $0.origin, size: $0.drawingSize) } ?? CGRect(origin: origin, size: .zero)
-        guard bodyText == nil || ChatLoomTextBubble.valid(bodyFrame), let right = geometry.rightFrames ?? (typingDraft ? ChatCompactRowGeometry.RightFrames(width: 0) : nil), date == nil || right.date != nil else { return nil }
+        guard bodyText == nil || ChatLoomTextBubble.valid(bodyFrame), let right = geometry.rightFrames ?? (typingDraft ? .empty : nil), date == nil || right.date != nil else { return nil }
         let timeFrame = right.date?.offsetBy(dx: stamp.minX, dy: stamp.minY)
         guard timeFrame.map({ ChatLoomTextBubble.valid($0) }) ?? true else { return nil }
         func check(_ image: LoomPixelImage?, _ rect: CGRect?) -> ChatLoomTextBubble.Check? {

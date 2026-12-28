@@ -636,7 +636,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                 $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds, options: unsent.forwardOptions)
             } }
         }
-        guard appliedInitialHistory || chatInteraction.hasUnsavedDraft else { return }
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
     }
 
