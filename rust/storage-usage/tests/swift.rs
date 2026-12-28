@@ -142,3 +142,15 @@ fn excluded_sizes_are_local_to_each_chat() {
     );
     assert_eq!(selected_bytes(&groups, &[]), Some(7 + 5));
 }
+
+#[test]
+fn a_single_exclusion_respects_selection_and_overflow() {
+    let a = key(1);
+    let chat = SelectedChat { total: 40, messages: &[(a, 7)] };
+    let chats = std::slice::from_ref(&chat);
+    assert_eq!(selected_bytes(chats, &[]), Some(33));
+    assert_eq!(selected_bytes(chats, &[(a, 9)]), Some(40));
+    assert_eq!(selected_bytes(chats, &[(a, 1), (a, 2)]), None);
+    assert_eq!(selected_bytes(&[SelectedChat { total: i64::MIN, messages: &[(a, 1)] }], &[]), None);
+    assert_eq!(selected_bytes(&[SelectedChat { total: 40, messages: &[(a, 7), (a, 9)] }], &[]), Some(31));
+}
