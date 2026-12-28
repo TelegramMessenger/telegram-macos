@@ -102,7 +102,8 @@ final class AccountMediaTests: XCTestCase {
     private static let files = FileManager.default
     private static let folder = files.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
     private static let root = folder.appendingPathComponent("root"), temporaryFolder = root.appendingPathComponent("temp/app")
-    private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt"), earlierPicture = root.appendingPathComponent("accounts-metadata/media/earlier")
+    private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt")
+    private static let earlierPictures = ["accounts-metadata/media/earlier", "\(ApiEnvironment.prefix)/Wallpapers/earlier.png"].map { root.appendingPathComponent($0) }
     private static let ownCopies = URL(fileURLWithPath: MediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let leftExport = root.appendingPathComponent("\(ApiEnvironment.prefix)/ExportStaging.noindex/staging-\(UUID().uuidString)")
@@ -136,15 +137,12 @@ final class AccountMediaTests: XCTestCase {
         #endif
         do {
             let left = [leftFilm, note, leftExport.appendingPathComponent(".lock"), copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
-            for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
+            for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + (earlierPictures + [folder.appendingPathComponent("photo.jpg")]).map({ ($0, photo) }) {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
             ApiEnvironment.ownFolder = root
-            for name in [oldFrames, newFrames] {
-                let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
-                _ = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
-            }
+            for name in [oldFrames, newFrames] { _ = frameCache(name) }
             framesBeforeTheStart = frames(oldFrames).count
             for file in frames(oldFrames) { try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 24 * 60 * 60)], ofItemAtPath: file.path) }
             let opened = try StartFolder(root, warn: { _ in })
@@ -177,6 +175,11 @@ final class AccountMediaTests: XCTestCase {
     }
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
+
+    private static func frameCache(_ name: String) -> LottieFileSupplyment {
+        let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
+        return LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
+    }
 
     private static func frames(_ name: String) -> [URL] {
         let folder = ApiEnvironment.containerURL?.appendingPathComponent("lottie-animations")
@@ -634,15 +637,22 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(Self.frames(Self.newFrames).count, 2)
     }
 
-    func testTheStartEncryptsAPictureOfAnEarlierStart() {
-        XCTAssertTrue(Self.wait { Self.files.contents(atPath: Self.earlierPicture.path) != Self.photo }, "the picture lies readable on the disk")
-        XCTAssertEqual(MediaBoxContent.read(path: Self.earlierPicture.path), Self.photo)
+    func testTheFramesOfAStickerAreWrittenEncrypted() {
+        let cache = Self.frameCache(Self.newFrames)
+        cache.addFrame(pixels: [UInt8](repeating: 7, count: 4096), frame: 0)
+        cache.markFinished()
+        XCTAssertNotNil(cache.readFrame(frame: 0))
+        XCTAssertEqual(Self.frames(Self.newFrames).filter { MediaBoxContent.isProtected(path: $0.path) }.count, 2)
+    }
+
+    private func isEncrypted(_ path: String) -> Bool { Self.files.contents(atPath: path) != Self.photo && MediaBoxContent.read(path: path) == Self.photo }
+
+    func testTheStartEncryptsPicturesAndWallpapersOfAnEarlierStart() {
+        for picture in Self.earlierPictures { XCTAssertTrue(Self.wait { self.isEncrypted(picture.path) }, "\(picture.lastPathComponent) lies readable on the disk") }
     }
 
     func testMediaOfTheAccountIsEncrypted() throws {
-        let path = try XCTUnwrap(box.completedResourcePath(id: Self.photoId.id))
-        XCTAssertNotEqual(Self.files.contents(atPath: path), Self.photo)
-        XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
+        XCTAssertTrue(isEncrypted(try XCTUnwrap(box.completedResourcePath(id: Self.photoId.id))))
         XCTAssertEqual(read(Self.photoId).value, Self.photo)
     }
 
@@ -650,9 +660,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.settingsWereReady)
         let settings = Self.shared.accountManager.mediaBox, id = MediaResourceId("wallpaper")
         settings.storeResourceData(id, data: Self.photo, synchronous: true)
-        let path = try XCTUnwrap(settings.completedResourcePath(id: id))
-        XCTAssertNotEqual(Self.files.contents(atPath: path), Self.photo)
-        XCTAssertEqual(MediaBoxContent.read(path: path), Self.photo)
+        XCTAssertTrue(isEncrypted(try XCTUnwrap(settings.completedResourcePath(id: id))))
     }
 
     func testTheStartClosesTheTemporaryFolderToOtherUsersAndRemovesWhatACrashLeft() throws {
