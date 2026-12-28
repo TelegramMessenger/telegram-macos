@@ -105,6 +105,7 @@ test "changed group reactions count as unsaved until they are saved" {
     expect(!hasDraft())
     tap("👍")
     expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
     tap("👍")
     expect(!hasDraft())
     tap("none")

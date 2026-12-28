@@ -161,6 +161,7 @@ test "changed reactions count as unsaved until they are saved" {
     expect(!hasDraft())
     handle("toggleFallback", args: ["emojies", "20", "👎", false])
     expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
     handle("toggleFallback", args: ["emojies", "20", "👎", false])
     expect(!hasDraft())
     handle("select", args: ["max_limit", 1])

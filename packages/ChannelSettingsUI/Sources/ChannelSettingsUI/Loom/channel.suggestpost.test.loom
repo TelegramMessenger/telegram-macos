@@ -110,6 +110,7 @@ test "a changed switch or price counts as unsaved until it is saved" {
     expect(!hasDraft())
     tap("toggle")
     expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
     tap("toggle")
     expect(!hasDraft())
     handle("update", args: ["price", 0.25])
