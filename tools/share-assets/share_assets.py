@@ -279,21 +279,31 @@ def theme_source():
     return '\n'.join(lines)
 
 
+def _pack_lines(items, indent='    ', width=120):
+    lines = []
+    current = ''
+    for item in items:
+        piece = item + ','
+        if current and len(indent) + len(current) + 1 + len(piece) > width:
+            lines.append(indent + current)
+            current = piece
+        else:
+            current = (current + ' ' + piece) if current else piece
+    if current:
+        lines.append(indent + current)
+    return lines
+
+
 def test_source(hooks, theme_cases, accessors, eager, sets):
     lines = ['import Foundation', 'import TelegramThemeShare', 'import TelegramIconsTheme', '',
              'let shareThemeAssets: [TelegramThemeImage: String] = [']
-    for case in theme_cases:
-        lines.append('    .%s: "%s",' % (case, hooks[case]))
+    lines += _pack_lines(['.%s: "%s"' % (case, hooks[case]) for case in theme_cases])
     lines += [']', '', 'let shareThemeVectors: Set<String> = [']
-    for case in theme_cases:
-        if hooks[case] not in sets:
-            lines.append('    "%s",' % hooks[case])
+    lines += _pack_lines(['"%s"' % hooks[case] for case in theme_cases if hooks[case] not in sets])
     lines += [']', '', 'let shareEagerThemeImages: [TelegramThemeImage] = [']
-    for case in eager:
-        lines.append('    .%s,' % case)
+    lines += _pack_lines(['.%s' % case for case in eager])
     lines += [']', '', 'let shareIconKeys: [TelegramIconsTheme.Key] = [']
-    for accessor in accessors:
-        lines.append('    .%s,' % accessor)
+    lines += _pack_lines(['.%s' % accessor for accessor in accessors])
     lines += [']', '']
     return '\n'.join(lines)
 
