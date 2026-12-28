@@ -125,6 +125,23 @@ struct ChatLoomDrawnRowTarget {
         regions.last(where: { $0.frame.contains(local) })?.region
     }
 
+    private static let pressable: Set<ChatLoomTextBubble.Region> = [.adminBadge, .avatar, .codeCopy, .comments, .commentsOverlay, .effect, .forwardName, .forwardPhoto,
+                                                                    .psa, .quoteExpand, .reply, .replyInfo, .share, .spoiler, .status, .verification]
+    private static let inert: Set<String> = ["invoice", "invoice:media", "poll:explanation", "richtext", "richtext:tableScroller", "richtext:unsupported", "todo", "todo:title"]
+
+    func isPressable(at local: CGPoint, host: ChatLoomHistoryList?) -> Bool {
+        let region = region(at: local), interaction = item.chatInteraction
+        guard interaction.presentation.state != .selecting, interaction.mode != .preview, region == .effect || time?.contains(local) != true else { return false }
+        if let anchor = anchors.last(where: { $0.frame.contains(local) && !ChatLoomDrawnScrub.isScrubbable($0.id) }), !Self.inert.contains(anchor.id) {
+            return ChatLoomDrawnRichText.buttonIndex(anchorId: anchor.id) == nil
+        }
+        if let region, Self.pressable.contains(region) || region == .media && item is ChatCompactStickerItem { return region != .adminBadge || interaction.peer is TelegramChannel }
+        if region == .reactions, let frame = regions.last(where: { $0.region == .reactions && $0.frame.contains(local) })?.frame {
+            return ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local) != nil
+        }
+        return host?.drawnVisualRegion(key: key, local: local).map { [.media, .progress, .download, .cancel, .unlock].contains($0.kind) } == true
+    }
+
     func isSelectable(_ text: ChatLoomDrawnRowInteraction.HoverText) -> Bool {
         text.selectable && selectables.contains { $0.layout === text.layout }
     }
