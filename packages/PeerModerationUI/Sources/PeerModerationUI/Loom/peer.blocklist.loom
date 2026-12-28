@@ -174,27 +174,27 @@ if profileMediaList == 1 && data.channel {
             }
         }
     }
-} else {
+} else if data.channel {
     SettingsScreen {
-        if data.channel {
-            Spacer().frame(height: 20)
-            if data.canBan && !searching {
-                Card { ActionRow(title: l10n("Channel.Blacklist.RemoveUser"), id: "add", color: "accent", pending: waiting("add")) }
-                Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))
-            }
-            let size = count(data.peers)
-            if foundNobody() { SearchEmpty(query: query).id("searchEmpty") }
-            if size > 0 {
-                if data.canBan || searching { SectionGap() }
-                LazySection(items: shownPeers(data.peers), height: peerHeight, inset: editing ? 104 : 66, header: l10n("ChannelBlacklist.Blocked"), token: size, loading: data.loading) {
-                    slot row(p, i) {
-                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: peerHeight, photo: 36, deleting: editing, deletable: p.editable, pending: waiting(p.id))
-                    }
+        Spacer().frame(height: 20)
+        if data.canBan && !searching {
+            Card { ActionRow(title: l10n("Channel.Blacklist.RemoveUser"), id: "add", color: "accent", pending: waiting("add")) }
+            Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))
+        }
+        let size = count(data.peers)
+        if foundNobody() { SearchEmpty(query: query).id("searchEmpty") }
+        if size > 0 {
+            if data.canBan || searching { SectionGap() }
+            LazySection(items: shownPeers(data.peers), height: peerHeight, inset: editing ? 104 : 66, header: l10n("ChannelBlacklist.Blocked"), token: size, loading: data.loading) {
+                slot row(p, i) {
+                    PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: statusText(p.status), height: peerHeight, photo: 36, deleting: editing, deletable: p.editable, pending: waiting(p.id))
                 }
             }
-            SectionGap()
-        } else {
-            EmptyState(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : "ChannelBlacklist.EmptyDescrpition"), loading: data.loading).id("empty")
         }
+        SectionGap()
+    }
+} else {
+    FillScreen(bottom: 0) {
+        EmptyState(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : "ChannelBlacklist.EmptyDescrpition"), loading: data.loading).id("empty")
     }
 }
