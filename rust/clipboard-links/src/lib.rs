@@ -210,6 +210,10 @@ fn has(text: &str, part: &str) -> bool {
 }
 
 fn after<'a>(text: &'a str, prefix: &str, count: usize) -> Option<&'a str> {
+    if text.is_ascii() {
+        let (head, rest) = text.split_at_checked(count)?;
+        return head.eq_ignore_ascii_case(prefix).then_some(rest);
+    }
     let mut end = 0;
     for _ in 0..count {
         end += clusters(&text[end..]).next()?.len();
