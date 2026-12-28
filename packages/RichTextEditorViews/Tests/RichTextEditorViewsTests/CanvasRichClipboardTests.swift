@@ -10,6 +10,11 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         _ = hostInWindow(v); v.frame = CGRect(x: 0, y: 0, width: 400, height: 400); v.layoutSubtreeIfNeeded()
         return v
     }
+    private func pasting(_ blocks: [Block]) -> (FakePasteboard, DocumentCanvasSession) {
+        let v = canvas(blocks), pb = FakePasteboard()
+        v.pasteboard = pb
+        return (pb, v)
+    }
     private func bold(_ t: String) -> TextRun { TextRun(text: t, attributes: CharacterAttributes(bold: true)) }
     private func paras(_ v: DocumentCanvasSession) -> [ParagraphBlock] {
         v.currentBlocks().compactMap { if case .paragraph(let p) = $0 { return p } else { return nil } }
@@ -25,9 +30,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
     }
 
     func test_copyPaste_preservesBoldWithinEditor() {
-        let pb = FakePasteboard()
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "x"), bold("BOLD"), TextRun(text: "y")]))])
-        v.pasteboard = pb
+        let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "x"), bold("BOLD"), TextRun(text: "y")]))])
         v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 5)
         v.copySelectionToPasteboard()
         XCTAssertEqual(pb.string, "BOLD", "plain text is on the pasteboard too")
@@ -70,9 +73,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
     }
 
     func test_paste_multiParagraphFragment_splitsAndMergesBoundaries() {
-        let pb = FakePasteboard()
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "HelloWorld")]))])
-        v.pasteboard = pb
+        let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "HelloWorld")]))])
         let fragment = [Block.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "A")])),
                         Block.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "B")]))]
         pb.richFragment = try! DocumentCodec.encode(Document(blocks: fragment))
@@ -82,9 +83,8 @@ final class CanvasRichClipboardTests: AppKitTestCase {
     }
 
     func test_paste_plainMultiLine_createsParagraphs() {
-        let pb = FakePasteboard(); pb.string = "one\ntwo\nthree"
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: []))])
-        v.pasteboard = pb
+        let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: []))])
+        pb.string = "one\ntwo\nthree"
         v.setCaret(global: v.boxes[0].textStart)
         v.pasteFromPasteboard()
         XCTAssertEqual(paras(v).map { $0.runs.map(\.text).joined() }, ["one", "two", "three"])
@@ -102,9 +102,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
     }
 
     func test_paste_intoEmptyParagraph_preservesBlockStyles() {
-        let pb = FakePasteboard()
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: []))])
-        v.pasteboard = pb
+        let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: []))])
         let fragment = [Block.paragraph(ParagraphBlock(id: BlockID("h"), style: .heading1, runs: [TextRun(text: "Title")])),
                         Block.paragraph(ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "body")]))]
         pb.richFragment = try! DocumentCodec.encode(Document(blocks: fragment))
@@ -117,9 +115,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
 
     func testPasteContextEnclosesNativeHostAndPlainImports() throws {
         for route in 0..<5 {
-            let pb = FakePasteboard()
-            let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "x")]))])
-            v.pasteboard = pb
+            let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "x")]))])
             v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
             let fragment = [Block.paragraph(ParagraphBlock(id: BlockID("pasted"), runs: [bold("hello")]))]
             pb.string = route == 3 ? "hello\r\nworld" : "hello"
@@ -154,9 +150,7 @@ final class CanvasRichClipboardTests: AppKitTestCase {
     }
 
     func testEmptyPasteRunsContextWithoutChangingContent() {
-        let pb = FakePasteboard()
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "keep")]))])
-        v.pasteboard = pb
+        let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "keep")]))])
         var contexts = 0
         v.withPasteContext = { paste in contexts += 1; paste() }
         v.pasteFromPasteboard()
