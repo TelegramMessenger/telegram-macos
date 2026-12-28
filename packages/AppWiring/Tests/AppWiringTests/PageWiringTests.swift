@@ -390,15 +390,15 @@ final class PageWiringTests: WiringTestCase {
                 transaction.replaceItemCollectionItems(collectionId: pack, items: [StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 7), file: file, indexKeys: [])])
             }
         }.start()
-        var hooks = context.hooks, previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
-        hooks.previewEmojiPack = { pack, _, _ in previews.append(pack) }
+        let hooks = context.hooks
+        var previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
         for (namespace, name) in kinds {
-            let pack = Value.string(String(namespace + 10)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
+            let rawId = Int64(namespace) + 10, pack = Value.string(String(rawId)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
             let stop = backend.start(try XCTUnwrap(LoomReadRequest(.resolveStickerPack, [.string(name)]))) { found[name] = try? LoomRecordFields(LoomRecordFields($0.value)["pack"])["kind"] }
             defer { stop() }
             waitUntil("The pack is found by its name") { found[name] == .string(name) }
-            backend.perform(try XCTUnwrap(LoomActionRequest(.previewEmojiPack, [pack, false])), LoomCall(trust: .app) { _, _ in })
+            if let entry = backend.emojiPackInfo(rawId) { previews.append(.id(id: entry.info.id.id, accessHash: entry.info.accessHash)) }
             backend.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in })
         }
         waitUntil("Only the sticker pack is sent") { errors == ["masks": "invalid", "emoji": "invalid"] && server.requestCount == 1 }
