@@ -1610,19 +1610,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     private func cloudMessage(_ peerId: PeerId, _ id: Int) -> MessageId { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: id)) }
-    public static func adminError(_ error: UpdateChannelAdminRightsError) -> String {
-        switch error {
-        case .notMemberCannotInvite: return "notMember"
-        case .userBlocked, .addMemberError(.restricted): return "blocked"
-        case .addMemberError(.notMutualContact): return "notMutual"
-        case .addMemberError(.limitExceeded): return "memberLimit"
-        case .addMemberError(.botDoesntSupportGroups): return "botUnsupported"
-        case .addMemberError(.tooMuchBots): return "botLimit"
-        case .addMemberError(.tooMuchJoined): return "channelLimit"
-        case .addMemberError(.kicked): return "kicked"
-        case .adminsTooMuch, .generic, .addMemberError(.bot), .addMemberError(.generic): return "failed"
-        }
-    }
     private func usernamePeer<E>(_ id: PeerId, _ missing: E) -> Signal<(EnginePeer, AddressNameDomain), E> {
         return engine.data.get(EngineItem.Peer.Peer(id: id)) |> castError(E.self) |> mapToSignal { [accountPeerId = engine.account.peerId] peer -> Signal<(EnginePeer, AddressNameDomain), E> in
             guard let peer else { return .fail(missing) }
