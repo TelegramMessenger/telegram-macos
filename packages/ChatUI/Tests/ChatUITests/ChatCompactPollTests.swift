@@ -382,7 +382,7 @@ extension ChatHistoryMediaModeTests {
                                            results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: true, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             for media in [closed, TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: todo.items, completions: [])] as [Media] {
                 let row = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media])), interaction: interaction, presentation: theme))
-                XCTAssertEqual(row.accessibilityCustomActions?.map(\.name), [])
+                XCTAssertNil(row.accessibilityCustomActions)
             }
         }
     }

@@ -89,7 +89,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             choices = card.options.filter { card.source.rules.tap($0.source.option.opaqueIdentifier) != .none }.map { ($0.source.option.text, "poll:option:\($0.source.option.opaqueIdentifier.base64EncodedString())") }
             if let action = card.source.actionText, card.source.actionEnabled, card.source.rules.button != .none { choices.append((action, "poll:action")) }
         }
-        return choices.map { choice in PlatformAccessibilityAction(choice.name, perform: { [weak self] in self?.activate(choice.anchor) ?? false }) }
+        return choices.isEmpty ? nil : choices.map { choice in PlatformAccessibilityAction(choice.name, perform: { [weak self] in self?.activate(choice.anchor) ?? false }) }
     }
 
     static func eligibleAd(_ entry: ChatHistoryEntry, interaction: ChatInteraction) -> Bool {
