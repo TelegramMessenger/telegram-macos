@@ -456,14 +456,23 @@ def payload(key, value):
 
 
 def batches(entries):
+    wrapper = len(json.dumps({'strings': []}, ensure_ascii=False).encode('utf-8'))
     result = []
     current = []
+    current_bytes = wrapper
     for entry in entries:
-        size = len(json.dumps({'strings': current + [entry]}, ensure_ascii=False).encode('utf-8'))
-        if current and (len(current) >= SUBMIT_ITEMS or size > SUBMIT_BYTES):
+        entry_bytes = len(json.dumps(entry, ensure_ascii=False).encode('utf-8'))
+        single_bytes = wrapper + entry_bytes
+        if single_bytes > SUBMIT_BYTES:
+            raise ValueError('translation {} is {} bytes, above limit {}'.format(entry.get('key', '?'), single_bytes, SUBMIT_BYTES))
+        added = entry_bytes + (2 if current else 0)
+        if current and (len(current) >= SUBMIT_ITEMS or current_bytes + added > SUBMIT_BYTES):
             result.append(current)
             current = []
+            current_bytes = wrapper
+            added = entry_bytes
         current.append(entry)
+        current_bytes += added
     if current:
         result.append(current)
     return result

@@ -170,5 +170,33 @@ class TranslationPlanningTests(unittest.TestCase):
         self.assertEqual(tl.similar_for({'a': 'blue'}, ios), {'a': []})
 
 
+class SubmissionBatchTests(unittest.TestCase):
+    def test_oversized_single_entry_is_rejected(self):
+        entry = tl.payload('too.big', 'я' * 30720)
+        with self.assertRaisesRegex(ValueError, 'too.big'):
+            tl.batches([entry])
+
+    def test_batch_sizing_matches_json_limit_and_serializes_linearly(self):
+        entries = [tl.payload(f'k{i}', 'привет "' + str(i) + '"') for i in range(200)]
+        dumps = tl.json.dumps
+        seen = 0
+
+        def count(value, *args, **kwargs):
+            nonlocal seen
+            if isinstance(value, dict) and 'strings' in value:
+                seen += len(value['strings'])
+            else:
+                seen += 1
+            return dumps(value, *args, **kwargs)
+
+        with unittest.mock.patch.object(tl.json, 'dumps', side_effect=count):
+            result = tl.batches(entries)
+        self.assertEqual(seen, len(entries))
+        for batch in result:
+            encoded = json.dumps({'strings': batch}, ensure_ascii=False).encode('utf-8')
+            self.assertLessEqual(len(encoded), tl.SUBMIT_BYTES)
+        self.assertEqual(sum(len(batch) for batch in result), len(entries))
+
+
 if __name__ == '__main__':
     unittest.main()
