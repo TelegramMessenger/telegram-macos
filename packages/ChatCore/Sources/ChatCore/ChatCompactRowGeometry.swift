@@ -8,16 +8,14 @@ public struct ChatCompactRowGeometry: Equatable {
         public var read: CGSize?
         public var sending = false
         public var failed: CGSize?
-        public var effect = false
         public var hidesDate = false
 
-        public init(date: CGSize? = nil, state: CGSize? = nil, read: CGSize? = nil, sending: Bool = false, failed: CGSize? = nil, effect: Bool = false, hidesDate: Bool = false) {
+        public init(date: CGSize? = nil, state: CGSize? = nil, read: CGSize? = nil, sending: Bool = false, failed: CGSize? = nil, hidesDate: Bool = false) {
             self.date = date
             self.state = state
             self.read = read
             self.sending = sending
             self.failed = failed
-            self.effect = effect
             self.hidesDate = hidesDate
         }
     }
@@ -146,16 +144,14 @@ public struct ChatCompactRowGeometry: Equatable {
         public var read: CGRect?
         public var sending: CGRect?
         public var failed: CGRect?
-        public var effect: CGRect?
         public var width: CGFloat
 
-        public init(date: CGRect? = nil, state: CGRect? = nil, read: CGRect? = nil, sending: CGRect? = nil, failed: CGRect? = nil, effect: CGRect? = nil, width: CGFloat) {
+        public init(date: CGRect? = nil, state: CGRect? = nil, read: CGRect? = nil, sending: CGRect? = nil, failed: CGRect? = nil, width: CGFloat) {
             self.date = date
             self.state = state
             self.read = read
             self.sending = sending
             self.failed = failed
-            self.effect = effect
             self.width = width
         }
 
@@ -168,7 +164,6 @@ public struct ChatCompactRowGeometry: Equatable {
                 read: read?.offsetBy(dx: dx, dy: dy),
                 sending: sending?.offsetBy(dx: dx, dy: dy),
                 failed: failed?.offsetBy(dx: dx, dy: dy),
-                effect: effect?.offsetBy(dx: dx, dy: dy),
                 width: width
             )
         }
@@ -215,7 +210,7 @@ public struct ChatCompactRowGeometry: Equatable {
     public static func rightFrames(_ right: Right, isIncoming: Bool, isList: Bool = false, leading: CGFloat = 0, rightToLeft: Bool = LoomView.interfaceRightToLeft) -> RightFrames {
         let facts: Value = [
             "date": ChatHistoryStatus.size(right.date), "state": ChatHistoryStatus.size(right.state), "read": ChatHistoryStatus.size(right.read),
-            "sending": .bool(right.sending), "failed": ChatHistoryStatus.size(right.failed), "effect": .bool(right.effect),
+            "sending": .bool(right.sending), "failed": ChatHistoryStatus.size(right.failed),
             "hidesDate": .bool(right.hidesDate), "incoming": .bool(isIncoming), "list": .bool(isList), "leading": .double(Double(leading)),
             "rtl": .bool(rightToLeft), "height": .double(Double(rightHeight)), "m": ChatHistoryMetrics.current.status
         ]

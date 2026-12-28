@@ -67,17 +67,15 @@ func listStampReflect(part, pair) = [...part, "x": pair - listStampEnd(part)]
 
 func stampParts(f, leading, dateFirst) {
     let gap = statusMetrics(f).statusGap
-    let effect = f.effect ? ["x": gap, "y": round((f.height - 14) / 2) + 1, "w": 14, "h": 14] : nil
-    let start = effect == nil ? leading : max(leading, listStampEnd(effect))
-    let failed = listStampPart(f.failed, start, gap, f.height)
-    let beforeDate = failed == nil ? start : listStampEnd(failed)
+    let failed = listStampPart(f.failed, leading, gap, f.height)
+    let beforeDate = statusAfter(failed, leading)
     let firstDate = listStampPart(dateFirst && !f.hidesDate ? f.date : nil, beforeDate, gap, f.height)
     let state = listStampPart(f.state, firstDate == nil ? beforeDate : listStampEnd(firstDate), gap, f.height)
     let read = listStampPart(state == nil ? nil : f.read, listStampEnd(state), -8, f.height)
     let beforeSending = read ?? state ?? firstDate ?? failed
-    let sending = listStampPart(f.sending ? [12, 12] : nil, beforeSending == nil ? start : listStampEnd(beforeSending), gap, f.height)
+    let sending = listStampPart(f.sending ? [12, 12] : nil, statusAfter(beforeSending, leading), gap, f.height)
     let last = sending ?? beforeSending
-    let cursor = (last == nil ? start : listStampEnd(last)) + (!dateFirst && read == nil && (state != nil || sending != nil) ? 4 : 0)
+    let cursor = statusAfter(last, leading) + (!dateFirst && read == nil && (state != nil || sending != nil) ? 4 : 0)
     let date = dateFirst ? firstDate : listStampPart(f.hidesDate ? nil : f.date, cursor, gap, f.height)
     let trailing = listStampLater(listStampLater(listStampLater(state, read), sending), date)
     let lastStatus = trailing != nil && (trailing == state || trailing == sending)
@@ -85,7 +83,7 @@ func stampParts(f, leading, dateFirst) {
     let mirror = f.rtl && state != nil && read != nil
     let pair = mirror ? min(state.x, read.x) + max(listStampEnd(state), listStampEnd(read)) : 0
     return ["date": date, "state": mirror ? listStampReflect(state, pair) : state, "read": mirror ? listStampReflect(read, pair) : read,
-            "sending": sending, "failed": failed, "effect": effect, "width": width]
+            "sending": sending, "failed": failed, "width": width]
 }
 
 func statusFrames(f) = stampParts(f, f.leading ?? 0, !f.list && !f.incoming)
@@ -136,7 +134,8 @@ func leadingParts(f) {
     let gap = m.statusGap
     let h = f.height
     let inset = f.overlay ? 4 : 0
-    let start = inset + (f.effect ? gap + 14 : 0)
+    let effect = listStampPart(f.effect ? [14, 14] : nil, inset, gap, h)
+    let start = statusAfter(effect, inset)
     let pin = listStampPart(f.pin, start, gap, h)
     let afterPin = statusAfter(pin, start)
     let eye = listStampPart(f.views == nil ? nil : f.viewsIcon, afterPin, gap, h)
@@ -147,7 +146,7 @@ func leadingParts(f) {
     let afterEdit = statusAfter(edit, afterViews)
     let star = listStampPart(f.paid == nil ? nil : f.paidIcon, afterEdit, gap, h)
     let paid = listStampPart(f.paid, statusAfter(star, afterEdit), gap, h)
-    return ["pin": pin, "viewsIcon": statusLowered(eye, -m.statusIconRise), "views": views, "signature": signature,
+    return ["effect": statusLowered(effect, 1), "pin": pin, "viewsIcon": statusLowered(eye, -m.statusIconRise), "views": views, "signature": signature,
             "edit": edit, "paidIcon": statusLowered(star, -1), "paid": paid, "pinLead": afterPin - inset, "lead": statusAfter(paid, afterEdit) - inset]
 }
 
@@ -155,8 +154,7 @@ func stickerParts(f) {
     let gap = statusMetrics(f).statusGap
     let h = f.height
     let inset = f.overlay ? 4 : 0
-    let effect = listStampPart(f.effect ? [14, 14] : nil, inset, gap, h)
-    let origin = max(statusAfter(effect, inset), inset + (f.lead ?? 0))
+    let origin = inset + (f.lead ?? 0)
     let failed = listStampPart(f.failed, origin, gap, h)
     let afterFailed = statusAfter(failed, origin)
     let leadingDate = f.stateIsEnd ? listStampPart(f.date, afterFailed, gap, h) : nil
@@ -176,7 +174,7 @@ func stickerParts(f) {
     let trailing = max(max(statusAfter(date, 0), statusAfter(read, 0)), max(statusAfter(stake, 0), max(statusAfter(sending, 0), statusAfter(failed, 0))))
     let stateEnd = state == nil ? 0 : listStampEnd(state)
     let width = date != nil ? max(trailing, stateEnd >= trailing ? stateEnd + 4 : stateEnd) + (f.overlay ? 4 : 1) : cursor > 0 ? cursor + 1 : 0
-    return ["date": date, "effect": statusLowered(effect, 1), "failed": failed, "sending": sending, "state": state, "read": read,
+    return ["date": date, "failed": failed, "sending": sending, "state": state, "read": read,
             "stakeIcon": statusLowered(stakeIcon, -1), "stake": stake, "width": width, "height": date != nil || cursor > 0 ? h : 0]
 }
 

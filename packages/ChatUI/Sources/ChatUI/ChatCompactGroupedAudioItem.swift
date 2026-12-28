@@ -96,7 +96,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
             }
             layout.forwardShare = ChatCompactForward.canShare(parent, incoming: isIncoming, interaction: interaction)
             layout.forwardHasTrailingInset = layout.forward != nil && ChatCompactForward.hasTrailingInset(first)
-            layout.marks = .init(files.map { $0.0 }, channel: layout.channel, interaction: interaction, look: statusLook, pins: false)
+            layout.marks = .init(files.map { $0.0 }, entry: entry, channel: layout.channel, interaction: interaction, look: statusLook, pins: false)
             layout.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: isIncoming, isList: false)
             guard let comments = ChatCompactChrome.media(parent, entry: first, interaction: interaction, presentation: presentation, chat: layout.chat) else { return nil }
             layout.comments = comments
@@ -104,7 +104,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
             chrome = layout
         } else {
             list = ChatCompactChrome.List(parent, itemType: itemType, interaction: interaction, presentation: presentation,
-                                          incoming: isIncoming, read: isRead, storyAvatar: entry.additionalData.authorStoryStats != nil, delivery: delivery, group: files.map { $0.0 })
+                                          entry: entry, incoming: isIncoming, read: isRead, delivery: delivery, group: files.map { $0.0 })
             guard list?.attach(parent, entry: first, interaction: interaction, presentation: presentation,
                                showsForward: files[0].2 != .music || ChatCompactForward.showsMusicForward(parent)) == true,
                   let comments = ChatCompactChrome.media(parent, entry: first, interaction: interaction, presentation: presentation, chat: list?.chat) else { return nil }
