@@ -56,7 +56,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         retainsForumRail = ChatListSlots(options)["retainRail"]
         if retainsForumRail, case let .forum(id, _, _) = mode { forumPeerData.set(context.engine.chatListForum(id)) }
         self.page = page
-        page.hostedTextInputResponder = { [weak self] in self?.searchesPeople == true ? self?.pane.searchView.input : nil }
         _ = page.hostObject("chatlist.pane") { self }
         if isContacts { page.analyticsScreen = .contacts }
         configure(page)
@@ -174,7 +173,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public let isContacts: Bool
     var moveListSelection: ((Int, Bool) -> Bool)?
     private var contactsList: LoomScreenController?
-    private var searchesPeople: Bool { isContacts && page?.navigationController?.modal != nil }
     private let contactsLayoutDisposable = MetaDisposable()
 
     public init(_ context: Context, isContacts: Bool = false, followGlobal:Bool = true, mode: PeerListMode = .plain, searchOptions: AppSearchOptions = [.chats, .messages]) {
@@ -448,7 +446,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 if reset { current.clearSearchTags() }
                 return current
             }
-            if self?.searchesPeople == true { self?.contactsList?.set("query", .string(state.request)) }
             if let self {
                 if state.state == .None {
                     HiddenChatsEntry.shared.cancel()
@@ -626,9 +623,18 @@ public class PeerListSession<Context: AccountContextProtocol> {
         guard !isContacts else { return }
         let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }
         if previousLocation != location || previousAIChat != aiChat {
+            let oldLocation = previousLocation
+            let oldAIChat = previousAIChat
             previousLocation = location
             previousAIChat = aiChat
-            listChangeSelection(location.map { selection($0, aiChat: aiChat) })
+            if let location {
+                listChangeSelection(selection(location, aiChat: aiChat))
+            } else if let oldLocation {
+                let oldSelection = selection(oldLocation, aiChat: oldAIChat)
+                listChangeSelection(listContains(oldSelection) ? oldSelection : nil)
+            } else {
+                listChangeSelection(nil)
+            }
         }
         updateHighlight(globalForumId ?? (location?.threadId != nil ? location?.peerId : nil))
     }
@@ -663,7 +669,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     private func showSearchController(animated: Bool) {
 
-        guard searchSection == nil, !searchesPeople, let state else { return }
+        guard searchSection == nil, let state else { return }
         self.completeUndefiedStates(animated: true)
         let rect = self.pane.searchViewRect
         let search = pane.shell.search(state)
@@ -719,7 +725,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         }
 
         self.searchPages = (tags, searchSection, false)
-        searchSection.onSelect?(index)
 
         let signal = searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue
         searchReady.set(signal.start(next: { [weak searchSection, weak self] _ in
@@ -915,17 +920,16 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }
         context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
-                                                              (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] + (searchesPeople ? [(.UpArrow, [], -1, false, .supreme), (.DownArrow, [], 1, false, .supreme), (.Return, [], 0, false, .supreme)] : []) {
+                                                              (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
             context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
-                } else if self?.pane.searchView.state == .None || self?.searchesPeople == true {
+                } else if self?.pane.searchView.state == .None {
                     _ = self?.moveListSelection?(direction, wraps)
                 }
                 return .invoked
             })
         }
-        if searchesPeople { context.window.set(.Escape, nil, with: self, priority: .supreme, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in self?.pane.searchView.state == .Focus && self?.pane.searchView.query.isEmpty == true && self?.page?.navigationController?.modal?.close() != nil ? .invoked : .rejected }) }
         contactsList?.viewDidAppear(animated)
     }
 
