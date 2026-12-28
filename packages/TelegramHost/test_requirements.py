@@ -115,6 +115,17 @@ class WindowsCheckoutLinkTests(unittest.TestCase):
         link.unlink()
         self.assertEqual([p for p in requirements.checkout_problems(self.root, "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
 
+    def test_multiple_placeholders_and_materialized_files_keep_their_own_targets(self):
+        names = [f"packages/Example/Sources/{name}.swift" for name in ("a", "b", "c", "d")]
+        self.link(names[0], b"first.swift")
+        self.link(names[1], b"other.swift").write_bytes(b"first.swift")
+        self.link(names[2], b"longer\nname.swift")
+        self.link(names[3], b"first.swift")
+        problems = requirements.windows_link_problems(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(", ".join((names[0], names[2], names[3])), problems[0])
+        self.assertNotIn(names[1], problems[0])
+
     def test_test_only_and_generated_sources_do_not_block_app(self):
         self.link("packages/Example/Tests/ExampleTests/Bootstrap.swift")
         self.link("packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift")
