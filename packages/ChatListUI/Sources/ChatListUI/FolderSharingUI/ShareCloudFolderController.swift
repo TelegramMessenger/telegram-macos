@@ -70,19 +70,21 @@ public final class FolderLinkBinding: LoomBoundLibrary, LoomAppDataHost {
 
     private func editFolderLink(_ title: String, _ peers: [Value], _ call: LoomCall) {
         guard let link else { return call.fail("failed") }
-        let selected = Set(peers.compactMap(PeerId.init(loomArgument:))), original = Set(link.peerIds), additions = selected.subtracting(original)
+        let selected = Set(peers.compactMap(PeerId.init(loomArgument:))), original = Set(link.peerIds), additions = selected.subtracting(original), removals = original.intersection(exposed).subtracting(selected)
         guard !selected.isEmpty, additions.isSubset(of: included), selected.intersection(original).isSubset(of: exposed) else { return call.fail("failed") }
-        let chosen = selected.union(original.subtracting(exposed))
-        let changed = chosen == original ? nil : link.peerIds.filter(chosen.contains) + additions.sorted()
-        let engine = context.engine, resolved = engine.data.get(EngineDataMap((changed ?? []).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))))
-        let visibility = HiddenChatsContext.context(for: context.account).visibility
-        let request = combineLatest(resolved, visibility) |> take(1) |> castError(String.self)
-        |> mapToSignal { [id] peers, visibility -> Signal<ExportedChatFolderLink, String> in
-            for peerId in changed ?? [] {
-                guard let peer = peers[peerId] ?? nil, PeerReference(peer._asPeer()) != nil else { return .fail("unresolved") }
-                if additions.contains(peerId) && (!visibility.isVisible(peerId) || !peerCanBeSharedInFolder(peer._asPeer())) { return .fail("failed") }
+        let engine = context.engine, visibility = HiddenChatsContext.context(for: context.account).visibility
+        let latest = additions.isEmpty && removals.isEmpty ? .single(nil) : engine.peers.getExportedChatFolderLinks(id: id) |> castError(String.self) |> mapToSignal { links -> Signal<[PeerId]?, String> in
+            guard let now = links?.first(where: { $0.slug == link.slug })?.peerIds else { return .fail("failed") }
+            return .single(now.filter { !removals.contains($0) } + additions.subtracting(now).sorted())
+        }
+        let request = latest |> mapToSignal { [id] changed -> Signal<ExportedChatFolderLink, String> in
+            combineLatest(engine.data.get(EngineDataMap((changed ?? []).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))), visibility) |> take(1) |> castError(String.self) |> mapToSignal { peers, visibility in
+                for peerId in changed ?? [] {
+                    guard let peer = peers[peerId] ?? nil, PeerReference(peer._asPeer()) != nil else { return .fail("unresolved") }
+                    if additions.contains(peerId) && (!visibility.isVisible(peerId) || !peerCanBeSharedInFolder(peer._asPeer())) { return .fail("failed") }
+                }
+                return engine.peers.editChatFolderLink(filterId: id, link: link, title: title == link.title ? nil : title, peerIds: changed, revoke: false) |> mapError { _ in "failed" }
             }
-            return engine.peers.editChatFolderLink(filterId: id, link: link, title: title, peerIds: changed, revoke: false) |> mapError { _ in "failed" }
         }
         call.complete(request, value: { [weak self] saved in
             self?.saved = saved
