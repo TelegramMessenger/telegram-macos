@@ -193,7 +193,8 @@ def command_jobs(options):
         if not plan:
             continue
         current_hashes = job_item_hashes(plan['items'])
-        done = translated_keys(code, current_hashes) - set(read_json(path('lang', code, 'check.json'), {}).get('errors', {}))
+        rejected = rejected_values(plan['items'])
+        done = translated_keys(code, current_hashes, rejected) - set(read_json(path('lang', code, 'check.json'), {}).get('errors', {}))
         items = [item for item in plan['items'] if item['k'] not in done]
         chunks = []
         current = []
@@ -248,8 +249,14 @@ def job_item_hashes(items):
     return hashes
 
 
-def result_source_hashes(code, name):
-    result = read_json(path('out', code, name), {})
+def rejected_values(items):
+    return {item['k']: item['rejected']['value'] for item in items
+            if item.get('k') and isinstance(item.get('rejected'), dict) and 'value' in item['rejected']}
+
+
+def result_source_hashes(code, name, result=None):
+    if result is None:
+        result = read_json(path('out', code, name), {})
     job = read_json(path('jobs', code, name), {})
     hashes = job_item_hashes(job.get('items', []))
     recorded = result.get('hashes')
@@ -258,15 +265,16 @@ def result_source_hashes(code, name):
     return hashes
 
 
-def translated_keys(code, expected):
+def translated_keys(code, expected, rejected=None):
+    rejected = rejected or {}
     keys = set()
     folder = path('out', code)
     if os.path.isdir(folder):
         for name in os.listdir(folder):
             result = read_json(os.path.join(folder, name), {})
-            hashes = result_source_hashes(code, name)
-            for key in result.get('translations', {}):
-                if hashes.get(key) == expected.get(key):
+            hashes = result_source_hashes(code, name, result)
+            for key, value in result.get('translations', {}).items():
+                if hashes.get(key) == expected.get(key) and not (key in rejected and value == rejected[key]):
                     keys.add(key)
     return keys
 
@@ -414,14 +422,15 @@ def merged(code):
     reuse = read_json(path('lang', code, 'reuse.json'), {})
     plan = read_json(path('lang', code, 'items.json'), {'items': []})
     hashes = job_item_hashes(plan['items'])
+    rejected = rejected_values(plan['items'])
     values = {key: {'value': entry['value'], 'source': entry['source'], 'en': entry['en']} for key, entry in reuse.items()}
     folder = path('out', code)
     if os.path.isdir(folder):
         for name in sorted(os.listdir(folder)):
             result = read_json(os.path.join(folder, name), {})
-            source_hashes = result_source_hashes(code, name)
+            source_hashes = result_source_hashes(code, name, result)
             for key, value in result.get('translations', {}).items():
-                if key in hashes and source_hashes.get(key) == hashes[key]:
+                if key in hashes and source_hashes.get(key) == hashes[key] and not (key in rejected and value == rejected[key]):
                     values[key] = {'value': value, 'source': 'model', 'en': hashes[key]}
     return values, plan
 
