@@ -284,13 +284,16 @@ public enum Sender {
         return runQueue.map { signal |> runOn($0) } ?? signal
     }
 
+    static func songAttribute(_ song: PlatformAudioFile) -> TelegramMediaFileAttribute {
+        .Audio(isVoice: false, duration: Int(song.duration), title: song.title.trimmed.isEmpty ? nil : song.title, performer: song.performer.trimmed.isEmpty ? nil : song.performer, waveform: nil)
+    }
+
     public static func fileAttributes(for mime:String, path:String, isMedia:Bool = false, inCollage: Bool = false, fileName: String? = nil) -> [TelegramMediaFileAttribute] {
         var attrs:[TelegramMediaFileAttribute] = []
         let name = fileName ?? path.nsstring.lastPathComponent
         
         if mime.hasPrefix("audio/") {
-            let audio = MediaDecodeFiles.current.audio(path: path)
-            attrs.append(.Audio(isVoice: false, duration: Int(audio.duration), title: audio.title, performer: audio.performer, waveform: nil))
+            attrs.append(songAttribute(MediaDecodeFiles.current.audio(path: path)))
         }
         func videoFileName() -> TelegramMediaFileAttribute {
             return .FileName(fileName: name.nsstring.deletingPathExtension.appending(".mp4"))
