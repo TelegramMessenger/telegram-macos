@@ -98,8 +98,6 @@ public struct LoomAppDataAccountHooks {
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
     public var nightModeChanged: (Bool) -> Void = { _ in }
-    public typealias HiddenPhrase = (LoomCall, String, String, Bool?, @escaping (String) -> Void) -> Void
-    public var hiddenPhrase: HiddenPhrase = { _, _, _, _, reply in reply("unavailable") }, deleteHiddenSpace: (LoomCall) -> Void = { Self.unset("deleteHiddenSpace", $0) }
     package var accountManager: AccountManager<TelegramAccountManagerTypes>?
     package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName
@@ -1266,7 +1264,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
             _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
-        case .deleteHiddenSpace: hooks.deleteHiddenSpace(call)
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
@@ -1430,15 +1427,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
             night.locate(call)
-        case .hiddenSpaceOpen: complete(call, hooks.visibility |> take(1), value: { .bool($0.isPrivate) })
-        case .checkHiddenPhrase, .saveHiddenPhrase:
-            let change: Bool? = if case .saveHiddenPhrase(let change) = requestWrite.fields { change } else { nil }
-            if change != nil { call.waiveTimeout() }
-            hooks.hiddenPhrase(call, hooks.secretText("hiddenchats.phrase", call), hooks.secretText("hiddenchats.repeat", call), change) { result in
-                if change == nil { call.reply(.string(result)) }
-                else if result == "ok" { call.reply() }
-                else { call.fail(.string(result)) }
-            }
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
         case .removeFallbackPhoto: complete(call, engine.accountData.removeFallbackPhoto(reference: nil))
         case let .clearPaymentInfo(includeShipping, payment):

@@ -62,14 +62,6 @@ public extension LoomAppDataAccountHooks {
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
             return { origin.beginPresentation() }
         }
-        hiddenPhrase = { call, phrase, repeated, change, reply in
-            guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { return reply("unavailable") }
-            updateHiddenSpacePhrase(account: account, phrase: phrase, repeated: repeated, change: change, reply: reply)
-        }
-        deleteHiddenSpace = { call in
-            guard call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: account).isPrivate else { return }
-            HiddenChatsEntry.shared.deleteCurrentSpace?(account)
-        }
         presentImages = { images, call in
             guard let screen = call.ownerScreen else { return }
             let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })
