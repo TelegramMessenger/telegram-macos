@@ -431,6 +431,7 @@ extension ChatController {
                                     startedSending = true
                                     if atDate != nil {
                                         afterSentTransition(nil)
+                                        if controller.mode != .scheduled { DispatchQueue.main.async { [weak controller] in controller?.openScheduledChat() } }
                                     } else {
                                         _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState) }
                                     }
@@ -501,7 +502,6 @@ extension ChatController {
                             apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
                         }
                     case .history, .thread, .pinned, .customChatContents:
-                        if atDate != nil { delay(0.1, closure: { strongSelf.openScheduledChat() }) }
                         apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
                     case let .customLink(contents):
                         submission?.discard()

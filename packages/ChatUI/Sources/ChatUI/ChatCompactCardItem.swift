@@ -256,11 +256,6 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return item
     }
 
-    override func ownerDidUpdate() {
-        super.ownerDidUpdate()
-        webpageLayout?.historyModel = owner as? ChatLoomHistoryModel
-    }
-
     private let callRequest = MetaDisposable()
 
     deinit {

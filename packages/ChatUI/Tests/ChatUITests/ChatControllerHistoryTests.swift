@@ -1049,6 +1049,10 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(chat.reach { !chat.navigation.isLocked && chat.presented?.mode == .scheduled }, kind)
             chat.navigation.back(animated: false, checkHandler: false)
         }
+        let chat = try openAnna(30)
+        chat.type("", forwarding: [MessageId(peerId: anna.id, namespace: cloud, id: 999)], in: anna)
+        chat.chat.chatInteraction.sendMessage(false, daily, nil)
+        XCTAssertFalse(chat.reach(within: 2) { chat.presented?.mode == .scheduled })
     }
 
     func testABotCommandLeavesTheTypedTextAndTheForward() throws {
