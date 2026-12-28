@@ -250,12 +250,19 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private func setupGlobalPeerHighlight() {
         let previousLocation = Atomic<ChatLocation?>(value: nil)
         subscriptions.add((context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { [weak self] location in
-            if previousLocation.swap(location) != location {
-                self?.loomRows?.closeIdleReveal()
+            guard let self else { return }
+            let closed = previousLocation.swap(location)
+            if closed != location {
+                self.loomRows?.closeIdleReveal()
             }
-            self?.removeHighlightEvents()
-            self?.updateHighlightEvents(location != nil)
-            if location == nil, self?.window != nil { self?.setHighlightEvents() }
+            self.removeHighlightEvents()
+            self.updateHighlightEvents(location != nil)
+            if location == nil, self.window != nil {
+                self.setHighlightEvents()
+                if let closed {
+                    self.loomRows?.highlightIfPresent(listEntryId(for: closed))
+                }
+            }
         }))
     }
 

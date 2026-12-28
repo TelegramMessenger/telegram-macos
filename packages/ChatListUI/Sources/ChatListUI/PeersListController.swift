@@ -609,6 +609,11 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func listContains(_ id: UIChatListEntryId) -> Bool { false }
     public func listChangeSelection(_ id: UIChatListEntryId?) {}
 
+    func listEntryId(for location: ChatLocation) -> UIChatListEntryId {
+        let aiChat = AppActions.perform(.chatListOpenedAIChat, context, location.peerId) ?? nil
+        return selection(location, aiChat: aiChat)
+    }
+
     public func changeSelection(_ location: ChatLocation?, globalForumId: PeerId?) {
         guard !isContacts else { return }
         let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }

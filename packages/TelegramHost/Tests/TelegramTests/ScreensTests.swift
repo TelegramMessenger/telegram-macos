@@ -75,6 +75,24 @@ final class ScreensTests: XCTestCase {
         return page
     }
 
+    func testReturnAfterEscapeReopensPreviouslySelectedChat() throws {
+        let keys = ["escape", "right", "return", "escape", "left", "return"]
+        let result = try run([
+            "--sample", folder.path,
+            "--open", "chat.screen", "--peer", "7770002",
+            "--size", "1100x720", "--wait", "10",
+        ] + keys.flatMap { ["--key", $0, "--wait", "1"] } + ["--wait", "3"],
+        environment: ["TG_OFFLINE_SEED_MESSAGES": "1"])
+        XCTAssertEqual(result.status, 0, result.log)
+        let texts = Set(result.elements.compactMap { $0["text"] as? String })
+        XCTAssertFalse(texts.contains("Select a chat to start messaging"))
+        XCTAssertTrue(texts.contains("Quarterly Report.pdf") || texts.contains("Write a message..."), "\(texts)")
+        let composer = result.elements.first { $0["id"] as? String == "screen.composer" }
+        XCTAssertEqual(composer?["visible"] as? Bool, true)
+        let row = try XCTUnwrap(result.elements.first { $0["id"] as? String == "cp7770002.7770002.-1" })
+        XCTAssertEqual(row["selected"] as? Bool, true)
+    }
+
     func testTheKeysOfTheMainWindowOpenTheSwitcherTheAccountsAndTheChats() throws {
         let switcher = "**TAB** or **↑ ↓** to navigate, **⮐** to select, **ESC** to dismiss"
         for keys in [["ctrl+k"], ["ctrl+shift+m"]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }

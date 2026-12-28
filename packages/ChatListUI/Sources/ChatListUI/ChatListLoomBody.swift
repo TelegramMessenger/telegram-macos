@@ -704,6 +704,11 @@ final class ChatListLoomBody {
         entries[ChatListLoomRows.selectionKey(id, folderId: shownFolderId)] != nil
     }
 
+    func highlightIfPresent(_ id: UIChatListEntryId) {
+        let key = ChatListLoomRows.selectionKey(id, folderId: shownFolderId)
+        if entries[key] != nil { highlight(key) }
+    }
+
     private func peerDropTarget(atWindowPoint point: NSPoint) -> ChatListDropTarget? {
         screen.loomView?.chatListDropTarget(atWindowPoint: point, insets: NSEdgeInsets(top: 3, left: 3, bottom: 3, right: 4), cornerRadius: 14) { id in
             guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _)? = self.entries[id]?.entry,
