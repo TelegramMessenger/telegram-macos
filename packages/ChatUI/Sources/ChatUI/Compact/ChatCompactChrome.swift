@@ -599,7 +599,7 @@ extension ChatCompactChrome {
     static func rankColor(_ type: AdminBadgeType, presentation: TelegramPresentationTheme, fallback: @autoclosure () -> PlatformColor) -> PlatformColor {
         switch type {
         case .owner: return premiumGradient[1]
-        case .admin: return presentation.colors.greenUI
+        case .admin: return presentation.colors.isDark ? darkPalette.greenUI : presentation.colors.greenUI
         case .none: return fallback()
         }
     }
