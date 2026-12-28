@@ -115,6 +115,8 @@ def read_package(path):
     try:
         files, entrypoint_problem = beginnings(path, {"Info.plist", *PROGRAMS})
         information = plistlib.loads(files["Info.plist"])
+    except FileNotFoundError:
+        sys.exit(f"{path} does not exist")
     except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
         sys.exit(f"{path} is not a package of the app")
     system = package_system(files)

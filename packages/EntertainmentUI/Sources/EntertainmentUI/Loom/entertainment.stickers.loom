@@ -551,7 +551,7 @@ component TabItem(tab, active) {
 
 PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searching: searching(), offset: offset,
                   menuPanel: menuPanel, searchFill: "surface", emptySearch: search != nil && searchEmpty(),
-                  footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, animateSpacer: true) {
+                  footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, viewportSearch: true, animateSpacer: true) {
     slot grid(footer) {
         ScrollView {
             PickerGridBody(live: live, top: 46, bottom: footer ? 8 : bottomInset) {

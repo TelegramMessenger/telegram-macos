@@ -502,3 +502,8 @@ test "when every recent sticker is a favorite, the recent tab goes with its sect
     expect(!element("tab.recent").exists && element("tab.saved").exists)
     expect(activeTab() == "saved" && scrollPin == nil)
 }
+
+test "the search moves up with the grid instead of going at once" {
+    scenario("scrolled")
+    expect(element("searchBand").exists && element("searchBand").frame.y == 26)
+}
