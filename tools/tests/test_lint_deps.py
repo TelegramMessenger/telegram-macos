@@ -1155,6 +1155,59 @@ let package = Package(
             consumer_manifest = fh.read()
         self.assertIn("Reexport", consumer_manifest)
 
+    def test_portable_environment_selects_active_dependencies(self):
+        manifest = '''let portable = Context.environment["LOOM_PORTABLE"] == "1"
+var deps = ["A"]
+if portable {
+    deps.append("B")
+} else {
+    deps.append("C")
+}
+'''
+        self.assertEqual(evaluate(manifest, portable=True)["deps"].values(), ["A", "B"])
+        self.assertEqual(evaluate(manifest, portable=False)["deps"].values(), ["A", "C"])
+
+        ternary = 'let portable = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"\nlet deps = portable ? ["B"] : ["C"]\n'
+        self.assertEqual(evaluate(ternary, portable=True)["deps"].values(), ["B"])
+        self.assertEqual(evaluate(ternary, portable=False)["deps"].values(), ["C"])
+
+    def test_portable_flag_ignores_comments_and_strings(self):
+        manifest = '''// let portable = Context.environment["LOOM_PORTABLE"] == "1"
+let portable = true
+var deps = ["A"]
+if portable {
+    deps.append("B")
+}
+'''
+        self.assertEqual(evaluate(manifest, portable=False)["deps"].values(), ["A", "B"])
+
+    def test_import_after_trailing_line_comment_is_hidden(self):
+        text = "import A // ; import Ghost\nimport B\n"
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "B"])
+
+    def test_import_with_block_comment_whitespace(self):
+        text = (
+            "import /* platform */ LibA\n"
+            "/* public API */ import LibB\n"
+            "@testable /* helper */ import LibC\n"
+            "/* outer /* inner */ import Fake */\n"
+        )
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["LibA", "LibB", "LibC"])
+
+    def test_compiler_version_guards(self):
+        self.assertIs(lint_deps._condition("compiler(<6.0)", set(), set()), False)
+        self.assertIs(lint_deps._condition("compiler(>=6.2)", set(), set()), True)
+        self.assertIs(lint_deps._condition("compiler(>=99.0)", set(), set()), False)
+        self.assertIs(lint_deps._condition("swift(>=5.8)", set(), set()), True)
+        self.assertIs(lint_deps._condition("swift(<5.0)", set(), set()), False)
+        self.assertIsNone(lint_deps._condition("swift(>=6.0)", set(), set()))
+        self.assertIsNone(lint_deps._condition("compiler(==6.2)", set(), set()))
+
+    def test_platform_predicate_horizontal_whitespace(self):
+        self.assertIs(lint_deps._condition("os(\tmacOS\t)", set(), set(), "macOS"), True)
+        self.assertIs(lint_deps._condition("os(\tLinux\t)", set(), set(), "Linux"), True)
+        self.assertIs(lint_deps._condition("!os(\tmacOS\t)", set(), set(), "Linux"), True)
+
 
 if __name__ == "__main__":
     unittest.main()

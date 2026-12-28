@@ -509,8 +509,9 @@ class STuple:
 
 
 class Evaluator:
-    def __init__(self, text):
+    def __init__(self, text, portable=False):
         self.text = text
+        self.portable = portable
         self.env = {}
 
     def run(self, statements):
@@ -604,6 +605,8 @@ class Evaluator:
             return self.call(node, scope)
         if k == "subscript":
             if node.a.kind == "member" and node.a.b == "environment":
+                if self.portable and len(node.b) == 1 and node.b[0][0] is None and self.eval(node.b[0][1], scope) == "LOOM_PORTABLE":
+                    return "1"
                 return None
             return OPAQUE
         if k == "unary":
@@ -774,10 +777,11 @@ def _block_end(tokens, opening):
 
 def platform_graph(text, platform="macOS", portable=False, architecture="arm64"):
     text = platform_branches(text, platform, architecture)
-    flag = _PORTABLE_FLAG.search(text)
+    tokens = tokenize(text)
+    let_starts = {token.start for token in tokens if token.text == "let"}
+    flag = next((match for match in _PORTABLE_FLAG.finditer(text) if match.start() in let_starts), None)
     if flag is None:
         return text
-    tokens = tokenize(text)
     values = [token.text for token in tokens]
     for index, value in enumerate(values):
         for condition in ([flag.group(1)], ["!", flag.group(1)]):
@@ -801,9 +805,9 @@ def mac_graph(text):
 
 
 def evaluate(text, platform="macOS", portable=False, architecture="arm64"):
-    text = platform_graph(text, platform=platform, portable=portable, architecture=architecture)
+    text = platform_graph(text, platform=platform, portable=portable, architecture="arm64" if architecture is None else architecture)
     parser = Parser(text)
     statements = parser.statements()
-    evaluator = Evaluator(text)
+    evaluator = Evaluator(text, portable=portable)
     evaluator.run(statements)
     return evaluator.env

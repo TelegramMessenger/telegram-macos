@@ -544,6 +544,7 @@ def _hidden_ranges(text: str) -> list[tuple[int, int]]:
         token = marker[0]
         if token == "//":
             position = _line_comment_end(text, start)
+            ranges.append((start, position))
         elif token == "/*":
             position = _block_comment_end(text, start)
             ranges.append((start, position))
@@ -553,29 +554,57 @@ def _hidden_ranges(text: str) -> list[tuple[int, int]]:
                 ranges.append((start, position))
 
 
+def _mask_comments(text: str) -> str:
+    if "//" not in text and "/*" not in text:
+        return text
+    chars = list(text)
+    position = 0
+    while True:
+        marker = SWIFT_MARKER.search(text, position)
+        if marker is None:
+            return "".join(chars)
+        start = marker.start()
+        token = marker[0]
+        if token == "//":
+            end = _line_comment_end(text, start)
+            for idx in range(start, end):
+                if chars[idx] != "\n":
+                    chars[idx] = " "
+            position = end
+        elif token == "/*":
+            end = _block_comment_end(text, start)
+            for idx in range(start, end):
+                if chars[idx] != "\n":
+                    chars[idx] = " "
+            position = end
+        else:
+            position, _ = _string_end(text, start)
+
+
 def swift_imports(text):
-    hidden = _hidden_ranges(text) if '"""' in text or "/*" in text else []
+    hidden = _hidden_ranges(text) if '"""' in text or "/*" in text or "//" in text else []
+    scan_text = _mask_comments(text)
     found = []
-    i = text.find("import")
+    i = scan_text.find("import")
     while i >= 0:
-        line = text.rfind("\n", 0, i) + 1
-        prefix = IMPORT_PREFIX.fullmatch(text, text.rfind(";", line, i) + 1 or line, i)
-        if prefix and prefix.start() != line and not text.startswith("import", IMPORT_PREFIX.match(text, line).end()):
+        line = scan_text.rfind("\n", 0, i) + 1
+        prefix = IMPORT_PREFIX.fullmatch(scan_text, scan_text.rfind(";", line, i) + 1 or line, i)
+        if prefix and prefix.start() != line and not scan_text.startswith("import", IMPORT_PREFIX.match(scan_text, line).end()):
             prefix = None
         if prefix:
-            m = IMPORT_MODULE.match(text, i + 6)
+            m = IMPORT_MODULE.match(scan_text, i + 6)
             if m:
                 found.append((i, None, None, m.group(1), prefix.group(1)))
-        i = text.find("import", i + 6)
-    i = text.find("#")
+        i = scan_text.find("import", i + 6)
+    i = scan_text.find("#")
     while i >= 0:
-        if text.startswith(("#if", "#el", "#en"), i):
-            line = text.rfind("\n", 0, i) + 1
-            if not text[line:i].strip():
-                m = DIRECTIVE.match(text, i)
+        if scan_text.startswith(("#if", "#el", "#en"), i):
+            line = scan_text.rfind("\n", 0, i) + 1
+            if not scan_text[line:i].strip():
+                m = DIRECTIVE.match(scan_text, i)
                 if m:
                     found.append((i, "#" + m.group(1), m.group(2), None, None))
-        i = text.find("#", i + 1)
+        i = scan_text.find("#", i + 1)
     found.sort()
     if hidden:
         starts = [start for start, _ in hidden]
@@ -617,7 +646,7 @@ def _condition(text, defines, flags, platform="macOS"):
         m = CONDITION_TOKEN.match(text, position)
         if not m:
             return None
-        tokens.append(m.group(1).replace(" ", ""))
+        tokens.append(re.sub(r"[ \t]+", "", m.group(1)))
         position = m.end()
         while position < len(text) and text[position].isspace():
             position += 1
@@ -642,7 +671,19 @@ def _condition(text, defines, flags, platform="macOS"):
             if name == "os":
                 return argument in PLATFORM_OS_NAMES.get(platform, ())
             if name in ("swift", "compiler"):
-                return True
+                match = re.fullmatch(r"(>=|<)(\d+(?:\.\d+)*)", argument)
+                if not match:
+                    return None
+                operator, raw_version = match.groups()
+                version = tuple(int(part) for part in raw_version.split("."))
+                version = (version + (0, 0))[:3]
+                if name == "compiler":
+                    toolchain = (6, 2, 0)
+                    return (toolchain >= version) if operator == ">=" else (toolchain < version)
+                # Language mode may lag behind compiler version; only decide versions guaranteed by Swift 5.10.
+                if version <= (5, 10, 0):
+                    return operator == ">="
+                return None
             if name == "targetEnvironment":
                 return False
             return None
