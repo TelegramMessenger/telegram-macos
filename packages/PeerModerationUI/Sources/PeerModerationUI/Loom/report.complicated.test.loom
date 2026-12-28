@@ -1,4 +1,5 @@
-test "a comment counts as unsaved until the report is sent" {
+test "a refused comment stays and counts as unsaved until the report is sent" {
+    scenario("sent")
     expect(!hasDraft())
     type("comment", "Spam everywhere")
     expect(hasDraft())
@@ -6,7 +7,13 @@ test "a comment counts as unsaved until the report is sent" {
     expect(!hasDraft())
     type("comment", "Spam everywhere")
     tap("send")
-    expectCall("ui.done", args: [["id": "c1", "text": "Spam everywhere"]], count: 1)
+    advance(50)
+    expectCall("ui.done", count: 0)
+    expect(hasDraft())
+    expect(comment == "Spam everywhere")
+    tap("send")
+    advance(50)
+    expectCall("ui.done", args: [nil], count: 1)
     expect(!hasDraft())
 }
 
@@ -25,16 +32,18 @@ test "an optional comment may be empty" {
     set(page: ["kind": "comment", "id": "c1", "optional": true])
     tap("send")
     expectCall("ui.shake", count: 0)
-    expectCall("ui.done", args: [["id": "c1", "text": ""]], count: 1)
+    expectCall("ui.request", args: [["choose", ["id": "c1", "text": ""]]], count: 1)
 }
 
-test "send returns the typed comment once" {
+test "the typed comment is sent once and the page waits for the answer" {
+    scenario("sent")
     type("comment", "Spam everywhere")
     tap("send")
-    expectCall("ui.done", args: [["id": "c1", "text": "Spam everywhere"]], count: 1)
     tap("send")
     handle("primary")
-    expectCall("ui.done", count: 1)
+    expectCall("ui.request", args: [["choose", ["id": "c1", "text": "Spam everywhere"]]], count: 1)
+    expectCall("ui.request", count: 1)
+    expectCall("ui.done", count: 0)
 }
 
 test "a comment holds 128 UTF-16 units" {
@@ -42,12 +51,12 @@ test "a comment holds 128 UTF-16 units" {
     expect(utf16(comment) == 129)
     tap("send")
     expectCall("ui.shake", args: ["comment"], count: 1)
-    expectCall("ui.done", count: 0)
+    expectCall("ui.request", count: 0)
     set(comment: "👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍👍")
     expect(utf16(comment) == 128)
     tap("send")
     expectCall("ui.shake", count: 1)
-    expectCall("ui.done", count: 1)
+    expectCall("ui.request", count: 1)
 }
 
 test "an option is sent once and opens the nested options" {
@@ -102,11 +111,13 @@ test "nested options report their own screen and hand the report back once" {
 }
 
 test "a nested comment reports its own screen and is handed back once" {
+    scenario("sent")
     set(nested: true, comment: "Spam")
     handle("appear")
     expectCall("app.analyticsScreen", args: ["report.details"], count: 1)
     tap("send")
     tap("send")
-    expectCall("ui.publish", args: [["id": "c1", "text": "Spam"]], count: 1)
+    expectCall("ui.request", args: [["choose", ["id": "c1", "text": "Spam"]]], count: 1)
+    expectCall("ui.request", count: 1)
     expectCall("ui.done", count: 0)
 }
