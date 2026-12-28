@@ -175,6 +175,12 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(group.withUpdatedRenderType(.list).renderType, .list)
     }
 
+    func testASongOnlyNamesATitleAndAPerformerItHas() {
+        for (title, performer, shown, by) in [("", "", nil, nil), ("", "Lab", nil, "Lab"), ("  ", "Lab", nil, "Lab"), ("A", " ", "A", nil), ("A", "Lab", "A", "Lab")] as [(String, String, String?, String?)] {
+            XCTAssertEqual(Sender.songAttribute(.init(duration: 3.5, title: title, performer: performer)), .Audio(isVoice: false, duration: 3, title: shown, performer: by, waveform: nil))
+        }
+    }
+
     func testVoiceTranscriptAlbumsAndSpoiler() {
         let voice = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: 10, attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
         let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 10, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
