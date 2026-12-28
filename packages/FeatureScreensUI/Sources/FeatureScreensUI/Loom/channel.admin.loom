@@ -370,7 +370,7 @@ Screen {
         if rank != nil && rank != "" {
             SectionGap()
             Header(text: l10n("Channel.Admin.Role.Header"))
-            Card { Label(text: rank, role: .row).padding(h: rowInset, v: 10) }
+            Card { Label(text: rank, role: .row).padding(h: rowInset, v: 10).fillWidth().id("rank-shown") }
         }
     }
     if canDismiss() {
