@@ -18,10 +18,10 @@ public extension AccountContextProtocol {
 
     func composeCreateSecretChat() {
         guard !isFrozen else { return freezeAlert() }
-        let window = window, engine = engine, postbox = account.postbox
+        let window = window, engine = engine
         let select = LoomPeerPicker.present(window: window, context: self, title: L.compose.selectSecretChat, limit: 1, confirmation: { peerIds in
             guard let peerId = peerIds.first else { return .single(false) }
-            return postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue |> mapToSignal { LoomAppUI.confirmed(L.compose.confirmStartSecretChat($0.displayTitle), for: window) }
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue |> mapToSignal { LoomAppUI.confirmed(L.compose.confirmStartSecretChat($0?._asPeer().displayTitle ?? ""), for: window) }
         })
         let authorized = select |> mapToSignal { peerIds -> Signal<EnginePeer.Id, NoError> in
             guard let peerId = peerIds.first else { return .complete() }
