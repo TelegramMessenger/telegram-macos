@@ -610,9 +610,18 @@ public class PeerListSession<Context: AccountContextProtocol> {
         guard !isContacts else { return }
         let aiChat = location.flatMap { AppActions.perform(.chatListOpenedAIChat, context, $0.peerId) ?? nil }
         if previousLocation != location || previousAIChat != aiChat {
+            let oldLocation = previousLocation
+            let oldAIChat = previousAIChat
             previousLocation = location
             previousAIChat = aiChat
-            listChangeSelection(location.map { selection($0, aiChat: aiChat) })
+            if let location {
+                listChangeSelection(selection(location, aiChat: aiChat))
+            } else if let oldLocation {
+                let oldSelection = selection(oldLocation, aiChat: oldAIChat)
+                listChangeSelection(listContains(oldSelection) ? oldSelection : nil)
+            } else {
+                listChangeSelection(nil)
+            }
         }
         updateHighlight(globalForumId ?? (location?.threadId != nil ? location?.peerId : nil))
     }
