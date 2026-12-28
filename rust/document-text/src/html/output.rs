@@ -24,12 +24,12 @@ pub(super) struct Output<'a> {
     pub links: Vec<u8>,
     pub is_started: bool,
     pub space: Option<Style>,
+    pub cell_start: Option<usize>,
     limits: &'a Limits,
     runs: Vec<Run>,
     units: usize,
     run_start: usize,
     soft_end: Option<usize>,
-    cell_start: Option<usize>,
 }
 
 impl<'a> Output<'a> {
@@ -39,12 +39,12 @@ impl<'a> Output<'a> {
             links: Vec::new(),
             is_started: false,
             space: None,
+            cell_start: None,
             limits,
             runs: Vec::new(),
             units: 0,
             run_start: 0,
             soft_end: None,
-            cell_start: None,
         }
     }
 
@@ -130,10 +130,12 @@ impl<'a> Output<'a> {
 
     pub fn push_line(&mut self, is_needed: bool) -> Result<(), Refused> {
         self.space = None;
-        if !self.is_started || !is_needed && self.cell_start == Some(self.text.len()) {
+        let last = self.text.last();
+        let is_cell_empty = self.cell_start == Some(self.text.len()) && last == Some(&b'\t');
+        if !self.is_started || !is_needed && is_cell_empty {
             return Ok(());
         }
-        if is_needed || self.text.last() != Some(&b'\n') {
+        if is_needed || last != Some(&b'\n') {
             self.text.push(b'\n');
             self.units += 1;
             self.soft_end = Some(self.text.len());
@@ -142,7 +144,7 @@ impl<'a> Output<'a> {
     }
 
     pub fn push_tab(&mut self) -> Result<(), Refused> {
-        if self.soft_end == Some(self.text.len()) {
+        if self.soft_end == Some(self.text.len()) && self.cell_start != self.soft_end {
             self.text.pop();
             self.units -= 1;
             if self.run_start > self.units
@@ -158,7 +160,6 @@ impl<'a> Output<'a> {
         self.text.push(b'\t');
         self.units += 1;
         self.is_started = true;
-        self.cell_start = Some(self.text.len());
         self.check()
     }
 
