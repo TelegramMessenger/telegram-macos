@@ -51,6 +51,15 @@ impl GroupList {
     }
 
     pub fn removed(&mut self, ids: &[i64], chats: &[(i32, Option<i64>)]) -> Vec<GroupEdit> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        if let &[removed] = ids {
+            if let Some(groups) = &mut self.groups {
+                groups.retain(|&id| id != removed);
+            }
+            return leave(chats, |id| id == removed).collect();
+        }
         let gone: HashSet<_> = ids.iter().copied().collect();
         if let Some(groups) = &mut self.groups {
             groups.retain(|id| !gone.contains(id))
