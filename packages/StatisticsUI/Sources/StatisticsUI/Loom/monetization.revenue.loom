@@ -27,6 +27,8 @@ state amount = ""
 state withdrawal = nil
 state checking = false
 state finished = false
+state initialAmount = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state currency = "TON"
 state appLocale = nil from app.locale()
 state revenue = nil from monetization.revenue(amountEntry ? "" : revenuePeerId, onlyTon)
@@ -48,8 +50,13 @@ func tonPending() = checking && withdrawal == nil
 func starsPending() = checking && withdrawal != nil
 func starsSelected() = (count(revenue.starRows) > 0 && currency == "XTR") || (count(revenue.tonRows) == 0 && revenue.hasStarsHistory)
 func adsUnlocked() = ads.boostLevel != nil && ads.level != nil && ads.boostLevel >= ads.level
+func hasDraft() = amountEntry && !finished && initialAmount != nil && amount != initialAmount
 func entered() = text.number(amount)
 func validAmount() = entered() != nil && entered() > 0 && entered() >= withdrawalMinimum && entered() <= withdrawalMaximum
+
+on appear() {
+    if amountEntry && initialAmount == nil { initialAmount = amount }
+}
 
 on change(name) {
     if name == "revenue" || name == "now" { countdown = locked() }
@@ -128,6 +135,13 @@ on input(raw) {
 }
 
 on submit(id) { if id == "amount" { emit("primary") } }
+
+on dismiss() {
+    if hasDraft() { ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK")) }
+    else { ui.done() }
+}
+
+on discarded() { ui.done() }
 
 on primary() {
     if amountEntry && !finished && validAmount() {
@@ -254,7 +268,7 @@ component LoadingSkeleton() {
 component WithdrawalForm() {
     HStack(spacing: 0) {
         SheetIconButton(image: "icon.glassClose")
-            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("dismiss") }.id("dismiss")
         Spacer()
         TintedRichLabel(spans: withStar(l10n("Star.Purchase.Balance", "🤡" + withdrawalBalance)), font: "row")
     }.padding(h: infoInset).frame(height: 50).fillWidth().pixelCenter()
