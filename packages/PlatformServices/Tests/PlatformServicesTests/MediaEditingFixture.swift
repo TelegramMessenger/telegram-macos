@@ -115,13 +115,6 @@ final class FixtureMovieWriter: PlatformMovieWriter {
     var refusals = 0
     var failsAt = Int.max
     var onFrame: (() -> Void)?
-    func holdFirstFrame(_ started: DispatchSemaphore, _ resume: DispatchSemaphore) {
-        onFrame = { [weak self] in
-            guard self?.frames.count == 1 else { return }
-            started.signal()
-            resume.wait()
-        }
-    }
 
     init(_ format: PlatformMovieFormat) { self.format = format }
 
