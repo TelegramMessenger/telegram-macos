@@ -38,7 +38,7 @@ public protocol LoomBackendContext: AnyObject {
     associatedtype Members: LoomMemberRequests
     var peerChannelMemberCategoriesContextsManager: Members { get }
     var isPremium: Bool { get }; var isFrozen: Bool { get }; var premiumIsBlocked: Bool { get }
-    var timeDifference: TimeInterval { get }; var meUrlPrefix: String { get }; var recentlyUserPeerIds: Signal<[PeerId], NoError> { get }
+    var timeDifference: TimeInterval { get }; var meUrlPrefix: String { get }; var recentlyUserPeerIds: Signal<[PeerId], NoError> { get }; var activeSessionsContext: ActiveSessionsContext { get }
     var starsContext: StarsContext { get }; var tonContext: StarsContext { get }; var starsSubscriptionsContext: StarsSubscriptionsContext { get }
     var giftAuctionsManager: GiftAuctionsManager { get }; var blockedPeersContext: BlockedPeersContext { get }
     func coversMedia(of message: Message) -> Bool
@@ -1239,13 +1239,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 let until = Int32(clamping: Int(Date().timeIntervalSince1970) + 31 * 86400)
                 _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.with(\.deprecatedNotice, until) }.startStandalone()
             }
-        case .reviewSession(let inputId, let inputAccept):
-            guard let id = Int64(inputId), id != 0 else { return }
-            _ = (engine.loomPendingLogin() |> take(1) |> deliverOnMainQueue).startStandalone(next: { [engine] pending in
-                guard pending == id else { return }
-                if inputAccept { _ = engine.privacy.confirmNewSessionReview(id: id).startStandalone() }
-                else { _ = engine.privacy.terminateAnotherSession(id: id).startStandalone() }
-            })
         case .openURL(let inputUrl): hooks.openURL(inputUrl, call)
         case .share(let inputUrl): hooks.share(inputUrl, call)
         case .developerSet(let key, let on):
@@ -1355,6 +1348,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return
         }
         switch requestWrite.fields {
+        case let .reviewSession(id, accept):
+            guard let id = Int64(id), let sessions = hooks.context?.activeSessionsContext else { return call.fail("error") }
+            complete(call, engine.loomReviewLogin(id, accept: accept, in: sessions), error: { $0 == .freshReset ? "freshReset" : "error" })
         case .prepareFeeException(let inputScope, let inputId):
             guard let origin = call.origin, let scope = peerId(inputScope), let peer = peerId(inputId) else { return call.fail("invalid") }
             let pending = FeeException(scope, peer)

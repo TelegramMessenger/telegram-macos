@@ -1548,7 +1548,6 @@ final class LoomAppDataTests: XCTestCase {
         }
 
         let invalid: [(LoomAppDataAction, [Value])] = [
-            (.reviewSession, ["0", true]), (.reviewSession, ["bad", false]), (.reviewSession, ["42", "no"]),
             (.dismissNotice, ["other"]), (.renameDevice, [.string(String(repeating: "🙂", count: 17))]),
             (.setArchiveField, ["unknown", true]), (.setArchiveField, ["keepArchivedFolders", "true"]), (.setDefaultTimer, [-1]),
             (.installSets, [["1", "bad"]]), (.moveSticker, ["moved", "1", "7", -1]),
@@ -1726,7 +1725,7 @@ final class LoomAppDataTests: XCTestCase {
 
         let invalid: [(LoomAppDataWrite, [Value])] = [
             (.unblock, ["bad"]), (.removeWebSession, ["0"]), (.verifyAge, ["bot"]), (.removeAllWebSessions, [1]),
-            (.terminateSession, ["0"]), (.setSessionTTL, [.int(Int.max)]),
+            (.terminateSession, ["0"]), (.reviewSession, ["0", true]), (.reviewSession, ["bad", false]), (.reviewSession, ["42", "no"]), (.setSessionTTL, [.int(Int.max)]),
             (.setAcceptance, ["42", "secret", "no"]), (.setAcceptance, ["42", "any", true]),
             (.applyTimer, [.int(Int.max)]), (.installSet, [""]), (.exportMessageLink, [true, 1]), (.bidStatus, [0]),
             (.sendGift, [false, false, 0, "", []]), (.sendGift, [false, false, 11, "", []]), (.sendGift, [false, false, 1, "", [], "substitute"]),
