@@ -147,9 +147,11 @@ impl Typesetter<'_> {
     }
 
     fn place_letters(&mut self, span: Span, row: &mut Row) {
+        let is_foreign = self.formula.text[span.range()].chars().any(|letter| self.font.glyph_of(letter) == 0);
         let mut start = span.start;
         while start < span.end {
-            let end = cluster_end(&self.formula.text[..span.end as usize], start as usize) as u32;
+            let text = &self.formula.text[..span.end as usize];
+            let end = if is_foreign { span.end } else { cluster_end(text, start as usize) as u32 };
             let (run, advance) = self.text_node(Span { start, end }, row.line.size);
             self.nodes.append(&mut row.chain, run, Point { x: row.x, y: 0.0 });
             row.x += advance;

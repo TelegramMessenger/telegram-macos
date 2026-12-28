@@ -29,7 +29,7 @@ private struct FormulaCanvas {
     private static let tolerance = 0.1
     private let height: Int, width: Int
     private let scale: CGFloat
-    private var shapes: [[PathPoint]] = []
+    private var shapes: [[PathPoint]] = [], letters: [PlatformTextMask] = []
     private var fontSteps = 0, remainingWork = 1 << 23
 
     init(width: Int, height: Int, scale: CGFloat) { (self.width, self.height, self.scale) = (width, height, scale) }
@@ -45,6 +45,15 @@ private struct FormulaCanvas {
                 for channel in 0..<4 { bytes[place + channel] = UInt8(pixel[channel]) }
             }
         }
+        for mask in letters {
+            for row in max(0, mask.y)..<max(0, mask.y, min(height, mask.y + mask.height)) {
+                for column in max(0, mask.x)..<max(0, mask.x, min(width, mask.x + mask.width)) {
+                    let cover = Float(mask.bytes[(row - mask.y) * mask.width + column - mask.x]) / 255, place = (row * width + column) * 4
+                    guard cover > 0 else { continue }
+                    for channel in 0..<4 { bytes[place + channel] = UInt8(ink[channel] * cover + Float(bytes[place + channel]) * (1 - c[3] * cover) + 0.5) }
+                }
+            }
+        }
         return PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: color.space)
     }
 
@@ -58,14 +67,10 @@ private struct FormulaCanvas {
                 try paint(glyph, font: font, origin: origin, unit: unit, stretch: stretch)
             }
         case let .text(text, size, at, origin):
-            let unit = size / CGFloat(font.unitsPerEm)
-            var advance = 0
-            for scalar in text.unicodeScalars {
-                let glyph = font.glyphIndex(for: scalar)
-                guard let step = font.advance(of: glyph) else { throw Failure.invalid }
-                let point = CGPoint(x: origin.x + at.x + CGFloat(advance) * unit, y: origin.y + at.y)
-                try paint(glyph, font: font, origin: point, unit: unit, stretch: 1)
-                advance += step
+            var point = CGPoint(x: origin.x + at.x, y: origin.y + at.y)
+            guard let system = Platform.formulaText else { return _ = try paint(text, font: font, origin: point, size: size) }
+            for piece in font.pieces(of: text, with: system) {
+                point.x += piece.isForeign ? try paint(piece.text, with: system, origin: point, size: size) : try paint(piece.text, font: font, origin: point, size: size)
             }
         case let .line(from, to, thickness, round):
             var line = PathLine(try device(from)), pieces: [[PathPoint]] = []
@@ -75,6 +80,29 @@ private struct FormulaCanvas {
             _ = stroke.outline(line, tolerance: Self.tolerance, room: remainingWork / 16, into: &pieces)
             try add(pieces.map { $0.reversed() })
         }
+    }
+
+    private mutating func paint(_ text: String, font: OpenTypeFormulaFont, origin: CGPoint, size: CGFloat) throws -> CGFloat {
+        let unit = size / CGFloat(font.unitsPerEm)
+        var advance = 0
+        for scalar in text.unicodeScalars {
+            let glyph = font.glyphIndex(for: scalar)
+            guard let step = font.advance(of: glyph) else { throw Failure.invalid }
+            try paint(glyph, font: font, origin: CGPoint(x: origin.x + CGFloat(advance) * unit, y: origin.y), unit: unit, stretch: 1)
+            advance += step
+        }
+        return CGFloat(advance) * unit
+    }
+
+    private mutating func paint(_ text: String, with system: PlatformFormulaText, origin: CGPoint, size: CGFloat) throws -> CGFloat {
+        guard let baseline = Int32(exactly: try device(origin).y.rounded()).map(Int.init) else { throw Failure.invalid }
+        if let mask = system.mask(of: text, size: size, scale: scale, x: origin.x) {
+            guard mask.bytes.count == mask.width * mask.height else { throw Failure.invalid }
+            remainingWork -= mask.bytes.count / 8
+            guard remainingWork >= 0 else { throw Failure.tooComplex }
+            letters.append(PlatformTextMask(x: mask.x, y: baseline + mask.y, width: mask.width, height: mask.height, bytes: mask.bytes))
+        }
+        return system.width(of: text, size: size)
     }
 
     private func device(_ point: CGPoint) throws -> PathPoint {
