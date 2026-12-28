@@ -63,3 +63,24 @@ fn aligned_samples_keep_the_same_delay_at_every_packet_boundary() {
         }
     }
 }
+
+#[test]
+fn waveform_peaks_follow_floor_boundaries() {
+    use telegram_voice_pcm::{display_waveform, pcm16_samples};
+    let data: Vec<i16> = (0..131).map(|i| (i * 7891) as i16).collect();
+    for n in 1..=data.len() {
+        for count in 1..=n + 2 {
+            let bins = count.min(n);
+            let peaks: Vec<_> = (0..bins).map(|i| {
+                data[i * n / bins..(i + 1) * n / bins].iter().copied().fold(0, i16::max)
+            }).collect();
+            let result = display_waveform(&data[..n], count as i64);
+            if peaks.iter().all(|&p| p == 0) {
+                assert!(result.is_none());
+            } else {
+                let (bytes, limit) = result.unwrap();
+                assert_eq!(pcm16_samples(&bytes), peaks.iter().map(|p| (*p).min(limit as i16)).collect::<Vec<_>>());
+            }
+        }
+    }
+}

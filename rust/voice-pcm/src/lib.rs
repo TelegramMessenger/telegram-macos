@@ -212,11 +212,18 @@ pub fn display_waveform(source: &[i16], buckets: i64) -> Option<(Vec<u8>, i32)> 
     let count = total.min(usize::try_from(buckets).unwrap_or(usize::MAX));
     let mut peaks = Vec::with_capacity(count);
     let mut sum = 0i64;
-    for i in 0..count {
-        let start = (i as u128 * total as u128 / count as u128) as usize;
-        let next = ((i + 1) as u128 * total as u128 / count as u128) as usize;
-        let end = total.min(next.max(start + 1));
+    let (width, extra) = (total / count, total % count);
+    let mut remainder = 0;
+    let mut start = 0;
+    for _ in 0..count {
+        remainder += extra;
+        let mut end = start + width;
+        if remainder >= count {
+            end += 1;
+            remainder -= count;
+        }
         let peak = source[start..end].iter().copied().fold(0, i16::max);
+        start = end;
         peaks.push(peak);
         sum += i64::from(peak);
     }
