@@ -833,6 +833,56 @@ class GeneratedTests(FolderTests):
                     generated.generated_sources(self.root, cache)
                     self.assertTrue((output / name).read_bytes())
 
+    def test_flat_and_lean_sources_are_reused_independently(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        model = self.put("submodules/TelegramCore/FlatSerialization/Models/Model.fbs", b"one")
+        lean = self.put("submodules/TelegramCore/SyncCore/Core.lean", b"two")
+
+        def flat(models, cache, output, *, jobs=None):
+            (output / "Model_generated.swift").write_bytes(model.read_bytes())
+
+        def generate(output):
+            (output / "Core.swift").write_bytes(lean.read_bytes())
+
+        with patch.object(generated, "flat_serialization", side_effect=flat) as flatc, patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            swift = output / "FlatSerialization/Model_generated.swift"
+            model.write_bytes(b"new")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(swift.read_bytes(), b"new")
+            self.assertEqual((flatc.call_count, core.call_count), (2, 1))
+            lean.write_bytes(b"too")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual((output / "Core.swift").read_bytes(), b"too")
+            self.assertEqual((flatc.call_count, core.call_count), (2, 2))
+            swift.write_bytes(b"bad")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(swift.read_bytes(), b"new")
+            self.assertEqual((flatc.call_count, core.call_count), (3, 2))
+            extra = self.put("cache/generated/FlatSerialization/Old.swift")
+            generated.generated_sources(self.root, cache)
+            self.assertFalse(extra.exists())
+            self.assertEqual((flatc.call_count, core.call_count), (4, 2))
+
+    def test_failed_generation_does_not_publish_partial_results_or_a_stamp(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        stamp = self.put("cache/generated.stamp", b"0" * 64)
+        previous = self.put("cache/generated/FlatSerialization/Old.swift", b"old")
+
+        def flat(models, cache, output, *, jobs=None):
+            (output / "New.swift").write_bytes(b"new")
+
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = SystemExit("failed")
+            with self.assertRaises(SystemExit):
+                generated.generated_sources(self.root, cache)
+            self.assertFalse(stamp.exists())
+            self.assertEqual(files.listed(cache / "generated"), {"FlatSerialization/Old.swift"})
+            self.assertEqual(previous.read_bytes(), b"old")
+
     def test_generation_job_limit_reaches_flatc_and_lean(self):
         cache = self.root / "cache"
         cache.mkdir()

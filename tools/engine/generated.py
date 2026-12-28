@@ -12,7 +12,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from files import extended, listed, mirror, read, rename, unix_newlines, write
+from files import check_mirror_target, extended, listed, mirror, read, rename, unix_newlines, write
 
 LEAN = "4.36.0"
 LEAN_ROOTS = "Init,Std.Data.HashMap,Std.Data.HashSet"
@@ -196,10 +196,12 @@ def fingerprint(*folders):
     return digest.hexdigest()
 
 
-def source_stamp(inputs, output):
+def source_stamp(inputs, output, *, exclude=()):
     digest = hashlib.sha256(inputs.encode())
     root = extended(output)
     for name in sorted(listed(root)):
+        if name.startswith(exclude):
+            continue
         digest.update(name.encode() + b"\0" + hashlib.sha256((root / name).read_bytes()).digest())
     return digest.hexdigest()
 
@@ -208,16 +210,35 @@ def generated_sources(sources, cache, *, jobs=None):
     core = sources / "submodules/TelegramCore"
     models = core / "FlatSerialization/Models"
     output, stamp = cache / "generated", cache / "generated.stamp"
-    inputs = fingerprint(core / "SyncCore", models, sources / "build-system/lean", sources / "third-party/lean-runtime")
-    if stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
+    flat = output / "FlatSerialization"
+    check_mirror_target(output)
+    flat_inputs = fingerprint(models)
+    lean_inputs = fingerprint(core / "SyncCore", sources / "build-system/lean", sources / "third-party/lean-runtime")
+    saved = stamp.read_bytes().split(b"\n") if stamp.is_file() else []
+    flat_stamp, lean_stamp = saved if len(saved) == 2 and not extended(flat).is_symlink() else (b"", b"")
+    flat_current = bool(flat_stamp) and flat_stamp == source_stamp(flat_inputs, flat).encode()
+    lean_current = bool(lean_stamp) and lean_stamp == source_stamp(lean_inputs, output, exclude="FlatSerialization/").encode()
+    if flat_current and lean_current:
         return output
     stamp.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as scratch:
         made, work = Path(scratch) / "made", Path(scratch) / "work"
-        for folder in (made / "FlatSerialization", work):
-            folder.mkdir(parents=True)
-        flat_serialization(models, cache, made / "FlatSerialization", jobs=jobs)
-        SyncCore(sources, cache, work, jobs=jobs).generate(made)
-        mirror(made, output)
-    stamp.write_text(source_stamp(inputs, output))
+        models_output = made / "FlatSerialization"
+        models_output.mkdir(parents=True)
+        if flat_current:
+            for name in listed(flat):
+                target = extended(models_output) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(extended(flat) / name, target)
+        else:
+            flat_serialization(models, cache, models_output, jobs=jobs)
+            flat_stamp = source_stamp(flat_inputs, models_output).encode()
+        if lean_current:
+            mirror(models_output, flat)
+        else:
+            work.mkdir()
+            SyncCore(sources, cache, work, jobs=jobs).generate(made)
+            lean_stamp = source_stamp(lean_inputs, made, exclude="FlatSerialization/").encode()
+            mirror(made, output)
+    stamp.write_bytes(flat_stamp + b"\n" + lean_stamp)
     return output
