@@ -95,5 +95,43 @@ class SkinBranchPathsTests(unittest.TestCase):
                     self.assertIn("Меню.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
 
 
+import importlib.machinery
+import importlib.util
+from unittest.mock import patch
+
+
+class LintSkinBranchesRegressionTests(unittest.TestCase):
+    @staticmethod
+    def _load_tool():
+        tool = Path(__file__).resolve().parents[1] / "lint-skin-branches"
+        loader = importlib.machinery.SourceFileLoader("lint_skin_branches", str(tool))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def _scan(self, path, source):
+        mod = self._load_tool()
+        with patch.object(mod, "files", return_value=[path]), \
+                patch.object(Path, "read_text", return_value=source):
+            return mod.scan().get(path, [])
+
+    def test_box_state_reports_actual_line_after_blank_lines(self):
+        self.assertEqual(
+            self._scan("x.loom", "x\n\n  meta boxState"),
+            [(3, "meta boxState", "asks the host for the box flag")],
+        )
+
+    def test_skin_composer_panels_is_counted_once(self):
+        self.assertEqual(
+            self._scan("x.loom", "skin.composerPanels"),
+            [(1, "skin.composerPanels", "reads a skin layout choice")],
+        )
+        self.assertEqual(
+            self._scan("x.loom", "other.composerPanels"),
+            [(1, ".composerPanels", "reads the composer panel style")],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -23,8 +23,8 @@ switch (LoomSkinHost.chatListButtons, tabBarHidden, classicChrome, deprecatedBox
 
 LOOM = [
     (re.compile(r"\bskin\.(?:header|panels|composer|composerPanels|headerAvatar|layout|modal|tabBar|buttons|glass)\b"), "reads a skin layout choice"),
-    (re.compile(r"\.composerPanels\b"), "reads the composer panel style"),
-    (re.compile(r"^\s*meta\s+boxState\b", re.M), "asks the host for the box flag"),
+    (re.compile(r"(?<!\bskin)\.composerPanels\b"), "reads the composer panel style"),
+    (re.compile(r"^[ \t]*meta\s+boxState\b", re.M), "asks the host for the box flag"),
     (re.compile(r"\bskinHeight\s*!=\s*\d+"), "branches on a skinned row height"),
 ]
 SWIFT = [
