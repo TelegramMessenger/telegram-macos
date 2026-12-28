@@ -8,6 +8,7 @@ mod frame_pixels;
 mod gift_pattern;
 mod html_preview;
 mod images;
+mod inflate;
 mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
@@ -143,6 +144,7 @@ loom_bridge::border! {
     answer telegram_images_icns_elements = images::icns_elements;
     answer telegram_images_pdf_stream_scan = images::pdf_stream_scan;
     answer telegram_images_heif_parse = images::heif_parse;
+    answer telegram_inflate = inflate::decompress;
     answer telegram_models_read = models::read_sync;
     answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
@@ -151,6 +153,7 @@ loom_bridge::border! {
     answer telegram_svg_slots_layout = svg::slots_layout;
     answer telegram_svg_color_open = svg::color_open;
     answer telegram_svg_color_image = svg::color_image;
+    answer telegram_svg_color_step = svg::color_step;
     answer telegram_webp_encode = webp_writer::encode;
     answer telegram_webp_alpha = webp_writer::alpha;
     answer telegram_picture_image = drawn_pictures::image;

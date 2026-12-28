@@ -132,6 +132,15 @@ test "Escape clears inline queries before search and preserves drafts" {
     expect(output == nil)
 }
 
+test "Escape in a preview is left to the window that shows it" {
+    handle("format", args: [["kind": "escape", "preview": true, "sidebar": true, "editing": true]])
+    expect(output == nil)
+    handle("format", args: [["kind": "escape", "preview": true, "reply": true, "requestEmpty": false]])
+    expect(output == nil)
+    handle("format", args: [["kind": "escape", "preview": true, "textSelected": true, "reply": true]])
+    expect(output == "textSelection")
+}
+
 test "Arrow keys enter the profile only from an idle composer" {
     handle("format", args: [["kind": "arrow", "forward": true, "search": false, "empty": true]])
     expect(output == "profile")

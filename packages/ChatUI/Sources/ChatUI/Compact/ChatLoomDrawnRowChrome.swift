@@ -33,16 +33,11 @@ extension ChatLoomBubbleFamilies {
     ]
 }
 
-final class ChatLoomDrawnChromeAvatars: LoomLayeredImageSource {
+final class ChatLoomDrawnChromeAvatars: ChatLoomFallbackImages {
     private var source: (any LoomPeerAvatarSource)?
     private weak var account: Account?
-    private(set) var fallback: LoomImageSource?
+    var fallback: LoomImageSource?
     private let themed = ThemedImages()
-
-    func attach(fallback: LoomImageSource?) -> LoomImageSource {
-        if fallback !== self { self.fallback = fallback }
-        return self
-    }
 
     static let messagePrefix = "chatpeer:"
     private var entries: [String: (peer: Peer, message: Message, use: Int)] = [:]

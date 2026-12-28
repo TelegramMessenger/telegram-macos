@@ -88,10 +88,14 @@ def animation():
 def media(folder):
     folder.mkdir(parents=True, exist_ok=True)
     manifest = folder / "stress-v2"
-    if manifest.is_file() and manifest.stat().st_size:
-        expected = json.loads(manifest.read_text())
-        if expected and all((folder / item).is_file() and (folder / item).stat().st_size == size for item, size in expected.items()):
-            return
+    try:
+        expected = json.loads(manifest.read_bytes())
+    except (FileNotFoundError, ValueError):
+        expected = None
+    if isinstance(expected, dict) and expected and all(
+        (folder / item).is_file() and (folder / item).stat().st_size == size for item, size in expected.items()
+    ):
+        return
     if not shutil.which("ffmpeg"):
         raise ValueError("Install ffmpeg with H.264, VP9, WebP and Opus encoders and add it to PATH")
 
@@ -123,7 +127,11 @@ def media(folder):
     with (folder / "readings.csv").open("w", newline="") as readings:
         readings.write("sample,reading\n")
         readings.writelines(f"{n},{n * 41 % 997}\n" for n in range(230000))
-    manifest.write_text(json.dumps({p.name: p.stat().st_size for p in folder.iterdir() if p.is_file() and p.suffix not in ("", ".json")}))
+    sizes = {p.name: p.stat().st_size for p in folder.iterdir() if p.is_file() and p.suffix not in ("", ".json")}
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        pending = Path(temp) / manifest.name
+        pending.write_text(json.dumps(sizes))
+        pending.replace(manifest)
 
 
 def prepare(folder, rows):

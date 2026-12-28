@@ -96,7 +96,6 @@ TELEGRAM_RUST_ANSWER(telegram_sound_speed_open);
 TELEGRAM_RUST_FILL(telegram_sound_speed_reset);
 uint32_t telegram_sound_speed_input_len(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_FILL(telegram_sound_speed_render);
-TELEGRAM_RUST_FILL(telegram_sound_speed_apply_gain);
 
 TELEGRAM_RUST_ANSWER(telegram_images_file_header);
 TELEGRAM_RUST_ANSWER(telegram_images_icns_elements);
@@ -121,6 +120,7 @@ TELEGRAM_RUST_FILL(telegram_svg_document_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_open);
 TELEGRAM_RUST_FILL(telegram_svg_color_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_image);
+TELEGRAM_RUST_ANSWER(telegram_svg_color_step);
 
 TELEGRAM_RUST_ANSWER(telegram_webp_encode);
 TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
@@ -293,6 +293,7 @@ TELEGRAM_RUST_FILL(telegram_theme_filter_bgra);
 TELEGRAM_RUST_ANSWER(telegram_qr_write_text);
 TELEGRAM_RUST_ANSWER(telegram_qr_write_bytes);
 TELEGRAM_RUST_FILL(telegram_zip_crc32);
+TELEGRAM_RUST_ANSWER(telegram_inflate);
 TELEGRAM_RUST_ANSWER(telegram_zip_store);
 TELEGRAM_RUST_ANSWER(telegram_zip_directory);
 TELEGRAM_RUST_FILL(telegram_zip_payload_range);

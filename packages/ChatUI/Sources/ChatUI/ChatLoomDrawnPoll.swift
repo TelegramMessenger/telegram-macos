@@ -113,13 +113,6 @@ extension ChatLoomDrawnPoll {
 
     private static var percentMemory: [String: PercentMemory] = [:]
 
-    static func generated(_ id: String, _ image: LoomPixelImage, _ frame: CGRect, alpha: CGFloat = 1, animation: Double = 0, mode: String = "stretch") -> ChatLoomDrawnElement {
-        var element = ChatLoomDrawnGeneratedImages.element(id, image, frame, mode: mode)
-        element.alpha = alpha
-        element.animation = animation
-        return element
-    }
-
     static func addText(_ suffix: String, _ text: ChatDrawnSelectableText, at origin: CGPoint, shimmer mask: LoomPixelImage? = nil, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard text.layoutSize.width > 0, text.layoutSize.height > 0 else { return true }
         guard chrome.add(suffix, text, at: origin) != nil else { return false }
@@ -321,7 +314,7 @@ extension ChatLoomDrawnPoll {
         if let add {
             guard let icon = ChatScreenLoomLayout.rect(footer["addIcon"]), let anchor = ChatScreenLoomLayout.rect(footer["add"]),
                   let title = ChatScreenLoomLayout.point(footer["addTitle"]),
-                  chrome.element(generated("poll.addOption.icon", add.icon, icon)),
+                  chrome.element(ChatLoomDrawnGeneratedImages.element("poll.addOption.icon", add.icon, icon)),
                   addText("pao", add.label, at: title, to: &chrome) else { return nil }
             chrome.anchor("poll:addOption", anchor)
         }
@@ -424,7 +417,7 @@ extension ChatLoomDrawnPoll {
         let name = mapImage(map, key: "pollmap:\(token)", size: frame.size, radius: .cornerRadius, account: account)
         guard chrome.element(.source("poll.media", name, frame, mode: "stretch")) else { return false }
         let pin = presentation.icons[.chatMapPin]
-        guard chrome.element(generated("poll.media.pin", pin, frame.roundedCenter(pin.backingSize))) else { return false }
+        guard chrome.element(ChatLoomDrawnGeneratedImages.element("poll.media.pin", pin, frame.roundedCenter(pin.backingSize))) else { return false }
         chrome.anchor("poll:media", frame)
         return true
     }
@@ -500,7 +493,7 @@ extension ChatLoomDrawnPoll {
         let closeSize = close.backingSize
         let closeFrame = CGRect(x: frame.maxX - closeSize.width - explanationCloseInset.x, y: frame.minY + explanationCloseInset.y,
                                 width: closeSize.width, height: closeSize.height)
-        guard chrome.element(generated("poll.explanation.close", close, closeFrame)) else { return false }
+        guard chrome.element(ChatLoomDrawnGeneratedImages.element("poll.explanation.close", close, closeFrame)) else { return false }
         chrome.anchor("poll:explanation:close", closeFrame)
         return true
     }

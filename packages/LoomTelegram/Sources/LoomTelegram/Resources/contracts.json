@@ -707,7 +707,7 @@
     },
     "ModalChromeHeader": {
       "family": "modal", "version": 2, "protected": true,
-      "summary": "header.corner gives the outer radius, zero in full screen. header.hasActions marks a standard action footer. The title bar of every modal window: the title, an optional subtitle and badge, and the left (close or back) and right buttons",
+      "summary": "header.corner gives the outer radius, zero in full screen. header.surface names a screen's own ground under the title bar, as wallet does, and is nil elsewhere. header.hasActions marks a standard action footer. The title bar of every modal window: the title, an optional subtitle and badge, and the left (close or back) and right buttons",
       "parameters": ["header", "height", "titleOpacity"],
       "events": {"headerButton": [1]}, "ids": ["modal.header", "modal.title"], "roles": ["staticTextValue"], "sizes": {"modal.header": {"height": "height"}},
       "sample": "header: [\"title\": \"Edit Folder\", \"subtitle\": \"\", \"left\": [\"kind\": \"chrome\", \"image\": \"modal.left\", \"label\": \"Close\", \"width\": 36, \"title\": \"\", \"close\": true], \"right\": [\"kind\": \"text\", \"title\": \"Done\", \"label\": \"Done\", \"width\": 0, \"close\": false], \"badge\": [\"text\": \"NEW\"]], height: 56, titleOpacity: 1"
@@ -2652,8 +2652,8 @@
     },
     "TransactionAmountText": {
       "family": "wallet", "version": 1, "protected": true,
-      "summary": "A transaction amount: the integral part and the smaller fraction, semibold, in the amount's ink (a theme colour key).",
-      "parameters": ["integral", "fraction", "ink"],
+      "summary": "A transaction amount: the integral part and the smaller fraction, semibold, in the amount's ink (a theme colour key). decimal is the decimal sign of a currency amount, empty for a count.",
+      "parameters": ["integral", "fraction", "ink", "decimal"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "integral: \"+12\", fraction: \".50\", ink: \"green\""
     },
@@ -5019,6 +5019,63 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "note: nil"
     },
+    "WalletHomeScreen": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "The scrolling ground of the wallet home, with the space below the content.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
+    "WalletHomeTop": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "The upper part of the wallet home: banners, the card, its buttons, staking and account protection.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
+    "WalletHomeStakingCard": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "The staking offer of the wallet home, or the staked amount with its yearly reward when staked is set.",
+      "parameters": ["title", "detail", "staked = false"],
+      "events": {"walletHomeStaking": [0], "menu": [1]}, "ids": ["staking"], "roles": ["button"], "sizes": {},
+      "sample": "title: \"Earn 15% per year\", detail: \"Withdraw any time\", staked: false"
+    },
+    "WalletHomeListTitle": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "What separates the transactions of the wallet home from the part above when there are no tabs: a gap, or the title in text.",
+      "parameters": ["text"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "text: \"Transactions\""
+    },
+    "WalletHomeList": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "The ground of the transactions on the wallet home; clip is off while a transfer is being sent.",
+      "parameters": ["clip = true"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "clip: true"
+    },
+    "WalletHomeRowText": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "A line of a transaction row on the wallet home: the title, what happened, the reason it failed, or the date. The walletRowText token gives the size the lines below the title are measured with.",
+      "parameters": ["text", "kind = \"title\"", "lines = 1"],
+      "allowedValues": {"kind": ["title", "subtitle", "failed", "date"]},
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "text: \"Incoming transfer\", kind: \"subtitle\", lines: 1"
+    },
+    "WalletHomeNote": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "The note about hidden small transactions. It is placed twice: after the list, and with pinned over the whole window; a skin draws it in one place and leaves room in the other.",
+      "parameters": ["text", "pinned = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "text: \"Transactions under 0.1 Grams are hidden.\", pinned: false"
+    },
+    "WalletHomeFact": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "One of the facts about the wallet shown while there are no transactions: an icon, a title and a text.",
+      "parameters": ["icon", "title", "text"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "icon: \"icon.Wallet_InfoFast\", title: \"Instant transfers\", text: \"Send Grams in a second.\""
+    },
     "WalletHomeTabs": {
       "family": "wallet", "version": 1, "protected": true,
       "summary": "The Transactions and Collectibles segments of the wallet home.",
@@ -6478,8 +6535,8 @@
     },
     "WalletTxRowFrame": {
       "family": "wallet", "version": 1, "protected": true,
-      "summary": "A transaction row of the wallet home: press highlight and rounded first and last corners.",
-      "parameters": ["alignment", "topRadius", "bottomRadius"],
+      "summary": "A transaction row of the wallet home: press highlight, rounded first and last corners, and a separator below when divided.",
+      "parameters": ["alignment", "topRadius", "bottomRadius", "divided = false"],
       "allowedValues": {"alignment": ["topLeading", "top", "topTrailing", "leading", "center", "trailing", "bottomLeading", "bottom", "bottomTrailing"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "alignment: nil, topRadius: nil, bottomRadius: nil"

@@ -1,0 +1,3 @@
+component WalletTxRowFrame(alignment, topRadius, bottomRadius, divided = false) {
+    ZStack(alignment: alignment) { content }.ripple("#e5e5e5|#1b3650").hoverColor("#f1f1f1|#1a334f")
+}

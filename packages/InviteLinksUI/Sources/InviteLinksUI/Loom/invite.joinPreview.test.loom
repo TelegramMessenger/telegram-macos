@@ -107,3 +107,8 @@ test "a channel has subscribers, a group has members" {
     set(broadcast: false)
     expect(contains(element("group").text, "members"))
 }
+
+test "overflow badge uses peerAvatarBlue fallback and keeps explicit override" {
+    expect(overflowColors(["count": 10]) == ["peerAvatarBlueTop", "peerAvatarBlueBottom"])
+    expect(overflowColors(["avatarColors": ["#112233", "#445566"]]) == ["#112233", "#445566"])
+}

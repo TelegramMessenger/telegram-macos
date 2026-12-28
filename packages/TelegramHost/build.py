@@ -119,7 +119,9 @@ def bash(script, *arguments):
 def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
-    cargo_ready = cargo_tree is None or all((cargo_tree / name).is_file() for name in ("Cargo.toml", "Cargo.lock"))
+    cargo_ready = cargo_tree is None or all((cargo_tree / path).is_file() for path in (
+        "Cargo.toml", "Cargo.lock", "src/lib.rs", "patched/tinyasr/Cargo.toml", "patched/tinyasr/src/lib.rs",
+    ))
     if not build and (not library.is_file() or not cargo_ready):
         return False
     cache_stamp = () if cargo_tree is None else (str(cargo_tree),)

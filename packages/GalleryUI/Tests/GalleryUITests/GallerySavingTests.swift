@@ -91,12 +91,6 @@ final class GallerySavingTests: XCTestCase {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: other ?? resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: resource.size, attributes: attributes + [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    private func waits(_ seconds: TimeInterval = 5, until isDone: () -> Bool) -> Bool {
-        let end = Date(timeIntervalSinceNow: seconds)
-        while !isDone(), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
-        return isDone()
-    }
-
     private func finishDownload() {
         download?.putNext(.dataPart(resourceOffset: 0, data: picture, range: 0 ..< Int64(picture.count), complete: true))
     }

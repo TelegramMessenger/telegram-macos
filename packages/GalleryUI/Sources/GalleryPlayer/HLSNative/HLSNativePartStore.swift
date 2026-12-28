@@ -122,11 +122,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
 
     func parts(for buffered: [HLSBufferedPart]) -> [ChunkMediaPlayerPart] {
         let bufferedKeys = Set(buffered.map(\.key))
-        for key in Array(self.parts.keys) where !bufferedKeys.contains(key) && self.makeDisposables[key] == nil {
-            if let part = self.parts.removeValue(forKey: key) {
-                self.pendingDisposal.append(part.content.file)
-            }
-        }
+        self.remove(keys: self.parts.keys.filter { !bufferedKeys.contains($0) && self.makeDisposables[$0] == nil })
         let result = buffered.compactMap({ self.parts[$0.key] }).sorted(by: { $0.startTime < $1.startTime })
         self.scheduleDisposal()
         return result

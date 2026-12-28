@@ -55,6 +55,8 @@ func participantTitle(peer) =
 
 func participantAvatar(index) = "joinLinkPreview:member:\(index)"
 
+func overflowColors(data) = data.avatarColors ?? ["peerAvatarBlueTop", "peerAvatarBlueBottom"]
+
 on primary() {
     if phase == "preview" && preview != nil {
         phase = "joining"
@@ -116,7 +118,7 @@ Screen {
                     }
                     if remaining > 0 {
                         let label = formatCompactNumber(remaining)
-                        AvatarOverflow(label: label, colors: preview.avatarColors ?? ["accent", "accent"]).id("remaining").accessibility(role: "none")
+                        AvatarOverflow(label: label, colors: overflowColors(preview)).id("remaining").accessibility(role: "none")
                     }
                 }
             }.padding(bottom: 20).fillWidth().pixelCenter().id("participants")

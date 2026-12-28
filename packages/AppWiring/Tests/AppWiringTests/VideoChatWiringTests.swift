@@ -6,7 +6,6 @@ import Foundation
 import GroupCallScreenUI
 import Postbox
 import SwiftSignalKit
-import TelegramCallsCore
 import TelegramContext
 @testable import TelegramCore
 import XCTest

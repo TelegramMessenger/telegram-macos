@@ -78,8 +78,6 @@ enum UITestBootstrap {
         LoomPictureBackends.current = BlankInkBackend()
         Hosts.prepare()
         TestText.installMeasurement()
-        LoomNavigation.LoomHostMotion.onNeedsFrame = { needsFrame = true }
-        XCTestObservationCenter.shared.addTestObserver(FrameRequests())
         #endif
         LoomController.onReady = { $0.ready.set(.single(true)) }
         LoomController.onKeyWindowChange = { $0.isKeyWindow.set(.single($1)) }
@@ -88,14 +86,6 @@ enum UITestBootstrap {
         TestImages.installSearchAndQuote()
         TestTheme.scaledOnce
     }()
-
-    #if !canImport(AppKit)
-    static var needsFrame = false
-
-    private final class FrameRequests: NSObject, XCTestObservation {
-        func testCaseDidFinish(_ testCase: XCTestCase) { needsFrame = false }
-    }
-    #endif
 
     static func page() -> LoomScreenController {
         install()

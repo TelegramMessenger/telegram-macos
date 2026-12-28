@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
+import TelegramEngineBackend; import TelegramMediaImages
 import TelegramUtils
 
 public final class CallPage: LoomBoundLibrary, LoomPageBackend {
@@ -28,11 +28,11 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
         case .displayAs:
             guard let peerId else { return nil }
             let accountId = engine.account.peerId, peers = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountId), TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-            let shown = backend.visibility |> map { peerId == accountId || $0.isVisible(peerId) } |> distinctUntilChanged
-            return combineLatest(queue: .mainQueue(), engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: peerId), peers, shown).start(next: { identities, pair, shown in
-                guard shown, let account = pair.0?._asPeer(), let chat = pair.1?._asPeer() else { return emit(LoomAppDataUpdate(.null)) }
-                emit(LoomAppDataUpdate(GroupCallIdentity.records(identities, account: account, chat: chat), native: [account] + identities.map { $0.peer._asPeer() }))
-            }).dispose
+            let values = combineLatest(queue: .mainQueue(), engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: peerId), peers) |> map { identities, pair -> LoomAppDataUpdate in
+                guard let account = pair.0?._asPeer(), let chat = pair.1?._asPeer() else { return .emptyUpdate }
+                return LoomAppDataUpdate(GroupCallIdentity.records(identities, account: account, chat: chat), native: [account] + identities.map { $0.peer._asPeer() })
+            }
+            return (backend.visible(peerId, values) |> deliverOnMainQueue).start(next: emit).dispose
         default: return nil
         }
     }
@@ -89,7 +89,7 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
             guard visibility.isVisible(message.id.peerId), let raw = message.peers[message.id.peerId] else { continue }
             let id = (raw as? TelegramSecretChat)?.regularPeerId ?? raw.id
             guard let peer = message.peers[id] else { continue }
-            let shown = group.filter { visibility.isVisible($0.id.peerId) }.map { $0._asMessage() }, keys = shown.map { Self.key($0.id) }, key = Self.key(message.id)
+            let shown = group.filter { visibility.isVisible($0.id.peerId) }.map { $0._asMessage() }, keys = shown.map { LoomMediaImages.key($0.id) }, key = LoomMediaImages.key(message.id)
             calls[key] = (message, id)
             zip(keys, shown).forEach { messages[$0] = $1.id }
             records.append(CallHistory.entry(message, messages: shown, peer: peer, id: key, messageIds: keys))
@@ -98,13 +98,11 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
         return LoomAppDataUpdate(["ready": true, "calls": .list(records)], native: peers)
     }
 
-    private static func key(_ id: MessageId) -> String { "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)" }
-
     private func redial(_ key: String, _ call: LoomCall, _ context: any AccountContextProtocol) {
         guard let (message, peerId) = calls[key], let action = (message.media.first as? TelegramMediaAction)?.action else { return call.fail("failed") }
         guard case let .conferenceCall(conference) = action else {
             let isVideo = if case .phoneCall(_, _, _, true) = action { true } else { false }
-            return call.complete(phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue |> map { applyUIPCallResult(context, $0) })
+            return call.complete(phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue |> map { applyUIPCallResult($0) })
         }
         guard conference.duration == nil else { return call.reply(.null) }
         let lookup = context.engine.peers.joinCallInvitationInformation(messageId: message.id) |> mapError { error -> String in

@@ -1,6 +1,4 @@
 import AppWiring
-import EntertainmentUI
-import FeatureNavigation
 import Foundation
 import TelegramContext
 import XCTest

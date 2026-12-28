@@ -27,16 +27,9 @@ extension HostedRowItem {
     }
 }
 
-final class PeerInfoTransition {
+struct PeerInfoTransition {
     let deleted: [Int]
     let inserted: [(Int, HostedRowItem)]
     let updated: [(Int, HostedRowItem)]
-    let animated: Bool
-
-    init(deleted: [Int], inserted: [(Int, HostedRowItem)], updated: [(Int, HostedRowItem)], animated: Bool = false) {
-        self.deleted = deleted
-        self.inserted = inserted
-        self.updated = updated
-        self.animated = animated
-    }
+    var animated = false
 }
