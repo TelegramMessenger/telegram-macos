@@ -12,12 +12,14 @@ LOOP = "This for loop builds every row at once and its collection has no compile
 SEARCH = "count goes through the whole list rows again for every item of the loop at {}:5. Work it out once"
 
 
-@unittest.skipIf(os.name == "nt", "the stand-in for the CLI is a shell script")
 class LoomCheckTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(prefix="lint loom ")
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        self.env = dict(os.environ)
+        if os.name == "nt":
+            self.env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32") + os.pathsep + self.env["PATH"]
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         self.write(SCREEN, 'Text("a")\n')
         self.write("packages/Loom/Sources/LoomCompiler/GrowingLists.swift", "")
@@ -26,13 +28,13 @@ class LoomCheckTests(unittest.TestCase):
     def write(self, name, text):
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8", newline="\n")
         return path
 
     def lint(self, *issues, options=("--ci",)):
         rows = [{"file": str(self.root / SCREEN), "line": line, "column": 3, "severity": severity, "message": message} for line, severity, message in issues]
         self.write("tools/loom/report.json", json.dumps({"ok": True, "issues": rows}))
-        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, *options], capture_output=True, encoding="utf-8")
+        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, *options], capture_output=True, encoding="utf-8", env=self.env)
         self.assertEqual(result.stderr, "")
         return result.returncode, result.stdout
 
@@ -59,7 +61,7 @@ class LoomCheckTests(unittest.TestCase):
 
     def test_a_check_that_gives_no_report_fails(self):
         self.write("tools/loom/loom", "#!/bin/sh\necho broken >&2\nexit 1\n")
-        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, "--ci"], capture_output=True, encoding="utf-8")
+        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, "--ci"], capture_output=True, encoding="utf-8", env=self.env)
         self.assertEqual(result.returncode, 1)
         self.assertIn("broken", result.stdout)
 
