@@ -70,7 +70,8 @@ impl LiveTranscript {
         if let Some(line) = &self.line
             && is_same(&line.speaker, speaker)
             && start - line.end < 20.0
-            && characters(&line.text).chain(characters(text)).nth(1199).is_none()
+            && (line.text.len() + text.len() < 1200
+                || characters(&line.text).chain(characters(text)).nth(1199).is_none())
         {
             return Line { id: line.id, speaker: speaker.into(), text: format!("{} {text}", line.text), end };
         }
