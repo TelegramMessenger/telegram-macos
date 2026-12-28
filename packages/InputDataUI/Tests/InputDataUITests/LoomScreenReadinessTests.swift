@@ -47,6 +47,30 @@ final class LoomScreenReadinessTests: XCTestCase {
         waiting.modal?.dismiss(.noneDelayed(duration: 0))
     }
 
+    #if !os(macOS)
+    func testSecondClickOfADoubleClickDoesNotCloseTheBoxItOpened() throws {
+        UITestBootstrap.install()
+        let previous = Platform.current, host = HeadlessInputHost()
+        Platform.install(Platform.headless(input: DesktopInput(host: host)))
+        defer { Platform.install(previous) }
+        let window = UITestBootstrap.window(800, 600), modal = LoomScreenModal(try makeScreen())
+        defer { window.close() }
+        modal.screen.set("prefs", .bool(true))
+        LoomScreens.present(modal, for: window, style: .sheet.animated(false))
+        modal.screen.loomView?.updateNow()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let box = try XCTUnwrap(modal.modal)
+        func clickBeside(_ count: Int) {
+            host.currentEvent = DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: window, clickCount: count, location: .zero)
+            _ = modal.modalPerform("background", [], in: box)
+        }
+        clickBeside(2)
+        XCTAssertFalse(box.isClosing)
+        clickBeside(1)
+        XCTAssertTrue(box.isClosing)
+    }
+    #endif
+
     func testScreenCanWaitForDataBeyondTheDefaultTimeout() throws {
         let screen = try makeScreen()
         var ready = false
