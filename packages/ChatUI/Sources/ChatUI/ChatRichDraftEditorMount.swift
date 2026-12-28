@@ -102,8 +102,8 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             paste()
         }
         editor.canvas.hostPasteFallback = { [weak self] in
-            guard let chat = self?.chatInteraction, let window = self?.editor.view.window else { return }
-            _ = InputPasteboardParser.proccess(pasteboard: Platform.current.pasteboard, chatInteraction: chat, window: window)
+            guard let chat = self?.chatInteraction else { return }
+            _ = InputPasteboardParser.proccess(pasteboard: Platform.current.pasteboard, chatInteraction: chat, window: chat.interactionContext.window)
         }
         editor.canvas.onReturnKey = { [weak self] in
             guard let self, let event = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: event) else { return false }
