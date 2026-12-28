@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
 import LoomUI
 import PlatformServices
@@ -33,7 +32,7 @@ public enum TopicIcon {
         let resource = ForumTopicIconResource(title: title.prefix(1), bgColors: colors.0.map { PlatformColor($0) }, strokeColors: colors.1.map { PlatformColor($0) }, iconColor: iconColor)
         let resourceId = resource.id.stringRepresentation
         let id = Int64(resourceId.hashValue)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
         return (file, resourceId)
     }
 }
