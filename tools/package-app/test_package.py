@@ -769,11 +769,9 @@ class TelegramPackageTests(unittest.TestCase):
         app = package.App(HOST)
         build = package.load(app.script)
         sources = [(HOST / source.partition("#")[0]).resolve() for source in app.licenses.values()]
-        ffmpeg = build.FFMPEG.resolve()
-        for codec in package.load(build.CALLS).FFMPEG:
-            self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
+        self.assertCountEqual(app.ffmpeg_licenses.values(), package.load(build.CALLS).FFMPEG)
         submodules = ("packages/Loom", "submodules/telegram-ios", "submodules/telegram-ios/third-party/td/td", "submodules/tg_owt", "submodules/tgcalls", "submodules/tinyasr", "submodules/tlottie")
-        later = [ffmpeg, build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
+        later = [build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
         for source in (app.script, app.engine, *here, HOST / app.desktop["entry"], HOST / app.desktop["icon"]):
             self.assertTrue(source.is_file(), source)

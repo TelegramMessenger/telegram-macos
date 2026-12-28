@@ -21,7 +21,7 @@ swift test --manifest-cache none --package-path packages/MediaDecodeXPC -Xcxx -D
 
 On ARM64 the folder is `build/arm64`. `--msvc-version` chooses an older Visual Studio toolset there, as for [the call library](../calls/README.md#windows).
 
-The logs and the sources are in the `build` of the folder, which you can delete. Keep `include` and `lib`: the standalone FFmpeg builds put the headers and libraries there on Linux and Windows. On Linux, keep `HEADERS` alongside them so the build can tell whether all the published headers are still there. [When it is built again](../calls/README.md#built-once).
+The logs and the sources are in the `build` of the folder, which you can delete after a build has saved its licences. Keep `include`, `lib`, `licenses` and the build stamp. On Linux, keep `HEADERS` alongside them so the build can tell whether all the published headers are still there. An older cache without `licenses` still needs the build's own source tree for packaging. [When it is built again](../calls/README.md#built-once).
 
 On Windows the graphics card decodes H.264, HEVC and AV1 from 1280 × 720 on through Direct3D 11. Without a card that can do it, or when it fails, the processor goes on.
 
