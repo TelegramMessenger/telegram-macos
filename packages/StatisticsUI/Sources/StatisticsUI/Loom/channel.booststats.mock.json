@@ -24,18 +24,11 @@
             "boosterCount": 0,
             "loadingMore": false,
             "canLoadMore": false,
-            "channelId": "1001"
+            "link": ""
           }
         },
         "account.config": {
-          "byArgument": {
-            "giveaway_gifts_purchase_available": {
-              "value": false
-            }
-          }
-        },
-        "peers.peer": {
-          "value": null
+          "value": false
         }
       }
     },
@@ -105,23 +98,11 @@
         "boosterCount": 3,
         "loadingMore": false,
         "canLoadMore": false,
-        "channelId": "1001"
+        "link": "https://t.me/test?boost"
       }
     },
     "account.config": {
-      "byArgument": {
-        "giveaway_gifts_purchase_available": {
-          "value": true
-        },
-        "me_url_prefix": {
-          "value": "https://t.me/"
-        }
-      }
-    },
-    "peers.peer": {
-      "value": {
-        "username": "test"
-      }
+      "value": true
     }
   }
 }
