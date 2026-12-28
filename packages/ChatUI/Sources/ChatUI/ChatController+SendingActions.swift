@@ -117,6 +117,7 @@ extension ChatController {
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
             guard let `self` = self else {return}
             let chatInteraction = self.chatInteraction
+            guard atDate != nil || state.hasUnsavedChanges else { return chatInteraction.beginEditingMessage(nil) }
             let analyticsContext = chatInteraction.captureAnalyticsContext(sourcePeerId: state.message.id.peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
@@ -200,7 +201,6 @@ extension ChatController {
                 })
                 
                 self.chatInteraction.beginEditingMessage(nil)
-                self.setEditLoadingState(.none)
             } else {
                 self.chatInteraction.update({$0.updatedUrlPreview(nil).updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(state.editMedia == .keep ? .loading : .progress(0.2))})})})
                         
@@ -228,7 +228,6 @@ extension ChatController {
                         mediaEditSubmission?.discard()
                         guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
                         self.chatInteraction.beginEditingMessage(nil)
-                        self.setEditLoadingState(.none)
                 }))
             }
         }
