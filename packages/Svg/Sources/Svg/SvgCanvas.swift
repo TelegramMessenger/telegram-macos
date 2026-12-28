@@ -20,36 +20,24 @@ public struct SvgRasterColor {
 final class SvgRasterCanvas {
     private static let tolerance = 0.04, workOfAPoint = 16, pixelsPerWork = SvgStore.pixelsPerWork
 
-    private let width: Int, height: Int, room: SvgPoint
-    private var pixels: [UInt8], area = SvgArea(), coverage: PathCoverage
-    private var layers: [SvgSheet] = [], spare: [SvgSheet] = [], hold: SvgHold?
+    private let width: Int, height: Int
+    private var pixels: [UInt8], coverage: PathCoverage
     private var place: SvgPlace
     private var fillInk = SIMD4<Float>(0, 0, 0, 1), strokeInk = SIMD4<Float>(0, 0, 0, 1)
     private var line = PathStroke(width: 1, miterLimit: 10, cap: 0, join: 0)
     private var subpaths: [PathLine] = []
-    let store: SvgStore
+    private let store: SvgStore
 
-    init?(size: CGSize, scale: CGFloat, mostWork: Int = 1 << 24, mostBytes: Int = 1 << 28) {
+    init?(size: CGSize, scale: CGFloat, mostWork: Int = 1 << 24) {
         let width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1, width <= 16384, height <= 16384, width * height <= 16_777_216 else { return nil }
-        (self.width, self.height, store) = (Int(width), Int(height), SvgStore(mostWork: mostWork, mostBytes: mostBytes))
-        room = SvgPoint(Double(size.width * scale), Double(size.height * scale))
+        (self.width, self.height, store) = (Int(width), Int(height), SvgStore(mostWork: mostWork))
         pixels = [UInt8](repeating: 0, count: self.width * self.height * 4)
         coverage = PathCoverage(width: self.width, height: self.height)
         place = SvgPlace(x: 0, y: Double(height), across: Double(scale), down: -Double(scale))
     }
 
-    init?(width: Int, height: Int, store: SvgStore) {
-        guard width > 0, height > 0, store.allows(pixels: width * height), let hold = store.hold(width * height * 4) else { return nil }
-        (self.width, self.height, self.store, self.hold) = (width, height, store, hold)
-        room = SvgPoint(Double(width), Double(height))
-        pixels = [UInt8](repeating: 0, count: width * height * 4)
-        coverage = PathCoverage(width: width, height: height)
-        place = SvgPlace(x: 0, y: 0, across: 1, down: 1)
-    }
-
     var work: Int { store.work }
-    var hasRoomAside: Bool { store.hasRoomAside }
 
     func translate(_ x: CGFloat, _ y: CGFloat) { place = SvgPlace(x: place.x + Double(x) * place.across, y: place.y + Double(y) * place.down, across: place.across, down: place.down) }
     func scale(_ x: CGFloat, _ y: CGFloat) { place = SvgPlace(x: place.x, y: place.y, across: place.across * Double(x), down: place.down * Double(y)) }
@@ -100,18 +88,18 @@ final class SvgRasterCanvas {
     }
 
     func fillPath(isEvenOdd: Bool) {
-        paint(subpaths.map(\.points), isEvenOdd: isEvenOdd, .solid(fillInk))
+        paint(subpaths.map(\.points), isEvenOdd: isEvenOdd, fillInk)
         subpaths = []
     }
 
     func strokePath() {
         let line = PathStroke(width: line.width * abs(place.across), miterLimit: line.miterLimit, cap: line.cap, join: line.join)
         guard let pieces = pieces(of: subpaths, line, tolerance: Self.tolerance) else { return }
-        paint(pieces, isEvenOdd: false, .solid(strokeInk))
+        paint(pieces, isEvenOdd: false, strokeInk)
         subpaths = []
     }
 
-    func pieces(of paths: [PathLine], _ line: PathStroke, tolerance: Double) -> [[SvgPoint]]? {
+    private func pieces(of paths: [PathLine], _ line: PathStroke, tolerance: Double) -> [[SvgPoint]]? {
         var pieces: [[SvgPoint]] = []
         for path in paths {
             let count = line.outline(path, tolerance: tolerance, room: store.lines / Self.workOfAPoint, into: &pieces)
@@ -120,154 +108,33 @@ final class SvgRasterCanvas {
         return pieces
     }
 
-    func film(at box: SvgBox) -> SvgFilm? {
-        SvgFilm(SvgBox(area.columns, area.rows).moved(box.columns.lowerBound, box.rows.lowerBound), isLinear: false, store) { levels in
-            var place = 0
-            for row in area.rows {
-                for start in stride(from: (row * width + area.columns.lowerBound) * 4, to: (row * width + area.columns.upperBound) * 4, by: 4) {
-                    levels[place] = SIMD4(UInt16(pixels[start]), UInt16(pixels[start + 1]), UInt16(pixels[start + 2]), UInt16(pixels[start + 3])) &* 257
-                    place += 1
-                }
-            }
-        }
-    }
-
-    func texture() -> SvgTexture? { SvgTexture(width: width, height: height, store: store) { SIMD4(pixels[$0 * 4], pixels[$0 * 4 + 1], pixels[$0 * 4 + 2], pixels[$0 * 4 + 3]) } }
-
-    func isCovered(by corners: [SvgPoint]) -> Bool {
-        let own = SvgRect(low: .zero, high: room).corners, slack = 0.01
-        let gaps = corners.indices.flatMap { index in
-            let from = corners[index], side = corners[(index + 1) % corners.count] - from
-            return own.map { (side.x * ($0.y - from.y) - side.y * ($0.x - from.x)) / (side * side).sum().squareRoot() }
-        }
-        return gaps.allSatisfy { $0 > -slack } || gaps.allSatisfy { $0 < slack }
-    }
-
-    func isNear(_ corners: [SvgPoint]) -> Bool {
-        corners.contains { $0.x >= 0 } && corners.contains { $0.y >= 0 } && corners.contains { $0.x <= Double(width) } && corners.contains { $0.y <= Double(height) }
-    }
-
-    var corners: [SvgPoint] { SvgRect(low: .zero, high: SvgPoint(Double(width), Double(height))).corners }
-
     func image() -> SvgRasterImage? { store.isFull ? nil : SvgRasterImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels) }
 
-    func paint(_ polygons: [[SvgPoint]], isEvenOdd: Bool, _ shade: SvgShade, inside mask: SvgSheet? = nil) {
-        guard shade.isVisible, !store.isFull else { return }
+    private func paint(_ polygons: [[SvgPoint]], isEvenOdd: Bool, _ ink: SIMD4<Float>) {
+        guard ink.w > 0, !store.isFull else { return }
         guard store.allows(lines: coverage.take(polygons, isEvenOdd: isEvenOdd)) else { return }
-        if case .texture = shade {
-            let sides = SvgRect(around: Array(polygons.joined())), box = SvgBox(from: sides.low - 1, to: sides.high + 1).clamped(to: SvgBox(0 ..< width, 0 ..< height))
-            guard box.rows.count * 2 + box.count * shade.cost / Self.pixelsPerWork < store.left else { return refuse() }
-        }
-        let ink = shade.ink, veil = mask?.values, cost = shade.cost
-        let solid = ink.flatMap { $0.w < 1 ? nil : SIMD4<UInt8>(clamping: SIMD4<Int32>(($0 * 255).rounded(.toNearestOrAwayFromZero))) }
+        let solid = ink.w < 1 ? nil : SIMD4<UInt8>(clamping: SIMD4<Int32>((ink * 255).rounded(.toNearestOrAwayFromZero)))
         var pixels = self.pixels
         self.pixels = []
         coverage.forEachRow { row, columns, values in
-            guard allows(1 + columns.count * cost / Self.pixelsPerWork) else { return }
-            area.add(columns, row)
+            guard allows(1 + columns.count / Self.pixelsPerWork) else { return }
             for column in columns where values[column] > 0 {
-                let place = row * width + column, cover = min(1, values[column]) * (veil.map { Float($0[place]) / 255 } ?? 1)
+                let place = row * width + column, cover = min(1, values[column])
                 if cover >= 1, let solid {
                     for channel in 0 ..< 4 { pixels[place * 4 + channel] = solid[channel] }
                 } else if cover > 0 {
-                    Self.blend((ink ?? shade.color(column, row)) * cover, &pixels, at: place * 4)
+                    Self.blend(ink * cover, &pixels, at: place * 4)
                 }
             }
         }
         self.pixels = pixels
     }
 
-    func begin() {
-        guard let sheet = sheet(4) else { return }
-        exchange(sheet)
-        layers.append(sheet)
-    }
+    private func allows(_ more: Int) -> Bool { store.allows(more) }
 
-    @discardableResult
-    func attempt<Result>(_ draw: () -> Result?) -> Result? {
-        let depth = layers.count, result = store.attempt(draw)
-        if result == nil { closeLayers(above: depth) }
-        return result
-    }
+    private func allows(points: Int) -> Bool { store.allows(lines: points * Self.workOfAPoint) }
 
-    @discardableResult
-    func aside<Result>(_ draw: () -> Result?) -> Result? {
-        let depth = layers.count
-        defer { closeLayers(above: depth) }
-        return store.aside(draw)
-    }
-
-    private func closeLayers(above depth: Int) {
-        while layers.count > depth, let sheet = layers.popLast() {
-            exchange(sheet)
-            release(sheet)
-        }
-    }
-
-    func end(opacity: Float, inside mask: SvgSheet?, _ mode: SvgBlend = .normal, isExtra: Bool = false) {
-        guard !store.isFull, let sheet = layers.popLast() else { return }
-        exchange(sheet)
-        defer { release(sheet) }
-        let hasRoom = isExtra || mode != .normal ? store.attempt { allows(1 + sheet.area.count * 6 / Self.pixelsPerWork) } != nil : true, mode = hasRoom ? mode : .normal
-        guard isExtra || allows(1 + sheet.area.count * 2 / Self.pixelsPerWork) else { return }
-        for row in sheet.area.rows {
-            area.add(sheet.area.columns, row)
-            for place in row * width + sheet.area.left ..< row * width + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
-                let cover = opacity * (mask.map { Float($0.values[place]) / 255 } ?? 1)
-                if cover > 0 { Self.blend(sheet.color(place) * cover, &pixels, at: place * 4, mode) }
-            }
-        }
-    }
-
-    func endAsMask(isAlpha: Bool, inside mask: SvgSheet?) -> SvgSheet? {
-        guard !store.isFull, let sheet = layers.popLast() else { return nil }
-        exchange(sheet)
-        defer { release(sheet) }
-        guard allows(1 + sheet.area.count * 2 / Self.pixelsPerWork), let result = self.sheet(1) else { return nil }
-        result.area = sheet.area
-        for row in sheet.area.rows {
-            for place in row * width + sheet.area.left ..< row * width + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
-                let color = sheet.color(place), light = isAlpha ? color.w : color.z * 0.2125 + color.y * 0.7154 + color.x * 0.0721
-                result.values[place] = UInt8(max(0, min(255, (light * (mask.map { Float($0.values[place]) } ?? 255)).rounded())))
-            }
-        }
-        return result
-    }
-
-    func release(_ sheet: SvgSheet) {
-        for row in sheet.area.rows { for index in (row * width + sheet.area.left) * sheet.depth ..< (row * width + sheet.area.right) * sheet.depth { sheet.values[index] = 0 } }
-        sheet.area = SvgArea()
-        spare.append(sheet)
-    }
-
-    func refuse() { store.refuse() }
-
-    private func exchange(_ sheet: SvgSheet) {
-        swap(&pixels, &sheet.values)
-        swap(&area, &sheet.area)
-    }
-
-    private func sheet(_ depth: Int) -> SvgSheet? {
-        guard allows(Self.pixelsPerWork) else { return nil }
-        if let index = spare.lastIndex(where: { $0.depth == depth }) { return spare.remove(at: index) }
-        let count = width * height * depth
-        if !store.hasRoom(for: count) { spare = [] }
-        guard let hold = store.hold(count), allows(count / 1024) else { return nil }
-        return SvgSheet(count, depth: depth, hold)
-    }
-
-    func allows(_ more: Int) -> Bool { store.allows(more) }
-
-    func allows(lines count: Int) -> Bool { store.allows(lines: count) }
-
-    func allows(points: Int) -> Bool { allows(lines: points * Self.workOfAPoint) }
-
-    private static func blend(_ ink: SIMD4<Float>, _ pixels: inout [UInt8], at index: Int, _ mode: SvgBlend = .normal) {
-        if mode != .normal, pixels[index + 3] > 0 {
-            let color = mode.mixed(ink, over: SIMD4(Float(pixels[index]), Float(pixels[index + 1]), Float(pixels[index + 2]), Float(pixels[index + 3])) / 255)
-            for channel in 0 ..< 4 { pixels[index + channel] = UInt8(max(0, min(255, (color[channel] * 255).rounded()))) }
-            return
-        }
+    private static func blend(_ ink: SIMD4<Float>, _ pixels: inout [UInt8], at index: Int) {
         let rest = 1 - ink.w
         for channel in 0 ..< 4 { pixels[index + channel] = UInt8(max(0, min(255, (ink[channel] * 255 + Float(pixels[index + channel]) * rest).rounded()))) }
     }
@@ -292,31 +159,6 @@ final class SvgRasterCanvas {
                 if color.w > 0 { Self.blend(color, &pixels, at: (row * width + column) * 4) }
             }
         }
-    }
-}
-
-struct SvgArea {
-    private(set) var left = Int.max, right = 0, top = Int.max, bottom = 0
-    var rows: Range<Int> { min(top, bottom) ..< bottom }
-    var columns: Range<Int> { min(left, right) ..< right }
-    var count: Int { rows.count * columns.count }
-
-    mutating func add(_ columns: Range<Int>, _ row: Int) {
-        (left, right) = (min(left, columns.lowerBound), max(right, columns.upperBound))
-        (top, bottom) = (min(top, row), max(bottom, row + 1))
-    }
-}
-
-final class SvgSheet {
-    let depth: Int
-    fileprivate(set) var values: [UInt8], area = SvgArea()
-    private let hold: SvgHold
-
-    init(_ count: Int, depth: Int, _ hold: SvgHold) { (self.depth, values, self.hold) = (depth, [UInt8](repeating: 0, count: count), hold) }
-
-    fileprivate func color(_ place: Int) -> SIMD4<Float> {
-        let start = place * 4
-        return SIMD4(Float(values[start]), Float(values[start + 1]), Float(values[start + 2]), Float(values[start + 3])) / 255
     }
 }
 

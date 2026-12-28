@@ -174,8 +174,8 @@ final class SvgColorPictureTests: SvgPixelTestCase {
             ##"<clipPath id="a" clipPathUnits="objectBoundingBox"/><defs><path id="b" fill="none" d="M0 0"## + String(repeating: "h1", count: 5000) + "\"/></defs>" + String(repeating: ##"<g clip-path="url(#a)"><use href="#b"/></g>"##, count: 10),
         ]
         for body in refused {
-            let picture = SvgColorPicture(file(body)), canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 6, height: 4), scale: 1, mostWork: 1 << 18))
-            XCTAssertNil(picture?.image(on: canvas, scale: 1), String(body.prefix(120)))
+            let picture = SvgColorPicture(file(body))
+            XCTAssertNil(picture?.render(scale: 1, mostWork: 1 << 18), String(body.prefix(120)))
         }
         let start = Date()
         try check("<defs><switch id=\"a\"><path\(chain(60000) { " a\($0)=\"\"" }) systemLanguage=\"a\"/></switch></defs>" + String(repeating: "<use href=\"#a\"/>", count: 10000) + small, [String](repeating: "RRRRRR", count: 4))

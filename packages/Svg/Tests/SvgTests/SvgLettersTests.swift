@@ -114,22 +114,21 @@ final class SvgLettersTests: SvgPixelTestCase {
         }
     }
 
-    private func draw(_ body: String, mostWork: Int = 1 << 20, fonts: @escaping SvgFonts = { _ in [BlockFont()] }) throws -> SvgRasterCanvas {
-        let canvas = try XCTUnwrap(SvgRasterCanvas(size: CGSize(width: 8, height: 4), scale: 1, mostWork: mostWork)), tree = try XCTUnwrap(SvgTree(Array("<svg font-size=\"1\">\(body)<rect x=\"7\" width=\"1\" height=\"1\" fill=\"red\"/></svg>".utf8)))
-        SvgPainter(tree, canvas, fonts).paint(SIMD2(8, 4), nil, scale: 1)
-        return canvas
+    private func draw(_ body: String, mostWork: Int = 1 << 20, fonts: @escaping SvgFonts = { _ in [BlockFont()] }) throws -> (image: SvgRasterImage, stats: SvgRenderStats) {
+        let picture = try XCTUnwrap(SvgColorPicture(Data("<svg width=\"8\" height=\"4\" font-size=\"1\">\(body)<rect x=\"7\" width=\"1\" height=\"1\" fill=\"red\"/></svg>".utf8), fonts: fonts))
+        return try XCTUnwrap(picture.render(scale: 1, mostWork: mostWork))
     }
 
     func testTextAndMarkersLeaveTheWorkOfTheShapes() throws {
-        let shapes = String(repeating: "<path d=\"M0 0h8v4h-8z\" fill=\"blue\"/>", count: 1 << 8), work = try draw(shapes).work
+        let shapes = String(repeating: "<path d=\"M0 0h8v4h-8z\" fill=\"blue\"/>", count: 1 << 8), work = try draw(shapes).stats.work
         let text = "<text y=\"2\" opacity=\".5\" stroke=\"lime\">\(String(repeating: "abc def ", count: 1 << 11))</text>"
         let marker = "<marker id=\"m\" opacity=\".5\"><rect width=\"9\" height=\"9\"/><rect width=\"9\" height=\"9\"/></marker><path fill=\"none\" style=\"marker:url(#m)\" d=\"M0 0\(String(repeating: "h1v1h-1v-1", count: 1 << 6))\"/>"
         for body in [text, marker] {
-            let more = try draw(body.replacingOccurrences(of: "url(#m)", with: "none")).work, canvas = try draw(body + shapes + body, mostWork: work + more * 2 + 16)
-            XCTAssertFalse(canvas.hasRoomAside)
-            XCTAssertEqual((canvas.image()?.pixels).map { [Array($0[0 ..< 4]), Array($0[28 ..< 32])] }, [[255, 0, 0, 255], [0, 0, 255, 255]])
+            let more = try draw(body.replacingOccurrences(of: "url(#m)", with: "none")).stats.work, drawn = try draw(body + shapes + body, mostWork: work + more * 2 + 16)
+            XCTAssertFalse(drawn.stats.hasRoomAside)
+            XCTAssertEqual([Array(drawn.image.pixels[0 ..< 4]), Array(drawn.image.pixels[28 ..< 32])], [[255, 0, 0, 255], [0, 0, 255, 255]])
         }
-        XCTAssertNotNil(SvgTree(Array("<svg><text>\(String(repeating: "a<a/>", count: 1 << 16 + 1 << 15))</text></svg>".utf8)))
+        XCTAssertNotNil(SvgColorPicture(Data("<svg width=\"8\" height=\"4\"><text>\(String(repeating: "a<a/>", count: 1 << 16 + 1 << 15))</text></svg>".utf8)))
     }
 
     func testLettersAreMadeWhenTheyArePainted() throws {
@@ -147,17 +146,17 @@ final class SvgLettersTests: SvgPixelTestCase {
             }
         }
         let counter = Counter(), letters = String(String.UnicodeScalarView((0x4E00 ..< 0x7E00).compactMap(Unicode.Scalar.init)))
-        XCTAssertNotNil(try draw("<text y=\"2\">\(letters)</text>") { _ in [LargeFont(counter: counter)] }.image())
+        XCTAssertNotNil(try draw("<text y=\"2\">\(letters)</text>") { _ in [LargeFont(counter: counter)] }.image)
         XCTAssertEqual(counter.outlines, 256)
         let spaces = "<text id=\"t\" y=\"2\">\(String(repeating: " ", count: 1 << 16))a</text>"
-        XCTAssertTrue(try draw(spaces + "<use href=\"#t\"/>").hasRoomAside)
-        XCTAssertFalse(try draw(spaces + String(repeating: "<use href=\"#t\"/>", count: 200)).hasRoomAside)
+        XCTAssertTrue(try draw(spaces + "<use href=\"#t\"/>").stats.hasRoomAside)
+        XCTAssertFalse(try draw(spaces + String(repeating: "<use href=\"#t\"/>", count: 200)).stats.hasRoomAside)
     }
 
     func testLargeTextStaysWithinItsLimits() throws {
         let long = String(repeating: "abc def ", count: 1 << 11), nested = String(repeating: "<tspan dy=\"0\">a", count: 200) + String(repeating: "</tspan>", count: 200)
         for (body, isDrawn) in [("<text y=\"2\">\(long)</text>", true), (String(repeating: "<text y=\"2\">\(long.prefix(4000))</text>", count: 20), true), ("<text y=\"2\">\(nested)</text>", false), ("<text y=\"2\" x=\"\(String(repeating: "1 ", count: 1 << 14))\">ab</text>", true)] {
-            let pixels = try XCTUnwrap(draw(body).image()?.pixels, String(body.prefix(60)))
+            let pixels = try draw(body).image.pixels
             XCTAssertEqual([Array(pixels[28 ..< 32]), Array(pixels[36 ..< 40])], [[0, 0, 255, 255], [0, 0, 0, isDrawn ? 255 : 0]], String(body.prefix(60)))
         }
     }

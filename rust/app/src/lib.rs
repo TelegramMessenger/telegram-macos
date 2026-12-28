@@ -151,6 +151,7 @@ loom_bridge::border! {
     answer telegram_svg_slots_layout = svg::slots_layout;
     answer telegram_svg_color_open = svg::color_open;
     answer telegram_svg_color_image = svg::color_image;
+    answer telegram_svg_color_step = svg::color_step;
     answer telegram_webp_encode = webp_writer::encode;
     answer telegram_webp_alpha = webp_writer::alpha;
     answer telegram_picture_image = drawn_pictures::image;
