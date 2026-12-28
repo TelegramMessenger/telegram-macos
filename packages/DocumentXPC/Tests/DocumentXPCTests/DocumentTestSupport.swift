@@ -57,7 +57,7 @@ extension DocumentAttributedText {
             fields[.backgroundColor] = span?.background.map(color)
             fields[.link] = span?.link
             fields[.attachment] = span?.attachment.map(DocumentOpaqueAttachment.init)
-            if let alignment = span?.alignment.flatMap(NSTextAlignment.init(rawValue:)) {
+            if let alignment = span?.alignment.map({ [NSTextAlignment.left, .center, .right, .justified, .natural][$0] }) {
                 let paragraph = NSMutableParagraphStyle(); paragraph.alignment = alignment
                 fields[.paragraphStyle] = paragraph
             }

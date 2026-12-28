@@ -21,7 +21,7 @@ public enum DocumentPreviewRenderer {
                 span.background = part.run?.background.map(color)
                 span.underlineStyle = part.run?.underline
                 span.strikeStyle = part.run?.strikethrough
-                span.alignment = part.run?.alignment.flatMap { .init(rawValue: $0) }
+                span.alignment = part.run?.alignment.map { [.left, .center, .right, .justified, .natural][$0] }
                 span.link = part.run?.link
                 return span
             }

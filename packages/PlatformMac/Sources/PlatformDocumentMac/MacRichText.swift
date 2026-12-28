@@ -77,7 +77,7 @@ private extension MacRichText.Run {
         foreground = Self.components(attributes[.foregroundColor])
         background = Self.components(attributes[.backgroundColor])
         link = (attributes[.link] as? URL)?.absoluteString ?? (attributes[.link] as? String)
-        alignment = (attributes[.paragraphStyle] as? NSParagraphStyle)?.alignment.rawValue
+        alignment = (attributes[.paragraphStyle] as? NSParagraphStyle).flatMap { [.left, .center, .right, .justified, .natural].firstIndex(of: $0.alignment) }
         attachment = (attributes[.attachment] as? NSTextAttachment).map { value in
             guard let file = value.fileWrapper, file.isRegularFile else { return (nil, nil) }
             return (file.regularFileContents, file.filename ?? file.preferredFilename)
