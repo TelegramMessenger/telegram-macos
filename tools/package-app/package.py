@@ -130,10 +130,54 @@ forget_links() {
         b remove
     ' "$links"
 }
+move_autostart() {
+    [ -f "$autostart" ] && [ ! -L "$autostart" ] && runnable "$here/Telegram.bin" && runnable "$here/Telegram" || return 0
+    case $listed in /*/Telegram) ;; *) return 0 ;; esac
+    case $listed:$here in *=*) return 0 ;; esac
+    [ -z "$(printf '%s' "$listed$here" | LC_ALL=C tr -cd '\001-\037\177')" ] || return 0
+    old_argument=$(printf '%s' "$listed" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
+    old_prefix=
+    new_prefix=
+    case $listed in *%*) old_prefix='env ' ;; esac
+    case $here in *%*) new_prefix='env ' ;; esac
+    old_exec=$(printf 'Exec=%s"%s"' "$old_prefix" "$old_argument")
+    new_exec=$(printf 'Exec=%s"%s/Telegram"' "$new_prefix" "$argument")
+    autostart_text=$(
+        section=
+        found_exec=
+        found_try=
+        while IFS= read -r line || [ -n "$line" ]; do
+            key=${line%"$cr"}
+            ending=${line#"$key"}
+            case $key in '['*) section=$key ;; esac
+            if [ "$section" = '[Desktop Entry]' ]; then
+                case $key in
+                    Hidden=true|X-GNOME-Autostart-enabled=false) exit 1 ;;
+                    Exec=*)
+                        [ -z "$found_exec" ] && [ "$key" = "$old_exec" ] || exit 1
+                        found_exec=yes
+                        key=$new_exec ;;
+                    TryExec=*)
+                        [ -z "$found_try" ] && [ "$key" = "TryExec=$old_try" ] || exit 1
+                        found_try=yes
+                        key=TryExec=$icon/Telegram ;;
+                esac
+            fi
+            printf '%s%s\n' "$key" "$ending"
+        done < "$autostart"
+        [ "$found_exec:$found_try" = yes:yes ]
+    ) || return 0
+    temporary=$(mktemp "$autostart.XXXXXX")
+    if ! printf '%s\n' "$autostart_text" > "$temporary" || ! mv -f "$temporary" "$autostart"; then
+        rm -f "$temporary"
+        return 1
+    fi
+}
 case ${1-} in
     --remove) forget @ENTRY@; for id in @OWN@; do forget "$id"; done; [ "$(sed -n 's/^TryExec=//p' "$autostart" 2>/dev/null)" != "$icon/Telegram" ] || rm -f "$autostart"; exit 0 ;;
     --moved)
-        listed=$(printf '%b' "$(started_by @ENTRY@)")
+        old_try=$(started_by @ENTRY@)
+        listed=$(printf '%b' "$old_try")
         [ -n "$listed" ] || exit 0
         if runnable "$listed"; then
             # Узнаём только такую же оболочку пакета и сохраняем чужие программы.
@@ -158,6 +202,7 @@ case ${1-} in
                 printf '%s%s\n' "$key" "$ending"
             done < "$entry"
         )
+        move_autostart
         printf '%s\n' "$updated" > "$entry"
         echo "Added $entry"
         exit 0 ;;
