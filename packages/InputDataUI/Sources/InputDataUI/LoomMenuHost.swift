@@ -22,6 +22,7 @@ public extension ContextMenuItem {
 public final class LoomMenuHost: ContextMenuSource {
     public var options: Options
     public var presentation: ColorPalette { options.presentation ?? PresentationTheme.current.colors }
+    public var presentationPalette: AnyObject { presentation }
     public var name = ""
     public var isShown = false
     public fileprivate(set) weak var parentItem: ContextMenuItem?
