@@ -400,7 +400,7 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertTrue(shell.chatList.loomRows?.highlightedKey == nil && [list, shell.chatList].map(\.pane.searchView.state) == (tab === shell.contacts ? [.Focus, .None] : [.None, .Focus]), "typing \(typing)")
             let field = tab === shell.contacts ? list.pane.searchView : shell.chatList.pane.searchView
             field.setString("an"); window.makeFirstResponder(nil); window.perform(shortcut: "global_search")
-            XCTAssertTrue(field.query == "an" && field.input.map { window.focusTarget === $0 } == true, "the caret comes back, typing \(typing)")
+            XCTAssertTrue(field.query == "an" && field.input.map { window.focusTarget === $0 } == true && (tab !== shell.phoneCalls || Self.wait { field.isLoading }), "the caret and the spinner come back, typing \(typing)")
             [list, shell.chatList].forEach { $0.pane.searchView.change(state: .None, false) }
         }
         XCTAssertEqual((shell.chatPage as? LoomScreenController)?.appearanceAnimated, true)

@@ -719,6 +719,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         }
 
         self.searchPages = (tags, searchSection, false)
+        searchSection.onSelect?(index)
 
         let signal = searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue
         searchReady.set(signal.start(next: { [weak searchSection, weak self] _ in
