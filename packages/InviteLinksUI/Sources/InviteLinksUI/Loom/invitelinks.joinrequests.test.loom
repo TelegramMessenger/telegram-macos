@@ -23,12 +23,14 @@ test "Tab skips the avatar that opens the same profile as its row" {
 test "a search with no matches shows the search notice" {
     scenario("searchEmpty")
     expect(element("search-empty").exists)
+    expect(element("search-empty").frame.height >= 300)
     expect(!element("invite-links").exists)
 }
 
 test "no requests shows the empty notice" {
     scenario("empty")
     expect(element("empty").exists)
+    expect(element("empty").frame.height >= 300)
     expect(!element("loading").exists)
 }
 
