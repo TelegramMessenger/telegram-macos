@@ -568,6 +568,20 @@ def copy_plane(output):
     shutil.copytree(source, target)
 
 
+def copy_zoneinfo(output: Path) -> None:
+    source = WINDOW.with_name("desktop") / "zoneinfo"
+    target = output / source.name
+    for name in ("zoneinfo64.res", "metaZones.res", "timezoneTypes.res", "windowsZones.res"):
+        if not (source / name).is_file():
+            raise FileNotFoundError(f"Cannot stage {source.name}: missing {source / name}")
+    if target.is_symlink():
+        raise OSError(f"Cannot stage {source.name} through a linked directory")
+    target.mkdir(exist_ok=True)
+    for file in source.iterdir():
+        if file.is_file():
+            place_program(file, target / file.name)
+
+
 def native_builds(engine):
     return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
@@ -673,6 +687,7 @@ def main():
         place(file, output)
     if SYSTEM == "Linux":
         build_webkit(output, options.jobs)
+        copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
     if options.test:
