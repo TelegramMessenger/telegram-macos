@@ -77,6 +77,29 @@ class LintSwiftSizeTests(unittest.TestCase):
                 self.assertEqual(measure(tree), {"packages/Demo:sources": 2})
                 self.assertEqual(measure(), {"packages/Demo:sources": 3})
 
+    def test_failed_revision_blob_read_is_not_counted_as_empty(self):
+        from unittest.mock import patch
+
+        listing = subprocess.CompletedProcess([], 0, stdout=b"100644 blob 0\tpackages/P/A.swift\0")
+        with patch.object(subprocess, "run", side_effect=[
+            listing,
+            subprocess.CalledProcessError(128, ["git", "show"]),
+        ]):
+            with self.assertRaises(SystemExit) as ctx:
+                measure("HEAD")
+        self.assertEqual(ctx.exception.code, 1)
+
+    def test_revision_skips_swift_symlinks_like_worktree(self):
+        from unittest.mock import patch
+
+        tree_listing = subprocess.CompletedProcess([], 0, stdout=b"120000 blob 0\tpackages/P/A.swift\0")
+        worktree_listing = subprocess.CompletedProcess([], 0, stdout=b"packages/P/A.swift\0")
+        with patch.object(subprocess, "run", side_effect=[tree_listing, worktree_listing]), \
+                patch("os.path.isfile", return_value=True), \
+                patch("os.path.islink", return_value=True):
+            self.assertEqual(measure("HEAD"), {})
+            self.assertEqual(measure(), {})
+
 
 if __name__ == "__main__":
     unittest.main()

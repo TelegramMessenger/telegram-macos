@@ -30,7 +30,7 @@ def unit_of(path):
 
 def measure(revision=None):
     if revision:
-        command = ["git", "ls-tree", "-rz", "--name-only", revision]
+        command = ["git", "ls-tree", "-rz", revision]
     else:
         command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     try:
@@ -39,11 +39,23 @@ def measure(revision=None):
         print(f"error: cannot list repository files with git ({error})", file=sys.stderr)
         sys.exit(1)
     units = {}
-    for path in os.fsdecode(listing).split("\0"):
+    for entry in os.fsdecode(listing).split("\0"):
+        if not entry:
+            continue
+        if revision:
+            meta, sep, path = entry.partition("\t")
+            if not sep or meta.split(" ", 1)[0] == "120000":
+                continue
+        else:
+            path = entry
         if not path.endswith(".swift") or path.startswith(EXCLUDED):
             continue
         if revision:
-            blob = subprocess.run(["git", "show", f"{revision}:{path}"], capture_output=True, check=False).stdout
+            try:
+                blob = subprocess.run(["git", "show", f"{revision}:{path}"], capture_output=True, check=True).stdout
+            except (subprocess.CalledProcessError, OSError) as error:
+                print(f"error: cannot read {revision}:{path} with git ({error})", file=sys.stderr)
+                sys.exit(1)
         else:
             if not os.path.isfile(path) or os.path.islink(path):
                 continue
