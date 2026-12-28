@@ -547,15 +547,14 @@ def main():
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
-    if SYSTEM in ("Linux", "Windows"):
-        target = os.environ.pop("CARGO_BUILD_TARGET", "")
-        if target and target != "host-tuple":
-            version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
-            host = re.search(r"^host: (\S+)$", version, re.M)
-            if not host:
-                sys.exit(f"Cannot determine the native {SYSTEM} target from cargo -vV")
-            if target != host[1]:
-                sys.exit(f"TelegramHost builds natively on {SYSTEM}: CARGO_BUILD_TARGET={target} does not match {host[1]}")
+    target = os.environ.pop("CARGO_BUILD_TARGET", "")
+    if target and target != "host-tuple":
+        version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
+        host = re.search(r"^host: (\S+)$", version, re.M)
+        if not host:
+            sys.exit(f"Cannot determine the native {SYSTEM} target from cargo -vV")
+        if target != host[1]:
+            sys.exit(f"TelegramHost builds natively on {SYSTEM}: CARGO_BUILD_TARGET={target} does not match {host[1]}")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
