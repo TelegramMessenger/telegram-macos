@@ -484,6 +484,13 @@ class EngineTests(FolderTests):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
 
+    def test_manifest_escapes_quotes_and_backslashes_in_services_path(self):
+        unusual = self.root / 'Telegram "next"' / r'sub\dir'
+        with patch.object(stage, "SERVICES", unusual):
+            rendered = stage.manifest()
+        expected = unusual.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
+        self.assertIn(stage.SERVICES_PACKAGE + expected + '"', rendered)
+
     def test_restaging_a_hardlinked_copy_preserves_the_original_stage(self):
         recorded = self.put("engine.patch")
         first, second = self.root / "first", self.root / "second"

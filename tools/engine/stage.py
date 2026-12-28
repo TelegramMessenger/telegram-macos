@@ -311,7 +311,8 @@ def patch(base, pristine=None, recorded=None):
 
 
 def manifest():
-    text = read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + SERVICES.resolve().as_posix(), 1)
+    path = SERVICES.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
+    text = read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + path, 1)
     return text.replace(HAS_WALLET_ENGINE + "false", HAS_WALLET_ENGINE + str(WALLET_ENGINE.is_dir()).lower(), 1)
 
 
