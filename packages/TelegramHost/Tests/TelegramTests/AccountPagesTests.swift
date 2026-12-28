@@ -4,7 +4,7 @@ import ChatHistoryModel
 @testable import ChatInputPanel
 @testable import ChatListUI
 import ChatModeTypes
-import ChatUI
+@testable import ChatUI
 import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
@@ -578,8 +578,11 @@ final class AccountPagesTests: AccountPageTestCase {
 
     func testTheKeysOfAPageRestWhileAWindowIsOpenOverIt() throws {
         let context = try context, window = Self.start.window, pages = context.bindings.rootNavigation(), commands = ["search_in_chat", "toggle_mute_chat", "edit_media", "show_settings"]
-        XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.bob))]))
-        let page = try opened("chat.screen")
+        let page = try page("chat.screen", state: ["peerId": .string(text(Self.alice)), "additional": .bool(true)]), chat = try XCTUnwrap(ChatController<StartContext>.binding(page))
+        chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
+        LoomScreens.open(page, in: pages, animated: false)
+        XCTAssertTrue(Self.wait { chat.searchAvailable && window.focusTarget != nil && window.focusTarget === chat.genericView.header.searchResponder })
+        chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: false)) }
         func pressNumbers() {
             for key in [KeyboardKey.One, .Two] {
                 window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: key.rawValue, modifiers: [.meta, .alt], location: .zero))
@@ -591,6 +594,7 @@ final class AccountPagesTests: AccountPageTestCase {
         pressNumbers()
         LoomModals.closeAll(in: window)
         XCTAssertEqual(window.perform(shortcut: "search_in_chat"), .invoked)
+        XCTAssertIdentical(window.focusTarget, try XCTUnwrap(chat.genericView.header.searchResponder))
         XCTAssertTrue(pages.controller === page)
         pressNumbers()
         XCTAssertTrue(Self.wait { pages.controller !== page })

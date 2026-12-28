@@ -223,7 +223,7 @@ public class ChatHeaderController {
         chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true, peer: .init(peer))) }
     }
 
-    public func applySearchResponder() { searchController?.applySearchResponder(true) }
+    public func applySearchResponder(animated: Bool = true) { searchController?.applySearchResponder(animated) }
     public var searchResponder: LoomFocusTarget? { chatInteraction.presentation.searchMode.inSearch ? searchController?.searchView.field.textInput : nil }
     
     public init(_ chatInteraction:ChatInteraction) {
