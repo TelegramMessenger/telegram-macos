@@ -59,15 +59,21 @@ def is_remote(name, path):
 
 def used_before_login(name):
     needle = '.' + name
+    loom_pattern = re.compile(r'"lottie:' + re.escape(name) + r'(?::[^"\r\n]*)?"')
     for package in NEVER_REMOTE_PACKAGES:
         for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, package)):
-            dirnames[:] = [d for d in dirnames if d != '.build']
+            dirnames[:] = [d for d in dirnames if d not in ('.build', 'Tests')]
             for filename in filenames:
-                if filename.endswith('.swift'):
-                    with open(os.path.join(dirpath, filename), encoding='utf-8', errors='ignore') as handle:
-                        text = handle.read()
-                    if needle + ')' in text or needle + ',' in text or needle + '.' in text or '"%s"' % name in text:
-                        return True
+                is_swift = filename.endswith('.swift')
+                is_loom = filename.endswith('.loom') and not filename.endswith(('.test.loom', '.mock.loom'))
+                if not (is_swift or is_loom):
+                    continue
+                with open(os.path.join(dirpath, filename), encoding='utf-8', errors='ignore') as handle:
+                    text = handle.read()
+                if is_swift and (needle + ')' in text or needle + ',' in text or needle + '.' in text or '"%s"' % name in text):
+                    return True
+                if is_loom and loom_pattern.search(text):
+                    return True
     return False
 
 
@@ -173,6 +179,9 @@ def generate(args):
         'username': previous.get('username', 'macostgs'),
         'entries': entries,
     }
+    failures = schema_problems(manifest)
+    if failures:
+        sys.exit('\n'.join(failures))
     os.makedirs(os.path.dirname(MANIFEST), exist_ok=True)
     with open(MANIFEST, 'w') as handle:
         json.dump(manifest, handle, indent=1, sort_keys=True)
