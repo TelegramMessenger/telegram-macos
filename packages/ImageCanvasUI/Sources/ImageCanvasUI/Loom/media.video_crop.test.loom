@@ -76,3 +76,22 @@ test "minimum handles stay inside the fitted frame at its lower right edge" {
     handle("done")
     expectCall("ui.done", args: [["degrees": 0, "mirrored": false, "crop": selectedCrop()]], count: 1)
 }
+
+test "a tall frame keeps its middle when the top handle makes it as small as it gets" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    handle("aspectPicked", args: ["2x3"])
+    expect(box.r.x == 210 && box.r.y == 0 && box.r.w == 252 && box.r.h == 378)
+    handle("cropDrag", args: [0, 370, false, 336, 2])
+    expect(drag.mode == "t")
+    expect(box.r.x == 316 && box.r.y == 318 && box.r.w == 40 && box.r.h == 60)
+}
+
+test "a corner of a tall frame leaves the opposite edges where they are" {
+    set(stillWidth: 9, stillHeight: 16, width: 720, height: 600)
+    handle("aspectPicked", args: ["2x3"])
+    handle("place", args: [rect(82 / fitSize().width, 150 / fitSize().height, 100 / fitSize().width, 150 / fitSize().height)])
+    expect(box.r.x == 82 && box.r.y == 150 && box.r.w == 100 && box.r.h == 150)
+    handle("cropDrag", args: [0, 100, false, 82, 150])
+    expect(drag.mode == "tl")
+    expect(box.r.x == 82 && box.r.y == 150 && box.r.w == 100 && box.r.h == 150)
+}
