@@ -18,7 +18,7 @@ state peerId = ""
 state chat = nil from peers.moderation(peerId)
 state limit = 100
 state restricted = nil from peers.restricted(peerId, limit)
-state editingMember = nil
+state editingException = nil
 state data = ["ready": false]
 state upgrading = false
 state modifiedFlags = nil
@@ -144,11 +144,19 @@ on upgraded(id) {
     if id != nil { navigate.upgradedChat(id, "peer.permissions") }
 }
 
-on upgradeFailed(err) {
+on upgradeFailed(err, retry) {
     upgrading = false
     data = assembled()
     if err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
-    if err == "failed" { ui.info(l10n("UnknownError")) }
+    if err == "failed" {
+        if retry == nil { ui.info(l10n("UnknownError")) } else {
+            await ui.ask(["text": l10n("UnknownError"), "ok": l10n("Modal.OK"), "single": true])
+            if editingException == nil {
+                editingException = retry
+                ui.modal("peer.restricted", retry, "rightsEdited")
+            }
+        }
+    }
 }
 
 on toggleRight(bit) {
@@ -249,22 +257,22 @@ on open(id) {
 
 on restrict(id, ban) {
     if id != nil {
-        editingMember = id
-        ui.modal("peer.restricted", ["peerId": peerId, "memberId": id, "participant": "member", "banFlags": ban == nil ? nil : ban.flags, "banUntil": ban == nil ? nil : ban.until,
-            "bannedBy": ban == nil ? nil : ban.by, "bannedAt": ban == nil ? nil : ban.at], "rightsEdited")
+        editingException = ["peerId": peerId, "memberId": id, "participant": "member", "banFlags": ban == nil ? nil : ban.flags, "banUntil": ban == nil ? nil : ban.until,
+            "bannedBy": ban == nil ? nil : ban.by, "bannedAt": ban == nil ? nil : ban.at]
+        ui.modal("peer.restricted", editingException, "rightsEdited")
     }
 }
 
 on rightsEdited(result) {
-    let member = editingMember
-    editingMember = nil
-    if result != nil && member != nil {
+    let editor = editingException
+    editingException = nil
+    if result != nil && editor != nil {
         if data.kind == "group" { upgrading = true }
         try {
-            let upgradedId = await peers.setMemberRights(peerId, member, result.flags, result.until)
+            let upgradedId = await peers.setMemberRights(peerId, editor.memberId, result.flags, result.until)
             emit("upgraded", upgradedId)
         } catch err {
-            emit("upgradeFailed", err)
+            emit("upgradeFailed", err, result.draft == nil ? nil : mergeRecord(editor, result.draft))
         }
     }
 }
