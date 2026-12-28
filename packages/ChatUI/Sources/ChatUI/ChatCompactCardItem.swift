@@ -77,16 +77,17 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
-        guard chatInteraction.presentation.selectionState == nil, let message = firstMessage else { return nil }
+        guard chatInteraction.presentation.selectionState == nil, chatInteraction.mode != .preview, let message = firstMessage else { return nil }
         var choices: [(name: String, anchor: String)] = []
-        if case let .checklist(_, _, tasks) = ChatMessageAccessibility.kind(for: message) {
+        if case let .todo(card) = card, card.source.canFinish, !chatInteraction.isLogInteraction, !message.isScheduledMessage, message.forwardInfo == nil,
+           case let .checklist(_, _, tasks) = ChatMessageAccessibility.kind(for: message) {
             choices = tasks.enumerated().map { index, task in
                 ((task.done ? L.chat.contextTodoUncheck : L.chat.contextTodoCheck) + ": " + task.text.replacingOccurrences(of: "\u{FFFC}", with: L.textView.transformSpoiler),
                  "todo:item:\(index)")
             }
         } else if case let .poll(card) = card {
-            choices = card.options.map { ($0.source.option.text, "poll:option:\($0.source.option.opaqueIdentifier.base64EncodedString())") }
-            if let action = card.source.actionText, card.source.actionEnabled { choices.append((action, "poll:action")) }
+            choices = card.options.filter { card.source.rules.tap($0.source.option.opaqueIdentifier) != .none }.map { ($0.source.option.text, "poll:option:\($0.source.option.opaqueIdentifier.base64EncodedString())") }
+            if let action = card.source.actionText, card.source.actionEnabled, card.source.rules.button != .none { choices.append((action, "poll:action")) }
         }
         return choices.map { choice in PlatformAccessibilityAction(choice.name, perform: { [weak self] in self?.activate(choice.anchor) ?? false }) }
     }
