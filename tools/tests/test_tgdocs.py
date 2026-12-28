@@ -1295,6 +1295,33 @@ class TgdocsLintTests(unittest.TestCase):
         self.assertEqual(found, {unicode_path})
 
 
+class TgdocsShowTests(unittest.TestCase):
+    def test_show_honors_explicit_first_page_and_rejects_huge_line_number(self):
+        sys.path.insert(0, str(ROOT / "tools/tgdocs"))
+        import io
+        import tgdocs_core
+        from unittest.mock import patch
+        sections = tgdocs_core.markdown_sections("a" * 8001, "notes", "docs/notes.md", "guide", 1)
+        rows = [(s["id"], s["title"], s["path"], s["line"], s.get("kind", "guide"), "", s["text"]) for s in sections]
+        index = tgdocs_core.Index({
+            "sections": rows,
+            "postings": {"terms": "", "offsets": b"\0" * 8, "ids": b"", "weights": b""},
+            "lengths": b"\0" * (4 * len(rows)),
+        })
+        out = io.StringIO()
+        with patch.object(tgdocs_core, "load_index", return_value=index), patch.object(sys, "stdout", out):
+            code = tgdocs_core.command_show(["notes~2", "1"], True)
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual((payload["id"], payload["next"]), ("notes", "notes~2"))
+
+        err = io.StringIO()
+        with patch.object(sys, "stderr", err):
+            code = tgdocs_core.command_show(["docs/notes.md:" + "9" * 5000], True)
+        self.assertEqual(code, 2)
+        self.assertIn("line requires", err.getvalue())
+
+
 if __name__ == "__main__":
     if "--report" in sys.argv:
         rows = evaluate()
