@@ -1,4 +1,6 @@
+import ChatHistoryModel
 import ChatPermissions
+import Localization
 import Foundation
 import XCTest
 import Postbox
@@ -102,5 +104,21 @@ final class ChatSelectMessagesTests: XCTestCase {
         XCTAssertTrue(channel.isCopyProtected(cachedData: nil))
         XCTAssertEqual(blocked, [message.id])
         XCTAssertTrue(allowed.isEmpty)
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    func testAlbumMenuDeleteTakesWhatSelectTakes() throws {
+        applyMacEnglishStrings()
+        let chat = try resizeConversation(id: 4911, title: "Album"), info = MessageGroupInfo(stableId: 77), peers = SimpleDictionary<PeerId, Peer>([chat.groupId: makeChatTestGroup(id: chat.groupId, title: "Album", participantCount: 6)])
+        let album = [Int32(1), 2, 3].map { makeChatTestMessage(stableId: UInt32($0), id: MessageId(peerId: chat.groupId, namespace: Namespaces.Message.Cloud, id: $0), groupingKey: 77, groupInfo: info, timestamp: 1_800_000_000, flags: [.CopyProtected], author: chat.me, media: [localTestPhoto(Int64($0))], peers: peers) }
+        let data = ChatMenuItemsData(chatInteraction: chat.interaction, message: album[0], accountPeer: chat.me, resourceData: nil, chatMode: .history, chatLocation: chat.interaction.chatLocation, disableSelectAbility: false, isLogInteraction: false, canPinMessage: false, pinnedMessage: nil, peer: nil, peerId: chat.groupId, isStickerSaved: nil, dialogs: [], recentUsedPeers: [], favoritePeers: [], isGifSaved: false, updatingMessageMedia: [:], additionalData: .init(), file: nil, image: nil, textLayout: nil, availableReactions: nil, notifications: nil, cachedData: nil, savedStickersCount: 0, savedGifsCount: 0, groupedMessages: album, folders: [], folderPeers: { _ in .single([]) }, isMediaStory: false, isRead: true, canViewAuthor: false)
+        var deleted: [[MessageId]] = []
+        chat.interaction.deleteMessages = { ids, _ in deleted.append(ids) }
+        for wholeAlbum in [true, false] {
+            let menu = buildChatMenuItems(data: data, selectedMessages: [], entry: .groupedPhotos(album.map { bubbleTestEntry($0) }, groupInfo: info), textLayout: nil, useGroupIfNeeded: wholeAlbum, fromAdPromo: false, source: .general, translationOrigin: chat.interaction.captureAnalyticsContext())
+            try XCTUnwrap(menu.first { $0.title == translate(key: "Message.Context.Delete", []) }, "\(menu.map(\.title))").handler?()
+        }
+        XCTAssertEqual(deleted, [album.map(\.id), [album[0].id]])
     }
 }

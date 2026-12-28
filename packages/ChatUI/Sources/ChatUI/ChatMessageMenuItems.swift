@@ -454,7 +454,7 @@ func buildChatMenuItems(
             copyAttributedText(textLayout)
         }
     }
-    actions["delete"] = { data.chatInteraction.deleteMessages([data.message.id], nil) }
+    actions["delete"] = { data.chatInteraction.deleteMessages(ChatMenuItemsData.selectTargets(message: data.message, group: entry?.messages, useGroupIfNeeded: useGroupIfNeeded), nil) }
 
     let selectionIds = chatInteraction.presentation.selectionState?.selectedIds
     if let selectedIds = selectionIds {
@@ -628,21 +628,7 @@ private func rescheduleMessages(_ targets: [Message], selection: Set<MessageId>?
     }
 }
 
-private func buildChatMenuGeneralFacts(
-    _ facts: inout [String: Value],
-    actions: inout [String: () -> Void],
-    customRows: inout [String: (LoomRecord) -> [ContextMenuItem]],
-    data: ChatMenuItemsData,
-    message: Message,
-    entry: ChatHistoryEntry?,
-    chatInteraction: ChatInteraction,
-    useGroupIfNeeded: Bool,
-    source: ChatMenuItemSource,
-    fromAdPromo: Bool,
-    translationOrigin: AnalyticsContext,
-    isService: Bool,
-    protected: Bool
-) {
+private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, entry: ChatHistoryEntry?, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource, fromAdPromo: Bool, translationOrigin: AnalyticsContext, isService: Bool, protected: Bool) {
     let peer = data.message.peers[data.message.id.peerId]
     let peerId = data.peerId
     let messageId = data.message.id
@@ -1208,16 +1194,7 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
     }
 }
 
-private func buildChatMenuForwardFacts(
-    _ facts: inout [String: Value],
-    actions: inout [String: () -> Void],
-    customRows: inout [String: (LoomRecord) -> [ContextMenuItem]],
-    data: ChatMenuItemsData,
-    message: Message,
-    chatInteraction: ChatInteraction,
-    useGroupIfNeeded: Bool,
-    source: ChatMenuItemSource
-) {
+private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: Message, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
     let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: [data.message] + msgs)
