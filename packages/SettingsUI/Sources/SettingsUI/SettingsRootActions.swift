@@ -110,7 +110,7 @@ extension SettingsRootLoom {
         let context = self.context
         if kind == "support" {
             call.complete(context.engine.peers.supportPeerId() |> take(1), value: { [weak self] peerId in
-                if let peerId { self?.openSupportChat(peerId, fromSearch: fromSearch) }
+                if let peerId { self?.openSupportChat(peerId, fromSearch: fromSearch) } else { LoomAppUI.info(L.unscoped.unknownError, for: context.window) }
                 return .null
             })
         } else {

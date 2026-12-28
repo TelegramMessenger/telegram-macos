@@ -800,8 +800,8 @@ final class PendingPageServer: OfflineServer {
         _ = pending.modify { $0 + [request] }
         return ActionDisposable { [cancellations] in _ = cancellations.modify { $0 + 1 } }
     }
-    func refuse(_ reason: String) {
-        pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: reason), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+    func refuse(_ reason: String, code: Int32 = 400) {
+        pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: code, errorDescription: reason), info: .init(timestamp: 0, networkType: 0, duration: 0))))
     }
     func reply(_ write: (TelegramApi.Buffer) -> Void) throws {
         let data = TelegramApi.Buffer(), request = try XCTUnwrap(pending.swap([]).first)
