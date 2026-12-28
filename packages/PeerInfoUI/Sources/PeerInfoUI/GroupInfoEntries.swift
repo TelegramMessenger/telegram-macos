@@ -70,7 +70,6 @@ private func prepareChatAndInfo<Context: AccountContextProtocol>(peer: Peer, con
 
 final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArguments<Context> {
     private let addMemberDisposable = MetaDisposable()
-    private let reportPeerDisposable = MetaDisposable()
 
     func visibilitySetup() {
         manageStep?(.changeType)
@@ -115,26 +114,8 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
     }
 
     func report() {
-        let context = self.context
-        let peerId = self.peerId
-        let pendingWork = PeerInfoWork.current
-        let report = PeerInfoUIHooks.selectReportReason(context) |> map { value -> (LoomScreenHost?, ReportReasonValue) in
-            if case .fake = value.reason { return (nil, value) }
-            return (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["action": ChatInitialAction.selectToReport(reason: value) as Any]) as? LoomScreenController, value)
-        } |> deliverOnMainQueue
-        reportPeerDisposable.set(report.start(next: { [weak self] controller, value in
-            if let controller {
-                self?.pushViewController(controller)
-            } else {
-                let notice = self?.notice
-                LoomScreens.open("report.details", context: context, state: ["comment": .string(value.comment)], presentation: .modal) { result in
-                    guard let comment = result.asString else { return }
-                    _ = peerInfoWork(context.engine.peers.reportPeer(peerId: peerId, reason: value.reason, message: comment), work: pendingWork, window: context.window).start(completed: {
-                        notice?("channelReported", [])
-                    })
-                }
-            }
-        }))
+        guard let peer else { return }
+        AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle)))
     }
 
     func preHistorySetup() {
@@ -254,7 +235,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         pushLoomScreen("channel.groupstickerset", state: ["peerId": .string(String(peerId.toInt64()))])
     }
 
-    deinit { [addMemberDisposable, reportPeerDisposable].forEach { $0.dispose() } }
+    deinit { [addMemberDisposable].forEach { $0.dispose() } }
 }
 
 func groupInfoEntries<Context: AccountContextProtocol>(

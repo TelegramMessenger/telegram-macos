@@ -1,6 +1,8 @@
 import XCTest
 import Postbox
 import TelegramCore
+import FeatureNavigation
+import TelegramContext
 @testable import PeerInfoUI
 
 final class PeerInfoUserReportTests: XCTestCase {
@@ -31,5 +33,16 @@ final class PeerInfoUserReportTests: XCTestCase {
         for id: Int64 in [777000, 333000, 489000, 708513] {
             XCTAssertNil(peerInfoUserReportTarget(user(id), accountPeerId: accountId))
         }
+    }
+
+    func testReportingAGroupAsksTheServersReportPage() {
+        var reported: PeerId?
+        AppActions.register(.featureReportContent) { _, input in if case let .peer(id, _) = input.0 { reported = id } }
+        defer { AppActions.unregister(.featureReportContent) }
+        let group = testChannel(id: 11)
+        let args = testGroupArgs(peerId: group.id)
+        args.peer = group
+        args.report()
+        XCTAssertEqual(reported, group.id)
     }
 }
