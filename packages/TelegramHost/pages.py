@@ -527,6 +527,10 @@ def table(pages, sources, runs, facts, code):
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
 
 
+def save(path, text):
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def answer(result, *, discovery=False):
     if result["end"] != "opened":
         return result["end"]
@@ -634,7 +638,7 @@ def main():
                 break
         text = table(pages, sources, runs, facts, Code())
     if options.output:
-        options.output.write_text(text, encoding="utf-8")
+        save(options.output, text)
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(text)
