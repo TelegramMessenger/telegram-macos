@@ -784,6 +784,15 @@ class TelegramPackageTests(unittest.TestCase):
                 if loom or not pattern.startswith("../Loom/"):
                     package.copy_data(HOST, pattern, output)
             self.assertEqual((output / "zoneinfo/zoneinfo64.res").is_file(), loom)
+            if loom and package.SYSTEM == "Linux":
+                products = output / "products"
+                products.mkdir()
+                build.copy_zoneinfo(products)
+                build.copy_zoneinfo(products)
+                for file in sorted((output / "zoneinfo").iterdir()):
+                    placed = products / "zoneinfo" / file.name
+                    self.assertFalse(placed.is_symlink())
+                    self.assertEqual(placed.read_bytes(), file.read_bytes(), file.name)
             self.assertGreater((output / "en.lproj/Localizable.strings").stat().st_size, 0)
             self.assertEqual({path.name for path in output.glob("*.lproj")}, {path.parent.name for path in (REPOSITORY / "Telegram-Mac").glob("*.lproj/Localizable.strings")})
 
