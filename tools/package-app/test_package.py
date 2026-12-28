@@ -751,14 +751,15 @@ class TelegramPackageTests(unittest.TestCase):
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
 
-    def test_windows_rejects_a_foreign_cargo_target_before_building(self):
+    def test_foreign_cargo_target_is_rejected_before_building(self):
         build = package.load(HOST / "build.py")
-        with patch.object(build, "SYSTEM", "Windows"), patch.object(sys, "argv", ["build.py", "--engine", str(HOST), "--unchecked"]), \
-                patch.dict(os.environ, {"CARGO_BUILD_TARGET": "aarch64-pc-windows-msvc"}), \
-                patch.object(build, "run", return_value="host: x86_64-pc-windows-msvc\n") as run:
-            with self.assertRaisesRegex(SystemExit, "Windows.*aarch64-pc-windows-msvc.*x86_64-pc-windows-msvc"):
-                build.main()
-            run.assert_called_once_with("cargo", "-vV", cwd=build.WINDOW, output=subprocess.PIPE)
+        for system, host, target in (("Windows", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"),
+                                     ("Darwin", "aarch64-apple-darwin", "x86_64-apple-darwin")):
+            with self.subTest(system=system), patch.object(build, "SYSTEM", system), patch.object(sys, "argv", ["build.py", "--engine", str(HOST), "--unchecked"]), \
+                    patch.dict(os.environ, {"CARGO_BUILD_TARGET": target}), patch.object(build, "run", return_value=f"host: {host}\n") as run:
+                with self.assertRaisesRegex(SystemExit, f"{system}.*{target}.*{host}"):
+                    build.main()
+                run.assert_called_once_with("cargo", "-vV", cwd=build.WINDOW, output=subprocess.PIPE)
 
     def test_cargo_outputs_stay_where_swift_and_packaging_look_for_them(self):
         build = package.load(HOST / "build.py")
@@ -772,11 +773,9 @@ class TelegramPackageTests(unittest.TestCase):
             (engine / "Package.swift").touch()
             grammars = engine / "grammars.dat"
             grammars.touch()
-            for system in ("Linux", "Windows", "Darwin"):
-                cases = [{}, {"CARGO_TARGET_DIR": str(engine / "external target")}, {"CARGO_TARGET_DIR": "relative target"}]
-                if system != "Darwin":
-                    host = "x86_64-pc-windows-msvc" if system == "Windows" else "x86_64-unknown-linux-gnu"
-                    cases.extend([{"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"}])
+            for system, host in (("Linux", "x86_64-unknown-linux-gnu"), ("Windows", "x86_64-pc-windows-msvc"), ("Darwin", "aarch64-apple-darwin")):
+                cases = [{}, {"CARGO_TARGET_DIR": str(engine / "external target")}, {"CARGO_TARGET_DIR": "relative target"},
+                         {"CARGO_BUILD_TARGET": host}, {"CARGO_BUILD_TARGET": "host-tuple"}]
                 for environment in cases:
                     with self.subTest(system=system, environment=environment):
                         outputs, variables = {}, {}
