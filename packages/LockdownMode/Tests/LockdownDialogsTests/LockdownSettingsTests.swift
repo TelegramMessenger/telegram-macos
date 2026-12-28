@@ -184,4 +184,32 @@ final class LockdownSettingsTests: XCTestCase {
         LockdownPreviousPrivacy.clear(account: second)
         XCTAssertEqual(LockdownPreviousPrivacy.load(account: first)?.nonContactChats, .everybody)
     }
+
+    func testTheContactsSwitchTakesBackOnlyWhatItLimited() {
+        typealias Rule = SelectivePrivacySettings
+        let everyone = Rule.enableEveryone(disableFor: [:])
+        func privacy(_ calls: Rule, _ invites: Rule, _ messages: GlobalPrivacySettings.NonContactChatsPrivacy) -> AccountPrivacySettings {
+            var global = GlobalPrivacySettings.default
+            global.nonContactChatsPrivacy = messages
+            return AccountPrivacySettings(presence: everyone, groupInvitations: invites, voiceCalls: calls, voiceCallsP2P: everyone, profilePhoto: everyone, forwards: everyone, phoneNumber: everyone, phoneDiscoveryEnabled: true, voiceMessages: everyone, bio: everyone,
+                                          birthday: everyone, giftsAutoSave: everyone, noPaidMessages: everyone, savedMusic: everyone, globalSettings: global, accountRemovalTimeout: 0, messageAutoremoveTimeout: nil)
+        }
+        let bob = TelegramUser(id: EnginePeer.Id(7003), accessHash: nil, firstName: "Bob", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil,
+                               backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let listed = [bob.id: SelectivePrivacyPeer(peer: bob, participantCount: nil)], nobody = Rule.disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false)
+        func contacts(_ always: [EnginePeer.Id: SelectivePrivacyPeer] = [:], never: [EnginePeer.Id: SelectivePrivacyPeer] = [:]) -> Rule { .enableContacts(enableFor: always, disableFor: never, enableForPremium: false, enableForBots: false) }
+        let withoutBob = Rule.enableEveryone(disableFor: listed), price = GlobalPrivacySettings.NonContactChatsPrivacy.paidMessages(StarsAmount(value: 200, nanos: 0))
+        let open = privacy(withoutBob, everyone, .everybody), limited = privacy(contacts(never: listed), contacts(), .requirePremium)
+        let first = LockdownPreviousPrivacy(open, earlier: nil), reopened = privacy(withoutBob, contacts(), .requirePremium)
+        XCTAssertEqual(first.applied(true, to: open), limited)
+        XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first).applied(true, to: reopened), limited)
+        for (now, restored) in [(limited, open), (privacy(nobody, contacts(listed), price), privacy(nobody, contacts(listed), price)), (privacy(nobody, contacts(), .everybody), privacy(nobody, everyone, .everybody))] {
+            XCTAssertEqual(LockdownPreviousPrivacy(reopened, earlier: first).applied(false, to: now), restored)
+        }
+        for messages in [.requirePremium, price] as [GlobalPrivacySettings.NonContactChatsPrivacy] {
+            let before = privacy(everyone, contacts(), messages), previous = LockdownPreviousPrivacy(before, earlier: nil), after = privacy(contacts(), contacts(), messages)
+            XCTAssertEqual(previous.applied(true, to: before), after)
+            XCTAssertEqual(previous.applied(false, to: after), before)
+        }
+    }
 }
