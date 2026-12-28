@@ -7,17 +7,7 @@ import LoomUI
 import XCTest
 @testable import TelegramTheme
 
-final class ThemeTextBadgeTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = ThemeInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class ThemeTextBadgeTests: ThemeInkTestCase {
     func testLabelsDetermineTheBitmapSizeAndKeepTheRimOutside() {
         var palette = LoomTheme.light
         palette.colors["badgeFill"] = PlatformColor(0x0000ff).cgColor

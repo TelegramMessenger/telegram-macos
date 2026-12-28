@@ -7,17 +7,7 @@ import TelegramTheme
 import LoomUI
 import XCTest
 
-final class MediaArtworkTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = ThemeInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class MediaArtworkTests: ThemeInkTestCase {
     func testTwoPassPreviewAndFittedFrame() throws {
         let source = try XCTUnwrap(avatarBackdropImage(size: CGSize(width: 226, height: 127), letters: [], colors: (PlatformColor(0xff0000), PlatformColor(0x0000ff)), scale: 1))
         let preview = TelegramThemeInk.preview
