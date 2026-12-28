@@ -146,6 +146,28 @@ class ScriptTests(unittest.TestCase):
         self.assertRegex(output, r"\| First .*\n\| Second .*")
         self.assertNotIn("Not built without", output)
 
+    def test_explicit_packages_are_reported_once_and_not_as_skipped(self):
+        other = "windows" if tool.PLATFORM == "linux" else "linux"
+        self.record("First", "Broken", engine=["Second", "Crashing"], only={"First": other, "Broken": other})
+        summary = self.root / "summary.md"
+        tool.os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        code, output = self.run_tool("Second", "First", "Second")
+        self.assertEqual(code, 0)
+        self.assertEqual(output.count("Building Second\n"), 1)
+        self.assertLess(output.index("Building Second"), output.index("Building First"))
+        for report in (output, summary.read_text(encoding="utf-8")):
+            self.assertIn("2 of 2 packages build whole.", report)
+            self.assertIn(f"Not made for {tool.PLATFORM.capitalize()}, not built:\n\n- Broken\n", report)
+            self.assertRegex(report, r"Not built without TELEGRAM_ENGINE.*\n\n- Crashing\n")
+
+    def test_explicit_selection_can_leave_no_default_exclusions(self):
+        other = "windows" if tool.PLATFORM == "linux" else "linux"
+        self.record("First", engine=["Second"], only={"First": other})
+        code, output = self.run_tool("First", "Second")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Not made for", output)
+        self.assertNotIn("Not built without", output)
+
     def test_a_part_that_is_left_out_is_named(self):
         listed = {"packages": ["First", "Second"], "engine": [], "blocked": {}, "partial": {"Second": {"needs": "libraries/*/film.h", "skips": "its helper needs the film library"}}}
         (self.root / tool.LIST).write_text(json.dumps(listed))

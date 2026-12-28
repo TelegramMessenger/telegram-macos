@@ -1,36 +1,41 @@
 import Foundation
 import LoomSignalBridge
 import PlatformServices
+import TelegramUtils
 @testable import TelegramStart
 import XCTest
 
 final class StartClosingTests: XCTestCase {
-    func testAnOldProfileClosesToTheTrayAndEachChoiceSetsWhatTheCloseButtonDoes() {
-        let before = UserDefaults.settings.object(forKey: "closeAction"), window = PortableWindow(size: CGSize(width: 400, height: 300))
-        defer { before.map { UserDefaults.settings.set($0, forKey: "closeAction") } ?? UserDefaults.settings.removeObject(forKey: "closeAction") }
-        UserDefaults.settings.removeObject(forKey: "closeAction")
-        var stays: [Bool] = [], hidden = 0
+    private let window = PortableWindow(size: CGSize(width: 400, height: 300)), before = UserDefaults.settings.object(forKey: "closeAction"), asking = AppQuit.asking
+
+    override func setUp() { UserDefaults.settings.removeObject(forKey: "closeAction") }
+
+    override func tearDown() {
+        before.map { UserDefaults.settings.set($0, forKey: "closeAction") } ?? UserDefaults.settings.removeObject(forKey: "closeAction")
+        AppQuit.asking = asking
+    }
+
+    func testEachChoiceSetsWhatTheCloseButtonDoesAndTheAppAsksBeforeItEnds() {
+        var stays: [Bool] = [], hidden = 0, asked = 0, leaves = true
+        AppQuit.asking = { asked += 1; if leaves { $0() } }
         let closing = StartClosing(window, staysInTray: { stays.append($0) }, hide: { hidden += 1 })
-        XCTAssertEqual(stays, [true])
-        XCTAssertNil(window.closeInterceptor)
-        for (action, stay, minimizes) in [(PlatformCloseAction.minimize, false, true), (.quit, false, false), (.tray, true, false)] {
+        XCTAssertEqual(stays, [true], "an old profile closes to the tray")
+        for (action, stay, minimized) in [(PlatformCloseAction.minimize, false, 1), (.quit, false, 0), (.tray, true, 0)] {
             PlatformCloseAction.current = action
             closing.apply()
+            (hidden, asked) = (0, 0)
             XCTAssertEqual(stays.last, stay, action.rawValue)
-            XCTAssertEqual(window.closeInterceptor != nil, minimizes, action.rawValue)
+            for mayLeave in [true, false] {
+                leaves = mayLeave
+                XCTAssertEqual(window.closeInterceptor?(), action == .minimize || !leaves, action.rawValue)
+            }
+            XCTAssertEqual([hidden, asked], [minimized * 2, 2 - minimized * 2], action.rawValue)
         }
-        PlatformCloseAction.current = .minimize
-        closing.apply()
-        XCTAssertEqual(window.closeInterceptor?(), true, "the window stays")
-        XCTAssertEqual(hidden, 1)
         UserDefaults.settings.set("minimise", forKey: "closeAction")
         XCTAssertEqual(PlatformCloseAction.current, .tray, "an unknown word is today's behaviour")
     }
 
     func testAnInterceptorOfAnotherScreenStays() {
-        let before = UserDefaults.settings.object(forKey: "closeAction"), window = PortableWindow(size: CGSize(width: 400, height: 300))
-        defer { before.map { UserDefaults.settings.set($0, forKey: "closeAction") } ?? UserDefaults.settings.removeObject(forKey: "closeAction") }
-        UserDefaults.settings.removeObject(forKey: "closeAction")
         let closing = StartClosing(window, staysInTray: { _ in }, hide: { XCTFail("hidden") })
         var asked = 0
         window.closeInterceptor = { asked += 1; return true }

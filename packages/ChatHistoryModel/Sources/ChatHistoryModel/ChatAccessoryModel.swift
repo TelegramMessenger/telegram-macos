@@ -10,6 +10,9 @@ import TelegramTheme
 import TelegramContext
 import InlineStickerLayer
 
+public protocol InteractionContentClipping: AnyObject {
+    func contentInteractionClip(for stableId: AnyHashable) -> InteractionContentAnchor.Region?
+}
 public struct ChatAccessoryPresentation {
     public fileprivate(set) var background: PlatformColor
     public let colors: PeerNameColors.Colors

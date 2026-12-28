@@ -246,9 +246,14 @@ public class FastSettings {
     }
 
     public static var volumeRate: Float { volume(kVolumeRate) }
-    public static var volumeStoryRate: Float { volume(kStoryVolumeRate) }
+    public static var volumeStoryRate: Float {
+        let rate = volume(kStoryVolumeRate)
+        return rate > 0 ? rate : 0.8
+    }
 
-    public static func setStoryVolumeRate(_ rate: Float) { UserDefaults.settings.set(rate, forKey: kStoryVolumeRate) }
+    public static func setStoryVolumeRate(_ rate: Float) {
+        if rate > 0 { UserDefaults.settings.set(rate, forKey: kStoryVolumeRate) }
+    }
     
     public static func setVolumeRate(_ rate: Float) { UserDefaults.settings.set(rate, forKey: kVolumeRate) }
     

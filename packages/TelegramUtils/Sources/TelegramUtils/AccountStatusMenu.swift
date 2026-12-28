@@ -24,7 +24,7 @@ public extension PlatformStatusMenu {
                 })
             }, isLocked: isLocked, more: more, window: .window(show: L.statusBar.activate, hide: L.statusBar.hide, isShown: isWindowShown, activate: showWindow),
                       notifications: notifications.map { PlatformStatusMenuRow($0.enabled ? L.statusBar.disableNotifications : L.statusBar.enableNotifications, action: $0.toggle) },
-                      quit: PlatformStatusMenuRow(L.statusBar.quit) { Platform.current.application.terminate() })
+                      quit: PlatformStatusMenuRow(L.statusBar.quit) { AppQuit.quit() })
         }
     }
 }

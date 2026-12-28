@@ -544,6 +544,14 @@ public extension LoomNavigationHost {
     func asksBeforeReplacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], then replace: @escaping () -> Void) -> Bool {
         LoomModals.asks(stack.dropFirst(count) + boxes.flatMap(\.screens), then: replace)
     }
+    func asksBeforeClosing(_ window: PlatformWindow, then close: @escaping () -> Void) -> Bool {
+        let boxes = LoomModals.controllers(in: window)
+        if let top = boxes.last, let draft = boxes.first(where: { ($0 as? LoomScreenModal)?.screen.meta["holdsInput"]?.isTruthy == true }) {
+            top.close()
+            if top !== draft || top.modal?.isClosing == false { return true }
+        }
+        return asksBeforeReplacing(under: boxes, then: close)
+    }
     func replacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], dropping: Bool = false, _ replace: @escaping () -> Void) {
         if !asksBeforeReplacing(keeping: count, under: boxes, then: { [weak self] in if dropping { self?.to(index: count - 1) }; replace() }) { replace() }
     }

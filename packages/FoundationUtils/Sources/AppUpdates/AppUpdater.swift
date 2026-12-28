@@ -108,7 +108,7 @@ public final class AppUpdater {
                 try? file.close()
                 guard let self, !self.isStopped else { return }
                 do {
-                    if let error = error ?? failure { throw error }
+                    if let error = error ?? failure { try? manager.removeItem(at: archive); throw error }
                     self.progress(.preparing(item))
                     guard let file = UpdateArchive.openIntact(archive, item: item, publicKey: self.source.publicKey) else {
                         try? manager.removeItem(at: archive)

@@ -377,15 +377,11 @@ final class ChatLoomDrawnServiceAssets: LoomLayeredImageSource {
         return rowForKey(key)
     }
 
-    private static func applicationIcon(size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        return Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: size.width * scale, height: size.height * scale))?.cgImage
-    }
-
     func owns(_ name: String) -> Bool { name == Self.applicationIconName || name.hasPrefix(Self.prefix) }
 
     func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.applicationIconName {
-            update(Self.applicationIcon(size: size, scale: scale), false)
+            update(Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: size.width * scale, height: size.height * scale))?.cgImage, false)
             return nil
         }
         let token = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 1)

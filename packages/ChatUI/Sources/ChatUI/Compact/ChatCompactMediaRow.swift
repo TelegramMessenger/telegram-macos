@@ -97,6 +97,11 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         super.init(size, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
     }
 
+    override func ownerDidUpdate() {
+        super.ownerDidUpdate()
+        (self as? ChatLoomWebpageHost)?.webpageLayout?.historyModel = owner as? ChatLoomHistoryModel
+    }
+
     deinit {
         guard !richStatusSubscriptions.isEmpty else { return }
         Queue.mainQueue().async { [richStatusSubscriptions] in richStatusSubscriptions.forEach { $0.dispose() } }

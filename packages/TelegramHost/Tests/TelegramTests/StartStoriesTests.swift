@@ -7,13 +7,10 @@ final class StartStoriesTests: XCTestCase {
     private var folder = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-stories-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try newFolder()
         let picture = try XCTUnwrap(compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 200, count: 256 * 36))!, quality: 0.9))
         for name in ["photo.jpg", "photo.png"] { try picture.write(to: folder.appendingPathComponent(name)) }
     }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     private func run(_ arguments: [String]) throws -> (status: Int32, texts: Set<String>, log: String) {
         let tree = folder.appendingPathComponent("tree.json"), files = ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]

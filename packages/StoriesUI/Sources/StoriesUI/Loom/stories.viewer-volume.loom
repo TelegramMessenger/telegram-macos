@@ -19,10 +19,12 @@ on pointer(x) {
 on step(direction) {
     volume = min(1, max(0, volume + direction * 0.05))
     emit("change", volume)
+    emit("keep", volume)
 }
 
 on release() {
     emit("change", volume)
+    emit("keep", volume)
 }
 
 ZStack(alignment: .topLeading) {

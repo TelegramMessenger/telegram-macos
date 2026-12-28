@@ -21,15 +21,11 @@ final class CallLoopbackTests: CallTestCase {
         let lock = NSLock()
         queue.sync {
             caller.instance?.tapAudio { source, rate, samples in
-                lock.lock()
-                caller.tapped[source, default: 0] += samples.count / 2 * 48_000 / rate
-                lock.unlock()
+                lock.withLock { caller.tapped[source, default: 0] += samples.count / 2 * 48_000 / rate }
             }
         }
         XCTAssertTrue(wait(20, [caller, callee]) {
-            lock.lock()
-            defer { lock.unlock() }
-            return callee.strength(of: 440) > 3_000 && caller.tapped[0, default: 0] > 24_000 && caller.tapped[1, default: 0] > 24_000
+            lock.withLock { callee.strength(of: 440) > 3_000 && caller.tapped[0, default: 0] > 24_000 && caller.tapped[1, default: 0] > 24_000 }
         })
         queue.sync { caller.instance?.setMuted(true) }
         XCTAssertTrue(wait(10, [caller, callee]) {

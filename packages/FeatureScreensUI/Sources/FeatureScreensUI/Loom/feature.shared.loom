@@ -6,8 +6,8 @@ func passcodeInfo(overrides, desktop) {
     let text = l10n("PasscodeController.Text")
     let key = find(overrides, item => item.id == "lock_passcode")?.key
     return desktop ? l10n("PrivacySettings.Desktop.PasscodeInfo")
+        : key == "" || keyNames.touchOnly() ? (split(text, "\n\n")[1] ?? "")
         : key == nil ? keyLabel(text)
-        : key == "" ? (split(text, "\n\n")[1] ?? "")
         : replace(text, "⌘ + L", keyNames.shortcutLabel(key))
 }
 

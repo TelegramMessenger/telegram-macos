@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
+"""Compare rich rows with the last Swift-only layout. Requires abe8be161 in local Git history."""
 import math, pathlib, random, re, struct, subprocess, sys, tempfile
 
 here = pathlib.Path(__file__).resolve().parent
-source = here.parent.parent / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageV2Layout.swift"
+source = (
+    "abe8be161dc45d21a405f7cf8e652b3e75714224:"
+    "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageV2Layout.swift"
+)
 names = [
     "private let instantPageBlockButtonHeightV2", "private let instantPageBlockButtonSpacingV2",
     "private let instantPageBlockButtonsPerRowV2", "private struct InstantPageV2BlockSpacing",
@@ -124,7 +128,7 @@ if sink == 1 { print(sink) }
 '''
 
 def extract():
-    lines = source.read_text().split("\n")
+    lines = subprocess.check_output(["git", "show", source], cwd=here, encoding="utf-8").split("\n")
     parts = []
     for name in names:
         start = next(i for i, l in enumerate(lines) if l.startswith(name))

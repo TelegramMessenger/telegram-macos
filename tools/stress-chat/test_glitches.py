@@ -110,6 +110,35 @@ class DetectorTests(unittest.TestCase):
         hit, = self.findings(frames)
         self.assertEqual((hit["id"], hit["fault"]), (2, "blank row"))
 
+    def test_missing_row_tracks_the_history_in_both_directions(self):
+        for step in (4, -4):
+            with self.subTest(step=step):
+                frames = [sample(i) for i in range(3)]
+                for i, frame in enumerate(frames):
+                    frame.offset = 200 + step * i
+                    for row in frame.rows.values():
+                        row.y += step * i
+                del frames[1].rows[2]
+                hit, = self.findings(frames)
+                self.assertEqual((hit["fault"], hit["id"]), ("blank row", 2))
+                self.assertEqual(hit["images"], ["0.jpg", "1.jpg", "2.jpg"])
+
+    def test_scrolling_gap_needs_a_visible_unoccupied_row(self):
+        for case in ("offscreen", "replacement", "reflow", "no offset"):
+            with self.subTest(case=case):
+                frames = [sample(i, moving=True) for i in range(3)]
+                for i, frame in enumerate(frames):
+                    if case != "no offset":
+                        frame.offset = 200 + 4 * i
+                missing = frames[1].rows.pop(2)
+                if case == "offscreen":
+                    frames[1].offset = 50
+                elif case == "replacement":
+                    frames[1].rows[4] = Row(4, "text", missing.y, missing.height, missing.patch)
+                elif case == "reflow":
+                    frames[2].rows[2].y += 16
+                self.assertNotIn("blank row", [hit["fault"] for hit in self.findings(frames)])
+
     def test_unpaced_captures_are_not_display_timing(self):
         frames = [sample(i * 120) for i in range(4)]
         for frame in frames:
@@ -140,6 +169,35 @@ class DetectorTests(unittest.TestCase):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_static_stickers_keep_picture_checks_without_motion_warnings(self):
+        import shutil
+
+        if not shutil.which("ffmpeg"):
+            self.skipTest("This test encodes injected frames with ffmpeg")
+        w, h = glitches.WIDTH, glitches.HEIGHT
+        checker = bytes(25 + 95 * ((i // 12 + i // w // 12) % 2) for i in range(w * h))
+        with tempfile.TemporaryDirectory() as path:
+            frames = Path(path)
+            fade = b"".join(bytes(value + step * 7 for value in checker) for step in range(13))
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-filter_threads", "1", "-f", "rawvideo", "-s", f"{w}x{h}",
+                            "-pix_fmt", "gray", "-i", "pipe:0", "-threads", "1", "-start_number", "0", str(frames / "%d.jpg")],
+                           input=fade + bytes(w * h), check=True)
+            plan = [dict(kind="stickers", style=style) for style in ("static", "animated", "video")] + [dict(kind="stickers")]
+            rows = [[n, 52 * n - 48, 48, 20, 0, 120, 48] for n in range(1, 5)]
+            tiles = [[5, 212, 48, 20, 0, 120, 48, False]]
+            images = [min(i, 12) for i in range(70)] + [0, 0, 13, 0, 12, 0]
+            samples = [[i / 120] + [0] * 7 + [dict(rows=rows, tiles=tiles, image=f"{image}.jpg", bounds=[0, 0, w, h, w, h])]
+                       for i, image in enumerate(images)]
+            detector = Detector()
+            for frame in glitches.decode(samples, frames, plan):
+                detector.add(frame)
+            for n in range(1, 6):
+                faults = {hit["fault"] for hit in detector.findings if hit["id"] == n}
+                expected = {"black picture", "flash"}
+                if n in (2, 3, 4):
+                    expected.update(("animation stopped", "animation restarted"))
+                self.assertEqual(faults, expected, n)
+
     def test_incomplete_capture_is_rejected_before_decoding(self):
         import tempfile
         from pathlib import Path
@@ -273,6 +331,17 @@ class ReplayTests(unittest.TestCase):
             glitches.analyze(folder, trace(True))
             self.assertEqual(first, report.read_bytes())
 
+            photo = frames / "black.jpg"
+            intact = photo.read_bytes()
+            for truncated in (intact[:-2], intact[:len(intact) // 2]):
+                with self.subTest(length=len(truncated)):
+                    photo.write_bytes(truncated)
+                    with self.assertRaises(ValueError):
+                        glitches.analyze(folder, trace(True))
+                    self.assertEqual(report.read_bytes(), first)
+                    self.assertEqual((evidence / "during.jpg").read_bytes(), intact)
+            photo.write_bytes(intact)
+
             resized = trace(False)
             _, samples = resized["groups"][0]
             samples[0][8]["bounds"] = [0, 0, w, h, w + 8, h]
@@ -283,6 +352,14 @@ class ReplayTests(unittest.TestCase):
 
 class DecodeTests(unittest.TestCase):
     def test_error_between_frames_is_raised_and_the_decoder_stops(self):
+        self.check_decoder_stops({"image": "frame.jpg", "rows": []}, 1, KeyError, "bounds")
+
+    def test_excess_output_is_rejected_while_the_writer_is_still_feeding_frames(self):
+        size = [glitches.WIDTH, glitches.HEIGHT]
+        meta = {"image": "frame.jpg", "rows": [], "bounds": [0, 0, *size, *size]}
+        self.check_decoder_stops(meta, 2, ValueError, "more frames")
+
+    def check_decoder_stops(self, meta, copies, error, message):
         start = subprocess.Popen
         decoders, hung = [], []
 
@@ -297,12 +374,13 @@ class DecodeTests(unittest.TestCase):
             decoders[0].kill()
 
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "frame.jpg").write_bytes(bytes(glitches.WIDTH * glitches.HEIGHT))
-            sample = [0, 0, 0, 0, [], [], 0, 1, {"image": "frame.jpg", "rows": []}]  # no "bounds"
+            frame = b"\xff\xd8" + bytes(glitches.WIDTH * glitches.HEIGHT - 4) + b"\xff\xd9"
+            (Path(folder) / "frame.jpg").write_bytes(frame * copies)
+            sample = [0, 0, 0, 0, [], [], 0, 1, meta]
             watchdog = threading.Timer(10, stop_hung_decoder)
             watchdog.start()
             try:
-                with patch.object(glitches.subprocess, "Popen", side_effect=echo), self.assertRaises(KeyError):
+                with patch.object(glitches.subprocess, "Popen", side_effect=echo), self.assertRaisesRegex(error, message):
                     list(glitches.decode([sample] * 40, Path(folder), []))
             finally:
                 watchdog.cancel()

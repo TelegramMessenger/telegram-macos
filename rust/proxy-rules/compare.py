@@ -5,8 +5,7 @@ import sys
 from pathlib import Path
 
 crate = Path(__file__).resolve().parent
-repository = crate.parents[1]
-services = repository / "packages/PlatformServices/Sources"
+services = "abe8be161dc45d21a405f7cf8e652b3e75714224:packages/PlatformServices/Sources/"
 
 driver = r"""
 extension SystemProxyTarget {
@@ -87,10 +86,14 @@ if CommandLine.arguments.count > 1 {
 """
 
 
+def source(path):
+    return subprocess.check_output(["git", "show", services + path], cwd=crate, encoding="utf-8")
+
+
 def swift_source():
-    proxy = (services / "PlatformServices/SystemProxy.swift").read_text(encoding="utf-8")
-    bypass = (services / "PlatformServices/SystemProxyBypass.swift").read_text(encoding="utf-8")
-    windows = (services / "PlatformWindows/WindowsSystemProxy.swift").read_text(encoding="utf-8")
+    proxy = source("PlatformServices/SystemProxy.swift")
+    bypass = source("PlatformServices/SystemProxyBypass.swift")
+    windows = source("PlatformWindows/WindowsSystemProxy.swift")
     parse = windows[windows.index("    public static func parseProxyString") : windows.index("    private static func makeSystemHost")]
     return "\n".join([
         proxy[: proxy.index("public protocol PlatformSystemProxy")],
@@ -187,7 +190,7 @@ def timed_cases():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compare the Swift proxy rules with the Rust ones")
+    parser = argparse.ArgumentParser(description="Compare the Swift proxy rules with the Rust ones. Requires abe8be161 in local Git history.")
     parser.add_argument("out", type=Path, help="folder for the programs")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--count", type=int, default=400_000)

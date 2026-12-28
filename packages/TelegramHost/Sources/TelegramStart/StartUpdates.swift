@@ -75,10 +75,12 @@ final class StartUpdates {
         case .downloadUpdate where source == nil: execute(inapp: .external(link: websiteURL.absoluteString, false))
         case .checkUpdate, .downloadUpdate: updater?.check()
         case .installUpdate, .installUpdateWithNotes:
-            guard let ready, !isInstalling, updater?.beginInstall(readyBuild) != false else { return }
-            isInstalling = true
-            state.set(LoomAppUpdate(status: "installing"))
-            installAppUpdate(version: ready.version, notes: ready.text, withNotes: action == .installUpdateWithNotes, accounts: accounts, install: install)
+            AppQuit.asking { [self] in
+                guard let ready, !isInstalling, updater?.beginInstall(readyBuild) != false else { return }
+                isInstalling = true
+                state.set(LoomAppUpdate(status: "installing"))
+                installAppUpdate(version: ready.version, notes: ready.text, withNotes: action == .installUpdateWithNotes, accounts: accounts, install: install)
+            }
         default: break
         }
     }

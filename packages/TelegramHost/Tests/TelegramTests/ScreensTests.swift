@@ -18,12 +18,7 @@ final class ScreensTests: XCTestCase {
     private let signIn = "Log in to Telegram by QR Code"
     private var folder = URL(fileURLWithPath: "/")
 
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try newFolder() }
 
     private var tree: URL { folder.appendingPathComponent("tree.json") }
 
@@ -75,7 +70,7 @@ final class ScreensTests: XCTestCase {
         return page
     }
 
-    func testRepeatedEscapeAndArrowCycleKeepsChatPaneSynchronized() throws {
+    func testAnArrowAfterEscapeGoesOnFromTheClosedChat() throws {
         let result = try run([
             "--sample", folder.path,
             "--open", "chat.screen", "--peer", "7770002",
@@ -83,13 +78,11 @@ final class ScreensTests: XCTestCase {
             "--commit", "boundary", "--wait", "2",
             "--key", "escape", "--wait", "1",
             "--key", "down", "--wait", "1",
-            "--key", "return", "--wait", "2",
-            "--key", "escape", "--wait", "1",
-            "--key", "down", "--wait", "1"
+            "--key", "return", "--wait", "2"
         ], environment: ["TG_OFFLINE_SEED_MESSAGES": "1"])
         XCTAssertEqual(result.status, 0, result.log)
         let row = result.elements.first { $0["id"] as? String == "cp4302737596.4302737596.-1" }
-        XCTAssertEqual(row?["selected"] as? Bool, true, "Message Lab should remain the selected row")
+        XCTAssertEqual(row?["selected"] as? Bool, true, "Message Lab stands below the closed chat")
         XCTAssertTrue(result.elements.contains {
             ($0["id"] as? String == "screen.header") && (($0["visible"] as? Bool) == true)
         }, "selected chat has no visible chat pane")
@@ -406,9 +399,7 @@ final class ScreensTests: XCTestCase {
     }
 
     func testGeneralSettingsLeaveOutForceTouch() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try newFolder()
         let page = try page("--sample", folder.path, "--open", "settings.general", shows: "Show Icon in System Tray")
         XCTAssertEqual(page.filter { $0.uppercased().contains("FORCE TOUCH") }, [])
     }

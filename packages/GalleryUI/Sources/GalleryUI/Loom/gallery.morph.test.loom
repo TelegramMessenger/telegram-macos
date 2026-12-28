@@ -12,10 +12,10 @@ test "Centre shifts start and end on the anchored frames" {
 }
 
 test "A run places the page and copy placeholders" {
-    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true])
+    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true, ["x": 0, "y": 0, "w": 900, "h": 700]])
     expect(element("galleryMorphPage").exists && element("galleryMorphCopy").exists)
     expect(state("generation") == 1)
-    handle("run", args: [["x": 100, "y": 50, "w": 400, "h": 300], ["x": 10, "y": 20, "w": 40, "h": 30], false])
+    handle("run", args: [["x": 100, "y": 50, "w": 400, "h": 300], ["x": 10, "y": 20, "w": 40, "h": 30], false, ["x": 0, "y": 0, "w": 900, "h": 700]])
     expect(state("generation") == 2 && !state("opening"))
 }
 
@@ -28,9 +28,17 @@ test "Turning back starts where the opening is, keeps its speed and ends at the 
 }
 
 test "Turning back restarts the flight and a new run forgets it" {
-    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true])
+    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true, ["x": 0, "y": 0, "w": 900, "h": 700]])
     handle("turnBack", args: [0.1])
     expect(state("generation") == 2 && state("turned") == 0.1 && state("opening"))
-    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true])
+    handle("run", args: [["x": 10, "y": 20, "w": 40, "h": 30], ["x": 100, "y": 50, "w": 400, "h": 300], true, ["x": 0, "y": 0, "w": 900, "h": 700]])
     expect(state("turned") == nil)
+}
+
+test "A picture flying back stays within the history below the header" {
+    expect(shownLength(300, 200, 0, 600) == 200 && shownShift(300, 200, 0, 600) == 0)
+    expect(shownLength(500, 200, 0, 600) == 100 && shownShift(500, 200, 0, 600) == -50)
+    expect(shownLength(620, 40, 0, 600) == 0)
+    handle("run", args: [["x": 100, "y": 100, "w": 400, "h": 300], ["x": 10, "y": 500, "w": 200, "h": 200], false, ["x": 0, "y": 0, "w": 900, "h": 600]])
+    expect(state("within")["h"] == 600)
 }

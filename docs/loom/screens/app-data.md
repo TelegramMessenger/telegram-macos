@@ -106,7 +106,7 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `app.update()` | The app updater: `{status, error, downloadedBytes, totalBytes, version, text}`, status `checking`, `failed`, `downloading`, `uptodate`, `unarchiving`, `ready` or `installing`; never delivers in App Store builds |
 | `lockdown.state()` | Lockdown Mode on this Mac: `{enabled, rules: [{id, supported, rule, defaultRule}]}` in category order, following every change. Works without an account |
 | `videoRecorder.status()`, `duration(active)`, `previewCommands()`, and recorder actions | Scoped local video-message capture session (`LoomVideoRecorderHost`) at app scope |
-| `lockdown.privacy(load)` | `{voiceCallsEveryone, groupInvitationsEveryone, nonContactChatsEverybody}` of the account; nil while `load` is false (pass `lockdown.state().enabled`) and until loaded; follows `lockdown.setContactsOnly` |
+| `lockdown.privacy(load)` | `{voiceCallsEveryone, groupInvitationsEveryone, nonContactChatsEverybody, nonContactChatsNeedPremium}` of the account (the last: chats are open and can't be limited without Premium); nil while `load` is false (pass `lockdown.state().enabled`) and until loaded; follows `lockdown.setContactsOnly` |
 
 Both paged reads return `{items, nextCursor}`. Start without a cursor. Pass the opaque `nextCursor` back to the same read with the same chat or folder for the next older page. A nil cursor in the reply marks the end. The default limit is 50, capped at 200. A page stays live until its arguments change or the screen closes. When combining live pages, deduplicate by id and refresh older pages if a boundary moves. Hidden chats return nil for history and unread counts and are omitted from pages of chats.
 

@@ -943,7 +943,8 @@ class TelegramPackageTests(unittest.TestCase):
         for system, codec in (("Linux", "calls/x64"), ("Windows", "calls/x64"), ("Darwin", None)):
             with self.subTest(system), patch.object(build, "SYSTEM", system), patch.object(build, "call_engine", return_value=Path("calls/x64/lib")):
                 self.assertEqual(build.variables("engine").get("VOICE_OPUS_LIBRARY"), codec)
-                self.assertEqual("call_media.dll" in {file.name for file in build.files(Path("engine"))}, system == "Windows")
+                libraries = {"call_media.dll", "loom_media.dll", "tinyasr.dll", "tlottie.dll"}
+                self.assertEqual(libraries & {file.name for file in build.files(Path("engine"))}, libraries if system == "Windows" else set())
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
@@ -1849,6 +1850,22 @@ class LinuxPackageTests(unittest.TestCase):
                 entry.unlink()
                 self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
                 self.assertFalse(entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_a_moved_menu_entry_reads_spaces_around_equals_in_its_own_section(self):
+        entry = self.installed("First copy")
+        original = entry.read_bytes().replace(b"\n", b"\r\n")
+        extra = b"[Desktop Action Open]\r\nExec = other\r\nIcon = other\r\n"
+        spaced = original.replace(b"Exec=", b"Exec = ").replace(b"Icon=", b"Icon\t=\t")
+        first = self.output
+        self.output = first.rename(self.root / "Moved copy")
+        for duplicate in (b"TryExec=/other\r\n", b""):
+            with self.subTest(duplicate=duplicate):
+                written = spaced + duplicate + extra
+                entry.write_bytes(written)
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                moved = original.replace(os.fsencode(first), os.fsencode(self.output))
+                self.assertEqual(entry.read_bytes(), written if duplicate else moved + extra)
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_the_menu_follows_a_move_when_the_old_path_is_no_longer_a_program(self):

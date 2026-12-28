@@ -1100,9 +1100,8 @@ extension ChatLoomDrawnRichTextReveal {
 
     static func pieceId(_ piece: ChatLoomDrawnRichTextContent.Piece) -> String? {
         switch piece {
-        case let .element(element): return element.id
+        case let .element(element), let .group(element, _): return element.id
         case let .text(_, _, id): return id
-        case let .group(element, _): return element.id
         case .anchor: return nil
         }
     }

@@ -164,8 +164,9 @@ def main(argv=None):
         bridge_prefix = options.prefix
     listed = json.loads((ROOT / LIST).read_text(encoding="utf-8"))
     engine = bool(os.environ.get("TELEGRAM_ENGINE"))
-    foreign = [name for name, platform in listed.get("only", {}).items() if platform != PLATFORM]
-    names = options.packages or [name for name in (whole(listed) if engine else listed["packages"]) if name not in foreign]
+    requested = list(dict.fromkeys(options.packages))
+    foreign = [name for name, platform in listed.get("only", {}).items() if platform != PLATFORM and name not in requested]
+    names = requested or [name for name in (whole(listed) if engine else listed["packages"]) if name not in foreign]
     if unknown := [name for name in names if not (ROOT / "packages" / name / "Package.swift").is_file()]:
         parser.error(f"no such package: {', '.join(unknown)}")
     if lost := removed(recorded(options.base), whole(listed)) if options.base else []:
@@ -196,8 +197,9 @@ def main(argv=None):
     lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items() if name not in names or name in failed]
     if foreign:
         lines += ["", f"Not made for {PLATFORM.capitalize()}, not built:", "", f"- {', '.join(foreign)}"]
-    if not engine:
-        lines += ["", "Not built without TELEGRAM_ENGINE, the folder of tools/engine/stage.py:", "", f"- {', '.join(listed['engine'])}"]
+    needs_engine = [name for name in listed.get("engine", []) if name not in requested]
+    if not engine and needs_engine:
+        lines += ["", "Not built without TELEGRAM_ENGINE, the folder of tools/engine/stage.py:", "", f"- {', '.join(needs_engine)}"]
     lines += ["", f"Failed: {', '.join(failed)}. {RULE}"] if failed else []
     print("\n".join(lines))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
