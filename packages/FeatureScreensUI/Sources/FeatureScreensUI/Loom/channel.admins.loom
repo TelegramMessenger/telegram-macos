@@ -106,7 +106,7 @@ SettingsPage(ready: isReady(data), sections: [
         ["kind": "action", "id": "add", "title": l10n("Admins.AddAdmin")]]],
     ["hidden": !hasEvents(data), "tight": true, "footer": antispamShown(data) ? l10n("ChannelAdmins.AggressiveAntiSpam.Info") : nil, "rows": [
         ["kind": "link", "id": "events", "title": l10n("ChannelAdmins.RecentActions")],
-        ["kind": "switch", "id": "antispam", "title": l10n("ChannelAdmins.AggressiveAntiSpam"), "on": localAntispam ?? data.antispamOn, "pending": antispamBusy, "hidden": !antispamShown(data)]]],
+        ["kind": "switch", "id": "antispam", "title": l10n("ChannelAdmins.AggressiveAntiSpam"), "on": localAntispam ?? data.antispamOn, "pending": antispamBusy, "controlled": true, "hidden": !antispamShown(data)]]],
     ["hidden": !canSign(data), "gap": data.canAdd || hasAdmins() ? sectionGap : 0, "tight": true, "footer": signed() ? l10n("PeerInfo.SignMessagesAndShowAuthor.Desc") : l10n("PeerInfo.SignMessages.Desc"), "rows": [
         ["kind": "switch", "id": "sign", "title": l10n("PeerInfo.SignMessages"), "on": signed()],
         ["kind": "switch", "id": "show", "title": l10n("PeerInfo.ShowAuthorProfiles"), "on": showOn(localShow, data.showProfile), "hidden": !signed()]]]
