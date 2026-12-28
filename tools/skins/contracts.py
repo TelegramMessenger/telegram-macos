@@ -34,10 +34,12 @@ def registry(data):
                 default = raw_default[1:]
             else:
                 default = raw_default
-            if param_name != "variant" and default in ("", "nil"):
+            if param_name != "variant" and (raw_default == "nil" or default == ""):
                 continue
             if default not in allowed_values.get(param_name, []):
                 raise ValueError(f"{name}: invalid default {param_name} {default}")
+        if not isinstance(entry.get("protected", False), bool):
+            raise ValueError(f"{name}: protected must be a boolean")
         if "base" not in entry:
             if "variant" in entry or "map" in entry or "content" in entry:
                 raise ValueError(f"{name}: missing base")
@@ -62,7 +64,10 @@ def registry(data):
             raise ValueError(f"{name}: unknown source parameter")
         targets = [mapping.get(key, key) for key in parameters]
         if "variant" in entry:
-            if not isinstance(entry["variant"], str) or not re.fullmatch("[a-zA-Z_][a-zA-Z_0-9]*", entry["variant"]) or entry["variant"] not in base.get("allowedValues", {}).get("variant", []):
+            base_allowed = base.get("allowedValues", {})
+            if not isinstance(base_allowed, dict):
+                raise ValueError(f"{entry['base']}: expected an allowedValues object")
+            if not isinstance(entry["variant"], str) or not re.fullmatch("[a-zA-Z_][a-zA-Z_0-9]*", entry["variant"]) or entry["variant"] not in base_allowed.get("variant", []):
                 raise ValueError(f"{name}: unknown variant {entry['variant']}")
             targets.append("variant")
         allowed = arguments(base)
