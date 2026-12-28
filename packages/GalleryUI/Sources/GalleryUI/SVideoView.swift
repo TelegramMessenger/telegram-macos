@@ -101,7 +101,7 @@ public class SVideoView: LoomHostView {
         switch event.kind {
         case .mouseDown:
             controlsMouseTracking = false
-            guard event.hostWindow === window, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
+            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, let library = videoPlayback, !library.isPipMode, let loomView = library.loomView, containsControls(at: event.locationInWindow) else { return false }
             controlsMouseTracking = true
             loomView.deliver(event)
             return true
