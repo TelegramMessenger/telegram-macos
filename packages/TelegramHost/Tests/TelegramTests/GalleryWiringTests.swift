@@ -32,12 +32,6 @@ final class GalleryWiringTests: XCTestCase {
         func hasSheetOrMenu(_: LoomViewWindow) -> Bool { false }
     }
 
-    private final class OneScreen: PlatformScreens {
-        let main: PlatformScreen? = PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)
-        var all: [PlatformScreen] { main.map { [$0] } ?? [] }
-        func observeParameters(_: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
     private final class Folders: DesktopWorkspace {
         private(set) var shown: [URL] = []
         override func activateFileViewerSelecting(_ urls: [URL]) { shown += urls }
@@ -232,14 +226,17 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
-    func testClosingTheFullScreenWindowOfAVideoGivesTheVideoBackToTheViewer() throws {
-        try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: OneScreen())) { screens, context in
-            let window = try open(Self.video, context, on: screens)
-            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: 3, location: .zero))
-            let film = try XCTUnwrap(screens.shown.last)
-            XCTAssertFalse(film === window)
-            XCTAssertTrue(closes(film))
-            XCTAssertTrue(film.root.subviews.isEmpty)
+    func testLeavingFullScreenGivesTheVideoBackToTheViewer() throws {
+        let displays = [PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)]
+        try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: displays, readLayout: { displays }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }))) { screens, context in
+            let window = try open(Self.video, context, on: screens), shown = screens.shown.count, films = { window.root.subviews.compactMap { $0 as? SVideoView } }
+            let press = { (key: KeyboardKey) in window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: key.rawValue, location: .zero)) }
+            press(.F)
+            XCTAssertEqual([screens.shown.count, window.isFullScreen ? 1 : 0], [shown, 1])
+            XCTAssertEqual(films().map(\.frame), [window.root.bounds])
+            press(.Escape)
+            XCTAssertTrue(films().isEmpty)
+            XCTAssertTrue(window.isVisible)
             XCTAssertTrue(closes(window))
         }
     }
