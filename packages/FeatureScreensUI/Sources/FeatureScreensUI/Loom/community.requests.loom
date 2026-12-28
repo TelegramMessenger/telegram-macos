@@ -134,11 +134,10 @@ FormPage(sections: [
     slot section(s) {
         if s.id == "approval" {
             Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
+        } else if !data.hasLoadedOnce {
+            Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
         } else if !loaded() {
-            let loading = !data.hasLoadedOnce
-            Label(l10n(loading ? "CommunityRequests.Loading" : "CommunityRequests.Empty"), role: "footnote")
-                .padding(h: 34, top: 16, bottom: 14)
-                .id(loading ? "loading" : "empty")
+            Label(l10n("CommunityRequests.Empty"), role: "footnote").padding(h: 34, top: 16, bottom: 14).id("empty")
         } else {
             let suggestion = l10n("CommunityRequests.SuggestsGroupSuffix")
             let actions = [l10n("CommunityRequests.Decline"), l10n("CommunityRequests.Add")]
