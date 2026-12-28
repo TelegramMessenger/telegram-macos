@@ -484,6 +484,13 @@ class EngineTests(FolderTests):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
 
+    def test_manifest_escapes_quotes_and_backslashes_in_services_path(self):
+        unusual = self.root / 'Telegram "next"' / r'sub\dir'
+        with patch.object(stage, "SERVICES", unusual):
+            rendered = stage.manifest()
+        expected = unusual.resolve().as_posix().replace("\\", "\\\\").replace('"', '\\"')
+        self.assertIn(stage.SERVICES_PACKAGE + expected + '"', rendered)
+
     def test_restaging_a_hardlinked_copy_preserves_the_original_stage(self):
         recorded = self.put("engine.patch")
         first, second = self.root / "first", self.root / "second"
@@ -664,6 +671,14 @@ class SchemeTests(FolderTests):
             self.put("sources/TelegramApi/swift_scheme.tl", data)
             self.generate()
         self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+    def test_stale_scheme_stamps_the_old_output_once(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with patch.object(stage, "source_stamp", wraps=stage.source_stamp) as stamped:
+            self.generate()
+        self.assertEqual(stamped.call_count, 2)
 
     def test_swifttl_build_passes_an_explicit_job_limit(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
