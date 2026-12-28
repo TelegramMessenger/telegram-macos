@@ -38,6 +38,7 @@ state limit = 11
 state opened = nil
 state canSave = true
 state button = ["loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
 func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? floor(limit / 2) : maximum, limit))
 func boostLevel() = boost?.status?.level
@@ -154,6 +155,9 @@ func chosen() {
     return count(reactions) > 0 ? reactions : "empty"
 }
 
+func choices() = ["allowed": chosen(), "maximum": maximum, "paid": paidSetting(enabled ? selected() : [])]
+func hasDraft() = canSave && opened != nil && choices() != opened
+
 on change(name) {
     if name == "reactionsMaxConfig" && reactionsMaxConfig != nil {
         limit = max(1, reactionsMaxConfig)
@@ -175,7 +179,7 @@ on change(name) {
             offset += length
         }
         entities = runs
-        opened = ["allowed": chosen(), "maximum": maximum, "paid": paidSetting(enabled ? selected() : [])]
+        opened = choices()
     }
 }
 
