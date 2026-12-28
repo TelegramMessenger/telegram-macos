@@ -744,6 +744,15 @@ final class Host {
         self.assertIn(f"| {rendered} | 1: `a` |", report.splitlines())
         self.assertIn(f"| `a` | yes | one text: “{rendered}” |  |  |  |  |", report.splitlines())
 
+    def test_the_saved_report_keeps_lf_line_endings_on_every_system(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "report.md"
+            pages.save(target, "| a |\n| b |\n")
+            self.assertEqual(target.read_bytes(), b"| a |\n| b |\n")
+            with patch.object(Path, "write_text") as write:
+                pages.save(target, "x\ny")
+            write.assert_called_once_with("x\ny", encoding="utf-8", newline="\n")
+
     def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
         requests, lists = [{"id": "a"}, {"id": "b"}], []
 
