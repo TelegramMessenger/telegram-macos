@@ -2122,7 +2122,7 @@ private final class PreviewSenderSession {
         let text = String(state.inputText[range])
         let input: ChatPresentationInputQuery = types.contains(.emoji) || types.contains(.emojiFast)
             ? .emoji(text, firstWord: !types.contains(.emoji)) : .mention(query: text, includeRecent: false)
-        let query = chatContextQueryForSearchMention(chatLocations: [chat.chatLocation], input, currentQuery: suggestionQuery.current, context: context, filter: .filterSelf(includeNameless: true, includeInlineBots: false))
+        let query = chatContextQueryForSearchMention(chatLocations: [chat.chatLocation], input, currentQuery: suggestionQuery.current, context: context, excludeSelf: true)
         suggestionQuery.subscribe(query) { [weak self] transform in
             guard let self else { return }
             self.applySuggestions(transform(self.suggestionResult))

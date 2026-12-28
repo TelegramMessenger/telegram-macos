@@ -408,7 +408,7 @@ public final class ChatInteraction {
     
     private typealias StoredDraft = (owner: ObjectIdentifier, key: ChatRichTextDraftKey, state: ChatInterfaceState, isTaken: Bool, previous: SavedDraft)
     private static let storedDrafts = ValuePipe<StoredDraft>()
-    private var missedDraft: StoredDraft?
+    private var missedDraft: StoredDraft?, isRestored = false
     private let composerUpdates = MetaDisposable()
     private var savesComposer = true
 
@@ -1551,9 +1551,17 @@ public final class ChatInteraction {
     private func share(_ state: ChatInterfaceState, previous: SavedDraft) { Self.storedDrafts.putNext((ObjectIdentifier(self), richTextDraftKey, state, drafts.isTaken, previous)) }
 
     private func follow(_ draft: StoredDraft) {
-        guard draft.owner != ObjectIdentifier(self), draft.key == richTextDraftKey, storesDraft, richTextDraft == nil, !isPreparingForwardSend else { return }
+        guard draft.owner != ObjectIdentifier(self), draft.key == richTextDraftKey, storesDraft else { return }
+        guard isRestored else { return missedDraft = draft }
+        guard richTextDraft == nil, !isPreparingForwardSend else { return }
         missedDraft = drafts.sendWindow() == nil ? nil : draft
         if missedDraft == nil, drafts.stored == draft.previous, drafts.stored == SavedDraft(presentation.interfaceState) { adopt(draft) }
+    }
+
+    public func didRestore() {
+        isRestored = true
+        if let missedDraft, !hasUnsavedDraft { adopt(missedDraft) }
+        missedDraft = nil
     }
 
     private func adopt(_ draft: StoredDraft) {
@@ -1611,9 +1619,10 @@ public final class ChatInteraction {
         case .nothing: return
         case .cancel: return modifyDisposable.set(nil)
         case .keep:
+            guard isRestored else { return }
             let kept = draft.input.inputText.isEmpty || drafts.isTaken ? nil : interfaceState.synchronizeableInputState
             s = context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId) |> mapToSignal { store($0?.synchronizeableInputState ?? kept) }
-            if mode != .preview, presentation.interfaceState.timestamp != 0 { share(interfaceState, previous: drafts.stored) }
+            if mode != .preview { share(interfaceState, previous: drafts.stored) }
         case let .save(wait): if wait > 0 { s = s |> delay(wait, queue: Queue.mainQueue()) }
         }
         
