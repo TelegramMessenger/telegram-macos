@@ -1,23 +1,63 @@
 import Foundation; import ImageDecodeXPC
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI; import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramUtils
 
-final class DialogAvatars: LoomBoundLibrary {
-    private let images: LoomImageSource
+final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
+    private let context: any AccountContextProtocol
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
-        images = ChatListLoomRows.dialogAvatars(context)
+        self.context = context
     }
-    func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
+    func bind(_ screen: inout LoomScreenConfiguration) { screen.images = ChatListLoomRows.dialogAvatars(context) }
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .savedDialogs = read.fields else { return nil }
+        let context = self.context, account = context.account
+        let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
+        let updates = combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue |> map { update, visibility -> LoomAppDataUpdate in
+            let list = visibility.apply(to: update.list)
+            let rows = list.items.map { item -> Value in
+                .record(ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() }, renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context))
+            }
+            let peers = list.items.compactMap { $0.renderedPeer.peer?._asPeer() }
+            return LoomAppDataUpdate(["ready": true, "items": .list(rows), "accountPeerId": .peerKey(account.peerId), "privateSpace": .bool(visibility.isPrivate), "clock": ChatListRowItem.dialogClock], native: peers)
+        }
+        return (updates |> deliverOnMainQueue).start(next: emit).dispose
+    }
+
+    func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        Self.performSaved(action, backend, context: context)
+    }
+
+    static func performSaved(_ action: LoomActionRequest, _ backend: LoomAppDataAccountBackend, context: any AccountContextProtocol) -> Bool {
+        let inputId: String
+        switch action.fields {
+        case .unhideSaved(let id), .deleteSaved(let id): inputId = id
+        default: return false
+        }
+        guard !context.isFrozen, let id = backend.peerId(inputId) else { return true }
+        if action.operation == .unhideSaved {
+            let hidden = HiddenChatsContext.context(for: context.account)
+            if hidden.current.privatePeerIds?.contains(id) == true { _ = hidden.unhide([id]).startStandalone() }
+        } else {
+            _ = context.engine.peers.removeForumChannelThread(id: context.account.peerId, threadId: id.toInt64()).startStandalone()
+            AppActions.perform(.chatCloseDeletedSavedChat, context, id.toInt64())
+        }
+        return true
+    }
 }
 
 final class CreationPhoto: LoomBoundLibrary {
