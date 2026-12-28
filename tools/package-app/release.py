@@ -217,6 +217,10 @@ def main():
     packages = [read_package(path) for path in options.packages]
     check(packages)
     output = output_path(options.output, options.packages)
+    if output == options.key.resolve():
+        sys.exit("the feed output must not replace the signing key")
+    if options.notes and output == options.notes.resolve():
+        sys.exit("the feed output must not replace the release notes")
     if signer("public", options.key) != packages[0]["key"]:
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:

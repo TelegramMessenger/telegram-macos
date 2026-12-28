@@ -291,6 +291,22 @@ class ReleaseTests(unittest.TestCase):
                     signer.assert_not_called()
                 self.assertEqual(package.read_bytes(), original)
 
+    def test_feed_output_cannot_replace_the_key_or_notes(self):
+        package = self.package("first.tar.gz", linux_program(62))
+        key = self.folder / "key"
+        notes = self.folder / "notes.txt"
+        key.write_bytes(b"original")
+        notes.write_bytes(b"original")
+        for output in (key, notes):
+            with self.subTest(output=output.name):
+                arguments = ["release.py", str(package), "--key", str(key), "--notes", str(notes),
+                             "--address", "https://example.org/files", "--output", str(output)]
+                with patch.object(sys, "argv", arguments), patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                    with self.assertRaisesRegex(SystemExit, "must not replace"):
+                        release.main()
+                    signer.assert_not_called()
+                self.assertEqual(output.read_bytes(), b"original")
+
     def test_packages_that_do_not_belong_together_are_refused(self):
         first = self.package("first.zip", windows_program(0x8664))
         cases = [
