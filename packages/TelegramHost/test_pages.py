@@ -1038,6 +1038,20 @@ class PageSelectionTests(unittest.TestCase):
         selected.read_text.assert_called_once_with(encoding="utf-8")
         skipped.read_text.assert_not_called()
 
+    def refuse(self, program):
+        with patch.object(sys, "argv", ["pages.py", "--program", str(program)]):
+            with self.assertRaises(SystemExit) as stopped:
+                pages.main()
+        return stopped.exception.code
+
+    def test_a_program_in_a_missing_folder_is_refused_before_the_pages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / "nope" / "debug"
+            self.assertEqual(self.refuse(folder / "Telegram"),
+                             f"There is no folder beside the program: {folder}. Pass --program with the path printed by build.py.")
+            folder.mkdir(parents=True)
+            self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
+
     def test_only_refuses_every_unknown_request_before_launching_pages(self):
         for click in (False, True):
             for ids in (["chat.screen", "removed.page"], ["removed.page"], ["typo.page", "removed.page"]):
