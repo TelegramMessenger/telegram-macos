@@ -74,7 +74,6 @@ RECIPES = {
         "ninja -C build -j{jobs} jpeg-static",
     ],
     "ffmpeg": [
-        "cp '{pkgconfig}' codecs-pkg-config",
         "./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
         " --pkg-config=./codecs-pkg-config --enable-pic --enable-pthreads --enable-safe-bitstream-reader {formats}",
         "make -j{jobs}",
@@ -184,7 +183,10 @@ def values(arch, jobs, output):
 
 
 def commands(name, known):
-    return [shlex.split(line.format(**known)) for line in RECIPES[name]]
+    build = [shlex.split(line.format(**known)) for line in RECIPES[name]]
+    if name == "ffmpeg":
+        return [["cp", str(known["pkgconfig"]), "codecs-pkg-config"], *build]
+    return build
 
 
 def digests(names, own, *options):

@@ -74,10 +74,12 @@ class CallsTests(unittest.TestCase):
                     self.assertIn("argument --jobs", result.stderr)
                     self.assertFalse(output.exists())
 
-    def test_a_checkout_with_a_space_keeps_the_path_of_pkg_config_whole(self):
-        with patch.object(calls, "HERE", Path("/my code/core-xprojects/calls")):
-            known = self.known("x64")
-        self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(Path("/my code/core-xprojects/calls/pkg-config")), "codecs-pkg-config"])
+    def test_the_checkout_path_is_one_pkg_config_argument(self):
+        for folder in ("my code", "Jean's code"):
+            directory = Path("/") / folder / "core-xprojects/calls"
+            with self.subTest(folder=folder), patch.object(calls, "HERE", directory):
+                known = self.known("x64")
+                self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(directory / "pkg-config"), "codecs-pkg-config"])
 
     def test_unpacks_only_the_pinned_archive(self):
         archive, checksum = self.archive()
