@@ -964,7 +964,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
                 let rep = TelegramMediaImageRepresentation(dimensions: file.file.dimensions ?? .init(CGSize(width: 1024, height: 1024)), resource: file.file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
                 context.account.pendingPeerMediaUploadManager.add(peerId: peerId, content: .wallpaper(wallpaper: .image([rep], file.settings), forBoth: false))
             } else {
-                signals.append(context.engine.themes.setChatWallpaper(peerId: peerId, wallpaper: wallpaper, forBoth: false) |> mapError { _ in .generic })
+                signals.append(context.engine.changeChatWallpaper(peerId: peerId, wallpaper: wallpaper, forBoth: false) |> mapError { _ in .generic })
             }
         }
 

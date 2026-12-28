@@ -286,7 +286,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case let .wallpaper(data, telegram, forBoth):
             if data.isIncoming {
                 if forBoth, data.installed?.isBasicallyEqual(to: telegram) == true {
-                    _ = context.engine.themes.revertChatWallpaper(peerId: message.id.peerId).start()
+                    _ = (context.engine.themes.revertChatWallpaper(peerId: message.id.peerId) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
                 } else {
                     LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": data.wallpaper, "source": WallpaperSource.message(message.id, nil), "complete": { [weak interaction] (_: TelegramWallpaper?) in
                         interaction?.closeChatThemes()
