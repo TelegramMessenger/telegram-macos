@@ -112,6 +112,14 @@ final class ChatWindowsTests: WiringTestCase {
             context.bindings.rootNavigation().push(try XCTUnwrap(LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.toInt64()))]) as? LoomScreenController), false)
         }
         waitUntil("Each shows the other chat") { contexts.prefix(2).map { $0.bindings.rootNavigation().stack.last.flatMap(ChatController<WiredAccount>.binding)?.chatLocation.peerId } == [other, friend] }
+        var asked: [PeerId] = []
+        AppActions.register(.chatOpen) { asked.append($1.location.peerId) }
+        defer { AppActions.unregister(.chatOpen) }
+        request(friend)
+        XCTAssertEqual(asked, [friend])
+        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
+        contexts[0].globalPeerHandler.set(.single(.peer(other)))
+        waitUntil("The title names the chat shown") { made[0].title.hasPrefix("Bob") }
         let present = LoomAsk.presentProvider, removals = PendingChatRemovals.get(parents[0])
         defer { (LoomAsk.presentProvider, _) = (present, removals.undo()) }
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(.record(LoomRecord(["button": .string("ok")]))) }

@@ -1,5 +1,6 @@
 import ChatHistoryModel
 import ChatListUI
+import ChatModeTypes
 import ChatUI
 import EntertainmentUI
 import FeatureNavigation
@@ -97,15 +98,21 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         }
     }
 
-    private func bringToFront(_ key: Key) -> Bool { windows[key].map { $0.context.window.makeKeyAndOrderFront(nil) } != nil }
+    private func bringToFront(_ key: Key) -> Bool {
+        guard let chat = windows[key] else { return false }
+        chat.context.window.makeKeyAndOrderFront(nil)
+        if let shown = chat.navigation.stack.compactMap(ChatController<Context>.binding).last, shown.chatLocation.peerId != key.peerId { chat.context.openChat(.peer(key.peerId)) }
+        return true
+    }
 
     private func make(_ key: Key, from parent: Context) {
         guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)) else { return }
         let window = context.window, page = page(context, key.peerId), chat = ChatWindow(context, page: page)
-        let peers = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: key.peerId), TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
-        let isSavedMessages = key.peerId == context.peerId
-        chat.subscriptions.add(combineLatest(queue: .mainQueue(), peers, context.sharedContext.isPasscodeLocked).start(next: { [weak window] peers, isLocked in
-            window?.setTitle(chatWindowTitle(chat: peers.0, account: peers.1, isSavedMessages: isSavedMessages, isLocked: isLocked))
+        let shown = context.globalPeerHandler.get() |> map { $0?.peerId ?? key.peerId } |> distinctUntilChanged |> mapToSignal { [engine = context.engine, own = context.peerId] id in
+            engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: id), TelegramEngine.EngineData.Item.Peer.Peer(id: own)) |> map { ($0.0, $0.1, id == own) }
+        }
+        chat.subscriptions.add(combineLatest(queue: .mainQueue(), shown, context.sharedContext.isPasscodeLocked).start(next: { [weak window] shown, isLocked in
+            window?.setTitle(chatWindowTitle(chat: shown.0, account: shown.1, isSavedMessages: shown.2, isLocked: isLocked))
         }))
         bind(chat, key)
         windows[key] = chat
