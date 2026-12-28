@@ -39,6 +39,7 @@ state highlighted = ""
 state spaceHeight = 0
 state viewportHeight = 0
 state viewportWidth = 0
+state minimised = false
 state filling = false
 state revealUpTo = 99
 state revealJob = nil
@@ -346,8 +347,8 @@ func markIcon(name, active, archived) = name + (archived ? "Archived" : "") + (a
 func chatLabel(chat) = rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless)
 
 func chatSpoken(chat) {
-    let sender = (chat.chatType ?? "group") == "group" ? chat.senderName : nil
-    return join(filter([sender, chat.spoken, chat.date], s => s != nil && s != ""), ", ")
+    let sender = !chat.topics && (chat.chatType ?? "group") == "group" ? chat.senderName : nil
+    return join(filter([sender, chat.topics ? nil : chat.spoken, chat.date], s => s != nil && s != ""), ", ")
 }
 
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
@@ -508,11 +509,11 @@ component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10, siz
         if rowFields.live(chat) { ZStack(alignment: .top) { Icon(name: active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: size).margin(leading: x, top: y + size - 60 + rowFields.liveTop(chat)).accessibility(role: "none").id("folder-drag-mark-live-" + chat.id) }
         if (chat.timer ?? "") != "" && !chat.community && !rowFields.online(chat) && !rowFields.call(chat) {
             let timer = rowFields.timer(chat)
-            if (timer ?? "") != "" && !(chat.compact && chat.badge != "") {
+            if (timer ?? "") != "" && !(rowNarrow(chat) && chat.badge != "") {
                 marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer), smooth: smoothText).margin(leading: x + size - 18, top: y + size - 21).id("folder-drag-mark-timer-" + chat.id)
             }
         }
-        if chat.community && !chat.compact {
+        if chat.community && !rowNarrow(chat) {
             ZStack(alignment: .bottomTrailing) {
                 ChatListCommunityGlass { Icon(name: "icon.chatListCommunityDropdown", size: 20) }
                     .frame(width: 20, height: 20)
@@ -525,8 +526,8 @@ component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10, siz
                 if active { Icon(name: "icon.chatListStarActive") } else { marks.StarBadge() }
             }.frame(width: size + 4, height: size).margin(leading: x, top: y).accessibility(role: "none").id("folder-drag-mark-star-" + chat.id)
         }
-        if rowFields.call(chat) && !rowFields.online(chat) && !(chat.compact && chat.badge != "") {
-            CallBadge(selected: selectedRow, compact: chat.compact, still: liteAnimations).margin(leading: x + size - 17, top: y + size - 18).id("folder-drag-mark-call-" + chat.id)
+        if rowFields.call(chat) && !rowFields.online(chat) && !(rowNarrow(chat) && chat.badge != "") {
+            CallBadge(selected: selectedRow, compact: rowNarrow(chat), still: liteAnimations).margin(leading: x + size - 17, top: y + size - 18).id("folder-drag-mark-call-" + chat.id)
         }
     }
 }
@@ -544,13 +545,18 @@ func topicDate(chat, date) {
     return twoDigits(day[2]) + "/" + twoDigits(day[1]) + "/" + twoDigits(day[0] % 100)
 }
 func denseTagged(chat) = count(chat.tags) > 0 && tokens.chatRowTaggedHeight != nil && !chat.topics && chat.topicIcon == ""
-func railRow(row) = tokens.forumRailWidth != nil && row.compact && row.hidden
-func chatRowHeight(chat) = railRow(chat) ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : chat.compact ? (chat.hidden ? 70 : tokens.chatRowHeight)
+func rowNarrow(row) = minimised || row.hidden == true
+func railRow(row) = tokens.forumRailWidth != nil && row.hidden
+func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "swipe": nil, "forum": false, "collapsed": false]
+func chatRowHeight(chat) = railRow(chat) ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
     : chat.topics ? (tokens.chatRowForumHeight ?? tokens.chatRowHeight)
     : denseTopicRow(chat) ? tokens.chatTopicRowHeight
     : denseTagged(chat) ? tokens.chatRowTaggedHeight : tokens.chatRowHeight
 
-func openedRow(row, active) = active && row.withoutDraft != nil ? row.withoutDraft : row
+func openedRow(row, active) {
+    let shown = active && row.withoutDraft != nil ? row.withoutDraft : row
+    return minimised ? minimisedRow(shown) : shown
+}
 func rowDate(chat) = chat.dateContext == nil ? chat.date : rowFields.dateOverride(chat.dateContext, chat.date)
 
 component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = true, fill = -1) {
@@ -561,11 +567,11 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let lit = highlighted || dropping == chat.id
     let peek = chat.hidden && hideProgress >= 0
     let unhiding = hideFlip && !chat.hidden && hideProgress >= 0
-    let full = !chat.compact || peek
-    let shown = (!chat.compact || chat.hidden) && !(railRow(chat) && !peek)
+    let full = !rowNarrow(chat) || peek
+    let shown = (!minimised || chat.hidden) && !(railRow(chat) && !peek)
     let fade = peek || unhiding ? hideProgress : 1
     let hasTags = count(chat.tags) > 0
-    let sender = rowFields.sender(chat, tokens, env.rtl)
+    let sender = chat.topics ? [] : rowFields.sender(chat, tokens, env.rtl)
     let hasSender = count(sender) > 0
     let basePreview = chat.typing == "" && !chat.topics && !hasTags && !hasSender
     let unread = chat.badge != "" || hasUnreadIcons(chat)
@@ -573,13 +579,13 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let measuredTopic = full && chat.topics && chat.typing == "" && chat.chipsBlockPlate != nil
     let topicsActive = chat.chipsTop != nil ? selectedRow && !chat.forumOpen : active
     let topicAction = measuredTopic ? chat.chipsBlockPlate.label : ""
-    let communityAction = chat.community && !chat.compact && shown ? l10n("VoiceOver.ChatList.OpenCommunity") : ""
+    let communityAction = chat.community && !rowNarrow(chat) && shown ? l10n("VoiceOver.ChatList.OpenCommunity") : ""
     let namedActions = topicAction == "" ? (communityAction == "" ? [] : [communityAction])
         : (communityAction == "" ? [topicAction] : [topicAction, communityAction])
     let rowHeight = chatRowHeight(chat)
     let miniApp = full ? chat.miniAppButton : nil
     ZStack(alignment: .topLeading) {
-        ChatListRowContent(compact: chat.compact, height: rowHeight) {
+        ChatListRowContent(compact: rowNarrow(chat), height: rowHeight) {
             slot condensed {
                 let plate = active || lit || menuHighlighted(chat) ? rowPlateFill(active, lit) : "card"
                 let topicRow = denseTopicRow(chat)
@@ -794,7 +800,7 @@ func bannerViewport() = viewportWidth > 0 ? viewportWidth : (rows.width ?? 320)
 
 func precedingHeight(r) {
     let fallback = r.height ?? 70
-    return r.kind == "chat" && (!r.compact || !r.hidden || railRow(r)) ? (tokens.chatRowHeight == nil ? fallback : chatRowHeight(r))
+    return r.kind == "chat" && (!r.hidden || railRow(r)) ? (tokens.chatRowHeight == nil ? fallback : chatRowHeight(r))
         : r.kind == "banner" && r.data != nil ? bannerLayout(r.data, bannerViewport()).height
         : r.kind == "birthday" && r.birthdayCount != nil ? birthdayLayout(r, bannerViewport()).height
         : r.kind == "activeBids" ? (count(activeBids.items) > 0 ? bidNotice().height : 0)
@@ -843,7 +849,7 @@ component AnyRow(row, selected, highlighted, next = "", fill = -1) {
     }
     else if row.kind == "notice" { ChatListNotice(row: noticePresentation(row)) }
     else if row.kind == "session" { ChatListSession(row: row) }
-    else if row.kind == "archive" { ArchiveRow(row: row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
+    else if row.kind == "archive" { ArchiveRow(row: minimised ? minimisedRow(row) : row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
     else if row.kind == "space" { HStack(spacing: 0) { Spacer() }.frame(height: spaceHeight).fillWidth().id(row.id).accessibility(role: "none") }
     else if row.kind == "pending" { HStack(spacing: 0) { Spacer() }.frame(height: row.height).fillWidth().id(row.id).accessibility(role: "none") }
 }
@@ -900,7 +906,7 @@ component ChatListEmptyForumButton(title, color, kind, padH, padV, exposed) {
 }
 
 component ChatListEmpty(row, height) {
-    let hidden = row.hideContent || row.compactLayout
+    let hidden = row.hideContent || minimised
     let text = row.isFolder ? l10n("ChatList.Filter.Empty") : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
     let caption = !hidden && viewportWidth > 40 ? stateCaption(text, 14) : nil
     let label = hidden ? "" : caption.spoken ?? markdown.plain(text)
@@ -908,7 +914,7 @@ component ChatListEmpty(row, height) {
         if !hidden {
             ChatListStateContent(row: row, text: text, label: label, sticker: row.isFolder ? "folder_empty" : "chiken_born", size: 15, link: true, caption: caption)
         }
-        if row.isForum && !row.compactLayout && (row.isCreator || row.forumId != nil) {
+        if row.isForum && !minimised && (row.isCreator || row.forumId != nil) {
             VStack(spacing: 10) {
                 ChatListEmptyForumButton(title: l10n("ChatList.Empty.CreateTopic"), color: "accentText", kind: "primary", padH: 80, padV: 20, exposed: !hidden).onTap { emit("createTopic", row.id) }.id(row.id + "-create-topic")
                 if row.isCreator {
@@ -1188,7 +1194,7 @@ component ChatListSessionFallback(row) {
 }
 
 component ChatListLoading(row, height) {
-    let compact = viewportWidth > 0 ? viewportWidth <= 70 : row.compact
+    let compact = minimised || (viewportWidth > 0 ? viewportWidth <= 70 : row.compact)
     let label = row.isFolder ? l10n("ChatList.Filter.Loading") : l10n("VoiceOver.Common.Loading")
     ZStack {
         if row.isFolder {
@@ -1293,7 +1299,10 @@ component ArchiveCollapsed(title, badge) {
     else { ArchiveSummary(title: title).margin(leading: 5, top: 5, trailing: 6) }
 }
 
-func archiveRowHeight(row) = row.collapsed ? (tokens.chatArchiveBarHeight ?? row.height) : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height) : row.compact && row.hidden ? row.height : (tokens.chatRowHeight ?? row.height)
+func archiveRowHeight(row) = row.collapsed && !minimised ? (tokens.chatArchiveBarHeight ?? row.height ?? 35) : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
+
+func headRowHeight(row) = row.kind == "archive" ? archiveRowHeight(row)
+    : row.folderUpdate || contains(["space", "empty", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) ? nil : row.height
 
 component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fade) {
     let plate = highlighted || menuHighlighted(row) ? rowPlateFill(false, highlighted) : "card"
@@ -1303,7 +1312,7 @@ component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fad
     HStack(spacing: denseTextLeading(side) - side - 10, alignment: .top) {
         ZStack(alignment: .topLeading) {
             if ring != "" {
-                ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !row.compact, size: side, inset: 0, dense: true)
+                ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !rowNarrow(row), size: side, inset: 0, dense: true)
             } else {
                 ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: false, reveal: "", size: side).disabled(true).accessibility(role: "none")
             }
@@ -1353,9 +1362,9 @@ component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
             ArchiveCollapsed(title: title, badge: badge)
         } else if railRow(row) && !peek {
             ChatCompactDense(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge).frame(width: tokens.forumRailWidth, height: height)
-        } else if row.compact && !peek && !row.hidden && tokens.chatRowHeight != nil {
+        } else if minimised && !peek && !row.hidden && tokens.chatRowHeight != nil {
             ChatCompactDense(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge)
-        } else if row.compact && !peek {
+        } else if rowNarrow(row) && !peek {
             ChatCompact(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge)
         } else {
             ChatListRowContent(compact: false, height: height) {
@@ -1365,7 +1374,7 @@ component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
                 slot detailed {
                     if highlighted || menuHighlighted(row) { ListHighlight(variant: .row, fill: rowPlateFill(false, highlighted)) }
                     if prefill(fill) { }
-                    else if ring != "" { ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !row.compact) }
+                    else if ring != "" { ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !rowNarrow(row)) }
                     else { ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").disabled(true).accessibility(role: "none") }
                     if (peek || unhiding) && badge != "" {
                         marks.AvatarUnreadBadge(text: badge, state: .muted).margin(leading: 3, top: 3).opacity(1 - fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
@@ -1389,7 +1398,7 @@ component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
                 }
             }
         }
-        if (row.collapsed || !row.compact || row.hidden || peek) && focusPulse.id == row.id {
+        if (row.collapsed || !minimised || row.hidden || peek) && focusPulse.id == row.id {
             ChatFocusPulse(height: height).fillWidth()
         }
     }.frame(height: height).fillWidth()
@@ -1424,7 +1433,7 @@ ZStack(alignment: .topLeading) {
         List(spacing: 0) {
             for row in rows.head key row.id {
                 AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
-            }
+            }.rowHeight(headRowHeight(row))
             for row in rows.pinned key row.id {
                 if row.kind == "pending" { HitArea(width: nil, height: row.height).fillWidth().id(row.id).moveDisabled(true).accessibility(role: "none") }
                 else {
@@ -1432,10 +1441,10 @@ ZStack(alignment: .topLeading) {
                     let displayed = openedRow(row, chosen)
                     ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(row.next, selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(marked != nil || !row.canMove)
                 }
-            }.onMove { emit("reorder", from, to) }
+            }.rowHeight(row.height).onMove { emit("reorder", from, to) }
             for row in rows.rest key row.id {
                 AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
-            }
+            }.rowHeight(row.height)
         }
     }.fillHeight().margin(top: marked == nil ? 0 : 44)
     if marked != nil { ChatListSelection().margin(top: spaceHeight) }

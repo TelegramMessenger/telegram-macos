@@ -838,7 +838,9 @@ final class ChatListLoomBody {
     private func publishStateRows() {
         let width = screen.loomView?.bounds.width ?? 0
         screen.set("viewportWidth", .double(Double(width)))
-        if preparation.viewWidth.swap(width) != width { prepareLatest(resized: true) }
+        let minimised = context.layout == .minimisize
+        screen.set("minimised", .bool(minimised))
+        if !minimised, preparation.viewWidth.swap(width) != width { prepareLatest(resized: true) }
     }
 
     private func setViewportHeight(_ height: CGFloat) {
@@ -935,29 +937,6 @@ final class ChatListLoomBody {
                 self.entries[$0] != nil
             }
             return (sessionId, includes, item)
-        }
-        loomView.runtime.rowHeightHint = { _, item in
-            guard case let .record(record) = item, let kind = record["kind"]?.asString,
-                  kind != "space", kind != "empty", kind != "loading", kind != "graceBanner", kind != "deprecated", let height = record["height"]?.asDouble else { return nil }
-            if kind == "archive", record["collapsed"]?.isTruthy == true, case let .record(tokens)? = LoomSkinHost.chat?.tokens,
-               let bar = tokens["chatArchiveBarHeight"]?.asDouble {
-                return CGFloat(bar)
-            }
-            if kind == "chat" || (kind == "archive" && record["collapsed"]?.isTruthy != true) {
-                let compact = record["compact"]?.isTruthy == true
-                guard let skinHeight = LoomSkinHost.chat?.chatRowHeight, case let .record(tokens) = LoomSkinHost.chatTokens else { return CGFloat(height) }
-                if compact && record["hidden"]?.isTruthy == true {
-                    return CGFloat(tokens["forumRailWidth"] == nil ? height : tokens["chatTopicRowHeight"]?.asDouble ?? height)
-                }
-                if !compact {
-                    if record["topics"]?.isTruthy == true, let forum = tokens["chatRowForumHeight"]?.asDouble { return CGFloat(forum) }
-                    if record["topicIcon"]?.asString?.isEmpty == false, let topic = tokens["chatTopicRowHeight"]?.asDouble { return CGFloat(topic) }
-                    if record["tags"]?.asList?.isEmpty == false, let tagged = tokens["chatRowTaggedHeight"]?.asDouble { return CGFloat(tagged) }
-                }
-                return CGFloat(skinHeight)
-            }
-            if kind == "birthday" || kind == "banner" || kind == "activeBids" || record["folderUpdate"]?.isTruthy == true { return nil }
-            return CGFloat(height)
         }
         loomView.scrollerInsets = NSEdgeInsets(top: spaceHeight, left: 0, bottom: 0, right: 0)
         loomView.requiresHorizontalRevealStart = true
@@ -1148,6 +1127,7 @@ final class ChatListLoomBody {
         private static let animationName = "archiveAvatar"
         private static let animationData = Bundle.main.url(forResource: animationName, withExtension: "json").flatMap { try? Data(contentsOf: $0) }
         private static let artSize = CGSize(width: 46, height: 46)
+        private static var still: (color: PlatformColor, scale: Int, image: Any)?
 
         private let art = SimpleLayer()
         private let isVisibleArchive: Bool
@@ -1180,6 +1160,7 @@ final class ChatListLoomBody {
             self.backingScale = backingScale
             layer.backgroundColor = color.cgColor
             art.contentsScale = scale
+            if let still = Self.still, still.color == color, still.scale == backingScale { art.contents = still.image }
             guard let data = Self.animationData else { return }
             request += 1
             let generation = request
@@ -1192,6 +1173,7 @@ final class ChatListLoomBody {
                 DispatchQueue.main.async {
                     guard let self, self.request == generation else { return }
                     withoutLayerActions { self.art.contents = image }
+                    if !play, let image { Self.still = (color, backingScale, image) }
                 }
             }, release: {}, updateState: { _ in })
         }
