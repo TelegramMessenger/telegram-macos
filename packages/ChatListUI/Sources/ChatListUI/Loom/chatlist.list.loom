@@ -53,10 +53,10 @@ state revealTick = 0
 func followFold(before) {
     if !minimised && !narrowForm && !sliding { return }
     foldJob.cancel()
-    if minimised && !before[0] && !sliding { wideWidth = before[1] > 91 ? before[1] : wideWidth }
+    if minimised && !before[0] && !sliding { wideWidth = before[1] > 91 ? min(300, before[1]) : 300 }
     narrowForm = minimised && viewportWidth < 91
-    sliding = !narrowForm && (minimised || sliding || viewportWidth < wideWidth)
-    fold = sliding ? min(1, max(0, (wideWidth - viewportWidth) / (wideWidth - 90))) : 0
+    sliding = !narrowForm && viewportWidth < wideWidth
+    fold = sliding ? min(1, (wideWidth - viewportWidth) / (wideWidth - 90)) : 0
     if sliding && !minimised { foldJob = after(0.3) { sliding = false; fold = 0 } }
 }
 on beginFill() { revealUpTo = -1 }
