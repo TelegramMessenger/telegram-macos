@@ -533,6 +533,24 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testPinIsOfferedWhereItIsAllowedThoughThatKindCannotBeSent() throws {
+        try withRows(5217, [Line(text: "", media: [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 5217), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])]) { rows in
+            let channel = TelegramChannel(id: rows.interaction.peerId, accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: TelegramChatBannedRights(flags: [.banSendPhotos], untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+            rows.interaction.update { $0.updatingHeader { ($0.peer, $0.canPinMessage) = (channel, false) } }
+            let stored = expectation(description: "stored")
+            _ = try sharedCardAccount().account.postbox.transaction { $0.updatePeersInternal([channel], update: { _, updated in updated }) }.start(next: { _ in stored.fulfill() })
+            wait(for: [stored], timeout: 5)
+            var items: [ContextMenuItem] = []
+            let opened = expectation(description: "opened")
+            let menu = (rows.interaction.getMessages([rows.id(1)], false) |> take(1) |> mapToSignal {
+                $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction) } ?? .single([])
+            }).start(next: { items = $0; opened.fulfill() })
+            wait(for: [opened], timeout: 5)
+            menu.dispose()
+            XCTAssertTrue(items.contains { $0.title == "Pin" }, "\(items.map(\.title))")
+        }
+    }
+
     func testTaskMenuOpensOnAClickAndAsksForPremiumLikeTheCircle() throws {
         let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
         try withRows(5216, [Line(text: "", media: [todo])]) { rows in
