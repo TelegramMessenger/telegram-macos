@@ -103,6 +103,7 @@ package = Package(
             dependencies: [
                 .product(name: "LoomUI", package: "Loom"),
                 "AccountResetSupport", "SettingsRules", "SettingsUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomPlugins", package: "LoomPlugins"),
                 .product(name: "LoomStore", package: "LoomStore"),
