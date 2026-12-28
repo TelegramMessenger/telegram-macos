@@ -180,11 +180,12 @@ def compare_phase(previous, current, action):
 
 
 def measure(args):
-    if not launcher.MAC or "gpui" in launcher.application(args.app).name.lower():
+    app = launcher.application(args.app, sampling=True) if launcher.MAC else None
+    if app is None or "gpui" in app.name.lower():
         raise ValueError("This host has --sample but no tgdev presentation sampler. Use open to scroll by hand")
     old = json.loads(Path(args.compare).read_text()) if args.compare else {}
     report = {"system": platform.platform(), "count": args.count, "only": args.only, "without": args.without,
-              "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(launcher.application(args.app)), "runs": {}}
+              "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(app), "runs": {}}
     if args.compare and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
     output = args.output or launcher.CACHE / "measure.json"

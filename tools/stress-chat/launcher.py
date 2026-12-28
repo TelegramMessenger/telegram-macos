@@ -22,7 +22,7 @@ REDRAWS = CACHE / "rust-draws.tsv"
 MAC = sys.platform == "darwin"
 
 
-def application(given):
+def application(given, *, sampling=False):
     if given:
         path = Path(given).expanduser().resolve()
         if not path.exists():
@@ -37,6 +37,8 @@ def application(given):
     paths = []
     if MAC:
         paths.extend((Path.home() / "Library/Developer/Xcode/DerivedData").glob("Telegram*/Build/Products/Debug/Telegram.app"))
+        if sampling and paths:
+            return max(paths, key=lambda path: path.stat().st_mtime)
     name = "Telegram gpui.app" if MAC else "Telegram.exe" if os.name == "nt" else "Telegram"
     products = ROOT / "packages/TelegramHost/.build"
     for config in ("debug", "release"):
@@ -119,12 +121,13 @@ def dev(*args):
 
 
 def launch(args, rate):
-    app = application(args.app)
+    sampling = args.action in ("glitches", "measure")
+    app = application(args.app, sampling=sampling)
     native = MAC and app.suffix == ".app" and "gpui" not in app.name.lower()
     binary = app / "Contents/MacOS/Telegram" if app.suffix == ".app" else app
     if not binary.is_file():
         raise ValueError(f"Expected the Telegram executable at {binary}")
-    if args.action in ("glitches", "measure") and not native:
+    if sampling and not native:
         raise ValueError("The TelegramHost app supports open. Live sampling needs the Mac Xcode Debug app")
     if native and FARM and app.resolve() == (CACHE / "Telegram.app").resolve():
         raise ValueError("Pass the original build, outside the lab cache")

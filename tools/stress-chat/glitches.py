@@ -316,7 +316,7 @@ def run(args):
     if args.replay:
         analyze(args.replay, json.loads((args.replay / "trace.json").read_text()))
         return
-    if not launcher.MAC or "gpui" in launcher.application(args.app).name.lower():
+    if not launcher.MAC or "gpui" in launcher.application(args.app, sampling=True).name.lower():
         raise ValueError("This build has no live tgdev frame capture. Analyze a copied capture with glitches --replay FOLDER")
     if {"selfdestruct", "purchased"}.intersection(args.only):
         raise ValueError("Protected pictures cannot be recorded. Inspect these cases with open")
