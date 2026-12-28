@@ -13,6 +13,7 @@ meta analytics = "settings.appearance.wallpaper"
 import themes
 import ui
 import shades from "telegram:colors"
+import removals from "telegram:removals"
 
 state gallery = ["ready": false, "items": [], "phase": 0] from themes.wallpaperGallery()
 state removedIds = []
@@ -37,8 +38,11 @@ on close() { themes.cancelWallpaperImport(); ui.done() }
 on deleteWallpaper(id) {
     let item = find(visibleItems(), item => item.id == id)
     if item != nil && canDelete(item) {
-        removedIds = removedIds + [id]
-        themes.deleteWallpaper(id)
+        let answer = await ui.ask(removals.wallpaper())
+        if answer.ok && any(visibleItems(), item => item.id == id && canDelete(item)) {
+            removedIds = removedIds + [id]
+            themes.deleteWallpaper(id)
+        }
     }
 }
 
