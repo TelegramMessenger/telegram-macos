@@ -91,11 +91,11 @@ private func forwardWithOptionalComment(context: any AccountContextProtocol, pee
     return (forward, caption)
 }
 
-public class SelectCallbackObject: ShareObject {
-    private let callback: ([PeerId]) -> Signal<Never, NoError>, limitReachedText: String
+public class SelectCallbackObject: ShareCallbackObject {
+    private let limitReachedText: String
     public init(_ context: any AccountContextProtocol, defaultSelectedIds: Set<PeerId>, additionTopItems: ShareAdditionItems?, limit: Int?, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>, excludePeerIds: Set<PeerId> = Set()) {
-        (self.callback, self.limitReachedText) = (callback, limitReachedText)
-        super.init(context, excludePeerIds: excludePeerIds, defaultSelectedIds: defaultSelectedIds, additionTopItems: additionTopItems, limit: limit)
+        self.limitReachedText = limitReachedText
+        super.init(context, excludePeerIds: excludePeerIds, defaultSelectedIds: defaultSelectedIds, additionTopItems: additionTopItems, limit: limit, callback: callback)
     }
 
     public override var selectTopics: Bool { false }
@@ -107,10 +107,6 @@ public class SelectCallbackObject: ShareObject {
     public override var interactionOk: String { L.chatList.filterAddDone }
     public override var alwaysEnableDone: Bool { true }
     public override func possibilityPerformTo(_ peer: Peer) -> Bool { !(peer is TelegramSecretChat) }
-
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        callback(peerIds) |> castError(String.self)
-    }
 
     public override func limitReached() {
         if !context.isPremium { AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil)) }
@@ -251,9 +247,9 @@ public class ShareContactObject: ShareDeliveryObject {
 
 public class ShareCallbackObject: ShareObject {
     private let callback: ([PeerId]) -> Signal<Never, NoError>
-    public init(_ context: any AccountContextProtocol, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
+    public init(_ context: any AccountContextProtocol, excludePeerIds: Set<PeerId> = Set(), defaultSelectedIds: Set<PeerId> = Set(), additionTopItems: ShareAdditionItems? = nil, limit: Int? = nil, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
         self.callback = callback
-        super.init(context)
+        super.init(context, excludePeerIds: excludePeerIds, defaultSelectedIds: defaultSelectedIds, additionTopItems: additionTopItems, limit: limit)
     }
 
     public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
@@ -261,21 +257,17 @@ public class ShareCallbackObject: ShareObject {
     }
 }
 
-public class ShareCallbackPeerTypesObject: ShareObject {
-    private let callback: ([PeerId]) -> Signal<Never, NoError>, peerTypes: ReplyMarkupButtonAction.PeerTypes
+public class ShareCallbackPeerTypesObject: ShareCallbackObject {
+    private let peerTypes: ReplyMarkupButtonAction.PeerTypes
     public init(_ context: any AccountContextProtocol, peerTypes: ReplyMarkupButtonAction.PeerTypes, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
-        (self.callback, self.peerTypes) = (callback, peerTypes)
-        super.init(context, limit: 1)
+        self.peerTypes = peerTypes
+        super.init(context, limit: 1, callback: callback)
     }
 
     public override var hasFolders: Bool { false }
     public override var multipleSelection: Bool { false }
     public override var hasCaptionView: Bool { false }
     public override var blockCaptionView: Bool { true }
-
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        callback(peerIds) |> castError(String.self)
-    }
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         guard !peerTypes.isEmpty else { return super.possibilityPerformTo(peer) }
@@ -427,9 +419,7 @@ public class ShareStoryObject: ShareObject {
         let targetPeerIds = peerIds.filter { $0.id._internalGetInt64Value() != 1000 && $0.namespace._internalGetInt32Value() != 7 }
         let signals = targetPeerIds.map { peerId -> Signal<[MessageId?], NoError> in
             let resolvedThreadId = threadIds[peerId] ?? threadId
-            var extraAttributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
-            if withoutSound { extraAttributes.append(NotificationInfoMessageAttribute(flags: [.muted])) }
-            if let date { extraAttributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod)) }
+            let extraAttributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
             return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer.isMonoForum)
                 let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: sendPaidMessageStars[peerId])
@@ -491,6 +481,7 @@ public final class ForwardMessagesObject: ShareObject {
     public override var searchPlaceholderKey: String { "ShareModal.Search.ForwardPlaceholder" }
     var sendsDirectly: Bool { scheduleDate != nil || withoutSound }
     private var containsRichText: Bool { messages.contains { $0.attributes.contains { $0 is RichTextMessageAttribute } } }
+    static func pollForwardError(for messages: [Message], to peers: [Peer]) -> String? { peers.contains(where: \.isChannel) && messages.contains(where: { ($0.media.first as? TelegramMediaPoll)?.publicity == .public }) ? L.poll.forwardError : nil }
 
     public override func possibilityPerformTo(_ peer: Peer) -> Bool {
         (!peer.isSecretChat || !containsRichText) && !excludePeerIds.contains(peer.id) && messages.allSatisfy { peer.accepts($0) }
@@ -541,9 +532,9 @@ public final class ForwardMessagesObject: ShareObject {
                         observedResult?(.restricted)
                         return .complete()
                     }
-                    if peer.isChannel, messages.contains(where: { ($0.media.first as? TelegramMediaPoll)?.publicity == .public }) {
+                    if let error = Self.pollForwardError(for: messages, to: [peer]) {
                         observedResult?(.restricted)
-                        return .fail(L.poll.forwardError)
+                        return .fail(error)
                     }
                     let navigation = context.bindings.rootNavigation()
                     if peerId == context.peerId {

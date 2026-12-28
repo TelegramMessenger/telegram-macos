@@ -176,7 +176,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[PeerId(peer)] = thread } }
             pendingAction.set((combineLatest(queue: .mainQueue(), restrictions(ids), balance, selects ? .single([:]) : paidMessageStars(ids)) |> take(1)).start(next: { [weak self] rest, balance, paid in
                 let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty, timestamp: now)
-                self?.submit(ids, threadIds: threadIds, comment: ChatTextRecords.state(comment, .list(entities)), mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, restricted: rest.0.map { $0.0.id }, balance: balance) { call.send(event, [$0]) }
+                self?.submit(ids, threadIds: threadIds, comment: ChatTextRecords.state(comment, .list(entities)), mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, channels: rest.0.map(\.0), balance: balance) { call.send(event, [$0]) }
             }))
         default: return false
         }
@@ -244,7 +244,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }, replyStatus: reply)
     }
 
-    private func submit(_ ids: [PeerId], threadIds: [PeerId: Int64], comment state: ChatTextInputState, mode: String, scheduleTimestamp: Int, activation: String, prices: [PeerId: StarsAmount], blocked: Blocked?, restricted: [PeerId], balance: Int64?, reply: @escaping (Value) -> Void) {
+    private func submit(_ ids: [PeerId], threadIds: [PeerId: Int64], comment state: ChatTextInputState, mode: String, scheduleTimestamp: Int, activation: String, prices: [PeerId: StarsAmount], blocked: Blocked?, channels: [TelegramChannel], balance: Int64?, reply: @escaping (Value) -> Void) {
         guard !pickerClosed else { reply(.record(["status": .string("cancelled")])); return }
         let act = Self.activations[activation]
         share.threadIds.merge(threadIds) { $1 }
@@ -252,7 +252,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
         share.scheduleRepeatPeriod = share.scheduleDate == nil ? nil : scheduleRepeatPeriod
         var submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
-        for pid in restricted { submitOrigin = submitOrigin.restricting(peerId: pid) }
+        for channel in channels { submitOrigin = submitOrigin.restricting(peerId: channel.id) }
         runRecipientAction(origin: submitOrigin, request: { [weak self] () -> Signal<Value, String> in
             guard let self, !self.pickerClosed else { return .complete() }
             self.analyticsShareJourney?.retryIfBlocked()
@@ -260,6 +260,10 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
                 if let blocked {
                     if let b = Self.blockers[blocked.blocker] { self.analyticsShareJourney?.blocked(b) }
                     return .single(.record(["status": .string("blocked"), "failedIds": .list(blocked.failedIds.map(Value.string)), "target": .string(blocked.target), "targetId": .string(blocked.targetId), "waitSeconds": blocked.waitSeconds.map { .int(Int($0)) } ?? .null]))
+                }
+                if let forward = self.share as? ForwardMessagesObject, ids.count > 1 || forward.sendsDirectly, let error = ForwardMessagesObject.pollForwardError(for: forward.messages, to: channels) {
+                    self.analyticsForwardJourney?.blocked(.pollRestriction)
+                    return .fail(error)
                 }
                 return self.confirmPayment(prices, comment: state, origin: submitOrigin, balance: balance, cancelled: .record(["status": .string("cancelled")])) { [weak self] paid in
                     guard let self, !self.pickerClosed else { return .complete() }
