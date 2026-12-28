@@ -21,11 +21,10 @@ public struct ReactionBurstPattern {
         guard let bytes = telegram_particles_reaction_tracks(0, input, 0).bytes else {
             return []
         }
-        let samples = bytes.withUnsafeBytes { raw in
-            stride(from: 0, to: raw.count, by: 40).map { offset in
-                sample { raw.loadUnaligned(fromByteOffset: offset + $0 * 8, as: Double.self) }
-            }
+        let numbers = stride(from: 0, to: bytes.count, by: 8).map { at in
+            Double(bitPattern: bytes[at ..< at + 8].reversed().reduce(0) { $0 << 8 | UInt64($1) })
         }
+        let samples = stride(from: 0, to: numbers.count, by: 5).map { at in sample { numbers[at + $0] } }
         let length = samples.count / copyCount
         return (0 ..< copyCount).map { Array(samples[$0 * length ..< ($0 + 1) * length]) }
     }()
