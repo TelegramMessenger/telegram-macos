@@ -628,13 +628,13 @@ test "Select chats marks pinned and ordinary rows without opening them" {
     tap("chat-1")
     expect(!element("marked-chat-1").exists)
     tap("chats.read")
-    expectEvent("applyToChats", args: ["read", ["chat-2"]])
+    expectEvent("applyToChats", args: ["read", ["1"]])
     expect(!element("chats.cancel").exists)
     handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
     handle("markChat", args: [["id": "topic", "peerId": "1", "swipe": ["topic": true]]])
     handle("markChat", args: [["id": "chat-2", "peerId": "1", "swipe": ["topic": false], "archived": false]])
     tap("chats.archive")
-    expectEvent("applyToChats", args: ["archive", ["chat-1", "chat-2"]])
+    expectEvent("applyToChats", args: ["archive", ["0", "1"]])
     handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
     tap("chats.cancel")
     expect(!element("marked-chat-1").exists)
@@ -646,6 +646,50 @@ test "Select chats marks pinned and ordinary rows without opening them" {
     expect(!element("chats.cancel").exists)
     tap("chat-2")
     expectCall("app.activateRow", args: ["chat-2", "open"])
+}
+
+test "a chosen chat stays chosen when the list no longer holds its row" {
+    set(rows: ["head": [], "pinned": [], "rest": [["id": "far", "kind": "chat", "title": "far", "peerId": "71", "swipe": ["topic": false]], ["id": "near", "kind": "chat", "title": "near", "peerId": "72", "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "far", true]])
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "near", "kind": "chat", "title": "near", "peerId": "72", "swipe": ["topic": false]], ["id": "last", "kind": "chat", "title": "last", "peerId": "73", "swipe": ["topic": false]]]])
+    tap("last")
+    expect(contains(element("chats.read").text, "2"))
+    tap("chats.read")
+    expectEvent("applyToChats", args: ["read", ["71", "73"]])
+    set(rows: ["head": [], "pinned": [], "rest": [["id": "far", "kind": "chat", "title": "far", "peerId": "71", "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "far", true]])
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "last", "kind": "chat", "title": "last", "peerId": "73", "swipe": ["topic": false]]]])
+    tap("last")
+    tap("chats.archive")
+    expectEvent("applyToChats", args: ["archive", ["71", "73"]])
+    handle("rowMenuPick", args: [["selectChats", "far", true]])
+    expect(!element("chats.cancel").exists)
+}
+
+test "Archive waits until every chosen chat can move, whichever was chosen first" {
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "old", "kind": "chat", "title": "old", "peerId": "81", "archived": true, "swipe": ["topic": false]], ["id": "own", "kind": "chat", "title": "own", "peerId": "82"], ["id": "friend", "kind": "chat", "title": "friend", "peerId": "83", "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "friend", true]])
+    tap("own")
+    expect(element("chats.archive").disabled)
+    tap("own")
+    tap("old")
+    expect(element("chats.archive").disabled)
+    tap("friend")
+    expect(!element("chats.unarchive").disabled)
+    tap("friend")
+    expect(element("chats.archive").disabled)
+    tap("old")
+    tap("chats.archive")
+    expectEvent("applyToChats", args: ["archive", ["83"]])
+}
+
+test "the chats chosen in the Archive can leave it together" {
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "first", "kind": "chat", "title": "first", "peerId": "91", "archived": true, "swipe": ["topic": false]], ["id": "second", "kind": "chat", "title": "second", "peerId": "92", "archived": true, "swipe": ["topic": false]]]])
+    handle("rowMenuPick", args: [["selectChats", "first", false]])
+    tap("second")
+    expect(!element("chats.archive").exists)
+    tap("chats.unarchive")
+    expectEvent("applyToChats", args: ["unarchive", ["91", "92"]])
 }
 
 test "condensed rows open stories from ringed avatars while keeping chat, menu and drag actions" {
