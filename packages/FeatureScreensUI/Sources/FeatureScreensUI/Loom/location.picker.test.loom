@@ -529,3 +529,10 @@ test "Down and Return choose a found place, and not one of an older search" {
     handle("key", args: ["return", [], false])
     expectCall("locationPicker.confirm", args: ["confirmed", "b"], count: 1)
 }
+
+test "a refused search for places says so instead of the ring" {
+    set(mode: "expanded", venues: ["loading": false, "failed": true, "query": "tea", "items": []], venueRows: [])
+    expect(element("failed").exists && !element("loading").exists && !element("empty").exists)
+    set(mode: "normal")
+    expect(element("nearby").exists)
+}

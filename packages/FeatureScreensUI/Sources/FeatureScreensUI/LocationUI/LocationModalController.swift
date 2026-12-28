@@ -29,12 +29,12 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
     var storyResult: (venue: MediaArea.Venue, country: String?)?
     var results: [String: ChatContextResultCollection] = [:], resolvedChoices: [String: (exact: StoryChoice?, city: StoryChoice?)] = [:]
     let storyRequest = MetaDisposable()
-    lazy var bot: Promise<PeerId?> = {
-        let bot = Promise<PeerId?>()
-        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result in
+    lazy var bot: Promise<PeerId??> = {
+        let bot = Promise<PeerId??>()
+        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result -> Signal<PeerId??, NoError> in
             switch result {
             case .progress: .never()
-            case let .result(peer): .single(peer?.id)
+            case let .result(peer): .single(.some(peer?.id))
             }
         }))
         return bot
