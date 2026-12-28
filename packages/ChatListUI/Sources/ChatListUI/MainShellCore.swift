@@ -360,8 +360,8 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
 
     private func leavingSettings(for tab: LoomScreenHost, _ leave: @escaping () -> Void) {
         let pages = context.bindings.rootNavigation()
-        guard tab !== tabController.current, returnsToChat(tab), let index = pages.stack.lastIndex(where: isChatPane) else { return leave() }
-        pages.replacing(keeping: index + 1, leave)
+        guard tab !== tabController.current, tab === settings || returnsToChat(tab), let index = pages.stack.lastIndex(where: isChatPane) else { return leave() }
+        pages.replacing(keeping: index + 1, dropping: tab === settings, leave)
     }
 
     private func updateTabNavigation(_ index: Int) {
