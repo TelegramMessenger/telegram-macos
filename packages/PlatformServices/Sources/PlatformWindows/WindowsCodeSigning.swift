@@ -108,38 +108,29 @@ public final class WindowsCodeSigning: PlatformCodeSigning {
 #if os(Windows)
 private final class NativeWindowsCodeSigningHost: WindowsCodeSigningHost {
     func runningIdentity() -> PlatformCodeIdentity? {
-        guard let raw = platform_windows_code_signing_read_running_identity() else { return nil }
-        defer { platform_windows_code_signing_identity_free(raw) }
-        return decodeIdentity(raw)
+        decodeIdentity(platform_windows_code_signing_read_running_identity())
     }
 
     func identity(atPath path: String) -> PlatformCodeIdentity? {
         let units = Array(path.utf16)
         guard !units.isEmpty else { return nil }
-        guard let raw = platform_windows_code_signing_read_identity(units, units.count) else { return nil }
-        defer { platform_windows_code_signing_identity_free(raw) }
-        return decodeIdentity(raw)
+        return decodeIdentity(platform_windows_code_signing_read_identity(units, units.count))
     }
 
     func verifyRSASHA256(signature: Data, message: Data, certificate: Data) -> Bool {
-        let sigBytes = [UInt8](signature)
-        let msgBytes = [UInt8](message)
-        let certBytes = [UInt8](certificate)
-        return platform_windows_code_signing_verify_rsa_sha256(
-            sigBytes,
-            sigBytes.count,
-            msgBytes,
-            msgBytes.count,
-            certBytes,
-            certBytes.count
-        ) != 0
+        verify(signature, message, certificate, rsa: true)
     }
 
     func verifyECDSASHA256(signature: Data, message: Data, certificate: Data) -> Bool {
+        verify(signature, message, certificate, rsa: false)
+    }
+
+    private func verify(_ signature: Data, _ message: Data, _ certificate: Data, rsa: Bool) -> Bool {
         let sigBytes = [UInt8](signature)
         let msgBytes = [UInt8](message)
         let certBytes = [UInt8](certificate)
-        return platform_windows_code_signing_verify_ecdsa_sha256(
+        let check = rsa ? platform_windows_code_signing_verify_rsa_sha256 : platform_windows_code_signing_verify_ecdsa_sha256
+        return check(
             sigBytes,
             sigBytes.count,
             msgBytes,
@@ -149,7 +140,9 @@ private final class NativeWindowsCodeSigningHost: WindowsCodeSigningHost {
         ) != 0
     }
 
-    private func decodeIdentity(_ raw: OpaquePointer) -> PlatformCodeIdentity? {
+    private func decodeIdentity(_ raw: OpaquePointer?) -> PlatformCodeIdentity? {
+        guard let raw else { return nil }
+        defer { platform_windows_code_signing_identity_free(raw) }
         let identifierLength = platform_windows_code_signing_identity_identifier(raw, nil, 0)
         let teamLength = platform_windows_code_signing_identity_team(raw, nil, 0)
         let certLength = platform_windows_code_signing_identity_certificate(raw, nil, 0)
@@ -163,13 +156,11 @@ private final class NativeWindowsCodeSigningHost: WindowsCodeSigningHost {
         _ = platform_windows_code_signing_identity_certificate(raw, &certBytes, certLength)
 
         let nameLength = platform_windows_code_signing_identity_certificate_name(raw, nil, 0)
-        let certificateName: String?
+        var certificateName: String?
         if nameLength > 0 {
             var nameUnits = [UInt16](repeating: 0, count: nameLength)
             _ = platform_windows_code_signing_identity_certificate_name(raw, &nameUnits, nameLength)
             certificateName = String(decoding: nameUnits, as: UTF16.self)
-        } else {
-            certificateName = nil
         }
 
         return PlatformCodeIdentity(

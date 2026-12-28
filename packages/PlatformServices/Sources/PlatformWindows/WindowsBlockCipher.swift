@@ -49,33 +49,21 @@ public final class WindowsBlockCipher: PlatformBlockCipher {
 #if os(Windows)
 private final class NativeWindowsBlockCipherHost: WindowsBlockCipherHost {
     func encrypt(_ data: Data, key: Data, vector: Data) -> Data? {
-        let inputBytes = [UInt8](data)
-        let keyBytes = [UInt8](key)
-        let ivBytes = [UInt8](vector)
-        var output = [UInt8](repeating: 0, count: data.count + WindowsBlockCipher.blockLength)
-        var written = 0
-        let status = platform_windows_block_cipher_encrypt(
-            inputBytes,
-            inputBytes.count,
-            keyBytes,
-            keyBytes.count,
-            ivBytes,
-            ivBytes.count,
-            &output,
-            output.count,
-            &written
-        )
-        guard status != 0, written <= output.count else { return nil }
-        return Data(output.prefix(written))
+        run(data, key: key, vector: vector, encrypts: true)
     }
 
     func decrypt(_ data: Data, key: Data, vector: Data) -> Data? {
+        run(data, key: key, vector: vector, encrypts: false)
+    }
+
+    private func run(_ data: Data, key: Data, vector: Data, encrypts: Bool) -> Data? {
         let inputBytes = [UInt8](data)
         let keyBytes = [UInt8](key)
         let ivBytes = [UInt8](vector)
-        var output = [UInt8](repeating: 0, count: data.count)
+        let cipher = encrypts ? platform_windows_block_cipher_encrypt : platform_windows_block_cipher_decrypt
+        var output = [UInt8](repeating: 0, count: data.count + (encrypts ? WindowsBlockCipher.blockLength : 0))
         var written = 0
-        let status = platform_windows_block_cipher_decrypt(
+        let status = cipher(
             inputBytes,
             inputBytes.count,
             keyBytes,
