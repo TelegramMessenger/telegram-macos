@@ -23,6 +23,7 @@ PACKAGES = PACKAGE.parent
 ROOT = PACKAGES.parent
 USER, GROUP_MEMBER = 7770002, 7770003
 GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
+MESSAGE_LAB = (1 << 32) + 7770300
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
 GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("channel", "boost", "stats", "postsuggestion")
 GROUP_PAGES = {
@@ -170,13 +171,17 @@ def request(page, source):
     if screen == "invite.links":
         slots.discard("adminId")
     slots.update(page.get("requires", []))
-    if screen.startswith(GROUPS) or screen in GROUP_PAGES:
+    if screen == "poll.results":
+        chat = MESSAGE_LAB
+    elif screen.startswith(GROUPS) or screen in GROUP_PAGES:
         chat = GROUP
     elif screen.startswith(CHANNELS) or screen in CHANNEL_PAGES:
         chat = CHANNEL
     else:
         chat = USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
+    if screen == "poll.results":
+        given["messageId"] = 11
     if screen == "statistics.message":
         given["postId"] = f"message:{chat}:0:2"
     if screen == "monetization.revenue":
@@ -276,6 +281,8 @@ class Program:
             command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png"]
             command += ["--press-pages"] if "click" in pages[0] else ["--wait", "1000000"]
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
+            if any(page["id"] == "poll.results" for page in pages):
+                environment["TG_OFFLINE_SEED_MESSAGES"] = "1"
             process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
             try:
                 with output_lines(process.stderr) as lines:

@@ -850,6 +850,20 @@ final class Host {
         self.assertNotIn("postId", plain["state"])
         self.assertNotIn("venue", plain["state"])
 
+    def test_poll_results_uses_the_voted_poll_in_message_lab(self):
+        poll = pages.request({"id": "poll.results", "requires": ["account"]}, 'state peerId = ""\nstate messageId = 0')
+        self.assertEqual(poll["state"]["peerId"], (1 << 32) + 7770300)
+        self.assertEqual(poll["state"]["messageId"], 11)
+        receipt = pages.request({"id": "payments.receipt"}, "state messageId = 0")
+        self.assertNotIn("messageId", receipt["state"])
+        with patch.dict(pages.os.environ, {"TG_OFFLINE_SEED_MESSAGES": "0"}), patch.object(pages.subprocess, "Popen") as launch:
+            launch.return_value.stderr = []
+            for batch, expected in (([receipt, poll], "1"), ([receipt], "0")):
+                program = pages.Program("Telegram", "day", batch, 30)
+                with patch.object(program, "follow", return_value=0):
+                    program.start(batch)
+                self.assertEqual(launch.call_args.kwargs["env"]["TG_OFFLINE_SEED_MESSAGES"], expected)
+
     def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
         header = {"id": "forum.topic", "requires": ["account", "peer"]}
         source = 'state peer = ""'
