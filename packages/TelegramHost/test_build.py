@@ -1399,7 +1399,7 @@ class FfmpegPreflightTests(unittest.TestCase):
             patcher = patch.object(build, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        for owner, name, value in ((build, "call_engine", self.call_engine),):
+        for owner, name, value in ((build, "call_engine", self.call_engine), (requirements, "windows_sdk_problems", lambda: [])):
             patcher = patch.object(owner, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
